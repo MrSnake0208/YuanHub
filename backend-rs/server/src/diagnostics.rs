@@ -224,9 +224,8 @@ impl Intake for Diagnostics {
         let Some(row) = self.rows(RECEIPTS).find_one(doc! {"_id":id}).await.map_err(unavailable)? else {
             return Ok(false);
         };
-        // The digest includes the owner. Do not retain account identifiers in permanent receipts.
-        if row.get_str("requestHash").ok() != Some(digest)
-        {
+        // Kotlin receipts only recorded the event ID. Never bind a retry to an unknown original.
+        if row.contains_key("requestHash") && row.get_str("requestHash").ok() != Some(digest) {
             return Err(reject(409, "Diagnostic event conflict"));
         }
         Ok(true)

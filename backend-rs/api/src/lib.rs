@@ -116,12 +116,7 @@ pub fn router(app: Arc<System>, service: Arc<Service>, beta: Arc<yuanhub_applica
         .merge(integration::routes(content.diagnostics.integration.clone()))
         .merge(diagnostics::routes(content.diagnostics.clone()))
         .merge(media::upload_route(content.media.clone()))
-        .method_not_allowed_fallback(|method: Method| async move {
-            if method == Method::OPTIONS {
-                return StatusCode::OK.into_response();
-            }
-            ApiError::WrongMethod(format!("Request method '{method}' is not supported")).into_response()
-        })
+        .method_not_allowed_fallback(wrong_method)
         .route_layer(middleware::from_fn_with_state(app.clone(), count_version))
         .route_layer(middleware::from_fn_with_state(chain.clone(), security::intercept))
         // Direct Spring error dispatch has no servlet error attributes.
@@ -160,9 +155,21 @@ pub fn router(app: Arc<System>, service: Arc<Service>, beta: Arc<yuanhub_applica
     let routes = routes.layer(middleware::from_fn_with_state(origins, cors))
         .layer(middleware::from_fn(security_headers))
         .layer(middleware::from_fn(log_request));
+    #[cfg(feature = "parity-clock")]
+    if std::env::var("PARITY_SUITE").as_deref() == Ok("matrix") {
+        // Axum 0.8 exposes registered paths and method slots in Debug, before fallback_service.
+        std::fs::write("routes.axum", format!("{routes:?}")).expect("write isolated route table");
+    }
     // MethodRouter inserts Allow after route middleware, even on failed authentication.
     Ok(Router::new().fallback_service(routes)
         .layer(middleware::from_fn_with_state(options.compression, response_headers)))
+}
+
+async fn wrong_method(method: Method) -> Response {
+    if method == Method::OPTIONS {
+        return StatusCode::OK.into_response();
+    }
+    ApiError::WrongMethod(format!("Request method '{method}' is not supported")).into_response()
 }
 
 async fn response_headers(State(compression): State<bool>, req: Request, next: Next) -> Response {

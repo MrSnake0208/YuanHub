@@ -118,6 +118,9 @@ async fn handle(
             req.headers(),
             matches!(op, Import | Preview | Confirm | Discard),
         ) {
+            if op.scope().is_some() && strict::untyped_empty(&req) {
+                return Err(ApiError::Internal { share: false });
+            }
             return Ok(StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response());
         }
         let bytes = axum::body::to_bytes(req.into_body(), 32 * 1024 * 1024)

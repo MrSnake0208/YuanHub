@@ -8,6 +8,7 @@
     "account": ["T3", "sub_accounts"],
     "share": ["T3", "retired_share_codes"],
     "nav": ["T4", "hub_user_nav_preferences"],
+    "help": ["T4", "help_article_revisions"],
     "approve": ["T4", "changelog_entries"],
     "attach": ["T5", "feedback_tickets"],
     "diagnosis": ["T5", "maayuan_diagnostic_receipts"],

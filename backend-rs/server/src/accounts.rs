@@ -86,9 +86,20 @@ impl MongoAccounts {
     {
         if ttl == 0 { return Err("invalid code lifetime"); }
         if auto {
+            // Spring names @Indexed after the property. Preserve earlier Rust names in place,
+            // still asking Mongo to verify both definitions including the unique email constraint.
+            let names = match identity.users.list_index_names().await {
+                Ok(names) => names,
+                Err(e) if crate::evidence::code(&e) == Some(26) => Vec::new(), // collection not created yet
+                Err(_) => return Err("cannot inspect account indexes"),
+            };
+            let name = |field: &str| {
+                let old = format!("{field}_1");
+                if names.contains(&old) { old } else { field.to_owned() }
+            };
             identity.users.create_indexes([
-                index(doc! { "userName": 1 }, IndexOptions::default()),
-                index(doc! { "email": 1 }, IndexOptions::builder().unique(true).build()),
+                index(doc! { "userName": 1 }, IndexOptions::builder().name(name("userName")).build()),
+                index(doc! { "email": 1 }, IndexOptions::builder().name(name("email")).unique(true).build()),
             ]).await.map_err(|_| "cannot initialize account indexes")?;
         } else {
             // Registration requires the unique email constraint even on pre-provisioned databases.

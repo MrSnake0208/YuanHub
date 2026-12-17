@@ -528,6 +528,12 @@ pub(crate) async fn intercept(State(chain): State<Security>, mut req: Request, n
         if route == "/user/info" { profile_headers(response.headers_mut()); }
         return Ok(response);
     }
+    // Spring checks consumes before the public share interceptors acquire a lease or charge quota.
+    if req.method() == Method::POST && matches!(route, "/v1/operator/share/view" | "/v1/star/share/view")
+        && !crate::strict::json_media(req.headers(), false)
+    {
+        return Err(ApiError::Internal { share: true });
+    }
     if route == "/v1/reports" && req.method()==Method::POST {
         let address = client_address(&req, &chain.proxies);
         req.extensions_mut().insert(crate::report::Address(address));

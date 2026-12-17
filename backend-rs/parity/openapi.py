@@ -9,7 +9,7 @@ from content import UUID, substitute
 from inventory import hashed, wire
 from isolation import HERE
 from ledger import outcome, result
-from replay import Confirmed, send
+from replay import Confirmed, send, upload_84, upload_difference_84
 from transactions import Transactions, parallel
 
 
@@ -172,7 +172,8 @@ class OpenApi(Transactions):
     def check_response(self,i,step,n,reply,delta):
         route = step.get("second",step["route"]) if n else step["route"]
         if route in self.docs:
-            if reply[2] or (reply[0] not in (204,422) if n else reply[0] != step["http"]):
+            expected = upload_84(step,self.routes[route],n) if i else None
+            if reply[2] or (reply[0] not in (204,422) if n and not i else reply[0] != (expected or step["http"])):
                 delta.append("upload status/body")
         elif not n or step["case"]!="rebuild":
             data = outcome(reply,{} if n else step,delta)
@@ -271,12 +272,17 @@ class OpenApi(Transactions):
                 return
             if any(r[0]!=404 for r in pair):
                 issues.append("foreign stop")
+        if upload_difference_84(step,self.routes[step["route"]],pair,n):
+            issues.append(Confirmed(f"b D84 upload 422/{pair[1][0]}"))
+            return
         super().compare_write(step,n,pair,issues)
         if not n and not issues and step["route"]=="operator" and step["case"]=="claim":
             issues.append(Confirmed("b D48 recruitmentFence +0/+1"))
 
     def check_pair(self,read,step,pair,delta):
-        if read=="matched@retired" and match_rejection("matched",step,None,pair):
+        if read==step["route"]+"@retry" and upload_difference_84(step,self.routes[step["route"]],pair):
+            delta.append(Confirmed("b D84 upload replay 422/409"))
+        elif read=="matched@retired" and match_rejection("matched",step,None,pair):
             delta.append(Confirmed("b D76 stopped match 500/401"))
         else:
             if read=="matched@retired" and any(r[0]!=401 for r in pair):

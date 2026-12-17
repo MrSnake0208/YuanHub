@@ -6,7 +6,7 @@ edition.workspace = true
 publish.workspace = true
 
 [features]
-parity-clock = []
+parity-clock = ["yuanhub-api/parity-clock", "yuanhub-application/parity-clock"]
 
 [dependencies]
 aes-gcm = "0.10"

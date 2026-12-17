@@ -1,5 +1,12 @@
 pub(crate) use yuanhub_application::diagnostics::Unique;
 
+// Without Content-Type or a body Spring fails consumes matching before controller advice.
+// Endpoints without consumes instead report a missing required body through their own advice.
+pub fn untyped_empty(req: &axum::extract::Request) -> bool {
+    use axum::body::HttpBody;
+    !req.headers().contains_key(axum::http::header::CONTENT_TYPE) && req.body().is_end_stream()
+}
+
 pub fn json_media(headers: &axum::http::HeaderMap, suffix: bool) -> bool {
     headers.get(axum::http::header::CONTENT_TYPE).and_then(|v|v.to_str().ok())
         .and_then(|s|s.parse::<mime::Mime>().ok()).is_some_and(|m|

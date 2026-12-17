@@ -135,6 +135,11 @@ class Media:
         self.passed = [0, 0]
         self.notes = []
 
+    def diagnostic_digest(self, side):
+        manifest = substitute(compact(self.manifest).decode(),self.values[side]).encode()
+        parts = [b"parity",b"sample",b"multipart",manifest,self.inputs["jpg"][2]]
+        return hashlib.sha256(b"".join(len(p).to_bytes(8,"big")+p for p in parts)).hexdigest()
+
     def request(self, port, side, route, step):
         method, path, actor = self.routes[route]
         actor = step.get("as", actor)
@@ -377,6 +382,7 @@ class Media:
         yield from self.auth.replay(login, ports, caches, None)
         self.raw = self.auth.raw
         self.review_stale = False
+        receipt_hashes = [{},{}]
         before = mongo("media")
         for step in self.suite["steps"]:
             route, case = step["route"], step["case"]
@@ -430,7 +436,8 @@ class Media:
                         delta.append("quota charges")
             reads = step["read"].split()
             if step.get("result", "").startswith("accepted"):
-                # Receipts contain the event ID only. Resolve the new references before
+                receipt_hashes[1][self.values[1]["event"]] = self.diagnostic_digest(1)
+                # Resolve the new references before
                 # either service reads the writer's files, including the no-image case.
                 for i,state in enumerate(mongo("media")):
                     for event in state[DIAG+"events"]["rows"]:
@@ -462,6 +469,17 @@ class Media:
             else:
                 self.volumes += 1
             snapshots = [normalize(s,self.ids[i],self.start) for i,s in enumerate(states)]
+            # Track each Rust digest across every swap. A Kotlin receipt must stay hashless.
+            for i,snapshot in enumerate(snapshots):
+                rows = snapshot[DIAG+"receipts"]["rows"]
+                actual = {row["_id"]:row["requestHash"] for row in rows if "requestHash" in row}
+                if actual!=receipt_hashes[i]:
+                    delta.append("diagnostic receipt digest")
+                elif actual:
+                    delta.append(Confirmed("b D84 requestHash"))
+                    for row in rows:
+                        row.pop("requestHash",None)
+            receipt_hashes.reverse()
             # saveIfUnchanged materializes these optional nulls. A subsequent exchange
             # can carry the same difference in either direction until the next update.
             tickets = [s["feedback_tickets"]["rows"] for s in snapshots]

@@ -78,7 +78,26 @@ class ParityLauncher {
                     }
                 }));
         }
+        boolean matrix = "matrix".equals(System.getenv("PARITY_SUITE"));
+        if (matrix) {
+            app.addInitializers((ApplicationContextInitializer<ConfigurableApplicationContext>) ctx ->
+                ((org.springframework.context.support.GenericApplicationContext) ctx).registerBean(
+                    "matrixClock", java.time.Clock.class, MatrixClock::new, bean -> bean.setPrimary(true)));
+        }
         var context = app.run(args);
+        if (matrix) {
+            var mapping = context.getBean("requestMappingHandlerMapping",
+                org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping.class);
+            var routes = new java.util.TreeSet<String>();
+            mapping.getHandlerMethods().forEach((info, handler) -> {
+                if (!handler.getBeanType().getName().startsWith("com.lhs.share.")) return;
+                if (info.getMethodsCondition().getMethods().isEmpty()) throw new IllegalStateException("unbounded route");
+                for (var path : info.getPatternValues()) {
+                    for (var method : info.getMethodsCondition().getMethods()) routes.add(method + " " + path);
+                }
+            });
+            java.nio.file.Files.write(java.nio.file.Path.of("routes.spring"), routes);
+        }
         var operators = "operator".equals(System.getenv("PARITY_SUITE"));
         if (operators || "inventory".equals(System.getenv("PARITY_SUITE"))) {
             var mapper = context.getBean(com.fasterxml.jackson.databind.ObjectMapper.class);
@@ -132,5 +151,14 @@ class ParityClock extends ThreadPoolTaskScheduler {
 
     @Override public ScheduledFuture<?> scheduleWithFixedDelay(Runnable task, Duration delay) {
         return super.scheduleWithFixedDelay(task, delay.dividedBy(3));
+    }
+}
+
+class MatrixClock extends java.time.Clock {
+    public java.time.ZoneId getZone() { return java.time.ZoneOffset.UTC; }
+    public java.time.Clock withZone(java.time.ZoneId zone) { return java.time.Clock.fixed(instant(), zone); }
+    public Instant instant() {
+        try { return Instant.parse(java.nio.file.Files.readString(java.nio.file.Path.of("instant"))); }
+        catch (java.io.IOException e) { throw new java.io.UncheckedIOException(e); }
     }
 }

@@ -34,3 +34,10 @@ pub mod inventory;
 pub mod operator;
 pub mod star;
 pub mod recruitment;
+
+#[cfg(feature = "parity-clock")]
+pub fn parity_time() -> Option<chrono::DateTime<chrono::Utc>> {
+    (std::env::var("PARITY_SUITE").as_deref() == Ok("matrix")).then(|| {
+        std::fs::read_to_string("instant").expect("isolated clock").parse().expect("UTC instant")
+    })
+}

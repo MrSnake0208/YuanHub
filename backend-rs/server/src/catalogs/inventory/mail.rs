@@ -10,6 +10,11 @@ mod codec;
 mod history;
 use codec::{embedded, reserve, snapshot};
 
+#[cfg(feature = "parity-clock")]
+fn now() -> Time {
+    yuanhub_application::parity_time().unwrap_or_else(super::now)
+}
+
 // Kotlin retries sync only for duplicate keys and explicitly transient transactions.
 fn sync_failure(e: MongoError) -> Error {
     let transient = e.contains_label("TransientTransactionError");

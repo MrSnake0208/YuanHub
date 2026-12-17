@@ -8,7 +8,7 @@ from account import digest, instant
 from auth import compact, millis, trace
 from content import Content, UUID, substitute
 from ledger import outcome, response_label, result, status
-from replay import compare, first_diff, send
+from replay import Confirmed, compare, first_diff, send, upload_84, upload_difference_84
 
 LOG = "inventory_records"
 STOCK = "inventory_current"
@@ -326,8 +326,9 @@ class Inventory:
                 replies = [self.request(p,i,route,step) for i,p in enumerate(ports)]
             if trace(caches[0].events) != trace(caches[1].events):
                 delta.append("Redis order")
-            for r in replies:
-                data = outcome(r, step, delta)
+            expected = upload_84(step,self.routes[route])
+            for i,r in enumerate(replies):
+                data = outcome(r, dict(step,http=expected) if i and expected else step, delta)
                 if "doc" in step and step.get("http",200) == 200 and route != "preview":
                     fields = ("accepted","duplicates","history_only","superseded")
                     if [(data or {}).get(k) for k in fields] != step.get("receipt",[1,0,0,0]):
@@ -336,7 +337,10 @@ class Inventory:
                     delta.append("preview baseline")
                 if route == "upload" and r[2]:
                     delta.append("upload body")
-            self.compare(replies, delta, True)
+            if upload_difference_84(step,self.routes[route],replies):
+                delta.append(Confirmed("b D84 upload 422/409"))
+            else:
+                self.compare(replies, delta, True)
             keys = ["current","records","gains"]
             if account in ("mail","late","legacy"):
                 keys += ["mail","history"]

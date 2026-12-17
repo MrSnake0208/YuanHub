@@ -53,6 +53,9 @@ pub async fn review(
     {
         return Err(Error::Forbidden);
     }
+    #[cfg(feature = "parity-clock")]
+    let now = crate::parity_time().unwrap_or_else(Utc::now);
+    #[cfg(not(feature = "parity-clock"))]
     let now = Utc::now();
     let period = Period::new(year, now).ok_or(Error::Year)?;
     let (name, game) = store

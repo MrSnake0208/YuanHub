@@ -31,6 +31,7 @@ pub fn intake<S: Clone + Send + Sync + 'static>(app: App) -> Router<S> {
             "/open-api/maayuan/diagnostics/{eventId}/complete",
             post(upload),
         )
+        .method_not_allowed_fallback(crate::wrong_method)
         .with_state(app)
 }
 fn error(e: Reject, filter: bool) -> Response {

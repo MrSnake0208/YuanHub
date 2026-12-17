@@ -157,6 +157,24 @@ function seed(maa, hub) {
             _id, user, start: Long(String(previous ?? current)), current: Long(String(current)), expires: new Date(expires),
             ...(previous ? {previous: Long(String(previous)), acknowledged: true} : {})
         })));
+        if (auth.matrix) {
+            // Distinct legacy String and ObjectId users, missing counters and password timestamp.
+            const id = ObjectId("1234567890abcdef12345678");
+            maa.maa_user.insertOne({_id:id,userName:"old",email:"old@example.com",status:new Int32(1),password:auth.hash});
+            hub.admin_role_bindings.updateOne({_id:author},{$set:{version:new Int32(0)}});
+            hub.admin_role_bindings.updateOne({_id:"second"},{$set:{roles:[]},$unset:{version:1}});
+            maa.yuanhub_choices.insertOne({_id:"parity:second",revision:Long(0)});
+            const schedule = {startDate:"2025-01-01",endDate:"2025-01-02",coinsPerMail:90};
+            hub.sub_accounts.insertOne({_id:"sample",userId:author,accountId:"sample",game,name:"sample",
+                createdAt:new Date("2024-02-29T00:00:00Z"),updatedAt:time,
+                mailboxReserve:{version:Long(1),updatedAt:time,whiteCoinMails:[],whiteCoinSchedule:schedule}});
+            hub.inventory_records.insertMany(["2024-12-31T15:59:59.999Z","2024-12-31T16:00:00Z"].map((at,i) => ({
+                _id:"snap"+i,recordId:"snap"+i,userId:author,accountId:"sample",recordType:"stock_snapshot",
+                entityType:"item",effectiveAt:new Date(at),receivedAt:new Date(at),producer:{platform:"parity"},
+                snapshotScope:"listed",entries:[{id:"baijinbi",count:Long(100+i)}]
+            })));
+            return;
+        }
         if (auth.edges) return;
         if (auth.signatures) {
             hub.sub_accounts.insertOne({_id:"sample", userId:author, accountId:"sample", name:"测试",
@@ -369,7 +387,10 @@ function seedOperators(hub, auth, time, game, userId) {
     })));
     hub.operator_catalog.insertOne({_id: "unit", operatorId: "unit", name: "合成", rarity: 4, games: [game],
         prof: [], subProf: [], discs: [], starStones: [], createdAt: time, catalogVersion: "test"});
-    const items = JSON.parse(require("fs").readFileSync(process.env.PARITY_RESOURCES + "/inventory/items.json", "utf8"));
+    const items = auth.boundaries
+        ? ["baijinbi","fuchuan","jiezhuping","jiezheping","jieyangping","bingshucanjuan"]
+            .map(id => ({id,name:id,category:"测试"}))
+        : JSON.parse(require("fs").readFileSync(process.env.PARITY_RESOURCES + "/inventory/items.json", "utf8"));
     hub.entity_catalog.insertMany(items.map(({id, name, category}) => ({_id: id, entityType: "item",
         entityId: id, name, category, catalogVersion: "test", createdAt: time})));
     hub.operator_current.insertOne({_id: "legacy", userId, accountId: "legacy", game, updatedAt: time,
@@ -569,7 +590,7 @@ function businessState(exchange, accounts = false, deletion = false, selected = 
     const existing = sides.map(pair => pair.map(database => new Set(database.getCollectionNames())));
     const canonical = rows => EJSON.stringify(rows, {relaxed: false});
     for (const name of collections) {
-        const index = ["demo","yuanhub_choices","yuanhub_choice_events"].includes(name) ? 0 : 1;
+        const index = ["demo","yuanhub_choices","yuanhub_choice_events","yuanhub_registration"].includes(name) ? 0 : 1;
         const pair = sides.map(dbs => dbs[index].getCollection(name));
         const rows = pair.map(c => c.find().toArray());
         for (const [i, c] of pair.entries()) {
@@ -620,6 +641,9 @@ function seedBoundaries(maa, hub, auth, time, game, userId) {
     hub.sub_accounts.updateOne({_id:"sample"}, {$set:{
         shareToken:process.env.PARITY_SHARE, shareScopes:["operator","star"]}});
     hub.open_api_token.updateOne({_id:"fixture"}, {$set:{scope:[10001,10002]}});
+    hub.sub_accounts.insertOne({_id:"other",userId:"second",accountId:"other",game,name:"other",createdAt:time,updatedAt:time});
+    hub.open_api_token.insertOne({_id:"other",userId:"second",accountId:"other",
+        token:"sha256:"+auth.otherHash,scope:[20001],createTime:time});
     hub.open_api_token.insertOne({_id:"diag", userId, accountId:"sample",
         token:"sha256:"+auth.uploadHash, scope:[20001], createTime:time});
     hub.entity_catalog.insertMany(["fixture_x","fixture_y"].map(id => ({
@@ -675,6 +699,9 @@ function boundaryState(maa, hub, action) {
             maa.yuanhub_registration.deleteMany({});
             maa.maa_user.deleteMany({userName:"boundlost"});
         }
+        hub.help_articles.replaceOne({_id:"guide"}, {_id:"guide",version:Long(1),lastRevision:Long(0),
+            working:{title:"旧版",markdown:"初稿",aliases:[],pageKeys:[],sortOrder:0}}, {upsert:true});
+        hub.help_article_revisions.deleteMany({articleId:"guide"});
         return true;
     }
     const owner = accountId => ({userId:"parity",accountId});
@@ -704,6 +731,8 @@ function boundaryState(maa, hub, action) {
         share:[count("retired_share_codes"),count("share_revocations",{status:"completed"}),
             count("sub_accounts",{...owner("sample"),shareToken:{$type:"string"}})],
         nav:[count("hub_user_nav_preferences"),Number(hub.hub_user_nav_preferences.findOne()?.version)],
+        help:[count("help_articles",{_id:"guide",version:Long(2),"working.title":"修订"}),
+            count("help_article_revisions",{articleId:"guide"}),count("admin_audit_logs",{action:"HELP_ARTICLE_SAVED"})],
         approve:[count("changelog_entries",{publishedRevision:{$type:"object"}}),count("admin_audit_logs",{action:"CHANGELOG_PUBLISHED"})],
         attach:[count("feedback_tickets"),ticket ? count("hub_media",{feedbackTicketId:ticket._id.toString()}) : 0],
         diagnosis:[count("maayuan_diagnostic_receipts"),count("maayuan_diagnostic_events"),count("maayuan_diagnostic_issues"),
@@ -747,6 +776,25 @@ function main() {
         case "auth":
             if (!own.every(owned)) throw Error("ownership");
             return ["kt", "rs"].map(authState);
+        case "matrixIndexes": {
+            if (!own.every(owned)) throw Error("ownership");
+            const tables = [["maa_user","yuanhub_registration","yuanhub_choices","yuanhub_choice_events"],
+                ["login_session","admin_role_bindings","hub_beta_campaign","hub_beta_enrollments","hub_beta_snapshot_entries"]];
+            const indexes = {};
+            names("kt").forEach((name,i) => {
+                const database = db.getSiblingDB(name);
+                const present = database.getCollectionNames();
+                for (const table of tables[i]) {
+                    indexes[table] = present.includes(table) ? database.getCollection(table).getIndexes()
+                        .map(({key,...options}) => ({...options,key:Object.entries(key)}))
+                        .sort((a,b) => a.name.localeCompare(b.name)) : [];
+                }
+            });
+            return indexes;
+        }
+        case "swapReceipts":
+            if (!own.every(owned)) throw Error("ownership");
+            return businessState(true,false,false,["yuanhub_registration","maayuan_diagnostic_receipts"]);
         case "boundaryStart":
         case "boundaryReset":
         case "boundaryState":

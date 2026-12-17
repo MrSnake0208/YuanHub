@@ -1,6 +1,8 @@
 """T1–T10. Two processes per implementation, one owned data set per side."""
 from concurrent.futures import ThreadPoolExecutor
+import hashlib
 import json
+import secrets
 import time
 import uuid
 
@@ -12,7 +14,7 @@ from ledger import result, response_label
 from media import Media, GZIP
 from operators import Operators, difference_80
 from redis import ttl, value
-from replay import Confirmed, send
+from replay import Confirmed, boundary_84, send
 from runtime import Runtime
 from runtime_mongo import MongoRelay
 from transactions import parallel
@@ -44,7 +46,9 @@ class Boundaries(Runtime):
         self.inventory = self.suite = suite("inventory")
         self.drafts = suite("drafts")
         self.content = suite("content")
+        self.media.tokens["other"] = secrets.token_hex(16)
         auth.fixture.update(boundaries=True,campaign=cfg["campaign"],
+                            otherHash=hashlib.sha256(self.media.tokens["other"].encode()).hexdigest(),
                             grants={k:hashed(self.ops.tokens[k].encode()) for k in ("train","upload")},
                             payloads={self.drafts["groups"][k][1]:payload(self.drafts["bodies"][k])
                                       for k in ("TEAM","PANEL")})
@@ -138,6 +142,9 @@ class Boundaries(Runtime):
         if name == "nav":
             return request("/v1/nav/preferences/desktop",dict(schema_version=1,expected_version=0,
                            hidden_items=["star","operator"]),method="PUT")
+        if name == "help":
+            body = next(s["body"] for s in self.content["steps"] if s["route"]=="save" and s["case"]=="legacy")
+            return request("/v1/admin/help/articles/guide/draft",body,method="PUT")
         if name == "approve":
             path = "/v1/admin/changelog"
             body = next(s["body"] for s in self.content["steps"] if s["route"]=="entry" and s["case"]=="create")
@@ -229,12 +236,12 @@ class Boundaries(Runtime):
         labels = [label(r) for r in all_replies]
         issues = []
         expected_kind = "write" if name in ("account","nav","team","panel") else "commit"
-        if hit and (hit[0]!=expected_kind or not hit[1]):
+        if hit and hit != (expected_kind, 2):
             issues.append("ack missing")
-        if name in ("diagnosis","choice","register","mail","inventory","operator","training","star","upload"):
+        if name in ("choice","register","mail","inventory","operator","training","star","upload"):
             changed = call(self.ports[i],True)
             labels.append("changed "+label(changed))
-            if code(changed)!=409:
+            if code(changed)!=409 or (name=="upload" and changed[2]):
                 issues.append("changed")
         if name=="register":
             wrong = self.wrong_password[i](self.peers[i])
@@ -254,8 +261,9 @@ class Boundaries(Runtime):
                     code(r)==200 and result(r)["data"].get("duplicates")!=n for n,r in enumerate(replies)):
                 issues.append("duplicates")
         if name=="diagnosis":
-            if result(replay).get("status")!="duplicate" or any(result(r).get("event_id")!=self.media.values[i]["event"]
-                    for r in all_replies if code(r)==200):
+            event = self.media.values[i]["event"]
+            if any(r[0]!=200 or result(r)!=dict(status="duplicate" if n else "accepted",event_id=event)
+                   for n,r in enumerate(all_replies)):
                 issues.append("diagnostic receipt")
         if name=="beta" and any(result(r).get("data",{}).get("enrollment_status")!="ACTIVE"
                                 for r in all_replies if code(r)==200):
@@ -276,7 +284,7 @@ class Boundaries(Runtime):
         if name=="upload" and any(r[2] for r in all_replies):
             issues.append("upload body")
         wanted = 204 if name=="upload" else 200
-        rejected = ("account","nav","approve","calendar","team","panel")
+        rejected = ("account","nav","help","approve","calendar","team","panel")
         expected_replay = 409 if name in rejected else 400 if name=="attach" else wanted
         if code(replay)!=expected_replay:
             issues.append("replay")
@@ -296,30 +304,82 @@ class Boundaries(Runtime):
         dto = self.inventory["uploads"]["reward"]
         receipt = [hashed(key_bytes("reserved")),hashed(compact(dto)),False]
         def attempt(i,port,doc):
-            return self.http(i,port,"/open-api/v2/inventory/upload",wire(doc,False),
-                             token=self.ops.tokens["upload"],key="reserved")
+            reply = self.http(i,port,"/open-api/v2/inventory/upload",wire(doc,False),
+                              token=self.ops.tokens["upload"],key="reserved")
+            return reply[0] if not reply[2] else None
         first = []
         for i,proxy in enumerate(self.proxies):
             proxy.arm("open_api_upload_receipts")
             try:
-                first.append(code(attempt(i,self.ports[i],dto)))
+                first.append(attempt(i,self.ports[i],dto))
             finally:
                 proxy.armed = False
         before = mongo("boundaryState")
-        retry = [code(attempt(i,port,dto)) for i,port in enumerate(self.peers)]
-        changed = [code(attempt(i,port,self.inventory["uploads"]["first"])) for i,port in enumerate(self.ports)]
+        retry = [attempt(i,port,dto) for i,port in enumerate(self.peers)]
+        changed = [attempt(i,port,self.inventory["uploads"]["first"]) for i,port in enumerate(self.ports)]
         after = mongo("boundaryState")
         hits = [(p.kind,p.lost) for p in self.proxies]
         clean = all(s["reserved"]==receipt and s["revoke"]==[1,1,8] for s in before+after)
         self.notes.append(f"reservation {hits}, first {first}, replay {retry}, changed {changed}, unchanged {clean}")
         issues = []
-        if not clean or not all(kind=="write" and n>0 for kind,n in hits):
+        if not clean or hits!=[("write",2)]*2:
             issues.append("reservation storage/ack")
         if first!=[422,422] or retry!=[422,422]:
             issues.append("reservation failure")
+        if not issues and changed==[422,409]:
+            return [Confirmed("b D84")]
         if changed!=[409,409]:
             issues.append("changed")
         return issues
+
+    def cross_read(self, mongo, phase, runs):
+        # Read the exact same documents on both services, then restore them and verify no backfill.
+        flow, receipt = "yuanhub_registration", "maayuan_diagnostic_receipts"
+        values = self.media.values[0]
+        event = values["event"]
+        digest = self.media.diagnostic_digest(1)
+        duplicate = dict(status="duplicate",event_id=event)
+        conflict = dict(error="Diagnostic event conflict")
+
+        def diagnostics(i, hashed_row):
+            call = runs["diagnosis"][i][0]
+            requests = [call(self.peers[i],True),
+                        self.media.request(self.peers[i],i,"submit",{"case":"foreign","as":"other"})]
+            expected = (409,conflict) if hashed_row and i==1 else (200,duplicate)
+            return [(r[0],result(r))==expected for r in requests], [r[0] for r in requests]
+
+        native = [diagnostics(i,i==1) for i in range(2)]
+        original = mongo("swapReceipts")
+        checks = []
+        for i,port in enumerate(self.peers):
+            writer = 1-i
+            lookup = self.http(i,port,"/user/registration/result",dict(lookup=self.lookup[writer]),actor=None)
+            repeat = runs["register"][writer][0](port)
+            ok = (code(lookup)==200 and result(lookup).get("data")=={"status":"completed"}
+                  and label(repeat)=="409 (409) choice_changed")
+            same = runs["diagnosis"][i][0](port)
+            changed, statuses = diagnostics(i,writer==1)
+            self.notes.append(f"{phase} writer {('kt','rs')[writer]} lookup/retry {label(lookup)}, {label(repeat)}. "
+                              f"diagnosis changed/foreign native {native[writer][1]}, peer same {label(same)}, "
+                              f"changed/foreign {statuses}")
+            checks.append((ok,same[0]==200 and result(same)==duplicate,changed))
+        exchanged = mongo("swapReceipts")
+        for writer,source in enumerate(original):
+            ok,same,changed = checks[1-writer]
+            side = ("kt","rs")[writer]
+            for table,field,group in [(flow,"submission","B1"),(receipt,"requestHash","T5")]:
+                rows = source[table]["rows"]
+                valid = len(rows)==1 and rows==exchanged[1-writer][table]["rows"]
+                if writer:
+                    valid = valid and isinstance(rows[0].get(field),str) and bool(rows[0][field])
+                else:
+                    valid = valid and field not in rows[0]
+                if table==flow:
+                    valid = valid and ok and rows[0].get("submitted") is True
+                else:
+                    valid = (valid and rows[0]["_id"]==event and (not writer or rows[0][field]==digest)
+                             and same and all(changed) and all(native[writer][0]))
+                yield field,group,phase+"-"+side,[] if valid else ["BSON or replay"]
 
     def revoke(self,i):
         main,peer = self.ports[i],self.peers[i]
@@ -356,7 +416,7 @@ class Boundaries(Runtime):
             for v in self.media.values:
                 v["event"] = event
             expected = dict(register=[1,1,1,1],beta=[1,1,100,1],account=[1],share=[1,1,0],nav=[1,1],
-                approve=[1,1],attach=[1,2],calendar=[1],redeem=[1],inventory=[1,1,2,3],mail=[1,1,90,3,2,1],
+                help=[1,2,1],approve=[1,1],attach=[1,2],calendar=[1],redeem=[1],inventory=[1,1,2,3],mail=[1,1,90,3,2,1],
                 star=[1,1,1,1,True],operator=[1,5],team=[100,1],panel=[100,1])
             self.expected = [expected.copy(),expected.copy()]
             runs = {}
@@ -397,6 +457,8 @@ class Boundaries(Runtime):
                     issues.extend(errors)
                 if checks[name][0][0]!=checks[name][1][0]:
                     issues.append("responses")
+                if boundary_84(phase,name,checks[name]):
+                    issues = [Confirmed("b D84")]
                 if name=="operator" and phase=="race" and issues==["second","responses"]:
                     first,second = zip(*(r[1] for r in pair))
                     step = dict(route="import",case="first",account="sample",level=5,race=200,
@@ -407,6 +469,8 @@ class Boundaries(Runtime):
                 self.notes.append(line)
                 print(line,flush=True)
                 yield name,self.cfg["targets"][name][0],phase,list(dict.fromkeys(issues))
+            if "diagnosis" in runs and "register" in runs:
+                yield from self.cross_read(mongo, phase, runs)
         yield "upload","T9","reservation",self.reservation(mongo)
         timing = [self.revoke(i) for i in range(2)]
         state = [s["revoke"] for s in mongo("boundaryState")]

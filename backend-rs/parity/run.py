@@ -32,6 +32,7 @@ from rules import Rules
 from mail import Mail
 from runtime import Runtime
 from boundaries import Boundaries
+from matrix import Matrix
 
 
 def reserve():
@@ -109,8 +110,11 @@ def main(root, name, legacy=False, panel_off=False, missing=False):
     summary, rows, caches, children = [], [], [], {}
     auth = Auth(env["SHARE_JWT_SECRET"]) if name != "public" else None
     business = None
-    if name in ("runtime","boundaries"):
-        cls = Runtime if name == "runtime" else Boundaries
+    managed = {"runtime":Runtime,"boundaries":Boundaries,"matrix":Matrix}
+    if name in managed:
+        cls = managed[name]
+        if panel_off:
+            env["PARITY_PANEL_OFF"] = "true"
         business = cls(auth, env, suite, root, run, commands, children, share, check_interrupt)
     elif name == "mail":
         business = Mail(auth, env, suite, root, commands[0], children, check_interrupt)
@@ -166,7 +170,7 @@ def main(root, name, legacy=False, panel_off=False, missing=False):
     errors = []
     try:
         check_interrupt()
-        if name in ("rules", "mail", "runtime", "boundaries"):
+        if name in managed or name in ("rules", "mail"):
             business.prepare()
         summary.append("创建 " + ", ".join(mongo(root, run, "seed", share, auth.fixture if auth else None)))
         check_interrupt()
@@ -176,14 +180,14 @@ def main(root, name, legacy=False, panel_off=False, missing=False):
         sockets = [reserve(), reserve()]
         ports = [s.getsockname()[1] for s in sockets]
         for number in numbers:
-            caches.append((RedisCache if name in ("redis", "mail", "runtime", "boundaries") else Cache)(run, number))
+            caches.append((RedisCache if name in managed or name in ("redis", "mail") else Cache)(run, number))
         if name == "signatures":
             business.vectors(env)
         if name == "mail":
             rows.extend(business.vectors())
         if [redis(n, "DBSIZE") for n in numbers] != [0, 0]:
             raise RuntimeError("Redis DB no longer empty")
-        if name in ("runtime","boundaries"):
+        if name in managed:
             business.start(sockets, caches, reserve, ready)
         else:
             for side, command, cache, port, sock in zip(("kt", "rs"), commands, caches, ports, sockets):
@@ -228,16 +232,16 @@ def main(root, name, legacy=False, panel_off=False, missing=False):
     finally:
         for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
             signal.signal(sig, signal.SIG_IGN)
-        if name in ("runtime","boundaries"):
+        if name in managed:
             business.release()
         for child in children.values():
             try:
                 stop(child)
             except Exception:
                 errors.append("停止子进程失败")
-        if name in ("runtime","boundaries"):
+        if name in managed:
             summary.extend(business.cleanup(errors))
-        elif name in ("rules","mail"):
+        elif name in ("rules","mail","openapi"):
             summary.append(f"已回收 {sum(c.poll() is not None for c in children.values())}/{len(children)} 个服务子进程。")
         for cache in caches:
             try:
@@ -251,7 +255,7 @@ def main(root, name, legacy=False, panel_off=False, missing=False):
             summary.append("删除 " + ", ".join(mongo(root, run, "drop")))
         except Exception:
             errors.append("Mongo 清理失败")
-        if name in ("media", "account", "ledger", "inventory", "operator", "recruitment", "drafts", "beta", "openapi", "edges", "signatures", "sse", "redis", "rules", "mail", "runtime", "boundaries"):
+        if name in managed or name in ("media", "account", "ledger", "inventory", "operator", "recruitment", "drafts", "beta", "openapi", "edges", "signatures", "sse", "redis", "rules", "mail"):
             import shutil
             if name == "mail":
                 business.cleanup()
@@ -261,7 +265,7 @@ def main(root, name, legacy=False, panel_off=False, missing=False):
                     errors.append("规则副本未清理")
                 else:
                     summary.append("临时规则目录已复查不存在。")
-            for side in (business.sides if name in ("runtime","boundaries") else ("kt", "rs")):
+            for side in (business.sides if name in managed else ("kt", "rs")):
                 volume = root / side / "data"
                 if volume.exists():
                     shutil.rmtree(volume, ignore_errors=True)
@@ -269,7 +273,7 @@ def main(root, name, legacy=False, panel_off=False, missing=False):
                     errors.append(side + " 本地卷未清理")
                 else:
                     summary.append(side + " 临时数据卷已复查不存在。")
-        report(run, summary + errors, rows, complete, auth, name in ("signatures", "sse", "redis", "rules", "mail", "runtime", "boundaries"))
+        report(run, summary + errors, rows, complete, auth, name in managed or name in ("signatures", "sse", "redis", "rules", "mail"))
         if errors:
             raise RuntimeError(errors)
     return int(any(not isinstance(diff, Confirmed) for row in rows for diff in row[-1]))
@@ -293,8 +297,8 @@ if __name__ == "__main__":
     for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(sig, interrupt)
     parser = argparse.ArgumentParser()
-    parser.add_argument("suite", choices=["public", "auth", "content", "account", "media", "ledger", "inventory", "operator", "recruitment", "drafts", "beta", "openapi", "edges", "signatures", "sse", "redis", "rules", "mail", "runtime", "boundaries"], default="public", nargs="?")
-    parser.add_argument("--panel-off", action="store_true", help="drafts 关闭面板路由及自动索引")
+    parser.add_argument("suite", choices=["public", "auth", "content", "account", "media", "ledger", "inventory", "operator", "recruitment", "drafts", "beta", "openapi", "edges", "signatures", "sse", "redis", "rules", "mail", "runtime", "boundaries", "matrix"], default="public", nargs="?")
+    parser.add_argument("--panel-off", action="store_true", help="关闭面板路由，drafts 另关闭自动索引")
     parser.add_argument("--legacy", action="store_true", help="recruitment 旧追加和撤销模式")
     parser.add_argument("--missing", action="store_true", help="rules 启动时缺少入战规则文件")
     args = parser.parse_args()
@@ -302,8 +306,8 @@ if __name__ == "__main__":
         parser.error("--missing requires rules")
     if args.legacy and args.suite != "recruitment":
         parser.error("--legacy requires recruitment")
-    if args.panel_off and args.suite != "drafts":
-        parser.error("--panel-off requires drafts")
+    if args.panel_off and args.suite not in ("drafts","matrix"):
+        parser.error("--panel-off requires drafts or matrix")
     TARGET.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=TARGET) as directory:
         raise SystemExit(main(Path(directory), args.suite, args.legacy, args.panel_off, args.missing))

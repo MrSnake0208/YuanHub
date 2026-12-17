@@ -13,7 +13,7 @@ from inventory import ACCOUNTS, KEYS, LOG, REV, STOCK, hashed, owned, revision, 
 from isolation import ICON
 from ledger import outcome, response_label, result, status
 from media import MEDIA, Media, files, multipart
-from replay import Confirmed, compare, first_diff, send
+from replay import Confirmed, compare, first_diff, send, upload_84, upload_difference_84
 
 TABLES = dict(current="operator_current", records="operator_records", tags="operator_organization",
               corrections="operator_correction_records", audit="operator_v3_import_records",
@@ -248,7 +248,8 @@ class Operators:
         if route == "upgrade" and step["case"] == "rollback" and i == 0:
             data = outcome(reply,{"http":409},delta)
         else:
-            data = outcome(reply,step,delta)
+            expected = upload_84(step,self.routes[route])
+            data = outcome(reply,dict(step,http=expected) if i and expected else step,delta)
         if route in ("upload","finish") and reply[2]:
             delta.append("expected empty body")
         if not isinstance(data,dict):
@@ -547,7 +548,9 @@ class Operators:
                     delta.append("BSON "+name+diff[1:])
             http = []
             self.compare(replies,http,True)
-            if not delta and http and difference_79(step,self.routes[route],replies):
+            if upload_difference_84(step,self.routes[route],replies):
+                delta.append(Confirmed("b D84 upload 422/409"))
+            elif not delta and http and difference_79(step,self.routes[route],replies):
                 delta.append(Confirmed("b D79 " + ", ".join(http)))
             else:
                 delta.extend(http)

@@ -152,7 +152,8 @@ class Cache(socketserver.ThreadingTCPServer):
             if not 1 <= ttl <= 86400 or abs(ttl - (86400 - now % 86400)) > 2:
                 raise ValueError()
             root = b"diag:account:parity:sample:" + day
-            if (first, second) == (b"diag:user:parity:minute", b"diag:user:parity:" + day):
+            if (first, second) in ((b"diag:user:parity:minute", b"diag:user:parity:" + day),
+                                   (b"diag:user:second:minute", b"diag:user:second:" + day)):
                 if args[5:10] != [b"6", b"1", b"60", b"100", b"1"]:
                     raise ValueError()
             elif (first, second) == (root + b":packets", root + b":images"):
@@ -445,6 +446,8 @@ def launch(root, side, command, run, cache, secrets_env, port, smtp=None, *, run
                        "management.server.address": HOST, "spring.data.redis.timeout": "500ms",
                        "share.battle-panel.enabled": True, "share.battle-panel.rules": "absent-rules",
                        "share.battle-panel.engine": "absent-engine"})
+    if secrets_env.get("PARITY_SUITE") == "matrix":
+        config["share.battle-panel.enabled"] = not secrets_env.get("PARITY_PANEL_OFF")
     if secrets_env.get("PARITY_SUITE") == "redis":
         config["spring.data.redis.timeout"] = "500ms"
     if secrets_env.get("PARITY_SUITE") in ("sse", "redis"):

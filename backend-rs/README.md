@@ -22,8 +22,8 @@
 
 - 登录后通过 /user/integration-tokens 管理本人的集成令牌，GET /scopes 查看可选权限。明文只在签发时返回。externalAnalysis 关闭时仍可查看和撤销。令牌仅代表签发人，使用时重新核验当前权限。
 - /open-api/feedback 使用集成 Bearer 凭证。队列、详情、事件、附件和最新审阅需 feedback:read，写入审阅需 feedback:analysis:write 和 ticket_updated_at。自动化读取不推进团队已读。
-- POST /open-api/maayuan/diagnostics 使用已绑定子账号的 OpenAPI 连接码。要求 thirdPartyConnections、diagnosticsIntake、内测资格和账号选择。旧入口收 multipart，直传先发 /intents，再按签名头 PUT，最后向 /{eventId}/complete 发空 JSON 对象。直传未启用返回 HTTP 409 和 direct_upload_unavailable。配额按 UTC 切日。
-- 诊断新回执的 `requestHash` 按用户、档案、上传方式、原文及各文件独立加长度后计算 SHA-256。相同事件重放返回 duplicate，异文或旧回执缺摘要返回 409。重试须保留清单原文字节和文件顺序。
+- POST /open-api/maayuan/diagnostics 使用已绑定子账号的 OpenAPI 连接码。要求 thirdPartyConnections、diagnosticsIntake、内测资格和账号选择。旧入口收 multipart，直传先发 /intents，再按签名头 PUT，最后向 /{eventId}/complete 发空 JSON 对象。直传未启用返回 HTTP 409 和 direct_upload_unavailable。配额按 UTC 切日。诊断三条上传路径的方法错误沿用全局 HTTP 200、业务 405。
+- 诊断新回执的 `requestHash` 按用户、档案、上传方式、原文及各文件独立加长度后计算 SHA-256。同一事件同文重放返回 duplicate，异文或摘要类型异常返回 409。旧回执缺少该字段时只按事件号返回 duplicate，不补写摘要。重试须保留清单原文字节和文件顺序。
 - /open-api/maayuan-diagnostics 要求集成令牌显式包含 MAAYUAN 与对应诊断权限。原清单和写分析另核板块处理权。/v1/admin/maayuan-diagnostics 要求登录及板块处理权，日志仅此处可读。证据文件保留 30 天，清单和事件 90 天。COS 生命周期差异与未验证项见[迁移账本](MIGRATION.md)。
 - /v1/operator/panel-contribution/submissions/{id}/images/{index} 及其 /url 只允许投稿人或有共建管理权限者读取，同时校验原投稿保留期。
 
@@ -84,7 +84,7 @@
 
 内容写入使用 `python3 -B parity/run.py content`，沿用相同的隔离与登录工具。用四个合成用户、隔离内测活动和本地图片验证 demo、帖子、导航与首页偏好、通知、公告和帮助。每次写后比对规范 EJSON 和索引，再交换限定集合的文档，按同一写入结果逐方向比对 HTTP 回读。拒绝与回滚也检查存储。
 
-账号写入使用 `python3 -B parity/run.py account`。需要支持 POSIX 记录锁。两名合成用户覆盖子账号、分享、撤销回执、开放授权、匹配和删除。只在本轮临时目录写入分享代次与锁文件。报告逐集合列出删除失败回滚、成功提交和重复删除的前后数量。分享读取遇独占锁时同样返回 `Cache-Control: private, no-store`。
+账号写入使用 `python3 -B parity/run.py account`。需要支持 POSIX 记录锁。两名合成用户覆盖子账号、分享、撤销回执、开放授权、匹配和删除。只在本轮临时目录写入分享代次与锁文件。报告逐集合列出删除失败回滚、成功提交和重复删除的前后数量。分享读取遇独占锁时同样返回 `Cache-Control: private, no-store`。公开分享 POST 要求 JSON，媒体类型不匹配时按分享异常返回 503。
 
 媒体、反馈与诊断使用 `python3 -B parity/run.py media`。依次执行 media.json、feedback.json、diagnostics.json，共用三个合成用户。每个检查点交换指定集合与两侧临时媒体卷，核对路径、文件内容和跨端下载，拒绝和回滚时检查残留。代理只为本轮诊断主体放行已核对的双键额度脚本。COS、邮件和调度保持关闭。诊断日志要求 COS 绑定，本地仅验证拒绝路径和独立 gzip 解码。站内反馈、开放反馈与诊断附件均在授权后支持单段 Range，返回 `Accept-Ranges: bytes`。
 
@@ -106,7 +106,7 @@
 
 内测写入用 `python3 -B parity/run.py beta`。只在隔离进程启用本地活动并将 Beta 缓存时长设为零。核对末名额、取消重排、通知与重置回滚。开放授权用 `python3 -B parity/run.py openapi`，显式开启 dataSync、syncDownload，核对缩权、撤销、匹配重建、单向上传占位和跨端重试。两组均按写入检查点交换限定集合，回读后换回，发信与调度保持关闭。
 
-事务边界用 `python3 -B parity/run.py boundaries`，使用标准构建。每端启动两个关闭调度的进程，复用回环代理，禁发邮件，只读取本次签发的合成验证码。先丢成功应答，再在本轮所有权已核验的随机库内恢复合成初态，做跨进程并发、重放及撤权时序检查。具体状态与待定差异见[第 44 轮](MIGRATION.md#第-44-轮--事务边界补测)。
+事务边界用 `python3 -B parity/run.py boundaries`，使用标准构建。每端启动两个关闭调度的进程，复用回环代理，禁发邮件，只读取本次签发的合成验证码。先丢成功应答，再在本轮所有权已核验的随机库内恢复合成初态，做跨进程并发、重放及撤权时序检查。同时交换注册流程和诊断回执，验证旧行重放、跨主体冲突和回退读取。详见[第 45 轮](MIGRATION.md#第-45-轮--旧回执存量索引与路由矩阵)。
 
 运行期比对在 backend-rs/ 执行以下步骤。仅专用构建配合 runtime 夹具时启用三倍速定时器，不加速业务时间或停机时限。复制后重新生成标准二进制。禁止发布专用构建。
 
@@ -117,7 +117,9 @@ cargo build --release -p yuanhub-server
 python3 -B parity/run.py runtime
 ```
 
-每端两进程共用本端随机库、Redis 代理和受管状态，仅主进程开启定时器。以 HEAD 的 feature-guard 在临时目录核对两槽受保护版本信息、发布、排空和恢复。Mongo 回环代理只丢弃目标招募事务的成功提交应答，另测依赖不可用和停机。无真实部署、系统单元或外部存储操作。
+B1、H1、H5 另用同一专用构建。将上方复制命令的目标改为 `target/release/parity-matrix`，同样恢复标准构建后运行 `python3 -B parity/run.py matrix`。加 `--panel-off` 比较关闭入战面板的路由表。仅 matrix 读取临时目录的业务时钟和 Spring、Axum 实际注册表。比对本地应用控制器，排除目录、框架资源和管理探针。额外启动一个 Rust 进程复用本轮 Kotlin 隔离库，检查索引和 TTL。年度分区故障只通过本轮代理拒绝指定读取。
+
+runtime 每端两进程共用本端随机库、Redis 代理和受管状态，仅主进程开启定时器。以 HEAD 的 feature-guard 在临时目录核对两槽受保护版本信息、发布、排空和恢复。Mongo 回环代理只丢弃目标招募事务的成功提交应答，另测依赖不可用和停机。无真实部署、系统单元或外部存储操作。
 
 邮件用 `python3 -B parity/run.py mail`。只有本套件开启 SMTP，两个独立的回环监听端口只接收合成邮件。核对 MIME、模板、失败重试、退出排空和超时。SES 使用 bootJar 的应用拦截器与 Rust 的离线请求构造，核对两种模板及 TC3，不访问外部服务。
 

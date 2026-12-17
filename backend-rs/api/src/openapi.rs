@@ -248,6 +248,9 @@ async fn recruit(State(a): State<App>, route: MatchedPath, req: Request) -> Resp
     let header = bearer(req.headers()).to_owned();
     let mut body = if write {
         if !strict::json_media(req.headers(), false) {
+            if strict::untyped_empty(&req) {
+                return ApiError::Internal { share: false }.into_response();
+            }
             return StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response();
         }
         let Ok(bytes) = axum::body::to_bytes(req.into_body(), 16 * 1024 * 1024).await else {
@@ -313,6 +316,9 @@ async fn sync(
 ) -> Response {
     let kind = &route.as_str()["/open-api/recruitment/sync/".len()..];
     if req.method() == Method::POST && !strict::json_media(req.headers(), false) {
+        if strict::untyped_empty(&req) {
+            return ApiError::Internal { share: false }.into_response();
+        }
         return StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response();
     }
     let p = match a.store.authenticate(bearer(req.headers()), &[50003]).await {
@@ -445,6 +451,12 @@ async fn data(State(a): State<App>, route: MatchedPath, req: Request) -> Respons
         .map(|v| v.chars().take(256).collect());
     let mut body = if req.method() == Method::POST {
         if !strict::json_media(req.headers(), path == "operator/import") {
+            if strict::untyped_empty(&req) {
+                if path == "operator/import" {
+                    return crate::operator::failure(op::invalid("Invalid request"), false);
+                }
+                return ApiError::Internal { share: false }.into_response();
+            }
             return StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response();
         }
         let Ok(bytes) = axum::body::to_bytes(req.into_body(), 32 * 1024 * 1024).await else {
@@ -752,6 +764,9 @@ async fn daily(
     let h = bearer(req.headers()).to_owned();
     let body = if write {
         if !strict::json_media(req.headers(), false) {
+            if strict::untyped_empty(&req) {
+                return ApiError::Internal { share: false }.into_response();
+            }
             return StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response();
         }
         let Ok(bytes) = axum::body::to_bytes(req.into_body(), 32 * 1024 * 1024).await else {
@@ -861,6 +876,9 @@ async fn training(
         Call::Dispatch(key.into())
     } else {
         if !strict::json_media(req.headers(), true) {
+            if !one_way && strict::untyped_empty(&req) {
+                return crate::operator::failure(op::invalid("Invalid request"), false);
+            }
             return if one_way {
                 StatusCode::UNPROCESSABLE_ENTITY
             } else {

@@ -48,6 +48,18 @@ class Relay(socketserver.StreamRequestHandler):
                         server.refused += 1
                         return
                     cmd = body[10:].partition(b"\0")[0].lower() if opcode == 2013 else b""
+                    fault = server.read_fault
+                    if (fault and cmd in (b"find", b"aggregate") and cmd == fault[0]
+                            and body[9:10] == b"\x02" and body[15+len(cmd):].partition(b"\0")[0] == fault[1]
+                            and fault[2] in body):
+                        # Non-retryable OP_MSG command error. No mutation or global failpoint.
+                        server.read_hits += 1
+                        fields = b"\x01ok\0"+bytes(8)+b"\x10code\0"+struct.pack("<i",2)
+                        fields += b"\x02errmsg\0"+struct.pack("<i",7)+b"parity\0\0"
+                        data = bytes(5)+struct.pack("<i",4+len(fields))+fields
+                        self.request.sendall(struct.pack("<iiii",16+len(data),1,
+                            struct.unpack_from("<i",request,4)[0],2013)+data)
+                        continue
                     if cmd == b"findandmodify" and b"hub_beta_campaign\0" in body:
                         server.beta += 1
                         if not server.release.is_set():
@@ -82,6 +94,8 @@ class MongoRelay(socketserver.ThreadingTCPServer):
     def __init__(self):
         super().__init__((HOST, 0), Relay)
         self.armed = self.offline = self.failed = False
+        self.read_fault = None
+        self.read_hits = 0
         self.collection = b"recruitment_requests"
         self.target = None
         self.hold = False

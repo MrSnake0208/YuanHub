@@ -81,7 +81,6 @@ async fn public_view(State(app):State<App>,axum::extract::Path(path):axum::extra
     };
     let response=async {
         let code=if req.method()==axum::http::Method::POST{
-            if !crate::strict::json_media(req.headers(),false){return StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response()}
             if req.uri().query().is_some(){return failure(NOT_SHARED)}
             match strict::<PublicCode>(req,2048,NOT_SHARED).await{Ok(v)=>v.code,Err(e)=>return failure(e)}
         }else{path.get(if view=="star"{"code"}else{"shareCode"}).cloned().unwrap_or_default()};

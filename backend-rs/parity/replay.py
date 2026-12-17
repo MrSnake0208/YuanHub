@@ -219,3 +219,80 @@ def replay(suite, ports, share, key, after_write):
             if route.get("write"):
                 delta.extend(after_write())
             yield route["id"], groups[label], label, delta
+
+
+def boundary_84(phase, name, checks):
+    """Match the entire response sequence, including independent replay checks on each side."""
+    ok = "200 (200)"
+    internal = "500 (500) internal_error"
+    unknown = "503 (503) commit_unknown"
+    unavailable = "503 (503) service_unavailable"
+    business = "200 (500)"
+    choice = "409 (409) choice_changed"
+    redeem = "409 (409) redeem_code_conflict"
+    calendar = "409 (409) activity_calendar_version_conflict"
+    version = "409 (409) version_conflict"
+    mail = "changed 409 (409) mailbox_claim_conflict"
+    record = "changed 409 (409) record_conflict"
+    register = ["changed "+choice, "password "+choice]
+    upload = "204 (204)"
+    incomplete = "422 (422)"
+    # Expected first, optional loser, replay and changed requests. Never waive storage or injection issues.
+    lost = {
+        "account": (internal, unavailable, ["409 (409) account_name_conflict"]),
+        "calendar": (calendar, unavailable, [calendar]),
+        "redeem": (redeem, unavailable, [ok]),
+        "inventory": (internal, unknown, [ok, record]),
+        "mail": (internal, unknown, [ok, mail]),
+        "operator": (business, unavailable, [ok, record]),
+        "training": (business, unavailable, [ok, "changed 409 (409) batch_in_progress"]),
+        "choice": (choice, ok, [ok, "changed "+choice]),
+    }
+    race = {
+        "approve": (business, version, [version]),
+        "choice": (choice, ok, [ok, "changed "+choice]),
+        "share": ("503 (503) receipt_required", ok, [ok]),
+        "redeem": (redeem, ok, [ok]),
+        "mail": (internal, ok, [ok, mail]),
+    }
+    if phase not in ("lost", "race"):
+        return False
+    prefix = [ok] if phase == "race" else []
+    if name == "register":
+        errors = ["replay", "second"] if prefix else ["replay"]
+        return checks == [(prefix+[business, choice]+register, errors), (prefix+[ok, ok]+register, [])]
+    if name == "upload":
+        errors = ["changed", "second"] if prefix else ["changed"]
+        first = [upload] if prefix else []
+        return checks == [(first+[incomplete, upload, "changed "+incomplete], errors),
+                          (first+[upload if prefix else incomplete, upload, "changed 409 (409)"], [])]
+    case = (race if prefix else lost).get(name)
+    if not case:
+        return False
+    kt, rs, tail = case
+    errors = ["CAS or limit" if name == "approve" else "second"] if prefix else []
+    return checks == [(prefix+[kt]+tail, errors), (prefix+[rs]+tail, [])]
+
+
+def upload_84(step, route, second=False):
+    """Return the mandated Rust status only for the known single-key upload samples."""
+    if len(route)!=2 or route[0]!="POST" or step.get("as") or step.get("digest"):
+        return None
+    inventory = "/open-api/v2/inventory/upload"
+    operator = "/open-api/v2/operator/upload"
+    case = (route[1], step["route"], step["case"], step.get("key"), step.get("dto"))
+    if second:
+        if step.get("race") and case in ((inventory,"inventory","claim","one","first"),
+                                         (operator,"operator","claim","one","first")):
+            return 204
+    elif step.get("http")==422 and case in (
+        (inventory,"upload","collision","first","reward"), (operator,"upload","conflict","one","next"),
+        (inventory,"inventory","collision","one","reward"), (operator,"operator","collision","one","next")
+    ):
+        return 409
+
+
+def upload_difference_84(step, route, pair, second=False):
+    expected = upload_84(step,route,second)
+    return (expected is not None and (pair[0][0],pair[1][0])==(422,expected)
+            and pair[0][1]==pair[1][1] and pair[0][2]==pair[1][2]==b"")
