@@ -12,6 +12,7 @@ use tokio::sync::OnceCell;
 use yuanhub_application::{account::*, sharing::Target};
 
 mod game;
+pub(crate) use game::clear_recruitment_sync;
 mod today;
 const ROWS: &str = "sub_accounts";
 const RETIRED: &str = "retired_share_codes";

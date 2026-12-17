@@ -127,6 +127,7 @@ async fn main() -> Result<(), &'static str> {
     let content = yuanhub_api::Content {
         inventory: catalogs.clone(),
         star: catalogs.clone(),
+        recruitment: catalogs.clone(),
         operator: catalogs.clone(),
         demo: options.local_ready.then(|| Arc::new(yuanhub_server::demo::Demos(stores.maa.clone())) as Arc<dyn yuanhub_application::demo::Store>),
         stronghold: catalogs.clone(),

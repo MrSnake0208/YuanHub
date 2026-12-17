@@ -145,6 +145,12 @@ pub(crate) async fn filter(State(chain): State<Security>, mut req: Request, next
 
 // The consent exemption does not grant access through the remaining feature and beta gates.
 fn business_allowed(route: &str) -> bool {
+    if matches!(route, "/v1/recruitment/catalog" | "/v1/recruitment/export" | "/v1/recruitment/archive" | "/v1/recruitment/events"
+        | "/v1/recruitment/batches" | "/v1/recruitment/commands" | "/v1/recruitment/access/me"
+        | "/v1/admin/recruitment-catalog" | "/v1/admin/recruitment-catalog/import"
+        | "/v1/admin/recruitment-catalog/{poolId}" | "/v1/admin/recruitment-access"
+        | "/v1/admin/recruitment-access/mode" | "/v1/admin/recruitment-access/users"
+        | "/v1/admin/recruitment-access/users/{userId}") { return true; }
     if matches!(route, "/v1/star/share/view" | "/v1/star/share/view/{code}" | "/v1/star-state/current"
         | "/v1/star-state/rebuild" | "/v1/star-state/recovery-points" | "/v1/star-state/recovery-points/{pointId}/restore"
         | "/v1/star-loadout/current" | "/v1/star-loadout-presets/current" | "/v1/star-state/completion-context"
@@ -477,6 +483,26 @@ pub(crate) async fn intercept(State(chain): State<Security>, mut req: Request, n
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recruitment_gates() {
+        let catalog = "/v1/recruitment/catalog";
+        assert!(business_allowed(catalog));
+        assert_eq!(policy(&Method::GET, catalog, false), Access::Public);
+        assert!(essential(&Method::GET, catalog));
+        assert!(!requires_beta(&Method::GET, catalog));
+        for (method, path) in [
+            (Method::GET, "/v1/recruitment/archive"), (Method::POST, "/v1/recruitment/commands"),
+            (Method::GET, "/v1/recruitment/events"), (Method::GET, "/v1/recruitment/batches"),
+            (Method::GET, "/v1/recruitment/export"), (Method::GET, "/v1/recruitment/access/me"),
+        ] {
+            assert_eq!(policy(&method, path, false), Access::Required);
+            assert!(business_allowed(path));
+            assert!(!essential(&method, path));
+            assert!(requires_beta(&method, path));
+        }
+        assert!(!business_allowed("/open-api/recruitment/commands"));
+    }
 
     #[test]
     fn notification_templates_require_login_and_consent_without_beta() {

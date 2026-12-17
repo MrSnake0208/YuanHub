@@ -45,6 +45,8 @@ pub enum CascadeStep {
     OperatorRelationships,
     OperatorOrganization,
     StarWorkspace,
+    Recruitment,
+    RecruitmentSync,
     InventoryRevision,
     Stronghold,
     Ledger,

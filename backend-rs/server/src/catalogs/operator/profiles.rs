@@ -333,99 +333,11 @@ impl Catalogs {
     }
     pub(super) async fn recruitment_projection(
         &self,
-        mut owner: Document,
+        owner: Document,
         game: &str,
         id: &str,
         tx: &mut Tx,
     ) -> Result<Value> {
-        let Some(archive) = self
-            .rows("recruitment_archives")
-            .find_one(owner.clone())
-            .projection(doc! {"gameSnapshot":1,"temporaryAgents":1})
-            .session(&mut *tx)
-            .await
-            .map_err(mongo)?
-            .map(read)
-            .transpose()?
-            .filter(|x| x["game_snapshot"] == game)
-        else {
-            return Ok(Value::Null);
-        };
-        owner.extend(doc!{"deletedAt":Bson::Null,"acquiredDate":{"$ne":Bson::Null},"poolSnapshot.game":game});
-        let mut cur = self
-            .rows("recruitment_events")
-            .find(owner)
-            .sort(doc! {"acquiredDate":1,"sortOrder":1})
-            .projection(doc! {"acquiredDate":1,"agentSnapshot.agentId":1,"poolSnapshot":1})
-            .session(&mut *tx)
-            .await
-            .map_err(mongo)?;
-        let mut pools = HashMap::new();
-        while let Some(d) = cur.next(&mut *tx).await {
-            let event = read(d.map_err(mongo)?)?;
-            let pool = &event["pool_snapshot"];
-            let agent = event["agent_snapshot"]["agent_id"]
-                .as_str()
-                .ok_or_else(storage)?;
-            let latest = if let Some(k) = pool["catalog_pool_id"].as_str() {
-                if !pools.contains_key(k) {
-                    let row = self
-                        .rows("recruitment_catalog")
-                        .find_one(doc! {"_id":k,"game":game})
-                        .projection(doc! {"upAgents":1})
-                        .session(&mut *tx)
-                        .await
-                        .map_err(mongo)?
-                        .map(read)
-                        .transpose()?
-                        .unwrap_or_default();
-                    pools.insert(k.to_owned(), row);
-                }
-                &pools[k]
-            } else {
-                &Value::Null
-            };
-            if recruitment_id(agent, pool, latest, &archive) == id {
-                let date = super::super::journal::local_day(&event["acquired_date"])?;
-                return Ok(json!({"date":date,"pool_name":pool["name"]}));
-            }
-        }
-        Ok(Value::Null)
+        self.first_recruitment_in(owner, game, id, tx).await
     }
-}
-fn recruitment_id<'a>(
-    agent: &'a str,
-    pool: &'a Value,
-    latest: &'a Value,
-    archive: &'a Value,
-) -> &'a str {
-    let slots = if latest.is_null() {
-        &pool["up_agents"]
-    } else {
-        &latest["up_agents"]
-    };
-    let mapped = if !latest.is_null() && pool["allow_custom_up"] == true {
-        array(&pool["up_agent_ids"]).iter().map(s).find(|wish| {
-            array(slots)
-                .iter()
-                .find(|v| v["operator_id"] == *wish)
-                .and_then(|v| v["id"].as_str())
-                .unwrap_or(wish)
-                == agent
-        })
-    } else {
-        array(slots)
-            .iter()
-            .find(|v| v["id"] == agent)
-            .and_then(|v| v["operator_id"].as_str())
-    };
-    mapped
-        .or_else(|| {
-            array(&archive["temporary_agents"])
-                .iter()
-                .rev()
-                .find(|v| v["agent_id"] == agent)
-                .and_then(|v| v["mapped_agent_id"].as_str())
-        })
-        .unwrap_or(agent)
 }

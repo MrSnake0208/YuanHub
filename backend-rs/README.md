@@ -100,8 +100,14 @@
 ### 据点、年度回顾和本地示例
 
 - 本人可通过 GET、PUT /v1/stronghold?account_id=… 读取和按修订号替换据点记录。提交后发送 stronghold 事件。新增删除步骤尚未启用整账号删除，仍返回 503。
-- GET /v1/year-review?account_id=…&year=… 只对通过内测检查的超级管理员开放，仅查询本人账号。按上海自然年统计，当前支持旅程、记录志、密探、白金币、盘点余额与心纸。出金和抽数分区返回 unavailable。
+- GET /v1/year-review?account_id=…&year=… 只对通过内测检查的超级管理员开放，仅查询本人账号。按上海自然年统计，支持旅程、记录志、密探、白金币、盘点余额、心纸、出金和抽数。常驻池按批次创建日或单条获得日归年，单条未填日期按创建日归年。限时池按开池日归年。
 - 仅 local 且非 prod 注册匿名 GET、POST /demo 和 GET /demo/{id}，读写 MaaBackend.demo。示例创建和据点提交的 JSON 上限为 1 MiB。详见[迁移账本](MIGRATION.md)第十三轮。
+
+## 招募档案
+
+- GET /v1/recruitment/catalog?game=… 公开，支持弱 ETag。个人路径需要登录和内测资格。GET /v1/recruitment/{archive,events,batches,export} 传 account_id。翻页须保持筛选、顺序和档案版本一致。
+- POST /v1/recruitment/commands 传 account_id、expected_revision、request_id、operation 和 data。提交结果不明时保持原请求重试。已启用且可见的卡池可以提前记录。目录和旧授权分别由 /v1/admin/recruitment-catalog 与 /v1/admin/recruitment-access 管理。
+- 写入 JSON 上限 16 MiB。导出包含删除记录，事件与批次各最多 20000 条，完整备份最多 5 MiB。档案导入、同步配对、确认和撤销尚未开放，账号删除仍返回 503。范围见[迁移账本](MIGRATION.md)第二十二轮。
 
 ## 站内库存
 

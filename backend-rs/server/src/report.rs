@@ -35,7 +35,7 @@ fn admin_error(e: yuanhub_application::admin::Error) -> Error {
 
 pub struct Directory {
     admin: Arc<MongoAdmin>,
-    users: Collection<Document>,
+    pub(crate) users: Collection<Document>,
 }
 impl Directory {
     pub async fn new(admin: Arc<MongoAdmin>,maa: &mongodb::Database,auto: bool) -> std::result::Result<Self,&'static str> {

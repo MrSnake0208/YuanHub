@@ -26,3 +26,4 @@ pub mod demo;
 pub mod inventory;
 pub mod operator;
 pub mod star;
+pub mod recruitment;

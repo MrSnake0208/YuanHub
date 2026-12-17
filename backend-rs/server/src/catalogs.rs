@@ -10,6 +10,7 @@ use uuid::Uuid;
 use yuanhub_application::catalogs::{Op::*, *};
 mod stronghold;
 mod star;
+mod recruitment;
 mod inventory;
 mod operator;
 pub use operator::panels::Panels;
@@ -54,6 +55,7 @@ pub struct Catalogs {
     db: Database,
     max: i64,
     public_levels: crate::cache::Cache<Vec<Value>>,
+    public_recruitment: crate::cache::Cache<Value>,
     public_ledger: crate::cache::Cache<Value>,
 }
 fn owner_filter(user: &str, account: &str) -> Document {
@@ -96,9 +98,18 @@ impl Catalogs {
             db,
             max,
             public_levels: crate::cache::Cache::new(ttl, 1),
+            public_recruitment: crate::cache::Cache::new(ttl, 2),
             public_ledger: crate::cache::Cache::new(ttl, 1),
         };
         for (table, name, keys, unique, conditional) in [
+            ("recruitment_archives","idx_recruitment_owner",doc!{"userId":1,"accountId":1},true,true),
+            ("recruitment_events","idx_recruitment_event_unique",doc!{"userId":1,"accountId":1,"eventId":1},true,true),
+            ("recruitment_events","idx_recruitment_event_page",doc!{"userId":1,"accountId":1,"deletedAt":1,"sortOrder":-1,"eventId":-1},false,true),
+            ("recruitment_events","idx_recruitment_pool_page",doc!{"userId":1,"accountId":1,"poolId":1,"deletedAt":1,"sortOrder":-1,"eventId":-1},false,true),
+            ("recruitment_events","idx_recruitment_batch_events",doc!{"userId":1,"accountId":1,"batchId":1},false,true),
+            ("recruitment_batches","idx_recruitment_batch_unique",doc!{"userId":1,"accountId":1,"batchId":1},true,true),
+            ("recruitment_batches","idx_recruitment_batch_page",doc!{"userId":1,"accountId":1,"deletedAt":1,"createdAt":-1,"batchId":-1},false,true),
+            ("recruitment_requests","idx_recruitment_request_unique",doc!{"userId":1,"accountId":1,"requestId":1},true,true),
             (STRONGHOLD, "stronghold_record_owner", doc! {"userId":1,"accountId":1}, true, true),
             (
                 "activity_calendar_suggestions",
@@ -529,6 +540,9 @@ impl OwnedRecords for Catalogs {
             CascadeStep::OperatorOrganization => &[operator::ORGANIZATION],
             CascadeStep::StarReceipts => &[star::COMPLETION, star::SYNCS, star::PENDING],
             CascadeStep::StarWorkspace => &[star::WEAR, star::STATE, star::POINTS],
+            CascadeStep::Recruitment => &["recruitment_archives","recruitment_events","recruitment_batches","recruitment_requests"],
+            CascadeStep::RecruitmentSync => return crate::account::clear_recruitment_sync(
+                &self.db, tx, owner_filter(user, account)).await.map_err(|_| storage()),
             CascadeStep::InventoryRevision => &[inventory::REV],
             CascadeStep::Stronghold => &[STRONGHOLD],
             CascadeStep::Ledger => &[PLAN, PURCHASE],

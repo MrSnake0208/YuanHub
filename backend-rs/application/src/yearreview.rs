@@ -21,7 +21,7 @@ pub trait Store: Send + Sync {
 pub trait Statistics: Send + Sync {
     async fn operators(&self, s: &Scope<'_>) -> Read<Value>;
     async fn hearts(&self, s: &Scope<'_>) -> Read<Value>;
-    async fn draws(&self, s: &Scope<'_>) -> Read<(Value, Value)>;
+    async fn draws(&self, s: &Scope<'_>) -> Read<(Value, Read<Value>)>;
 }
 fn section(name: &str, result: Read<Value>) -> Value {
     match result {
@@ -75,7 +75,7 @@ pub async fn review(
     result["inventory"] = section("inventory", store.snapshot(&s).await);
     result["hearts"] = section("hearts", stats.hearts(&s).await);
     let (recruitment, pulls) = match stats.draws(&s).await {
-        Ok((r, p)) => (Ok(r), Ok(p)),
+        Ok((r, p)) => (Ok(r), p),
         Err(_) => (Err(Unavailable), Err(Unavailable)),
     };
     result["recruitment"] = section("recruitment", recruitment);

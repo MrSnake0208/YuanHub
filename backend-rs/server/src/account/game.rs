@@ -102,29 +102,34 @@ impl Session {
         for name in ["operator_relationships", "recruitment_archives", "recruitment_requests"] {
             self.rows(name).delete_many(q.clone()).session(&mut self.session).await.map_err(write)?;
         }
-        let mut pairs = self.rows("recruitment_sync_pairs").find(q.clone()).projection(doc!{"_id":1})
-            .limit(33).session(&mut self.session).await.map_err(write)?;
-        let mut ids = vec![];
-        while let Some(pair) = pairs.next(&mut self.session).await {
-            let pair = pair.map_err(write)?;
-            let id = pair.get_str("_id").map_err(storage)?;
-            if ids.len() >= 32 || id.is_empty() || ObjectId::parse_str(id).is_ok() { return Err(STORAGE); }
-            ids.push(id.to_owned());
-        }
-        if !ids.is_empty() {
-            for name in ["recruitment_sync_bases", "recruitment_sync_results"] {
-                self.rows(name).delete_many(doc!{"pairId":{"$in":&ids},"$expr":{"$eq":[{"$type":"$pairId"},"string"]}})
-                    .session(&mut self.session).await.map_err(write)?;
-            }
-        }
-        for name in ["recruitment_sync_previews", "recruitment_sync_receipts", "recruitment_sync_batches",
-            "recruitment_sync_pairs"] {
-            self.rows(name).delete_many(q.clone()).session(&mut self.session).await.map_err(write)?;
-        }
+        clear_recruitment_sync(&self.db, &mut self.session, q.clone()).await?;
         for name in ["achievement_archives", "bond_archives"] {
             self.rows(name).delete_many(q.clone()).session(&mut self.session).await.map_err(write)?;
             yuanhub_application::catalogs::journal::clear_previews(name, &row.user, &row.account);
         }
         Ok(())
     }
+}
+
+pub(crate) async fn clear_recruitment_sync(db: &Database, tx: &mut ClientSession, q: Document) -> Result<()> {
+    let mut pairs = db.collection::<Document>("recruitment_sync_pairs").find(q.clone()).projection(doc!{"_id":1})
+        .limit(33).session(&mut *tx).await.map_err(write)?;
+    let mut ids = vec![];
+    while let Some(pair) = pairs.next(&mut *tx).await {
+        let pair = pair.map_err(write)?;
+        let id = pair.get_str("_id").map_err(storage)?;
+        if ids.len() >= 32 || id.is_empty() || ObjectId::parse_str(id).is_ok() { return Err(STORAGE); }
+        ids.push(id.to_owned());
+    }
+    if !ids.is_empty() {
+        for name in ["recruitment_sync_bases", "recruitment_sync_results"] {
+            db.collection::<Document>(name).delete_many(doc!{"pairId":{"$in":&ids},"$expr":{"$eq":[{"$type":"$pairId"},"string"]}})
+                .session(&mut *tx).await.map_err(write)?;
+        }
+    }
+    for name in ["recruitment_sync_previews", "recruitment_sync_receipts", "recruitment_sync_batches",
+        "recruitment_sync_pairs"] {
+        db.collection::<Document>(name).delete_many(q.clone()).session(&mut *tx).await.map_err(write)?;
+    }
+    Ok(())
 }

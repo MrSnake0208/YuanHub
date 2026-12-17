@@ -48,8 +48,8 @@ impl Statistics for Catalogs {
                 .collect(),
         ))
     }
-    async fn draws(&self, _: &Scope<'_>) -> Read<(Value, Value)> {
-        Err(Unavailable)
+    async fn draws(&self, s: &Scope<'_>) -> Read<(Value, Read<Value>)> {
+        self.annual_draws(s).await
     }
 }
 fn unavailable<T>(_: T) -> Unavailable {

@@ -16,6 +16,7 @@ mod preferences;
 mod catalogs;
 mod inventory;
 mod star;
+mod recruitment;
 mod operator;
 mod changelog;
 mod post;
@@ -54,6 +55,7 @@ pub struct HttpOptions {
 pub struct Content {
     pub operator: Arc<dyn yuanhub_application::operator::Store>,
     pub star: Arc<dyn yuanhub_application::star::Store>,
+    pub recruitment: Arc<dyn yuanhub_application::recruitment::Store>,
     pub inventory: Arc<dyn yuanhub_application::inventory::Store>,
     pub demo: Option<Arc<dyn yuanhub_application::demo::Store>>,
     pub stronghold: Arc<dyn yuanhub_application::stronghold::Store>,
@@ -90,6 +92,7 @@ pub fn router(app: Arc<System>, service: Arc<Service>, beta: Arc<yuanhub_applica
         .merge(consent::routes(service))
         .merge(operator::routes((content.operator, beta.authorization.clone())))
         .merge(star::routes((content.star, accounts.clone())))
+        .merge(recruitment::routes((content.recruitment, beta.authorization.clone())))
         .merge(inventory::routes((content.inventory, beta.authorization.clone())))
         .merge(catalogs::routes(content.catalogs, beta.authorization.clone()))
         .merge(admin::routes(beta.authorization.clone()))

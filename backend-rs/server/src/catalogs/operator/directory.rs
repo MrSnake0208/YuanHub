@@ -290,6 +290,7 @@ impl Catalogs {
                 result.is_ok().then(|| s(&version).to_owned());
         }
         self.operators.public.invalidate(None);
+        self.public_recruitment.invalidate(None);
         result.map_err(mongo)?;
         if c.op == Delete {
             for i in IMAGES {
