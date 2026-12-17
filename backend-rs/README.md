@@ -1,6 +1,6 @@
 # YuanHub Rust 后端
 
-本目录独立使用 Rust 2024 workspace 和 Cargo.lock。Kotlin 仍是线上实现。当前包含系统入口、用户、文档、账号选择、管理权限、内测、站内通知、子账号与分享管理，状态及差异见 [迁移账本](MIGRATION.md)。尚不可用于部署。
+本目录独立使用 Rust 2024 workspace 和 Cargo.lock。Kotlin 仍是线上实现。当前包含系统入口、用户、文档、账号选择、管理权限、内测、站内通知、子账号与分享管理、导航和首页偏好、更新日志与示例帖子，状态及差异见 [迁移账本](MIGRATION.md)。尚不可用于部署。
 
 | crate | 职责 |
 |---|---|
@@ -52,3 +52,10 @@
 ## 验证边界
 
 单测覆盖 JWT、刷新重试窗口、BSON 类型、安全规则、配置覆盖顺序、能力策略、分享代次、版本格式和跨日、发布凭据、响应字节和错误状态。单测不启动服务，不访问 Mongo、Redis 或运行目录的状态文件。HTTP 联调、数据库互读和整体切换前比对须另行授权。
+
+## 偏好、更新日志和示例帖子
+
+- 登录后按 desktop 或 mobile 读取、保存 /v1/nav/preferences/{mode} 和 /v1/today/preferences/{mode}。PUT 上限 4 KiB，首次 expected_version 为 0，冲突时重新读取。
+- GET /v1/changelog 默认读取第一页 10 条。管理接口 /v1/admin/changelog 分开校验编辑和审核权限。含图片的正文写入与含图发布等待媒体适配器，当前拒绝。
+- POST /v1/release/changelog-draft 只建草稿。X-Release-Changelog 单独匹配环境变量 YUANHUB_CHANGELOG_DRAFT_TOKEN，留空返回 404。按版本幂等，不接入发布脚本。
+- /hub/post 依赖 samplePosts 和 crossUserVisibility。GET 公开，POST 需要登录。作者只返回用户标识及用户名。

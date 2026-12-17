@@ -88,7 +88,7 @@ async fn main() -> Result<(), &'static str> {
     let beta_store = MongoBeta::new(admin.clone(), campaign, config.parse("share.perf.beta-cache-ttl-seconds")?,
         auto, store.clone())?;
     let notifications = Arc::new(notification::Service { store, feedback: Arc::new(NoFeedback), events });
-    let beta = Arc::new(beta::Service::new(Arc::new(Authorization::new(admin)), Arc::new(beta_store)));
+    let beta = Arc::new(beta::Service::new(Arc::new(Authorization::new(admin.clone())), Arc::new(beta_store)));
     let hub = Arc::new(yuanhub_server::account::Hub::new(&stores.hub, auto).await?);
     let accounts = Arc::new(yuanhub_application::account::Service {
         store: hub.clone(), today: hub, users: service.clone(), beta: beta.clone(), system: app.clone(),
@@ -98,7 +98,19 @@ async fn main() -> Result<(), &'static str> {
             [config.get("share.info.public-base-url").into(), config.get("share.info.domain").into()],
             app.features.release.full_revision.clone()),
     });
-    let routes = yuanhub_api::router(app.clone(), service, beta, notifications, accounts, options)
+    let content = yuanhub_api::Content {
+        preferences: Arc::new(yuanhub_server::preferences::Preferences(stores.hub.clone())),
+        posts: Arc::new(yuanhub_application::post::Service::new(
+            Arc::new(yuanhub_server::post::Posts::new(&stores, auto).await?), &app.features)),
+        changelog: Arc::new(yuanhub_application::changelog::Service {
+            store: Arc::new(yuanhub_server::changelog::Changelog::new(admin, auto).await?),
+            auth: beta.authorization.clone(),
+            media: Arc::new(yuanhub_server::changelog::PendingMedia),
+            token: env.get("YUANHUB_CHANGELOG_DRAFT_TOKEN").filter(|s| !s.trim().is_empty())
+                .cloned().map(ReleaseToken::new),
+        }),
+    };
+    let routes = yuanhub_api::router(app.clone(), service, beta, notifications, accounts, content, options)
         .map_err(|_| "invalid HTTP configuration")?;
     let listener = TcpListener::bind(("localhost", port)).await.map_err(|_| "cannot bind HTTP port")?;
     tracing::info!(port, "listening locally");

@@ -18,3 +18,4 @@ utoipa.workspace = true
 url.workspace = true
 tokio.workspace = true
 futures-util.workspace = true
+mime = "0.3"

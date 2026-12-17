@@ -19,7 +19,7 @@ const CHOICES: &str = "yuanhub_choices";
 pub(crate) fn date(t: Time) -> DateTime { DateTime::from_millis(t.timestamp_millis()) }
 pub(crate) fn storage<E>(_: E) -> Error { Error::Storage }
 
-fn code(e: &MongoError) -> Option<i32> {
+pub(crate) fn code(e: &MongoError) -> Option<i32> {
     match e.kind.as_ref() {
         ErrorKind::Write(WriteFailure::WriteError(w)) => Some(w.code),
         ErrorKind::Command(c) => Some(c.code),

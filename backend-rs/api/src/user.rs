@@ -222,7 +222,7 @@ async fn rename(State(app): State<App>, p: Authenticated, input: Body) -> Unit {
     Ok(Json(ApiResult::unit()))
 }
 
-fn parameter(query: &RawQuery, key: &str) -> Option<String> {
+pub(crate) fn parameter(query: &RawQuery, key: &str) -> Option<String> {
     let pairs = url::form_urlencoded::parse(query.0.as_deref()?.as_bytes());
     let mut values = pairs.filter(|(k, _)| k == key).map(|(_, v)| v.into_owned());
     let mut joined = values.next()?;

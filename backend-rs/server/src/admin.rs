@@ -124,11 +124,15 @@ impl MongoAdmin {
         self.collection("feedback_access_grants").find_one(doc! { "_id": user_id(user) }).session(session).await
     }
 
-    async fn replace_in(&self, session: &mut ClientSession, actor: &str, target: &str, values: &[String]) -> Result<RoleUser> {
-        let actor_roles = if self.active(actor).await? {
+    pub(crate) async fn active_transaction_roles(&self, session: &mut ClientSession, actor: &str) -> Result<Names> {
+        Ok(if self.active(actor).await? {
             self.transaction_roles(session, actor).await.map_err(storage)?.map(binding).transpose()?
                 .map(|b| b.roles).unwrap_or_default()
-        } else { Names::new() };
+        } else { Names::new() })
+    }
+
+    async fn replace_in(&self, session: &mut ClientSession, actor: &str, target: &str, values: &[String]) -> Result<RoleUser> {
+        let actor_roles = self.active_transaction_roles(session, actor).await?;
         Permission::Roles.require(&actor_roles)?;
         let roles = parse_roles(values)?;
         let (name, active) = self.user(target).await?

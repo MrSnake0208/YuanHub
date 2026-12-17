@@ -15,3 +15,6 @@ pub mod notification;
 
 pub mod account;
 pub mod sharing;
+pub mod preferences;
+pub mod changelog;
+pub mod post;

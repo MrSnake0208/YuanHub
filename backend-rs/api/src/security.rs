@@ -158,6 +158,12 @@ fn business_allowed(route: &str) -> bool {
         | "/v1/beta/status" | "/v1/beta/me" | "/v1/beta/join" | "/v1/beta/waitlist" | "/v1/beta/test-reset"
         | "/v1/notifications" | "/v1/notifications/unread-count" | "/v1/notifications/events"
         | "/v1/notifications/{id}/read" | "/v1/notifications/read-all"
+        | "/v1/nav/preferences/{mode}" | "/v1/today/preferences/{mode}"
+        | "/hub/post" | "/hub/post/{id}" | "/hub/post/user/{userId}"
+        | "/v1/changelog" | "/v1/release/changelog-draft" | "/v1/admin/changelog"
+        | "/v1/admin/changelog/{id}/draft" | "/v1/admin/changelog/{id}/submit"
+        | "/v1/admin/changelog/{id}/approve" | "/v1/admin/changelog/{id}/reject"
+        | "/v1/admin/changelog/{id}/withdraw"
         | "/v1/accounts" | "/v1/accounts/{accountId}" | "/v1/accounts/{accountId}/events"
         | "/v1/accounts/{accountId}/game-check" | "/v1/accounts/{accountId}/game"
         | "/v1/accounts/{accountId}/daily-zhuyu-preference" | "/v1/accounts/{accountId}/today-summary"
@@ -329,7 +335,8 @@ pub(crate) async fn intercept(State(chain): State<Security>, mut req: Request, n
     let private = form || matches!(route, "/user/register" | "/user/sendRegistrationToken");
     let profiles = matches!(route, "/user/info" | "/user/search"
         | "/v1/accounts/{accountId}/game" | "/v1/accounts/{accountId}/game-check")
-        || subtree(route, "/v1/accounts/share") || subtree(route, "/user/share-revocation");
+        || subtree(route, "/v1/accounts/share") || subtree(route, "/user/share-revocation")
+        || subtree(route, "/hub/post");
     // -120 precedes restricted permissions (-110), beta (-100) and the fixed-window counters.
     let checked = if private && req.uri().query().is_some() { Err(Error::Missing) }
         else { consent(&chain.service, route, &mut req).await };

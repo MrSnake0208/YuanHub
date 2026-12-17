@@ -8,3 +8,5 @@ pub mod beta;
 pub mod notification;
 
 pub mod account;
+pub mod preferences;
+pub mod changelog;
