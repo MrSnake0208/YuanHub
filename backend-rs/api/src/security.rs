@@ -144,6 +144,7 @@ pub(crate) async fn filter(State(chain): State<Security>, mut req: Request, next
     }
     let route = req.extensions().get::<MatchedPath>().map(MatchedPath::as_str);
     if public && let Some(route) = route && !acceptable(&req, route) {
+        if route == "/error" { return StatusCode::INTERNAL_SERVER_ERROR.into_response(); }
         let mut response = StatusCode::NOT_ACCEPTABLE.into_response();
         // Controllers without a produces condition set these before conversion fails.
         match route {
@@ -172,7 +173,7 @@ fn acceptable(req: &Request, route: &str) -> bool {
         "/v1/operator/share/view" | "/v1/star/share/view" | "/user/registration/result"
             if req.method() == Method::POST => "application/json",
         _ if req.method() == Method::POST => return true,
-        "/" | "/version" | "/ready" | "/demo" | "/demo/{id}" | "/user/info" | "/user/open-api/permissions"
+        "/" | "/error" | "/version" | "/ready" | "/demo" | "/demo/{id}" | "/user/info" | "/user/open-api/permissions"
         | "/v3/api-docs" | "/v1/beta/status" | "/v1/public/config" | "/v1/public/documents"
         | "/v1/public/documents/{kind}/versions/{id}" | "/v1/inventory/catalog" | "/v1/operator/catalog"
         | "/v1/recruitment/catalog" | "/v1/level/catalog" | "/v1/level/catalog/{levelKey}"
@@ -332,7 +333,12 @@ fn business_allowed(route: &str) -> bool {
         | "/documents/S" | "/documents/P" | "/documents/S/versions/{id}" | "/documents/P/versions/{id}")
 }
 
+fn public_catalog_head(method: &Method, route: &str) -> bool {
+    method == Method::HEAD && matches!(route, "/v1/inventory/catalog" | "/v1/operator/catalog")
+}
+
 fn essential(method: &Method, route: &str) -> bool {
+    if public_catalog_head(method, route) { return true; }
     matches!((method.as_str(), route),
         ("GET", "/version" | "/v1/public/config" | "/user/choices" | "/user/open-api/tokens"
             | "/user/open-api/permissions" | "/user/operator-match/connections" | "/user/integration-tokens"
@@ -437,7 +443,7 @@ fn restricted(route: &str) -> Option<Restricted> {
 }
 
 fn requires_beta(method: &Method, route: &str) -> bool {
-    if method == Method::OPTIONS { return false; }
+    if method == Method::OPTIONS || public_catalog_head(method, route) { return false; }
     if method == Method::GET && (matches!(route, "/v1/inventory/catalog" | "/v1/operator/catalog"
         | "/v1/recruitment/catalog" | "/v1/achievements/catalog" | "/v1/redeem-codes")
         || matches!(route.split('/').collect::<Vec<_>>().as_slice(),
@@ -534,7 +540,8 @@ pub(crate) async fn intercept(State(chain): State<Security>, mut req: Request, n
     let checked = if private && req.uri().query().is_some() { Err(Error::Missing) }
         else { consent(&chain.service, route, &mut req).await };
     let add_profile = profiles && checked.is_ok();
-    let gated = checked.is_ok() && (restricted(route).is_some() || requires_beta(req.method(), route));
+    let no_store = checked.is_ok() && (restricted(route).is_some() || requires_beta(req.method(), route)
+        || public_catalog_head(req.method(), route));
     let recruitment_head = route == "/v1/recruitment/catalog" && req.method() == Method::HEAD;
     let mut response = match checked {
         Err(e) => ApiError::from(e).into_response(),
@@ -544,11 +551,11 @@ pub(crate) async fn intercept(State(chain): State<Security>, mut req: Request, n
     if recruitment_head {
         headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
     }
-    if gated && (route != "/v1/accounts/{accountId}/events" || !headers.contains_key(header::CACHE_CONTROL)) {
+    if no_store && (route != "/v1/accounts/{accountId}/events" || !headers.contains_key(header::CACHE_CONTROL)) {
         headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     }
     if private {
-        if route == "/user/registration/result" {
+        if matches!(route, "/user/registration/result" | "/user/choices/decisions") {
             headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, no-store"));
         } else {
             headers.entry(header::CACHE_CONTROL).or_insert(HeaderValue::from_static("private, no-store"));

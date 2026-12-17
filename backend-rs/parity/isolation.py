@@ -3,6 +3,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import socket
 import socketserver
@@ -28,9 +29,11 @@ def clean_env(directory):
                 TMPDIR=str(directory), MONGOSH_DISABLE_TELEMETRY="1")
 
 
-def mongo(directory, run, action, share=""):
+def mongo(directory, run, action, share="", auth=None):
     env = dict(clean_env(directory), PARITY_RUN=run, PARITY_ACTION=action, PARITY_SHARE=share,
                PARITY_RESOURCES=str(RESOURCES), PARITY_ICON=base64.b64encode(ICON).decode())
+    if auth:
+        env["PARITY_AUTH"] = json.dumps(auth)
     result = subprocess.run(["mongosh", "--quiet", "--norc",
                              f"mongodb://{HOST}:27017/admin?directConnection=true&serverSelectionTimeoutMS=4000",
                              "--file", HERE / "fixtures.js"], env=env, capture_output=True,
@@ -41,7 +44,7 @@ def mongo(directory, run, action, share=""):
 
 
 def redis(number, *args):
-    if not 1 <= number <= 15:
+    if not 1 <= number <= 12:
         raise ValueError("Redis DB out of range")
     return int(subprocess.check_output(["redis-cli", "-h", HOST, "-n", str(number), "--raw", *args],
                                        env={"PATH": os.environ["PATH"]}, timeout=5))
@@ -49,7 +52,7 @@ def redis(number, *args):
 
 def select_empty():
     chosen = []
-    for number in (14, *range(12, 0, -1)):
+    for number in range(12, 0, -1):
         if redis(number, "DBSIZE") == 0:
             chosen.append(number)
             if len(chosen) == 2:
@@ -113,29 +116,42 @@ class Cache(socketserver.ThreadingTCPServer):
     daemon_threads = True
 
     def __init__(self, run, number):
+        if not 1 <= number <= 12 or not re.fullmatch("[0-9a-f]{24}", run):
+            raise ValueError("invalid isolated Redis target")
         super().__init__((HOST, 0), Relay)
         self.number = number
         self.db = str(number).encode()
         self.prefix = f"parity:{run}:".encode()
         self.keys = set()
+        self.events = []
         self.rejected = False
         threading.Thread(target=self.serve_forever, daemon=True).start()
 
     def isolate(self, args):
         command = args[0].upper()
         if command in (b"PING", b"HELLO", b"QUIT", b"INFO") or (
-            command == b"CLIENT" and args[1].upper() in (b"SETINFO", b"SETNAME")
+            command == b"CLIENT" and len(args) >= 2 and args[1].upper() in (b"SETINFO", b"SETNAME")
         ) or (command == b"SELECT" and args[1:] == [self.db]):
             return
-        if command == b"SCRIPT" and args[1].upper() == b"LOAD" and args[2:] == [SCRIPT]:
+        if command == b"SCRIPT" and len(args) == 3 and args[1].upper() == b"LOAD" and args[2] == SCRIPT:
             return
+        # Sessions and JWT generations live in Mongo. Login uses the same one-key
+        # window script for both counters, then TTL on overflow or DEL on success.
         if (command in (b"EVAL", b"EVALSHA") and len(args) == 5 and args[2] == b"1"
                 and args[1] == (SCRIPT if command == b"EVAL" else DIGEST)
-                and args[3].startswith(b"access-limit:")):
-            self.keys.add(args[3])
-            args[3] = self.prefix + args[3]
-            return
-        raise ValueError()
+                and args[4].isdigit()):
+            index = 3
+        elif command in (b"TTL", b"PTTL", b"DEL") and len(args) == 2:
+            index = 1
+        else:
+            raise ValueError()
+        key = args[index]
+        if not (index == 3 and key.startswith(b"access-limit:") or
+                re.fullmatch(b"auth-attempt:login:[a-f0-9]{64}", key)):
+            raise ValueError()
+        self.keys.add(key)
+        self.events.append((command, key, args[4] if index == 3 else None))
+        args[index] = self.prefix + key
 
     def cleanup(self):
         self.shutdown()

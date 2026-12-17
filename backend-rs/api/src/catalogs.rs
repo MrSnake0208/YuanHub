@@ -336,6 +336,11 @@ async fn handle(
     };
     let mut query = HashMap::<String, String>::new();
     for (k, v) in url::form_urlencoded::parse(req.uri().query().unwrap_or_default().as_bytes()) {
+        // Spring binds a repeated scalar Boolean from the first array element.
+        if op == Levels && matches!(k.as_ref(), "include_archived" | "open_only") {
+            query.entry(k.into_owned()).or_insert_with(|| v.into_owned());
+            continue;
+        }
         query
             .entry(k.into_owned())
             .and_modify(|x| {

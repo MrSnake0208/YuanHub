@@ -1,5 +1,6 @@
 """Run from any directory after bootJar and cargo build --release."""
 import base64
+import argparse
 import json
 from http.client import HTTPException
 import secrets
@@ -12,6 +13,7 @@ from pathlib import Path
 
 from isolation import Cache, HERE, HOST, TARGET, launch, mongo, prepare_jar, redis, select_empty, stop
 from replay import replay, send
+from auth import Auth
 
 
 def reserve():
@@ -48,7 +50,7 @@ def ready(root, children, ports):
     raise RuntimeError("readiness timeout")
 
 
-def report(run, summary, rows, complete):
+def report(run, summary, rows, complete, auth):
     folder = HERE / "reports"
     folder.mkdir(exist_ok=True)
     bad = [r for r in rows if r[-1]]
@@ -56,8 +58,9 @@ def report(run, summary, rows, complete):
     failed = {r[0] for r in bad}
     byte_only = sum(delta == ["bytes"] for _, _, _, delta in bad)
     summary.append(f"整条路由一致 {len(routes - failed)}/{len(routes)}，仅原始字节不同 {byte_only} 个请求。")
+    metric = "归一并核对后通过" if auth else "按报告口径一致"
     summary += [f"回放{'结束' if complete else '中断'}，{len(routes)} 条路由，"
-                f"{len(rows)} 个请求，严格一致 {len(rows)-len(bad)}，差异 {len(bad)}。",
+                f"{len(rows)} 个请求，{metric} {len(rows)-len(bad)}，差异 {len(bad)}。",
                 "按 Kotlin / Rust 顺序。bytes 单独出现表示仅字节不同。",
                 "|路由 ID|场景|变体|差异|", "|---|---|---|---|"]
     with (folder / f"{run}.md").open("x") as out:
@@ -68,9 +71,9 @@ def report(run, summary, rows, complete):
     print(*summary[:-2], sep="\n")
 
 
-def main(root):
-    suite = json.loads((HERE / "public.json").read_text())
-    if suite["fixture"] != "public":
+def main(root, name):
+    suite = json.loads((HERE / f"{name}.json").read_text())
+    if suite["fixture"] != name:
         raise ValueError("unknown fixture")
     run = secrets.token_hex(12)
     print(run, "existing", mongo(root, run, "list"), flush=True)
@@ -82,12 +85,19 @@ def main(root):
     env = dict(SHARE_JWT_SECRET=secrets.token_hex(48), YUANHUB_CATALOG_READ_KEY=secrets.token_hex(32),
                YUANHUB_OPENAPI_STORAGE_KEY=base64.b64encode(secrets.token_bytes(32)).decode())
     summary, rows, caches, children = [], [], [], {}
+    auth = Auth(env["SHARE_JWT_SECRET"]) if name == "auth" else None
+    if auth:
+        summary.append("登录与权限。按预期状态、业务码、关键头、正文、Redis 命令顺序及指定存储检查点计。"
+                       "JWT 独立验签后归一，动态时间和随机 ID 按字段核对。")
+    else:
+        summary.append("待 catalog 提交后复比。inventory.icon_link、operator.xinzhiLink 仅忽略 JSON 语义，"
+                       "原始字节仍计。两目录忽略 ETag 值差异，If-None-Match 使用各端自己的标记并要求 304。")
     summary.append(f"Redis Kotlin DB {numbers[0]}，Rust DB {numbers[1]}。")
     complete = False
     errors = []
     try:
         check_interrupt()
-        summary.append("创建 " + ", ".join(mongo(root, run, "seed", share)))
+        summary.append("创建 " + ", ".join(mongo(root, run, "seed", share, auth.fixture if auth else None)))
         check_interrupt()
         if any(mongo(root, run, "compare")):
             raise RuntimeError("Mongo 初始夹具不一致")
@@ -112,9 +122,20 @@ def main(root):
                 delta.append("Redis")
             return delta
 
-        for row in replay(suite, ports, share, env["YUANHUB_CATALOG_READ_KEY"], after_write):
+        cases = (auth.replay(suite, ports, caches, lambda: mongo(root, run, "auth")) if auth else
+                 replay(suite, ports, share, env["YUANHUB_CATALOG_READ_KEY"], after_write))
+        for row in cases:
             rows.append(row)
             check_interrupt()
+        if auth:
+            summary.append(f"归一前 HTTP 严格一致 {auth.raw}/{len(rows)}，核签 {auth.pairs} 对令牌，"
+                           f"BSON 与事务检查点 {auth.checkpoints} 个。")
+            summary.append("Retry-After 秒数（Kotlin / Rust）" + "，".join(
+                f"{case} {'/'.join(map(str, seconds))}" for case, seconds in auth.retries.items()))
+            for route in suite["routes"]:
+                cases = [s["case"] + (f" ×{s['repeat']}" if "repeat" in s else "")
+                         for s in suite["steps"] if s["route"] == route]
+                summary.append(f"`{route}` " + "、".join(cases))
         if any(cache.rejected for cache in caches):
             raise RuntimeError("unexpected Redis command")
         complete = True
@@ -138,7 +159,7 @@ def main(root):
             summary.append("删除 " + ", ".join(mongo(root, run, "drop")))
         except Exception:
             errors.append("Mongo 清理失败")
-        report(run, summary + errors, rows, complete)
+        report(run, summary + errors, rows, complete, auth)
         if errors:
             raise RuntimeError(errors)
     return int(any(row[-1] for row in rows))
@@ -161,6 +182,9 @@ def check_interrupt():
 if __name__ == "__main__":
     for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(sig, interrupt)
+    parser = argparse.ArgumentParser()
+    parser.add_argument("suite", choices=["public", "auth"], default="public", nargs="?")
+    args = parser.parse_args()
     TARGET.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=TARGET) as directory:
-        raise SystemExit(main(Path(directory)))
+        raise SystemExit(main(Path(directory), args.suite))

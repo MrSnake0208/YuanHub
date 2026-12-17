@@ -76,7 +76,9 @@
 
 仅在另行授权的隔离比对轮次使用。先在 backend/ 运行 `./gradlew bootJar`，再在 backend-rs/ 运行 `cargo build --release -p yuanhub-server` 和 `python3 -B parity/run.py`。需要 JDK 21、Python 3、mongosh、redis-cli 和本机 Mongo、Redis。报告在 `parity/reports/<runid>.md`，差异使进程以非零状态退出。详见[双端比对](MIGRATION.md#双端比对)。
 
-公开读取按媒体类型协商响应，普通 OPTIONS 返回允许的方法，预检和未授权响应不附加路由的 Allow。分享使用 private, no-store。静态错误按资源目录内的相对路径提示，账房保留同序条目的查询顺序。管理探针支持 Actuator JSON 与普通 JSON，健康检查仍只返回状态。
+登录与权限比对使用 `python3 -B parity/run.py auth`，另需 htpasswd。运行时生成两个用户与签名材料，核对登录限流、会话、角色、选择和跨账号拒绝。只用本轮随机 Mongo 库和从 Redis DB 1–12 选出的两个空库。登录尝试超限时按 PTTL 向下取整到秒，至少返回 1 秒。
+
+公开读取按媒体类型协商响应，普通 OPTIONS 返回允许的方法，预检和未授权响应不附加路由的 Allow。分享使用 private, no-store。静态错误按资源目录内的相对路径提示，账房保留同序条目的查询顺序。双斜杠路径返回 400，直接 GET /error 返回 500。库存和密探目录的 HEAD 与 GET 同样公开，关卡目录的重复布尔参数取首值。管理探针支持 Actuator JSON 与普通 JSON，启用探针时根健康响应列出 liveness 和 readiness 两组。
 
 ## 验证边界
 

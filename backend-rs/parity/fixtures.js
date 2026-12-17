@@ -13,7 +13,22 @@ function seed(maa, hub) {
     const author = "parity";
     const game = "如鸢";
     const contact = [author, "example.com"].join("@");
-    maa.maa_user.insertOne({_id: author, userName: author, email: contact, password: "!", status: 1, pwdUpdateTime: time});
+    const auth = JSON.parse(process.env.PARITY_AUTH || "null");
+    maa.maa_user.insertOne({_id: author, userName: author, email: contact, password: auth?.hash || "!", status: 1, pwdUpdateTime: time});
+    if (auth) {
+        maa.maa_user.insertOne({_id: "second", userName: "second", email: ["second", "example.com"].join("@"),
+            password: auth.hash, status: 1, pwdUpdateTime: time, followingCount: 2, fansCount: 3});
+        hub.sub_accounts.insertOne({_id: "other", userId: "second", accountId: "other", name: "其他", game,
+            createdAt: time, updatedAt: time});
+        hub.admin_role_bindings.insertMany([author, "second"].map(_id => ({_id, roles: ["SUPER_ADMIN"],
+            grantedAt: time, grantedBy: author, updatedAt: time, updatedBy: author, version: Long(0)})));
+        // Reject the audit insert after a role replacement to exercise transaction rollback.
+        hub.createCollection("admin_audit_logs", {validator: {action: {$ne: "ROLE_REPLACED"}}});
+        hub.login_session.insertMany(auth.sessions.map(({_id, user, current, expires, previous}) => ({
+            _id, user, start: Long(String(previous ?? current)), current: Long(String(current)), expires: new Date(expires),
+            ...(previous ? {previous: Long(String(previous)), acknowledged: true} : {})
+        })));
+    }
     maa.demo.insertOne({_id: "sample", name: "sample", createdAt: time});
     hub.hub_post.insertOne({_id: "sample", userId: author, title: "示例", content: "正文", createdAt: time});
     const audit = {createdBy: author, createdAt: time, updatedBy: author, updatedAt: time, version: Long(1)};
@@ -66,18 +81,35 @@ function snapshot(name) {
     return Object.fromEntries(database.getCollectionNames().sort().filter(c => c !== "parity_owner").map(c =>
         [c, EJSON.stringify(database.getCollection(c).find().sort({_id: 1}).toArray(), {relaxed: false})]));
 }
+function authState(side) {
+    const [maa, hub] = names(side).map(name => db.getSiblingDB(name));
+    const rows = collection => collection.find().sort({_id: 1}).toArray();
+    const sessions = hub.login_session;
+    return EJSON.serialize({
+        sessions: rows(sessions),
+        ttl: sessions.getIndexes().some(i => i.key.expires === 1 && Object.keys(i.key).length === 1 &&
+            Number(i.expireAfterSeconds) === 0),
+        roles: rows(hub.admin_role_bindings), audit: rows(hub.admin_audit_logs),
+        choices: rows(maa.yuanhub_choices), events: rows(maa.yuanhub_choice_events),
+        accounts: rows(hub.sub_accounts), users: rows(maa.maa_user),
+        beta: rows(hub.hub_beta_enrollments),
+    }, {relaxed: false});
+}
 function main() {
     const present = existing();
     const owned = name => db.getSiblingDB(name).parity_owner.findOne({_id: run}) !== null;
     switch (process.env.PARITY_ACTION) {
         case "list":
             if (!db.runCommand({ping: 1}).ok || own.some(name => present.includes(name))) throw Error("preflight");
-            return present;
+            return present.length;
         case "seed":
             if (own.some(name => present.includes(name))) throw Error("collision");
             for (const name of own) db.getSiblingDB(name).parity_owner.insertOne({_id: run});
             for (const side of ["kt", "rs"]) seed(...names(side).map(name => db.getSiblingDB(name)));
             return own;
+        case "auth":
+            if (!own.every(owned)) throw Error("ownership");
+            return ["kt", "rs"].map(authState);
         case "compare":
             if (!own.every(owned)) throw Error("ownership");
             return names("kt").map((name, i) => {

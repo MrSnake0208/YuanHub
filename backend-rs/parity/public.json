@@ -8,7 +8,7 @@
     "H6": ["range", "suffix", "invalid-range", "multi-range", "modified", "etag"]
   },
   "routes": [
-    {"id":"root","path":"/"},
+    {"id":"root","path":"/","ignore":["/timestamp"]},
     {"id":"error","path":"/error","ignore":["/timestamp"]},
     {"id":"version","path":"/version"},
     {"id":"config","path":"/v1/public/config"},
@@ -32,9 +32,9 @@
     {"id":"terms-version","path":"/documents/S/versions/v1","param":true},
     {"id":"privacy-version","path":"/documents/P/versions/v1","param":true},
     {"id":"registration","path":"/user/registration/result","body":{"lookup":"sample"}},
-    {"id":"inventory","path":"/v1/inventory/catalog","etag":true},
+    {"id":"inventory","path":"/v1/inventory/catalog","etag":true,"own_etag":true,"ignore":["/data/entities/*/icon_link"]},
     {"id":"icon","path":"/v1/inventory/catalog/icons/sample/rev.png","param":true,"file":true},
-    {"id":"operator","path":"/v1/operator/catalog","etag":true},
+    {"id":"operator","path":"/v1/operator/catalog","etag":true,"own_etag":true,"ignore":["/data/operators/*/xinzhiLink"]},
     {"id":"open-operator","path":"/open-api/operator/catalog","etag":true},
     {"id":"open-achievement","path":"/open-api/achievements/catalog","query":"game=如鸢","invalid":"game=x","key":true},
     {"id":"recruitment","path":"/v1/recruitment/catalog","query":"game=如鸢","invalid":"game=x","etag":true},

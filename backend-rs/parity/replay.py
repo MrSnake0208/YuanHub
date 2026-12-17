@@ -121,6 +121,17 @@ def first_diff(a, b, path="$"):
         return path
 
 
+def omit(value, parts):
+    if parts[0] == "*" and isinstance(value, list):
+        for item in value:
+            omit(item, parts[1:])
+    elif isinstance(value, dict):
+        if len(parts) == 1:
+            value.pop(parts[0], None)
+        elif parts[0] in value:
+            omit(value[parts[0]], parts[1:])
+
+
 def compare(left, right, ignore):
     (ls, lh, lb), (rs, rh, rb) = left, right
     differences = []
@@ -138,12 +149,7 @@ def compare(left, right, ignore):
         else:
             for root in values:
                 for pointer in ignore:
-                    value = root
-                    parts = pointer.removeprefix("/").split("/")
-                    for part in parts[:-1]:
-                        value = value.get(part, {}) if isinstance(value, dict) else {}
-                    if isinstance(value, dict):
-                        value.pop(parts[-1], None)
+                    omit(root, pointer.removeprefix("/").split("/"))
             delta = first_diff(*values)
             if delta:
                 differences.append("JSON " + delta)
@@ -153,15 +159,19 @@ def compare(left, right, ignore):
 def replay(suite, ports, share, key, after_write):
     groups = {variant: group for group, variants in suite["scenarios"].items() for variant in variants}
     for route in suite["routes"]:
-        etag = None
+        tags = []
         for label, method, path, headers, body in variants(route, share, key):
-            if label in ("etag", "duplicate-header"):
-                if not etag:
-                    raise RuntimeError("Kotlin catalog ETag missing")
-                headers["If-None-Match"] = etag if label == "etag" else ['"absent"', etag]
-            left, right = [send(port, method, path, headers, body) for port in ports]
+            responses = []
+            for side, port in enumerate(ports):
+                if label in ("etag", "duplicate-header"):
+                    tag = tags[side if route.get("own_etag") else 0]
+                    if not tag:
+                        raise RuntimeError("catalog ETag missing")
+                    headers["If-None-Match"] = tag if label == "etag" else ['"absent"', tag]
+                responses.append(send(port, method, path, headers, body))
+            left, right = responses
             if label == "base":
-                etag = left[1]["etag"]
+                tags = [response[1]["etag"] for response in responses]
                 def status(response):
                     http, fields, data = response
                     if data and fields["content-type"].startswith("application/json"):
@@ -171,6 +181,13 @@ def replay(suite, ports, share, key, after_write):
                     return str(http)
                 print(route["id"], status(left), status(right), flush=True)
             delta = compare(left, right, route.get("ignore", suite["ignore"]))
+            if route.get("own_etag"):
+                if "etag" in delta and all(reply[1]["etag"] for reply in responses):
+                    delta.remove("etag")
+                if label in ("etag", "duplicate-header") and any(reply[0] != 304 for reply in responses):
+                    delta.append("conditional GET")
+            if label == "head" and route.get("own_etag") and (right[0] != 200 or right[2]):
+                delta.append("Rust HEAD")
             if route.get("write"):
                 delta.extend(after_write())
             yield route["id"], groups[label], label, delta

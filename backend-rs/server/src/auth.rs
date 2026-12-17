@@ -136,8 +136,9 @@ impl IdentityStore for MongoIdentity {
     async fn check_attempts(&self, action: &str, email: &str) -> Result<()> {
         let key = attempt_key(action, email);
         if self.increment(&key, 120).await? > 16 {
-            let seconds = cmd("TTL").arg(key).query_async::<i64>(&mut self.redis.clone()).await.map_err(storage)?;
-            return Err(Failure::MailLimit(seconds.max(1) as u64));
+            // Spring converts PTTL to whole seconds. Redis TTL rounds to the nearest second.
+            let millis = cmd("PTTL").arg(key).query_async::<i64>(&mut self.redis.clone()).await.map_err(storage)?;
+            return Err(Failure::MailLimit((millis / 1000).max(1) as u64));
         }
         Ok(())
     }

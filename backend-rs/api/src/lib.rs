@@ -124,6 +124,12 @@ pub fn router(app: Arc<System>, service: Arc<Service>, beta: Arc<yuanhub_applica
         })
         .route_layer(middleware::from_fn_with_state(app.clone(), count_version))
         .route_layer(middleware::from_fn_with_state(chain.clone(), security::intercept))
+        // Direct Spring error dispatch has no servlet error attributes.
+        .route("/error", axum::routing::get(|| async {
+            (StatusCode::INTERNAL_SERVER_ERROR, axum::Json(serde_json::json!({
+                "timestamp": error_timestamp(), "status": 999, "error": "None"
+            })))
+        }).options(|| async { StatusCode::OK }))
         .merge(documentation.merge(media::static_routes(content.media))
             .method_not_allowed_fallback(|method: Method| async move {
                 if method == Method::OPTIONS { StatusCode::OK } else { StatusCode::METHOD_NOT_ALLOWED }
@@ -216,7 +222,19 @@ async fn cors(State(origins): State<RegexSet>, req: Request, next: Next) -> Resp
     response
 }
 
+fn error_timestamp() -> String {
+    chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
+}
+
 pub async fn security_headers(req: Request, next: Next) -> Response {
+    // Spring's firewall rejects these before authentication and security header writers.
+    if req.uri().path().contains("//") {
+        return (StatusCode::BAD_REQUEST,
+            [(header::VARY, "Origin, Access-Control-Request-Method, Access-Control-Request-Headers")],
+            axum::Json(serde_json::json!({
+                "timestamp": error_timestamp(), "status": 400, "error": "Bad Request", "path": req.uri().path()
+            }))).into_response();
+    }
     let mut response = next.run(req).await;
     let headers = response.headers_mut();
     headers.append(header::VARY, HeaderValue::from_static("Origin, Access-Control-Request-Method, Access-Control-Request-Headers"));

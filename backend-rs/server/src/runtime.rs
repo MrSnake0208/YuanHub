@@ -104,7 +104,11 @@ fn management(config: &Properties, stores: Stores, stopping: watch::Receiver<boo
     let enabled = config.parse("management.endpoint.health.probes.enabled")?;
     let health = get(move |State(p): State<Arc<Probes>>, uri: axum::http::Uri| async move {
         match uri.path().trim_end_matches('/') {
-            "/actuator/health" => p.check(false).await.into_response(),
+            "/actuator/health" => {
+                let (code, Json(mut body)) = p.check(false).await;
+                if enabled { body["groups"] = serde_json::json!(["liveness", "readiness"]); }
+                (code, Json(body)).into_response()
+            }
             "/actuator/health/liveness" if enabled => status("UP").into_response(),
             "/actuator/health/readiness" if enabled => p.check(true).await.into_response(),
             _ => StatusCode::NOT_FOUND.into_response(),
