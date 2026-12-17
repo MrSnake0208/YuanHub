@@ -1,0 +1,25 @@
+{
+  "fixture":"signatures",
+  "features":{"YUANHUB_FEATURE_PRESET":"full","YUANHUB_FEATURE_ONLINE_SHARE":"structured","YUANHUB_FEATURE_DATA_SYNC":"true"},
+  "documents":[
+    {"kind":"S","id":"v1","generation":1,"summary":"原版","text":"# 旧版\r\n甲 & 乙\n","effective_at":"2024-01-01T00:00:00Z"},
+    {"kind":"P","id":"p1","generation":9007199254740991,"summary":"用途 \"选择\" \\ & 😀","text":"## 说明\n<标签> '引号' & \"双引号\"\r空行\r\n\t\n😀","effective_at":"2024-02-01T00:00:00.120Z","purposes":{"tools":9007199254740991,"feedbackDevice":2,"sharing":3}},
+    {"kind":"S","id":"v2","generation":1,"summary":"换行\n<说明>\t\u001a","text":"# 服务\n## # 二级\n正文\\\t\u001a","effective_at":"2024-03-01T08:00:00.123456789+08:00"},
+    {"kind":"S","id":"gone","generation":2,"summary":"撤回","text":"撤回内容","effective_at":"2024-05-01T00:00:00Z","withdrawn_at":"2024-04-01T00:00:00Z"},
+    {"kind":"S","id":"next","generation":2,"summary":"后续","text":"下一版","effective_at":"2099-01-01T00:00:00Z"}
+  ],
+  "tokens":[
+    {"token":"legacy","owner":"parity","suffix":""},
+    {"token":"unicode","owner":"甲😀","suffix":"乙😀\\\"\n"},
+    {"token":"binary","owner":"second","suffix":"\u0000\t"}
+  ],
+  "tc3":[
+    {"time":1709251199,"body":"{\"Subject\":\"转义\\n😀\",\"Template\":null}"},
+    {"time":1709251200,"body":"{\"Template\":{\"TemplateID\":9007199254740991},\"TriggerType\":1}"}
+  ],
+  "cos":[
+    {"method":"GET","key":"sample/photo.jpg","start":1709251199,"end":1709251200,"headers":{},"query":{"response-content-type":"image/jpeg","response-content-disposition":"inline","response-cache-control":"no-store"}},
+    {"method":"PUT","key":"sample/packet.gz","start":1709251200,"end":1709251500,"headers":{"Content-Type":"application/gzip","Content-Length":"42","Content-MD5":"1B2M2Y8AsgTpgAmY7PhCfg=="},"query":{}},
+    {"method":"PUT","key":"sample/post.png","start":2147483647,"end":2147484547,"headers":{"x-cos-forbid-overwrite":"true","Content-Type":"image/png","Content-Length":"1024"},"query":{}}
+  ]
+}

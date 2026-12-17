@@ -17,7 +17,7 @@ class Confirmed(str):
     """Only an exact, independently checked difference may be non-blocking."""
 
 
-def send(port, method, path, headers, body=None, pause=None):
+def send(port, method, path, headers, body=None, pause=None, *, chunked=False):
     if pause and body is None:
         # A bodyless POST may execute as soon as the headers end. Hold the final LF.
         class PausedHeaders(HTTPConnection):
@@ -35,13 +35,21 @@ def send(port, method, path, headers, body=None, pause=None):
         for name, value in headers.items():
             for part in value if isinstance(value, list) else [value]:
                 conn.putheader(name, part)
-        if body is not None:
+        if chunked:
+            if body is None or pause:
+                raise ValueError("chunked requires an uninterrupted body")
+            conn.putheader("Transfer-Encoding", "chunked")
+            # Keep the first non-ASCII code point split across two wire chunks.
+            cut = next((i+1 for i,b in enumerate(body) if b >= 128), 1)
+            chunks = [body[:cut], *(body[i:i+16384] for i in range(cut,len(body),16384))]
+            conn.endheaders(chunks, encode_chunked=True)
+        elif body is not None:
             conn.putheader("Content-Length", str(len(body)))
         if pause and body is not None:
             conn.endheaders(body[:-1])
             pause()
             conn.send(body[-1:])
-        else:
+        elif not chunked:
             conn.endheaders(body)
         response = conn.getresponse()
         data = response.read()

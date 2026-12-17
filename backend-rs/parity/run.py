@@ -24,6 +24,8 @@ from recruitment import Recruitment
 from drafts import Drafts
 from beta import Beta
 from openapi import OpenApi
+from edges import Edges
+from signatures import Signatures
 
 
 def reserve():
@@ -60,19 +62,23 @@ def ready(root, children, ports):
     raise RuntimeError("readiness timeout")
 
 
-def report(run, summary, rows, complete, auth):
+def report(run, summary, rows, complete, auth, signatures=False):
     folder = HERE / "reports"
     folder.mkdir(exist_ok=True)
     bad = [r for r in rows if r[-1]]
     routes = {r[0] for r in rows}
     failed = {r[0] for r in bad}
     byte_only = sum(delta == ["bytes"] for _, _, _, delta in bad)
-    summary.append(f"整条路由一致 {len(routes - failed)}/{len(routes)}，仅原始字节不同 {byte_only} 个请求。")
-    metric = "归一并核对后通过" if auth else "按报告口径一致"
-    summary += [f"回放{'结束' if complete else '中断'}，{len(routes)} 条路由，"
-                f"{len(rows)} 个请求，{metric} {len(rows)-len(bad)}，差异 {len(bad)}。",
-                "按 Kotlin / Rust 顺序。bytes 单独出现表示仅字节不同。",
-                "|路由 ID|场景|变体|差异|", "|---|---|---|---|"]
+    if signatures:
+        summary.append(f"回放{'结束' if complete else '中断'}。按上表逐项计数，下表只列差异。")
+        summary += ["|检查组|场景|变体|差异|", "|---|---|---|---|"]
+    else:
+        summary.append(f"整条路由一致 {len(routes - failed)}/{len(routes)}，仅原始字节不同 {byte_only} 个请求。")
+        metric = "归一并核对后通过" if auth else "按报告口径一致"
+        summary += [f"回放{'结束' if complete else '中断'}，{len(routes)} 条路由，"
+                    f"{len(rows)} 个请求，{metric} {len(rows)-len(bad)}，差异 {len(bad)}。",
+                    "按 Kotlin / Rust 顺序。bytes 单独出现表示仅字节不同。",
+                    "|路由 ID|场景|变体|差异|", "|---|---|---|---|"]
     with (folder / f"{run}.md").open("x") as out:
         out.write(f"# 双端比对 {run}\n\n" + "\n\n".join(summary[:-2]) + "\n\n")
         out.write("\n".join(summary[-2:]) + "\n")
@@ -97,7 +103,11 @@ def main(root, name, legacy=False, panel_off=False):
     summary, rows, caches, children = [], [], [], {}
     auth = Auth(env["SHARE_JWT_SECRET"]) if name != "public" else None
     business = None
-    if name == "openapi":
+    if name == "signatures":
+        business = Signatures(auth, env, suite, root, commands[0])
+    elif name == "edges":
+        business = Edges(auth, env, suite)
+    elif name == "openapi":
         business = OpenApi(auth, env, suite, root)
         summary.append("T9/H7 撤权、匹配重建、上传占位与重试、开放字段。")
     elif name == "beta":
@@ -148,6 +158,8 @@ def main(root, name, legacy=False, panel_off=False):
         ports = [s.getsockname()[1] for s in sockets]
         for number in numbers:
             caches.append(Cache(run, number))
+        if name == "signatures":
+            business.vectors(env)
         if [redis(n, "DBSIZE") for n in numbers] != [0, 0]:
             raise RuntimeError("Redis DB no longer empty")
         for side, command, cache, port, sock in zip(("kt", "rs"), commands, caches, ports, sockets):
@@ -208,7 +220,7 @@ def main(root, name, legacy=False, panel_off=False):
             summary.append("删除 " + ", ".join(mongo(root, run, "drop")))
         except Exception:
             errors.append("Mongo 清理失败")
-        if name in ("media", "account", "ledger", "inventory", "operator", "recruitment", "drafts", "beta", "openapi"):
+        if name in ("media", "account", "ledger", "inventory", "operator", "recruitment", "drafts", "beta", "openapi", "edges", "signatures"):
             import shutil
             for side in ("kt", "rs"):
                 volume = root / side / "data"
@@ -218,7 +230,7 @@ def main(root, name, legacy=False, panel_off=False):
                     errors.append(side + " 本地卷未清理")
                 else:
                     summary.append(side + " 临时数据卷已复查不存在。")
-        report(run, summary + errors, rows, complete, auth)
+        report(run, summary + errors, rows, complete, auth, name == "signatures")
         if errors:
             raise RuntimeError(errors)
     return int(any(not isinstance(diff, Confirmed) for row in rows for diff in row[-1]))
@@ -242,7 +254,7 @@ if __name__ == "__main__":
     for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(sig, interrupt)
     parser = argparse.ArgumentParser()
-    parser.add_argument("suite", choices=["public", "auth", "content", "account", "media", "ledger", "inventory", "operator", "recruitment", "drafts", "beta", "openapi"], default="public", nargs="?")
+    parser.add_argument("suite", choices=["public", "auth", "content", "account", "media", "ledger", "inventory", "operator", "recruitment", "drafts", "beta", "openapi", "edges", "signatures"], default="public", nargs="?")
     parser.add_argument("--panel-off", action="store_true", help="drafts 关闭面板路由及自动索引")
     parser.add_argument("--legacy", action="store_true", help="recruitment 旧追加和撤销模式")
     args = parser.parse_args()

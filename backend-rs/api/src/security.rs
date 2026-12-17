@@ -559,7 +559,7 @@ pub(crate) async fn intercept(State(chain): State<Security>, mut req: Request, n
         headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     }
     if private {
-        if matches!(route, "/user/registration/result" | "/user/choices/decisions") {
+        if matches!(route, "/user/registration/result" | "/user/choices/decisions" | "/user/register") {
             headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, no-store"));
         } else {
             headers.entry(header::CACHE_CONTROL).or_insert(HeaderValue::from_static("private, no-store"));

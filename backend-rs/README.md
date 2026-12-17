@@ -51,6 +51,7 @@
 ## 注册、文档和邮件
 
 - 设置 YUANHUB_DOCUMENTS_SHA256 后，启动时读取工作目录下的 `shared/documents/<摘要>.json`。受控实例必须设置。摘要、包结构或当前生效版本无效时拒绝启动。非受控实例省略该变量可使用旧注册流程。
+- 文档元数据 JSON 与账号选择签名使用 Jackson 字节写出规则，补充平面字符编码为大写 UTF-16 代理对转义。文档正文的 SHA-256 仍按未转义的 UTF-8 计算。注册条件不满足时也返回 `Cache-Control: private, no-store`。
 - 启用后，先通过 /user/registration/start 和 /display 获取回执，发送验证码和提交注册时携带 confirmation。注册与选择写入要求主库支持事务。默认建立 maa_user 的用户名索引和邮箱唯一索引，关闭自动建索引时仍要求已有完整邮箱唯一索引。/user/info 和 /user/search 受 crossUserVisibility 限制。
 - share.vcode.expire 默认 600 秒。debug.email.no-send 为 true 时仍签发验证码，跳过外部投递。启用投递后 SHARE_EMAIL_PROVIDER 默认 smtp，按 share.mails 顺序轮询，复用 Kotlin 的两份邮件模板。tencent-ses 使用 SHARE_SES_REGION、SHARE_SES_SECRET_ID、SHARE_SES_SECRET_KEY、SHARE_SES_FROM_ADDRESS、SHARE_SES_FROM_NAME、SHARE_SES_REGISTER_TEMPLATE_ID 和 SHARE_SES_RESET_PASSWORD_TEMPLATE_ID。两个模板编号必须为不同正数。异步投递失败不切换供应商，不记录地址、验证码和上游正文。
 
@@ -96,6 +97,10 @@
 公开读取按媒体类型协商响应，普通 OPTIONS 返回允许的方法，预检和未授权响应不附加路由的 Allow。分享使用 private, no-store。静态错误按资源目录内的相对路径提示，账房保留同序条目的查询顺序。双斜杠路径返回 400，直接 GET /error 返回 500。库存和密探目录的 HEAD 与 GET 同样公开，关卡目录的重复布尔参数取首值。管理探针支持 Actuator JSON 与普通 JSON，启用探针时根健康响应列出 liveness 和 readiness 两组。
 
 草稿与预设用 `python3 -B parity/run.py drafts`。以合成用户、档案和成员检查 TEAM、PANEL 和预设的索引、末槽、重名、版本、拒写及双向回读。只检查面板输入校验和引擎不可用响应。`python3 -B parity/run.py drafts --panel-off` 另查关闭面板与自动索引时的路由及存储。
+
+签名与文档用 `python3 -B parity/run.py signatures`。复用 bootJar、合成发布包与一次性密钥，在本机调用 Kotlin 选择服务、令牌加密类、SDK 签名方法及 Rust 纯函数测试。需要 Cargo 离线依赖。TC3 和 COS 只计算签名，不发起请求。双端交换选择和事件后回读并重放。报告按检查项计数。
+
+绑定边界用 `python3 -B parity/run.py edges`。用合成登录、注册和发布草稿请求逐字节比对别名、分块、上限、递归、标量、数字和 UTF-16 长度边界，保留错误响应与限流命令差异。
 
 内测写入用 `python3 -B parity/run.py beta`。只在隔离进程启用本地活动并将 Beta 缓存时长设为零。核对末名额、取消重排、通知与重置回滚。开放授权用 `python3 -B parity/run.py openapi`，显式开启 dataSync、syncDownload，核对缩权、撤销、匹配重建、单向上传占位和跨端重试。两组均按写入检查点交换限定集合，回读后换回，发信与调度保持关闭。
 

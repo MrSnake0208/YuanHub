@@ -86,6 +86,14 @@ function seed(maa, hub) {
             _id, user, start: Long(String(previous ?? current)), current: Long(String(current)), expires: new Date(expires),
             ...(previous ? {previous: Long(String(previous)), acknowledged: true} : {})
         })));
+        if (auth.edges) return;
+        if (auth.signatures) {
+            hub.sub_accounts.insertOne({_id:"sample", userId:author, accountId:"sample", name:"测试",
+                game, createdAt:time, updatedAt:time});
+            hub.open_api_token.insertOne({_id:"legacy",userId:author,accountId:"sample",token:auth.signatures,
+                scope:[20001],createTime:time});
+            return;
+        }
         if (auth.account) {
             seedAccounts(hub, auth, time);
             return;
@@ -490,7 +498,7 @@ function businessState(exchange, accounts = false, deletion = false, selected = 
     const existing = sides.map(pair => pair.map(database => new Set(database.getCollectionNames())));
     const canonical = rows => EJSON.stringify(rows, {relaxed: false});
     for (const name of collections) {
-        const index = name === "demo" ? 0 : 1;
+        const index = ["demo","yuanhub_choices","yuanhub_choice_events"].includes(name) ? 0 : 1;
         const pair = sides.map(dbs => dbs[index].getCollection(name));
         const rows = pair.map(c => c.find().toArray());
         for (const [i, c] of pair.entries()) {
@@ -542,6 +550,9 @@ function main() {
             for (const name of own) db.getSiblingDB(name).parity_owner.insertOne({_id: run});
             for (const side of ["kt", "rs"]) seed(...names(side).map(name => db.getSiblingDB(name)));
             return own;
+        case "swapChoices":
+            if (!own.every(owned)) throw Error("ownership");
+            return businessState(true,false,false,["yuanhub_choices","yuanhub_choice_events"]);
         case "auth":
             if (!own.every(owned)) throw Error("ownership");
             return ["kt", "rs"].map(authState);

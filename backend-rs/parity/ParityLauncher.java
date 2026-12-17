@@ -28,6 +28,21 @@ class ParityLauncher {
                 var registry = (BeanDefinitionRegistry) factory;
                 registry.removeBeanDefinition(TaskManagementConfigUtils.SCHEDULED_ANNOTATION_PROCESSOR_BEAN_NAME);
             }));
+        if ("signatures".equals(System.getenv("PARITY_SUITE"))) {
+            app.addInitializers((ApplicationContextInitializer<ConfigurableApplicationContext>) ctx ->
+                ctx.getBeanFactory().registerSingleton("parityChoices", (org.springframework.boot.ApplicationRunner) ignored -> {
+                    var service = ctx.getBean(com.lhs.share.hub.service.consent.ConsentService.class);
+                    var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+                    var cases = mapper.readTree(System.getenv("PARITY_CHOICE_CHECKS"));
+                    for (var sample : cases) {
+                        var fields = mapper.treeToValue(sample.get(0), Object[].class);
+                        if (!service.sign$BackEndV3Share(fields).equals(sample.get(1).asText())) {
+                            throw new IllegalStateException("choice HMAC mismatch");
+                        }
+                    }
+                    java.nio.file.Files.writeString(java.nio.file.Path.of("choices.count"), Integer.toString(cases.size()));
+                }));
+        }
         var context = app.run(args);
         var operators = "operator".equals(System.getenv("PARITY_SUITE"));
         if (operators || "inventory".equals(System.getenv("PARITY_SUITE"))) {

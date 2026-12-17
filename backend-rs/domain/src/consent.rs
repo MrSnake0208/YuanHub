@@ -99,6 +99,14 @@ pub fn action_key(id: &str) -> bool {
     (16..=80).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
+pub fn jackson_bytes(value: &impl Serialize) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    let format = crate::jackson::Jackson { byte_generator: true };
+    value.serialize(&mut serde_json::Serializer::with_formatter(&mut bytes, format))
+        .expect("consent fields are JSON primitives");
+    bytes
+}
+
 impl Policy {
     pub fn new(catalog: Catalog, secret: &str) -> Result<Self> {
         if secret.trim().is_empty() { return Err(Error::Unavailable); }
@@ -109,8 +117,7 @@ impl Policy {
     // ConsentService signs a nested array with a standalone ObjectMapper (no MVC naming strategy).
     pub fn sign(&self, fields: impl Serialize) -> String {
         let mut mac = self.key.clone();
-        let bytes = serde_json::to_vec(&("yuanhub-choice-v1", &self.catalog.site, fields))
-            .expect("choice fields are JSON primitives");
+        let bytes = jackson_bytes(&("yuanhub-choice-v1", &self.catalog.site, fields));
         mac.update(&bytes);
         URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes())
     }

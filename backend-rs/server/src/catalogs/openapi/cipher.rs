@@ -103,3 +103,7 @@ mod tests {
         assert!(Cipher::new(&STANDARD.encode([0u8; 31])).is_none());
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../parity/signatures.rs"]
+mod parity;

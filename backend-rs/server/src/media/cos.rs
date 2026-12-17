@@ -59,7 +59,9 @@ impl Cos {
         Ok(Some(Self {host,id,secret,client,put_ttl,get_ttl,contributions}))
     }
     pub fn signed(&self, method: &Method, key: &str, headers: &[(&str,&str)], query: &[(&str,&str)], expires: i64) -> Result<String> {
-        let now = Utc::now().timestamp();
+        self.signed_at(method,key,headers,query,Utc::now().timestamp(),expires)
+    }
+    fn signed_at(&self, method: &Method, key: &str, headers: &[(&str,&str)], query: &[(&str,&str)], now: i64, expires: i64) -> Result<String> {
         if expires<=now || !key.split('/').all(|s|leaf(s) && encode(s)==s) { return Err(missing()); }
         let window = format!("{now};{expires}");
         let mut fields = headers.to_vec();
@@ -127,6 +129,20 @@ async fn missing_key(r: &mut Response) -> Result<bool> {
         buf.extend_from_slice(&chunk);
     }
     Ok(String::from_utf8_lossy(&buf).contains("<Code>NoSuchKey</Code>"))
+}
+
+#[cfg(test)]
+pub(crate) fn parity_cos(id: &str, secret: &str, case: &serde_json::Value) -> String {
+    fn pairs(value: &serde_json::Value) -> Vec<(&str,&str)> {
+        value.as_object().unwrap().iter().map(|(k,v)|(k.as_str(),v.as_str().unwrap())).collect()
+    }
+    let cos = Cos { host:"example.com".into(), id:id.into(), secret:secret.into(),
+        client:Client::new(), put_ttl:0, get_ttl:0, contributions:false };
+    let method = case["method"].as_str().unwrap().parse().unwrap();
+    let url = cos.signed_at(&method,case["key"].as_str().unwrap(),&pairs(&case["headers"]),
+        &pairs(&case["query"]),case["start"].as_i64().unwrap(),case["end"].as_i64().unwrap()).ok().unwrap();
+    let start = url.find("q-sign-algorithm=").unwrap();
+    url[start..].into()
 }
 
 #[cfg(test)]

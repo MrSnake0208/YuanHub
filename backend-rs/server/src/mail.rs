@@ -12,6 +12,7 @@ use yuanhub_application::user::Purpose;
 
 type Result<T> = std::result::Result<T, &'static str>;
 const FAILED: &str = "email delivery failed";
+pub(crate) const SES_JSON: &str = "application/json";
 const HOST: &str = "ses.tencentcloudapi.com";
 
 pub struct Sender(Provider);
@@ -80,9 +81,9 @@ fn mac(key: &[u8], data: &str) -> Vec<u8> {
     hash.finalize().into_bytes().to_vec()
 }
 
-fn authorization(id: &str, key: &str, now: DateTime<Utc>, payload: &str) -> String {
+pub(crate) fn authorization(id: &str, key: &str, now: DateTime<Utc>, payload: &str, content_type: &str) -> String {
     let date = now.format("%Y-%m-%d").to_string();
-    let canonical = format!("POST\n/\n\ncontent-type:application/json\nhost:{HOST}\n\ncontent-type;host\n{}", sha(payload));
+    let canonical = format!("POST\n/\n\ncontent-type:{content_type}\nhost:{HOST}\n\ncontent-type;host\n{}", sha(payload));
     let scope = format!("{date}/ses/tc3_request");
     let text = format!("TC3-HMAC-SHA256\n{}\n{scope}\n{}", now.timestamp(), sha(&canonical));
     let day = mac(format!("TC3{key}").as_bytes(), &date);
@@ -127,8 +128,8 @@ impl Ses {
         let body = payload(&self.from, email, purpose, code, self.register, self.reset);
         let now = Utc::now();
         let response = self.client.post(format!("https://{HOST}/"))
-            .header("Authorization", authorization(&self.id, &self.key, now, &body))
-            .header("Content-Type", "application/json").header("X-TC-Action", "SendEmail")
+            .header("Authorization", authorization(&self.id, &self.key, now, &body, SES_JSON))
+            .header("Content-Type", SES_JSON).header("X-TC-Action", "SendEmail")
             .header("X-TC-Version", "2020-10-02").header("X-TC-Region", &self.region)
             .header("X-TC-Timestamp", now.timestamp().to_string())
             .body(body).send().await.map_err(|_| FAILED)?;

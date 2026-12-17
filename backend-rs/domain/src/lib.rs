@@ -17,6 +17,7 @@ pub mod media;
 pub mod diagnostics;
 pub mod report;
 mod strict;
+mod jackson;
 pub mod catalogs;
 
 pub mod stronghold;

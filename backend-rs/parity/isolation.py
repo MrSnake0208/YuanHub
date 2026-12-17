@@ -232,7 +232,9 @@ def launch(root, side, command, run, cache, secrets_env, port):
         file.parent.mkdir(parents=True)
         file.write_bytes(ICON)
         os.utime(file, (1735689600, 1735689600))
-    env = dict(clean_env(work), **secrets_env, YUANHUB_DOCUMENTS_SHA256=documents(work))
+    env = dict(clean_env(work), **secrets_env)
+    if "YUANHUB_DOCUMENTS_SHA256" not in env:
+        env["YUANHUB_DOCUMENTS_SHA256"] = documents(work)
     uri = f"mongodb://{HOST}:27017/parity_{run}_{side}_"
     config = {
         "server.address": HOST, "server.port": port, "management.server.port": port,

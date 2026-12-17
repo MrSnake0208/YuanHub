@@ -1,5 +1,7 @@
 pub(crate) mod rows;
 mod cos;
+#[cfg(test)]
+pub(crate) use cos::parity_cos;
 mod contribution;
 mod diagnostic;
 mod feedback;

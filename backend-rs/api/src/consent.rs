@@ -10,7 +10,7 @@ use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use std::{collections::HashMap, sync::Arc};
 use yuanhub_application::{
-    consent::{Error, Service},
+    consent::{Error, Service, jackson_bytes},
     documents::{Document, Index, Time},
 };
 
@@ -73,6 +73,11 @@ pub(crate) fn bind<T: DeserializeOwned>(mut value: Value) -> Result<T, ApiError>
 
 fn success(value: impl Serialize) -> Response { Json(ApiResult::success(value)).into_response() }
 
+fn metadata(value: impl Serialize) -> Response {
+    ([(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "no-store")],
+        jackson_bytes(&ApiResult::success(value))).into_response()
+}
+
 fn no_query(query: RawQuery) -> Result<(), Error> {
     if query.0.is_some() { return Err(Error::Missing); }
     Ok(())
@@ -81,15 +86,14 @@ fn no_query(query: RawQuery) -> Result<(), Error> {
 async fn index(State(app): State<App>, query: RawQuery) -> Reply {
     no_query(query)?;
     let catalog = &app.policy.catalog;
-    let response = if catalog.enabled() { success(catalog.index(Utc::now())?) }
-        else { success(json!({"enabled": false})) };
-    Ok(([(header::CACHE_CONTROL, "no-store")], response).into_response())
+    Ok(if catalog.enabled() { metadata(catalog.index(Utc::now())?) }
+        else { metadata(json!({"enabled": false})) })
 }
 
 async fn version(State(app): State<App>, Path((kind, id)): Path<(String, String)>, query: RawQuery) -> Reply {
     no_query(query)?;
     let document = app.policy.catalog.document(&kind, Some(&id), Utc::now())?;
-    Ok(([(header::CACHE_CONTROL, "no-store")], success(document)).into_response())
+    Ok(metadata(document))
 }
 
 fn escape(line: &str) -> String {
