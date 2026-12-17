@@ -95,6 +95,8 @@
 
 公开读取按媒体类型协商响应，普通 OPTIONS 返回允许的方法，预检和未授权响应不附加路由的 Allow。分享使用 private, no-store。静态错误按资源目录内的相对路径提示，账房保留同序条目的查询顺序。双斜杠路径返回 400，直接 GET /error 返回 500。库存和密探目录的 HEAD 与 GET 同样公开，关卡目录的重复布尔参数取首值。管理探针支持 Actuator JSON 与普通 JSON，启用探针时根健康响应列出 liveness 和 readiness 两组。
 
+草稿与预设用 `python3 -B parity/run.py drafts`。以合成用户、档案和成员检查 TEAM、PANEL 和预设的索引、末槽、重名、版本、拒写及双向回读。只检查面板输入校验和引擎不可用响应。`python3 -B parity/run.py drafts --panel-off` 另查关闭面板与自动索引时的路由及存储。
+
 ## 验证边界
 
 单测覆盖 JWT、刷新重试窗口、BSON 类型、安全规则、配置覆盖顺序、能力策略、分享代次、版本格式和跨日、发布凭据、响应字节和错误状态。单测不启动服务，不访问 Mongo、Redis 或运行目录的状态文件。HTTP 联调、数据库互读和整体切换前比对须另行授权。
@@ -136,6 +138,8 @@
 
 ## 招募档案
 
+站内命令和导入确认按用户、账号和请求号查回执。同号同文返回原回执，异文 409。遇到写入或修订冲突，在失败事务外重新核对账号并查一次回执。没有回执时保留冲突，客户端应先核对结果，避免换号重复追加。
+
 - GET /v1/recruitment/catalog?game=… 公开，支持弱 ETag。个人路径需要登录和内测资格。GET /v1/recruitment/{archive,events,batches,export} 传 account_id。翻页须保持筛选、顺序和档案版本一致。
 - POST /v1/recruitment/commands 传 account_id、expected_revision、request_id、operation 和 data。提交结果不明时保持原请求重试。已启用且可见的卡池可以提前记录。目录和旧授权分别由 /v1/admin/recruitment-catalog 与 /v1/admin/recruitment-access 管理。
 - POST /v1/recruitment/import/preview 和 /commit 支持完整备份与普通记录。预览只在当前进程保留 600 秒，最多 4096 份。确认时带回相同账号、文件、选项、预览令牌、文件摘要、目标版本和新的请求 ID。提交结果不明时原样重试。导出包含已删除记录，事件与批次各最多 20000 条，完整备份最多 5 MiB。导入请求体最多 16 MiB，普通记录展开的卡池快照累计最多 10 MiB。
@@ -157,6 +161,8 @@
 - POST /claim 接受 expected_version、operation_id 和可选 selection。超时按原文重试，已删除的领取流水须显式恢复。批量领取和标准月卡导入均在各自的 Hub 事务中同步处理邮件、历史和库存。详见[第十五轮迁移账本](MIGRATION.md#第十五轮--mailbox)。
 
 ## 密探目录和基础档案
+
+同一进程内，密探 V2 按用户串行导入整批，V3–V5 和开放扫描按目标账号与记录号排队。同号同文按已有记录返回，V2 计入 duplicates，扫描按条返回 unchanged 或 review。异文沿用 V2 的 409 和扫描的 rejected。升级、重置、星石完成与同步也按各自操作标识排队。进程间仍依靠 Mongo 的事务、唯一约束和持久化回执。
 
 - GET /v1/operator/catalog 公开读取图鉴，支持弱 ETag。首次使用时引用同一工作树的 operator/operators.json，空库播种，旧库仅补缺失的形态、奇闻资料和本地图片关联。管理端 /v1/admin/operator-catalog 需要 operator_catalog:write。头像、心纸和立绘沿用 share.avatar.dir、share.xinzhi.dir、share.portrait.dir。立绘预览依赖 share.portrait.normalizer-dir 下的现有运行环境和处理程序。
 - /v1/operator 下 current、annotations、organization、relationships 和 {operatorId}/milestones 读取或修改本人档案。个人接口使用登录态、Beta 和 account_id，关系规则目录使用 game，关系功能另查权限。当前校正需要 game、expected_revision 和 reason。combat_stats 支持部分更新、清空和观测签名，成长、奇闻或星石变化会使旧观测失效。

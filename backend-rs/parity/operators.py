@@ -40,7 +40,7 @@ ACCOUNTS_FOR = {"upload":"upload", "consume":"bottles", "scan":"scan", "close":"
                 **dict.fromkeys(("plan","claim","result","dispatch","finish"), "train")}
 
 
-def difference_79(step, route, pair, second=False):
+def difference_79(step, route, pair):
     targets = {
         "import": ("POST", "/v1/operator/import", "sample", {"id":"blocked"}),
         "organize": ("PUT", "/v1/operator/organization?account_id=$account", "blocked", {}),
@@ -61,12 +61,7 @@ def difference_79(step, route, pair, second=False):
                                operator_id=None, field_path=None))
     kt = (200, dict(status_code=500, message="服务暂时不可用，请稍后再试"))
     rs = (503, error("service_unavailable","服务暂时不可用，请稍后重试"))
-    if second:
-        if key != "scan" or step != dict(route="scan", account="scan", case="first", race=409,
-                change="current corrections audit", item="accepted", extraFence="D48"):
-            return False
-        rs = (409, error("conflict","记录正在修改"))
-    elif step != dict(route=key, account=account, case="rollback", failure=True, **fixture):
+    if step != dict(route=key, account=account, case="rollback", failure=True, **fixture):
         return False
     elif key == "upgrade":
         kt = (409, error("inventory_state_stale","Inventory state has changed"))
@@ -449,6 +444,7 @@ class Operators:
         yield from self.auth.replay(login,ports,caches,None)
         self.raw = self.auth.raw
         before = mongo("operator")
+        concurrent = {}
         for spec in self.suite["steps"]:
             route, case = spec["route"], spec["case"]
             reads = next(keys.split() for routes,keys in GROUPS if route in routes.split())
@@ -465,12 +461,18 @@ class Operators:
             if step.get("race"):
                 def order(r):
                     data = result(r).get("data")
-                    return (status(r), data.get("unchanged",0) if isinstance(data,dict) else 0)
+                    return (status(r), data.get("unchanged",0)+data.get("duplicates",0) if isinstance(data,dict) else 0)
                 replies, other = zip(*(sorted(self.race(p,i,route,step),key=order) for i,p in enumerate(ports)))
                 diff = []
-                self.compare(other,diff,True)
                 if any(status(r)!=step["race"] for r in other):
                     diff.append("race outcome")
+                if route in ("import","scan"):
+                    expected = {"duplicates":1} if route=="import" else {"item":"unchanged"}
+                    check = []
+                    self.capture(dict(step,**expected),1,other[1],check)
+                    diff.extend(check)
+                    self.notes.append(label+" Rust 并发重放 "+("不符" if check else str(expected)))
+                    concurrent[route] = other[1]
                 if route in ("claim","submit"):
                     for i,(a,b) in enumerate(zip(replies,other)):
                         first, second = result(a), result(b)
@@ -490,6 +492,10 @@ class Operators:
                 replies = [self.request(p,i,route,step) for i,p in enumerate(ports)]
             for i,r in enumerate(replies):
                 self.capture(step,i,r,delta)
+            if case=="replay" and route in concurrent:
+                # After the swap Kotlin reads the record that Rust committed.
+                if compare(replies[0],concurrent.pop(route),[]) not in ([],["bytes"]):
+                    delta.append("Rust concurrent receipt differs from Kotlin replay")
             if trace(caches[0].events)!=trace(caches[1].events):
                 delta.append("Redis order")
             if route in ("submit","review") or route=="config" and case=="close":
@@ -510,8 +516,7 @@ class Operators:
             else:
                 delta.extend(http)
             if step.get("race"):
-                if not delta and difference_79(step,self.routes[route],other,second=True):
-                    race_diff = [Confirmed("b D79 HTTP 200/409 scan conflict")]
+                self.compare(other,race_diff,True)
                 yield route,"T7/T8",case+"-second",race_diff
             if step.get("extraFence") and not delta:
                 delta.append(Confirmed("b "+step["extraFence"]+" recruitmentFence +0/+1"))

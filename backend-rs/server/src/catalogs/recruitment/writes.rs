@@ -10,6 +10,9 @@ pub(super) struct Write<'a> {
     hash: String,
 }
 impl Write<'_> {
+    async fn guard(&self) -> tokio::sync::MutexGuard<'static, ()> {
+        super::super::receipt_guard((REQUESTS, self.user, self.account, self.request)).await
+    }
     fn query(&self, extra: Document) -> Document {
         owner(self.user, self.account, extra)
     }
@@ -55,6 +58,18 @@ impl Catalogs {
         }
         Ok(Some(json!(decode::<Receipt>(row)?)))
     }
+    async fn resolve_write(&self, w: &Write<'_>, result: Result<Value>) -> Result<Value> {
+        let Err(e) = result else { return result };
+        let fallback = match s(&e.1["code"]) {
+            "duplicate" | "conflict" => stale(),
+            "recruitment_revision_conflict" | "recruitment_preview_expired" => e,
+            _ => return Err(e),
+        };
+        // The failed transaction is gone. Read once outside its snapshot, never
+        // repeat the writes. receipt checks the original request digest.
+        self.account(w.user, w.account, None).await?;
+        self.receipt(w, None).await?.ok_or(fallback)
+    }
     pub(super) async fn recruit_command(&self, c: Request) -> Result<Value> {
         let hash = digest::command(&c.body)?;
         let cmd = Command::parse(c.body)?;
@@ -66,17 +81,12 @@ impl Catalogs {
             request: &req,
             hash,
         };
+        let _guard = w.guard().await;
         self.account(w.user, &a, None).await?;
         if let Some(v) = self.receipt(&w, None).await? {
             return Ok(v);
         }
-        match self.commit_recruit(&w, cmd).await {
-            Err(e) if matches!(s(&e.1["code"]), "conflict" | "duplicate") => {
-                self.account(w.user, &a, None).await?;
-                self.receipt(&w, None).await?.ok_or_else(stale)
-            }
-            other => other,
-        }
+        self.resolve_write(&w, self.commit_recruit(&w, cmd).await).await
     }
     async fn commit_recruit(&self, w: &Write<'_>, cmd: Command) -> Result<Value> {
         let mut tx = self.begin().await?;
@@ -409,6 +419,7 @@ impl Catalogs {
                 String::new()
             },
         };
+        let _guard = if commit { Some(w.guard().await) } else { None };
         self.account(w.user, w.account, None).await?;
         if commit && let Some(v) = self.receipt(&w, None).await? {
             return Ok(v);
@@ -418,13 +429,8 @@ impl Catalogs {
         if commit {
             self.recruitment_previews.check(&w, &i, &doc, &options)?;
         }
-        let result = match self.import_tx(&w, &i, doc, options).await {
-            Err(e) if commit && matches!(s(&e.1["code"]), "conflict" | "duplicate") => {
-                self.account(w.user, w.account, None).await?;
-                self.receipt(&w, None).await?.ok_or_else(stale)?
-            }
-            other => other?,
-        };
+        let result = self.import_tx(&w, &i, doc, options).await;
+        let result = if commit { self.resolve_write(&w, result).await? } else { result? };
         if let Some(t) = &i.preview_token {
             self.recruitment_previews
                 .0

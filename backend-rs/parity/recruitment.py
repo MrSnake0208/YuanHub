@@ -447,6 +447,8 @@ class Recruitment:
                 if step.get("race"):
                     diff = []
                     for a,b in zip(replies,other):
+                        if route=="importCommit" and (status(b)!=200 or a!=b):
+                            diff.append("expected identical committed import receipt")
                         if status(b)==200 and result(a)!=result(b) or status(b) not in (200,409):
                             diff.append("race outcome")
                     self.compare(other,diff,True)

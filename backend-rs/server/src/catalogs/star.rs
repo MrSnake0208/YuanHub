@@ -164,6 +164,15 @@ impl Store for Catalogs {
         if matches!(c.op, Presets | PutPresets) {
             return self.star_presets(&c).await;
         }
+        let _guard = match c.op {
+            Complete => Some(super::receipt_guard((COMPLETION, u, a, &c.body["operation_id"])).await),
+            FullSync | Scoped | Import => {
+                let doc = if c.op == Import { &c.body["document"] } else { &c.body };
+                let id = doc.get("scan_id").unwrap_or(&doc["scanId"]);
+                Some(super::receipt_guard((SYNCS, u, a, id)).await)
+            }
+            _ => None,
+        };
         let game = self.account(u, a, None).await?;
         match c.op {
             Current | Read => Ok(current(a, &self.one(STATE, q).await?.unwrap_or_default())),

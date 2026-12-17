@@ -186,6 +186,8 @@ impl Catalogs {
     }
     pub(super) async fn import_v2(&self, c: &Command) -> Result<Value> {
         let ordered = v2::parse_v2(&c.body)?;
+        // One atomic V2 batch may span several accounts and overlap another batch.
+        let _guard = super::super::receipt_guard((RECORDS, &c.user)).await;
         if ordered.iter().any(|r| !array(&r["entries"]).is_empty()) {
             self.ensure_operators().await?
         }

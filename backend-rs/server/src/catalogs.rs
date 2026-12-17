@@ -38,6 +38,16 @@ const BOND: &str = "bond_archives";
 const EVENTS: &str = "activity_calendar_events";
 const REWARDS: &str = "activity_calendar_rewards";
 mod codec;
+// Keep a second local writer out of the snapshot until its peer has committed.
+// Bounded stripes retain no request IDs. A collision only queues unrelated work.
+// Ownership, content and revision checks still run against Mongo.
+async fn receipt_guard(key: impl std::hash::Hash) -> tokio::sync::MutexGuard<'static, ()> {
+    use std::{hash::{BuildHasher, RandomState}, sync::LazyLock};
+    use tokio::sync::Mutex;
+    static HASH: LazyLock<RandomState> = LazyLock::new(RandomState::new);
+    static LOCKS: [Mutex<()>; 1024] = [const { Mutex::const_new(()) }; 1024];
+    LOCKS[HASH.hash_one(key) as usize % LOCKS.len()].lock().await
+}
 mod codes;
 mod levels;
 use codec::*;

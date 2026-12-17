@@ -244,6 +244,12 @@ def launch(root, side, command, run, cache, secrets_env, port):
         "share.media.cos.contribution-direct-upload": False, "share.scheduling.enabled": False,
         "share.battle-panel.enabled": False, "share.info.public-base-url": "http://localhost",
     }
+    if secrets_env.get("PARITY_SUITE") == "drafts":
+        enabled = not secrets_env.get("PARITY_PANEL_OFF")
+        config["share.battle-panel.enabled"] = enabled
+        config["spring.data.mongodb.auto-index-creation"] = enabled
+        config["share.battle-panel.rules"] = "absent-rules"
+        config["share.battle-panel.engine"] = "absent-engine"
     if secrets_env.get("PARITY_SUITE") == "recruitment":
         config["share.openapi.yuanassist-recruitment-sync-write"] = True
         if secrets_env.get("PARITY_LEGACY"):

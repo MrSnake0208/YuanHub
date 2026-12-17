@@ -196,6 +196,12 @@ impl Catalogs {
             c.op,
             UpgradeExecute | ResetExecute | UpgradeUndo | ResetUndo
         );
+        let _guard = if writing {
+            let id = c.idempotency_key.as_deref().unwrap_or(&c.id);
+            Some(super::super::receipt_guard(("growth", &c.user, &c.account, id)).await)
+        } else {
+            None
+        };
         if !self.operators_ready() {
             // A durable retry must survive process restart, even before directory initialization.
             let mut tx = self.begin().await?;

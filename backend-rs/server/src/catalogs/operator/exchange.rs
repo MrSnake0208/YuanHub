@@ -186,6 +186,11 @@ impl Catalogs {
                 return Err(exchange::preview_limit_error());
             }
             let a = plan.mapping[s(&r["account_id"])];
+            let _guard = if preview {
+                None
+            } else {
+                Some(super::super::receipt_guard((IMPORTS, &c.user, a, s(&r["record_id"]))).await)
+            };
             if !preview && !self.operators_ready() && !array(&r["entries"]).is_empty() {
                 self.account(&c.user, a, None).await.map_err(scope_error)?;
                 self.ensure_operators().await?;

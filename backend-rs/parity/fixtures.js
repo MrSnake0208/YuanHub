@@ -18,6 +18,12 @@ function seed(maa, hub) {
     if (auth) {
         maa.maa_user.insertOne({_id: "second", userName: "second", email: ["second", "example.com"].join("@"),
             password: auth.hash, status: 1, pwdUpdateTime: time, followingCount: 2, fansCount: 3});
+        if (auth.drafts) {
+            // With automatic indexes disabled the identity store verifies this prerequisite at startup.
+            if (auth.panelOff) maa.maa_user.createIndex({email:1}, {unique:true});
+            seedDrafts(hub, auth.drafts, time);
+            return;
+        }
         if (auth.recruitment) {
             seedRecruitment(hub, auth, time, game, author);
             return;
@@ -118,6 +124,32 @@ function seed(maa, hub) {
             discs: (discs || []).map(({ot_name, desp_aliases, ...disc}) =>
                 ({...disc, otName: ot_name, ...(desp_aliases ? {despAliases: desp_aliases} : {})}))})));
 }
+const draftTables = ["battle_drafts", "battle_panel_drafts", "battle_presets"];
+function seedDrafts(hub, payloads, time) {
+    const game = "代号鸢";
+    hub.admin_role_bindings.insertMany(["parity", "second"].map(_id => ({_id, roles: ["HELP_CENTER_EDITOR"],
+        grantedAt: time, grantedBy: "parity", updatedAt: time, updatedBy: "parity", version: Long(0)})));
+    hub.sub_accounts.insertMany([["parity","sample"], ["parity","last"], ["second","sample"]].map(
+        ([userId,accountId]) => ({_id:userId+"-"+accountId, userId, accountId, name:accountId,
+            game, createdAt:time, updatedAt:time})));
+    for (const table of draftTables) {
+        const preset = table === "battle_presets";
+        const field = preset ? "name" : "title";
+        hub.createCollection(table, {validator:{[field]:{$ne:"blocked"}}});
+        const rows = Array.from({length:preset ? 49 : 99}, (_,slot) => {
+            const name = "seed"+slot;
+            const stamp = new Date(time.getTime()+slot+1);
+            const row = {_id:name, userId:"parity", accountId:"last", game, slot:new Int32(slot),
+                revision:Long(1), updatedAt:stamp, [field]:name,
+                _class:"com.lhs.share.hub.repository.entity.Battle"+(preset ? "Preset" : "Draft")};
+            if (preset) row.membersJson = JSON.stringify(payloads[table]);
+            else Object.assign(row, {createdAt:stamp, payloadJson:JSON.stringify({...payloads[table], title:name})});
+            return row;
+        });
+        hub.getCollection(table).insertMany(rows);
+    }
+}
+
 const recruitmentTables = ["sub_accounts", "recruitment_archives", "recruitment_events", "recruitment_batches",
     "recruitment_requests", "recruitment_sync_pairs", "recruitment_sync_bases", "recruitment_sync_previews",
     "recruitment_sync_receipts", "recruitment_sync_results", "recruitment_sync_batches"];
@@ -470,6 +502,10 @@ function main() {
         case "auth":
             if (!own.every(owned)) throw Error("ownership");
             return ["kt", "rs"].map(authState);
+        case "drafts":
+        case "swapDrafts":
+            if (!own.every(owned)) throw Error("ownership");
+            return businessState(process.env.PARITY_ACTION === "swapDrafts", false, false, draftTables);
         case "recruitment":
         case "swapRecruitment":
         case "sameKt":
