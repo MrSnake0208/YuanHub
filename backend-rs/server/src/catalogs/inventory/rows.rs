@@ -84,7 +84,7 @@ pub(super) fn entries_doc(entries: &[Entry]) -> Vec<Document> {
         })
         .collect()
 }
-pub(super) fn record_doc(
+pub(in crate::catalogs) fn record_doc(
     u: &str,
     r: &Record,
     p: &Producer,

@@ -186,7 +186,7 @@ impl Catalogs {
         }
         Ok(revision)
     }
-    async fn write_subject_row(
+    pub(super) async fn write_subject_row(
         &self,
         table: &str,
         q: &Document,
@@ -196,10 +196,10 @@ impl Catalogs {
     ) -> Result<()> {
         let mut row = write(
             next,
-            if table == TARGETS {
-                "OperatorGrowthTarget"
-            } else {
-                "OperatorAnnotation"
+            match table {
+                TARGETS => "OperatorGrowthTarget",
+                HEARTS => "OperatorHeartTarget",
+                _ => "OperatorAnnotation",
             },
         )?;
         let mut scope = q.clone();
@@ -223,6 +223,19 @@ impl Catalogs {
                 .map_err(mongo)?;
         } else {
             scope.insert("revision", profile::revision(old)?);
+            if table == TARGETS {
+                for k in [
+                    "targetLevel",
+                    "targetElite",
+                    "targetStarLevel",
+                    "targetHeartPaper",
+                    "targetHuaji",
+                ] {
+                    if !row.contains_key(k) {
+                        row.insert(k, Bson::Null);
+                    }
+                }
+            }
             let mut update = doc! {"$set":row};
             if table == ANNOTATIONS && next["note"].is_null() {
                 update.insert("$unset", doc! {"note":""});

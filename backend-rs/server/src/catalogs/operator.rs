@@ -14,6 +14,11 @@ use uuid::Uuid;
 use yuanhub_application::operator::{Op::*, *};
 mod directory;
 mod files;
+mod growth;
+mod targets;
+pub(super) const HEARTS: &str = "operator_heart_target";
+pub(super) const UPGRADES: &str = "operator_upgrade_transaction";
+pub(super) const RESETS: &str = "operator_reset_transactions";
 mod history;
 #[path = "operator/exchange.rs"]
 mod imports;
@@ -35,6 +40,7 @@ fn discard<T>(_: T) -> Error {
     storage()
 }
 pub(super) struct State {
+    previews: growth::Previews,
     files: files::Files,
     seeded: OnceCell<()>,
     last_version: std::sync::RwLock<Option<String>>,
@@ -53,6 +59,7 @@ impl State {
         .map_err(|_| "invalid relationship rules")?;
         profile::validate_rules(&rules).map_err(|_| "invalid relationship rules")?;
         Ok(Self {
+            previews: Default::default(),
             files: files::Files::new(config)?,
             seeded: OnceCell::new(),
             last_version: Default::default(),
@@ -115,6 +122,32 @@ impl Catalogs {
                 "idx_operator_growth_target_owner_unique",
                 doc! {"userId":1,"accountId":1,"operatorId":1},
                 true,
+            ),
+            (
+                HEARTS,
+                "idx_operator_heart_target_owner_unique",
+                doc! {"userId":1,"accountId":1,"operatorId":1},
+                true,
+            ),
+            (HEARTS, "userId", doc! {"userId":1}, false),
+            (
+                UPGRADES,
+                "idx_operator_upgrade_idempotency_unique",
+                doc! {"userId":1,"accountId":1,"idempotencyKey":1},
+                true,
+            ),
+            (UPGRADES, "userId", doc! {"userId":1}, false),
+            (
+                RESETS,
+                "operator_reset_retry",
+                doc! {"userId":1,"accountId":1,"idempotencyKey":1},
+                true,
+            ),
+            (
+                RESETS,
+                "operator_reset_history",
+                doc! {"userId":1,"accountId":1,"game":1,"operatorId":1,"_id":-1},
+                false,
             ),
             (RECORDS, "userId", doc! {"userId":1}, false),
             (IMPORTS, "userId", doc! {"userId":1}, false),
@@ -195,6 +228,10 @@ impl Store for Catalogs {
             Reviews | CloseReview => self.reviews(&c).await,
             Import | ImportPreview => self.import_operators(&c).await,
             Export => self.export_operators(&c).await,
+            GrowthTargets | PutGrowth | DeleteGrowth | HeartTargets | PutHeart | DeleteHeart => {
+                self.targets(&c).await
+            }
+            op if op.growth_body() || op.reset() => self.growth_command(&c).await,
             Preview => Err(storage()),
             _ => self.operator_profiles(&c).await,
         }
@@ -233,11 +270,11 @@ impl LinkedWrites for Catalogs {
         }
         Ok(())
     }
-    async fn upgrade(&self, _: &Command, _: &mut Tx) -> Result<Value> {
-        Err(storage())
+    async fn upgrade(&self, c: &Command, tx: &mut Tx) -> Result<GrowthResult> {
+        self.upgrade_in_session(c, tx).await
     }
-    async fn reset(&self, _: &Command, _: &mut Tx) -> Result<Value> {
-        Err(storage())
+    async fn reset(&self, c: &Command, tx: &mut Tx) -> Result<GrowthResult> {
+        self.reset_in_session(c, tx).await
     }
     async fn training(&self, _: &Command, _: &mut Tx) -> Result<Value> {
         Err(storage())

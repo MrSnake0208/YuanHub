@@ -65,7 +65,7 @@ pub fn expected(id: &str, body: &Value) -> Result<i64> {
     }
     Ok(rev)
 }
-fn valid(level: i64, stage: i64) -> bool {
+pub(super) fn valid(level: i64, stage: i64) -> bool {
     (1..=100).contains(&level) && ((level - 1) / 10..=(level / 10).min(9)).contains(&stage)
 }
 pub fn stage(e: &Value) -> Value {
@@ -114,7 +114,7 @@ pub(super) fn legacy(raw: i64, c: &Value, prior: &Value) -> Result<Value> {
 fn anomalous(x: &Value, c: &Value) -> bool {
     maximum(c) == 19 && x.as_i64().is_some_and(|n| n > 19)
 }
-fn display_facts(e: &Value, c: &Value) -> Value {
+pub(super) fn display_facts(e: &Value, c: &Value) -> Value {
     if !e["huaji"].is_null() {
         let mut v = fields(&e["huaji"], "owned stage awakened");
         if anomalous(&v["stage"], c) {

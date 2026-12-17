@@ -35,8 +35,44 @@ pub enum Op {
     ChangeRelationships,
     Milestones,
     SaveMilestones,
+    GrowthTargets,
+    PutGrowth,
+    DeleteGrowth,
+    HeartTargets,
+    PutHeart,
+    DeleteHeart,
+    UpgradePreview,
+    UpgradeExecute,
+    UpgradeUndoPreview,
+    UpgradeUndo,
+    ResetHistory,
+    ResetPreview,
+    ResetExecute,
+    ResetUndoPreview,
+    ResetUndo,
 }
 impl Op {
+    pub fn growth_body(self) -> bool {
+        use Op::*;
+        matches!(
+            self,
+            UpgradePreview
+                | UpgradeExecute
+                | UpgradeUndoPreview
+                | UpgradeUndo
+                | ResetPreview
+                | ResetExecute
+                | ResetUndoPreview
+                | ResetUndo
+        )
+    }
+    pub fn reset(self) -> bool {
+        use Op::*;
+        matches!(
+            self,
+            ResetHistory | ResetPreview | ResetExecute | ResetUndoPreview | ResetUndo
+        )
+    }
     pub fn admin(self) -> bool {
         use Op::*;
         matches!(self, Admin | Create | Update | Delete | Image(_) | Preview)
@@ -44,6 +80,7 @@ impl Op {
 }
 #[derive(Clone)]
 pub struct Command {
+    pub idempotency_key: Option<String>,
     pub user_agent: Option<String>,
     pub op: Op,
     pub user: String,
@@ -58,6 +95,15 @@ pub trait Store: Send + Sync {
     async fn execute(&self, c: Command) -> Result<Value>;
     async fn preview(&self, file: Vec<u8>) -> Result<Vec<u8>>;
 }
+pub struct GrowthResult {
+    pub data: Value,
+    pub event: Option<(&'static str, Value)>,
+}
+impl GrowthResult {
+    pub fn read(data: Value) -> Self {
+        Self { data, event: None }
+    }
+}
 /// Later batches must join the caller's transaction. No partial update on unavailable dependencies.
 #[async_trait::async_trait]
 pub trait LinkedWrites: Send + Sync {
@@ -71,8 +117,8 @@ pub trait LinkedWrites: Send + Sync {
         tx: &mut Self::Tx,
     ) -> Result<Value>;
     async fn prune_star(&self, user: &str, account: &str, tx: &mut Self::Tx) -> Result<()>;
-    async fn upgrade(&self, c: &Command, tx: &mut Self::Tx) -> Result<Value>;
-    async fn reset(&self, c: &Command, tx: &mut Self::Tx) -> Result<Value>;
+    async fn upgrade(&self, c: &Command, tx: &mut Self::Tx) -> Result<GrowthResult>;
+    async fn reset(&self, c: &Command, tx: &mut Self::Tx) -> Result<GrowthResult>;
     async fn training(&self, c: &Command, tx: &mut Self::Tx) -> Result<Value>;
 }
 pub async fn authorize(auth: &Authorization, c: &Command) -> Result<()> {

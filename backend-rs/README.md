@@ -121,4 +121,7 @@
 - /v1/operator 下 current、annotations、organization、relationships 和 {operatorId}/milestones 读取或修改本人档案。个人接口使用登录态、Beta 和 account_id，关系规则目录使用 game，关系功能另查权限。当前校正需要 game、expected_revision 和 reason。combat_stats 支持部分更新、清空和观测签名，成长、奇闻或星石变化会使旧观测失效。
 - POST /v1/operator/import 支持 V2 整批提交和 V3–V5 逐记录提交。POST /v1/operator/import/preview 仅支持 V3–V5，只读已持久化目录，单次最多 4096 项，含完整标注快照生成的重置项。JSON 正文上限 32 MiB。带 document 的请求需提供 account_mapping，目标账号必须属于本人。
 - GET /v1/operator/scan-reviews 按 account_id 列待复核项，DELETE 同路径另传 record_id 和 operator_id。GET /v1/operator/records 分页查看 V2 记录，DELETE /v1/operator/records/{recordId} 按接收顺序重放该游戏的剩余记录与校正。GET /v1/operator/export 传 account_id 或 scope=all，直接返回交换文档。默认 V2，保留独立化极和等级突破请选 version=5。
-- 需要星石联写的导入和删除重放返回 503，当前事务不提交。V3–V5 先前已提交的记录保留。账号删除仍返回 503。开放扫描写入、升级、重置、训练、面板计算、共建写入和分享投影尚未开放。详见[迁移账本](MIGRATION.md)第十六、十七轮。
+- GET /v1/operator/growth-targets 和 /heart-targets 按 account_id 读取本人养成目标和心纸目标。各自追加 /{operatorId} 后可 PUT 或 DELETE，写入带 expected_revision，删除通过查询参数传版本。养成目标支持部分修改和 targets=null 整组清除。心纸目标单独保存化极阶段及觉醒。
+- /v1/operator/upgrades 与 /v1/operator/resets 都先 POST /preview，再 POST /execute，执行时带 Idempotency-Key 和原 preview_token。两类预览各最多 4096 条，分别有效 60 秒和 300 秒，进程重启后失效。升级由服务端计算道具和心纸，五铢钱只展示，SP 化极返回 422。重置须核对游戏内返还并传 confirmed_game_preview=true。
+- 两类操作均可 POST /{id}/undo-preview 后 POST /{id}/undo。升级撤销传 account_id，重置撤销还需 game 和撤销预览返回的 preview_token。GET /v1/operator/resets 以 account_id、game、operator_id 和可选 cursor 查历史。库存和成长同事务写入。响应丢失时保留原请求与操作编号重试。
+- 需要星石联写的导入和删除重放返回 503，当前事务不提交。V3–V5 先前已提交的记录保留。账号删除仍返回 503。开放扫描写入、训练、面板计算、共建写入和分享投影尚未开放。详见[迁移账本](MIGRATION.md)第十六至十八轮。

@@ -85,6 +85,37 @@ pub fn routes<S: Clone + Send + Sync + 'static>(app: App) -> Router<S> {
             "/v1/operator/{operatorId}/milestones",
             route!(get, Milestones).merge(route!(put, SaveMilestones)),
         )
+        .route("/v1/operator/growth-targets", route!(get, GrowthTargets))
+        .route(
+            "/v1/operator/growth-targets/{operatorId}",
+            route!(put, PutGrowth).merge(route!(delete, DeleteGrowth)),
+        )
+        .route("/v1/operator/heart-targets", route!(get, HeartTargets))
+        .route(
+            "/v1/operator/heart-targets/{operatorId}",
+            route!(put, PutHeart).merge(route!(delete, DeleteHeart)),
+        )
+        .route("/v1/operator/resets", route!(get, ResetHistory))
+        .route(
+            "/v1/operator/upgrades/preview",
+            route!(post, UpgradePreview),
+        )
+        .route(
+            "/v1/operator/upgrades/execute",
+            route!(post, UpgradeExecute),
+        )
+        .route(
+            "/v1/operator/upgrades/{id}/undo-preview",
+            route!(post, UpgradeUndoPreview),
+        )
+        .route("/v1/operator/upgrades/{id}/undo", route!(post, UpgradeUndo))
+        .route("/v1/operator/resets/preview", route!(post, ResetPreview))
+        .route("/v1/operator/resets/execute", route!(post, ResetExecute))
+        .route(
+            "/v1/operator/resets/{id}/undo-preview",
+            route!(post, ResetUndoPreview),
+        )
+        .route("/v1/operator/resets/{id}/undo", route!(post, ResetUndo))
         .with_state(app)
 }
 fn failure(Error(status, e): Error, cache: bool) -> Response {
@@ -111,13 +142,18 @@ async fn handle(
         .get::<Authenticated>()
         .map(|p| p.user_id().to_owned())
         .unwrap_or_default();
-    let account = if op.admin() || matches!(op, Public | Rules | Import | ImportPreview | Export) {
+    let account = if op.admin()
+        || op.growth_body()
+        || matches!(op, Public | Rules | Import | ImportPreview | Export)
+    {
         String::new()
     } else {
         strict::parameter(&req, "account_id")?
     };
     let game = match op {
-        Rules | Patch | Milestones | SaveMilestones => Some(strict::parameter(&req, "game")?),
+        Rules | Patch | Milestones | SaveMilestones | ResetHistory => {
+            Some(strict::parameter(&req, "game")?)
+        }
         Current | Records => strict::parameter(&req, "game").ok(),
         _ => None,
     };
@@ -137,7 +173,22 @@ async fn handle(
         id: path
             .remove("operatorId")
             .or_else(|| path.remove("recordId"))
+            .or_else(|| path.remove("id"))
             .unwrap_or_default(),
+        idempotency_key: if matches!(op, UpgradeExecute | ResetExecute) {
+            let headers = req
+                .headers()
+                .get_all("idempotency-key")
+                .iter()
+                .map(|v| v.to_str().map_err(|_| ApiError::Internal { share: false }))
+                .collect::<Result<Vec<_>, _>>()?;
+            if headers.is_empty() {
+                return Err(ApiError::Internal { share: false });
+            }
+            Some(headers.join(","))
+        } else {
+            None
+        },
         user_agent: req
             .headers()
             .get(header::USER_AGENT)
@@ -161,21 +212,34 @@ async fn handle(
                 .bytes
                 .to_vec(),
         );
-    } else if matches!(
-        op,
-        Create
-            | Import
-            | ImportPreview
-            | Update
-            | Patch
-            | Annotate
-            | SaveOrganization
-            | ChangeRelationships
-            | SaveMilestones
-    ) {
+    } else if op.growth_body()
+        || matches!(
+            op,
+            Create
+                | PutGrowth
+                | PutHeart
+                | Import
+                | ImportPreview
+                | Update
+                | Patch
+                | Annotate
+                | SaveOrganization
+                | ChangeRelationships
+                | SaveMilestones
+        )
+    {
         if !strict::json_media(
             req.headers(),
-            !matches!(op, Annotate | Import | ImportPreview),
+            !matches!(
+                op,
+                Annotate
+                    | Import
+                    | ImportPreview
+                    | PutGrowth
+                    | PutHeart
+                    | UpgradePreview
+                    | UpgradeExecute
+            ),
         ) {
             return Ok(StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response());
         }
@@ -183,10 +247,39 @@ async fn handle(
             .await
             .map_err(|_| ApiError::UploadTooLarge)?;
         c.body = match serde_json::from_slice::<Value>(&bytes) {
-            Ok(v) if v.is_object() || matches!(op, ChangeRelationships | SaveMilestones) => v,
+            Ok(v)
+                if op.reset()
+                    || v.is_object()
+                    || matches!(op, ChangeRelationships | SaveMilestones) =>
+            {
+                v
+            }
             _ if op == SaveMilestones => return Err(ApiError::Internal { share: false }),
             _ => return Ok(failure(invalid("Invalid request"), false)),
         };
+    }
+    if op.growth_body() {
+        if op.reset() {
+            if let Err(e) = operator::growth::validate_reset(
+                &c.body,
+                match op {
+                    ResetPreview => "preview",
+                    ResetExecute => "execute",
+                    ResetUndo => "undo",
+                    _ => "undo-preview",
+                },
+            ) {
+                return Ok(failure(e, true));
+            }
+        } else if let Err(e) = operator::growth::bind_upgrade(
+            &mut c.body,
+            op == UpgradeExecute,
+            matches!(op, UpgradeUndoPreview | UpgradeUndo),
+        ) {
+            return Ok(failure(e, false));
+        }
+        c.account = operator::s(&c.body["account_id"]).to_owned();
+        c.game = c.body["game"].as_str().map(str::to_owned);
     }
     if let Err(e) = operator::authorize(&auth, &c).await {
         return Ok(failure(e, true));
@@ -215,6 +308,7 @@ async fn handle(
             }
             return Ok(response);
         }
+        Ok(Value::Null) if op == PutGrowth => ApiResult::ok(None, None),
         Ok(x) => ApiResult::success(x),
         // OperatorExceptionHandler's assignableTypes excludes OperatorMilestoneController.
         Err(_) if matches!(op, Milestones | SaveMilestones) => {
@@ -226,10 +320,12 @@ async fn handle(
         return Ok(crate::catalogs::public_response(data, &tags));
     }
     let mut r = Json(data).into_response();
-    if matches!(
-        op,
-        Rules | Relationships | ChangeRelationships | Milestones | SaveMilestones
-    ) {
+    if op.reset()
+        || matches!(
+            op,
+            Rules | Relationships | ChangeRelationships | Milestones | SaveMilestones
+        )
+    {
         no_store(&mut r)
     }
     Ok(r)
@@ -246,6 +342,17 @@ fn bind_query(c: &mut Command, req: &Request) -> std::result::Result<(), ApiErro
             })
     };
     match c.op {
+        DeleteGrowth | DeleteHeart => {
+            let rev = strict::parameter(req, "expected_revision")?
+                .trim()
+                .parse::<i64>()
+                .map_err(|_| ApiError::TypeMismatch("expected_revision".into()))?;
+            c.body = json!({"expected_revision":rev})
+        }
+        ResetHistory => {
+            c.id = strict::parameter(req, "operator_id")?;
+            c.body = json!({"cursor":param("cursor")})
+        }
         Export => {
             c.body = json!({"version":number("version",2)?,"scope":param("scope"),"account_id":param("account_id")})
         }

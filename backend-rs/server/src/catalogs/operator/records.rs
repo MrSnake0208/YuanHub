@@ -78,7 +78,7 @@ pub(super) fn path(id: &str) -> Result<String> {
     }
     Ok(format!("entries.{id}"))
 }
-fn check_revision(key: &str, rev: i64) -> Document {
+pub(super) fn check_revision(key: &str, rev: i64) -> Document {
     let k = format!("{key}.revision");
     if rev == 0 {
         doc! {"$or":[{(&k):0_i64},{(&k):{"$exists":false}}]}

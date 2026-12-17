@@ -2,7 +2,7 @@ use super::directory::RecordCatalog;
 use super::*;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use profile::*;
-fn key(parts: &[&str]) -> String {
+pub(super) fn key(parts: &[&str]) -> String {
     parts
         .iter()
         .map(|v| URL_SAFE_NO_PAD.encode(v))
@@ -294,7 +294,7 @@ impl Catalogs {
         };
         Ok((data, event))
     }
-    async fn replace_profile(
+    pub(super) async fn replace_profile(
         &self,
         table: &str,
         mut q: Document,

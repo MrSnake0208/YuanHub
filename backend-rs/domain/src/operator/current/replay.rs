@@ -26,7 +26,7 @@ fn inherited(entries: &Value, members: &[String], source: &Value) -> Value {
         .find(|v| !v.is_null())
         .unwrap_or_default()
 }
-fn sync(
+pub(in crate::operator) fn sync(
     entries: &mut Value,
     id: &str,
     members: &[String],

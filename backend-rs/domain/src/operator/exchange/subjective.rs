@@ -74,14 +74,20 @@ impl Subject {
     }
 }
 pub fn target(old: &Value, node: &Value, c: &Value) -> Result<Option<Value>> {
-    let fail = || err(422, "invalid_growth_target", "Invalid growth target");
     if node.get("star_level").is_some() && node.get("huaji").is_some() {
-        return Err(fail());
+        return Err(err(
+            422,
+            "invalid_growth_target",
+            "Use one target huaji representation",
+        ));
     }
-    let before = fields(
+    let mut before = fields(
         old,
         "target_level target_elite target_star_level target_heart_paper target_huaji",
     );
+    if !before["target_huaji"].is_null() {
+        before["target_huaji"] = fields(&before["target_huaji"], "owned stage awakened");
+    }
     let mut next = before.clone();
     for (key, max) in [
         ("level", 100),
@@ -93,11 +99,21 @@ pub fn target(old: &Value, node: &Value, c: &Value) -> Result<Option<Value>> {
             let n = v
                 .as_i64()
                 .filter(|n| (0..=max).contains(n))
-                .ok_or_else(fail)?;
+                .ok_or_else(|| {
+                    err(
+                        422,
+                        "invalid_growth_target",
+                        format!("{key} must be an integer in 0..{max}"),
+                    )
+                })?;
             next[format!("target_{key}")] = v.clone();
             if key == "star_level" {
                 if maximum(c) == 19 && n > 19 {
-                    return Err(fail());
+                    return Err(err(
+                        422,
+                        "invalid_growth_target",
+                        "Hidden rarity legacy target requires review",
+                    ));
                 }
                 next["target_huaji"] = current::legacy(n, c, &before["target_huaji"])?;
             }

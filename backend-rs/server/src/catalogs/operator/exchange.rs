@@ -194,6 +194,7 @@ impl Catalogs {
                 id: String::new(),
                 file: None,
                 body: Value::Null,
+                idempotency_key: None,
                 user_agent: c.user_agent.clone(),
             };
             let mut q = owner_filter(&c.user, a);
@@ -479,6 +480,7 @@ mod tests {
             id: String::new(),
             body: Value::Null,
             file: None,
+            idempotency_key: None,
             user_agent: None,
         };
         let mut r = json!({"account_id":"src","record_id":"r","source_kind":"scan","snapshot_scope":"listed","entries":[{"operator_id":"char_A","level":10}]});

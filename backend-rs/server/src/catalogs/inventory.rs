@@ -17,9 +17,10 @@ mod reports;
 mod resources;
 mod rows;
 pub(super) use catalog::Items;
+pub(super) use rows::record_doc;
 use rows::*;
 const STOCK: &str = "inventory_current";
-const LOG: &str = "inventory_records";
+pub(super) const LOG: &str = "inventory_records";
 const TRASH: &str = "inventory_deleted_records";
 const FAV: &str = "inventory_agent_favorites";
 pub(super) const REV: &str = "inventory_revision";
@@ -140,7 +141,7 @@ impl Catalogs {
             )
             .await;
     }
-    async fn load_stock(&self, u: &str, a: &str, t: &str, tx: &mut Tx) -> Result<Stock> {
+    pub(super) async fn load_stock(&self, u: &str, a: &str, t: &str, tx: &mut Tx) -> Result<Stock> {
         self.rows(STOCK)
             .find_one(scoped(u, a, doc! {"entityType":t}))
             .session(tx)
@@ -151,7 +152,14 @@ impl Catalogs {
             .transpose()
             .map(Option::unwrap_or_default)
     }
-    async fn save_stock(&self, u: &str, a: &str, t: &str, s: &Stock, tx: &mut Tx) -> Result<()> {
+    pub(super) async fn save_stock(
+        &self,
+        u: &str,
+        a: &str,
+        t: &str,
+        s: &Stock,
+        tx: &mut Tx,
+    ) -> Result<()> {
         let q = scoped(u, a, doc! {"entityType":t});
         let mut d = stock_doc(u, a, t, s)?;
         let id = d.remove("_id").ok_or_else(storage)?;
@@ -169,7 +177,7 @@ impl Catalogs {
         }
         Ok(())
     }
-    async fn revision(&self, u: &str, a: &str, tx: &mut Tx) -> Result<i64> {
+    pub(super) async fn revision(&self, u: &str, a: &str, tx: &mut Tx) -> Result<i64> {
         self.rows(REV)
             .find_one(owner_filter(u, a))
             .session(tx)
@@ -180,7 +188,13 @@ impl Catalogs {
             .transpose()
             .map(Option::unwrap_or_default)
     }
-    async fn bump(&self, u: &str, a: &str, expected: Option<i64>, tx: &mut Tx) -> Result<i64> {
+    pub(super) async fn bump(
+        &self,
+        u: &str,
+        a: &str,
+        expected: Option<i64>,
+        tx: &mut Tx,
+    ) -> Result<i64> {
         let old = self.revision(u, a, tx).await?;
         if expected.is_some_and(|n| n != old) {
             return Err(busy());
