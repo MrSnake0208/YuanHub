@@ -54,10 +54,7 @@ class Relay(socketserver.StreamRequestHandler):
                             server.blocked.set()
                             if not server.release.wait(55):
                                 raise ValueError("maintenance gate timed out")
-                    if cmd == b"insert" and b"recruitment_requests\0" in body and server.armed:
-                        server.target = transaction(body)
-                    lose = (cmd == b"committransaction" and server.armed and server.target is not None
-                            and transaction(body) == server.target)
+                    lose = server.intercept(cmd, body)
                     upstream.sendall(request)
                     if opcode == 2013 and body[0] & 2:  # moreToCome, no response
                         continue
@@ -66,6 +63,8 @@ class Relay(socketserver.StreamRequestHandler):
                         if lose:
                             if b"\x01ok\0"+struct.pack("<d", 1.) not in data or b"writeConcernError\0" in data:
                                 raise ValueError("commit was not acknowledged")
+                            if b"writeErrors\0" in data:
+                                raise ValueError("write was not acknowledged")
                             server.lost += 1
                             return
                         self.request.sendall(reply)
@@ -83,12 +82,55 @@ class MongoRelay(socketserver.ThreadingTCPServer):
     def __init__(self):
         super().__init__((HOST, 0), Relay)
         self.armed = self.offline = self.failed = False
+        self.collection = b"recruitment_requests"
         self.target = None
+        self.hold = False
+        self.kind = None
+        self.at_commit = threading.Event()
+        self.forward = threading.Event()
         self.beta = self.refused = self.lost = 0
         self.blocked, self.release = threading.Event(), threading.Event()
         threading.Thread(target=self.serve_forever, daemon=True).start()
 
+    def arm(self, collection, hold=False):
+        self.target = self.kind = None
+        self.collection = collection.encode()
+        self.lost = 0
+        self.forward.clear()
+        self.at_commit.clear()
+        self.hold = hold
+        self.armed = True
+
+    def intercept(self, cmd, body):
+        if not self.armed:
+            return False
+        # The first BSON field carries the collection name. Never match embedded text.
+        write = (cmd in (b"insert", b"update", b"findandmodify", b"delete")
+                 and body[9:10] == b"\x02"
+                 and body[15+len(cmd):].partition(b"\0")[0] == self.collection)
+        if not write and cmd != b"committransaction":
+            return False
+        key = transaction(body)
+        if write and self.target is None:
+            if b"\x08autocommit\0\x00" in body:
+                if key is None:
+                    raise ValueError("transaction without identity")
+                self.target, self.kind = key, "commit"
+            elif not self.hold:
+                self.target, self.kind = key or False, "write"
+        if self.kind == "write":
+            return write and (key == self.target or self.target is False and self.lost == 0)
+        if self.kind != "commit" or cmd != b"committransaction" or key != self.target:
+            return False
+        if self.hold:
+            self.at_commit.set()
+            if not self.forward.wait(12):
+                raise ValueError("commit gate timed out")
+            return False
+        return True
+
     def cleanup(self):
+        self.forward.set()
         self.release.set()
         self.shutdown()
         self.server_close()

@@ -14,7 +14,7 @@ from isolation import HOST, TARGET, launch
 from ledger import result, response_label, status
 from recruitment import command, uid
 from redis import versions
-from replay import compare, send
+from replay import Confirmed, compare, send
 from runtime_mongo import MongoRelay
 import runtime_publish
 from sse import Stream
@@ -73,13 +73,14 @@ class Runtime:
             time.sleep(.025)
         return True
 
-    def check(self, group, case, ok, detail):
+    def check(self, group, case, ok, detail, *, d83=False):
         label = f"{group} {case} {detail}"
         self.notes.append(label)
         print(label, "OK" if ok else "DIFF", flush=True)
-        self.rows.append((group, "X4", case, [] if ok else ["check "+case]))
+        delta = [] if ok else [Confirmed("D83") if d83 else "check "+case]
+        self.rows.append((group, "X4", case, delta))
 
-    def start(self, sockets, caches, reserve, ready):
+    def launch_pair(self, sockets, caches, reserve):
         self.caches = caches
         self.ports = [s.getsockname()[1] for s in sockets]
         self.admin, self.peers = [], []
@@ -98,13 +99,19 @@ class Runtime:
             starts.append(time.monotonic())
             self.children[side] = launch(self.root, side, self.commands[j], self.run, caches[j], self.env, app,
                                          runtime=(self.proxies[j], port))
+        return starts
+
+    def start(self, sockets, caches, reserve, ready):
+        starts = self.launch_pair(sockets, caches, reserve)
         try:
             if not self.wait(lambda: all(p.blocked.is_set() for p in self.proxies)
                              or any(c.poll() is not None for c in self.children.values()), 75):
                 raise RuntimeError("startup maintenance not observed")
             early = [probe(p, timeout=.4) for p in self.admin[:2]]
             self.check("health", "startup", all(p.blocked.is_set() for p in self.proxies)
-                       and early[0]==early[1] and early[0] in ("closed","timeout","503 OUT_OF_SERVICE"), early)
+                       and early[0]==early[1] and early[0] in ("closed","timeout","503 OUT_OF_SERVICE"), early,
+                       d83=all(p.blocked.is_set() for p in self.proxies)
+                       and early[0]=="503 OUT_OF_SERVICE" and early[1] in ("timeout","closed"))
         finally:
             self.release()
         ready(self.root, self.children, self.admin)
@@ -325,7 +332,10 @@ class Runtime:
                    and not compare(*replies,[]),[r[0] for r in replies])
         self.check("stop","readiness",info[0][2][-1][0] == info[1][2][-1][0] and
                    all(x[2][-1][0] in ("closed","503 OUT_OF_SERVICE","503 DOWN") for x in info),
-                   [x[2] for x in info])
+                   [x[2] for x in info],
+                   d83=len(info[0][2])==len(info[1][2])==1
+                   and info[0][2][0][0]=="503 OUT_OF_SERVICE" and info[1][2][0][0]=="closed"
+                   and all(0 <= x[2][0][1] < .5 for x in info))
         new = [x[3] for x in info]
         self.check("stop","new",new[0]==new[1] and new[0] in ("closed","503"),new)
         exits = {}
@@ -336,12 +346,16 @@ class Runtime:
                     exits[side] = (code,round(time.monotonic()-info[i][1],3))
             return len(exits)==2
         self.wait(stopped,40)
-        self.check("stop","exit", [exits.get(side,(None,))[0] for side in self.sides[:2]]==[0,0],exits)
+        self.check("stop","exit", [exits.get(side,(None,))[0] for side in self.sides[:2]]==[0,0],exits,
+                   d83=len(exits)==2 and exits["kt"][0]==143 and 29<=exits["kt"][1]<38
+                   and exits["rs"][0]==0 and 0<=exits["rs"][1]<3)
         for kind,pair in self.streams.items():
             self.wait(lambda:all(s.closed for s in pair),2)
             closed = [(s.closed[1],round(s.start+s.closed[0]-info[i][1],3)) if s.closed else ("open",None)
                       for i,s in enumerate(pair)]
-            self.check("stop",kind,all(reason=="eof" and 0<=t<3 for reason,t in closed),closed)
+            self.check("stop",kind,all(reason=="eof" and 0<=t<3 for reason,t in closed),closed,
+                       d83=kind in ("notice","account") and closed[0][0]=="IncompleteRead"
+                       and 29<=closed[0][1]<35 and closed[1][0]=="eof" and 0<=closed[1][1]<3)
         final = self.mongo("runtime")
         increments = [b["revision"]-a["revision"] for a,b in zip(prior,final)]
         self.check("stop","maintenance",increments==[1,1] and all(
@@ -351,7 +365,7 @@ class Runtime:
         self.mongo = mongo
         baseline = mongo("runtime")
         self.initial = [s["revision"] for s in baseline]
-        self.check("jobs","startup-hooks", self.initial == [1,1], self.initial)
+        self.check("jobs","startup-hooks", self.initial == [1,1], self.initial, d83=self.initial == [2,1])
         self.check("jobs","seed",all(s["diagnostics"]==["keep","old"] and s["pending"]==1 for s in baseline),
                    "two events, one pending upload")
         login = dict(route="login", case="login", user="parity", pair="parity")

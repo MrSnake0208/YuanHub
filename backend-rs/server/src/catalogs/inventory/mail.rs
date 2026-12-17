@@ -31,6 +31,29 @@ pub(super) struct Mailbox<'a> {
 }
 impl Catalogs {
     pub(super) async fn mailbox(&self, c: &Command) -> Result<Value> {
+        let result = self.mailbox_attempt(c).await;
+        if let Err(e) = &result
+            && c.op == MailClaim
+            && matches!(e.code, "inventory_busy" | "duplicate" | "mailbox_claim_conflict")
+        {
+            let claim = Claim::parse(&c.body)?;
+            for ms in [0, 10, 30, 60] {
+                if ms > 0 { tokio::time::sleep(Duration::from_millis(ms)).await; }
+                let mut tx = self.begin().await.map_err(discard)?;
+                let mut m = Mailbox::new(self, &c.user, c.account()?, &mut tx);
+                // The ID binds the operation, expected version and selected quantities.
+                // Require both sides of the committed claim. Do not settle or re-import.
+                if m.exists(LOG, doc! {"recordId":&claim.id}).await?
+                    && m.exists(MAIL_HISTORY, doc! {"recordId":&claim.id,"kind":"claim"}).await?
+                {
+                    return Ok(m.load(true).await?.response(c.account()?, None));
+                }
+            }
+        }
+        result
+    }
+
+    async fn mailbox_attempt(&self, c: &Command) -> Result<Value> {
         let u = &c.user;
         let a = c.account()?;
         if c.op == MailDaily {

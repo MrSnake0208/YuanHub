@@ -139,9 +139,12 @@ impl Work for Scope {
         Ok(Choice { id: owner.into(), existing_account: true, ..Default::default() })
     }
 
-    async fn previous(&mut self, id: &str) -> Result<Option<String>> {
-        self.find(EVENTS, doc! { "_id": id }).await?.map(|row|
-            row.get_str("requestDigest").map(str::to_owned).map_err(storage)).transpose()
+    async fn previous(&mut self, id: &str, owner: &str) -> Result<Option<(String, Option<i64>)>> {
+        self.find(EVENTS, doc! { "_id": id }).await?.map(|row| {
+            if row.get_str("owner").ok() != Some(owner) { return Err(Error::Conflict); }
+            let digest = row.get_str("requestDigest").map_err(storage)?.to_owned();
+            Ok((digest, row.get_datetime("at").ok().map(|t| t.timestamp_millis())))
+        }).transpose()
     }
 
     async fn save(&mut self, c: Choice, event: Event<'_>) -> Result<()> {
@@ -160,13 +163,13 @@ impl Work for Scope {
         Ok(())
     }
 
-    async fn submit(&mut self, binding: &Binding) -> Result<()> {
+    async fn submit(&mut self, binding: &Binding, proof: &str) -> Result<()> {
         let mut filter = active(&binding.id, binding.at);
         filter.insert("generation", binding.generation);
         filter.insert("emailHash", &binding.email_hash);
-        let update = doc! { "$set": { "submitted": true }, "$unset": { "emailHash": "", "delivery": "" } };
+        let update = doc! { "$set": { "submitted": true, "submission": proof }, "$unset": { "emailHash": "", "delivery": "" } };
         let result = self.db.collection::<Document>(FLOWS).update_one(filter, update)
-            .session(self.session.as_mut().ok_or(Error::Storage)?).await.map_err(storage)?;
+            .session(self.session.as_mut().ok_or(Error::Storage)?).await.map_err(write)?;
         if result.matched_count != 1 { return Err(Error::Conflict); }
         Ok(())
     }

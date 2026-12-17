@@ -119,7 +119,7 @@ impl UploadWork<ClientSession> for Work<'_> {
                     return Err(422);
                 }
                 self.store
-                    .operator_batch(&g.user, body, rows, tx)
+                    .operator_batch(&g.user, body, &rows, tx, false)
                     .await
                     .map_err(|_| 422u16)?
                     .0
@@ -162,12 +162,19 @@ impl UploadStore for Catalogs {
             if mongo(e).1["code"] != "duplicate" {
                 return Err(422);
             }
-            let old = receipts
-                .find_one(doc! {"_id":&claim.id})
-                .await
-                .map_err(|_| 422u16)?
-                .ok_or(422u16)?;
-            return claim.replay(old.get_str("hash").ok(), old.get_bool("accepted").ok());
+            // A different process owns the reservation. Never take over its mutation.
+            for ms in [0, 10, 30, 60] {
+                if ms > 0 { tokio::time::sleep(std::time::Duration::from_millis(ms)).await; }
+                let old = receipts.find_one(doc! {"_id":&claim.id}).await.map_err(|_| 422u16)?
+                    .ok_or(422u16)?;
+                let hash = old.get_str("hash").ok();
+                let accepted = old.get_bool("accepted").ok();
+                if hash != Some(&claim.hash) || accepted != Some(false) {
+                    if work.authorize(scope, None).await? != grant { return Err(422); }
+                    return claim.replay(hash, accepted);
+                }
+            }
+            return Err(422);
         }
         // Complete lazy catalog initialization before opening the transaction snapshot.
         if single(scope, &grant, &dto).is_ok() {

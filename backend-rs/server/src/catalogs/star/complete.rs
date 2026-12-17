@@ -59,10 +59,13 @@ impl Catalogs {
                 )
             }),
             Err(e) if transient(&e) => {
-                if let Some(v) = lookup().await? {
-                    return Ok(v);
+                for ms in [0, 10, 30, 60] {
+                    if ms > 0 { tokio::time::sleep(std::time::Duration::from_millis(ms)).await; }
+                    self.account(u, a, None).await?;
+                    if let Some(v) = lookup().await? {
+                        return Ok(v);
+                    }
                 }
-                self.account(u, a, None).await?;
                 let q = owner_filter(u, a);
                 r.check_state(&self.one(STATE, q.clone()).await?.unwrap_or_default())?;
                 if rev(&self.one(inventory::REV, q).await?.unwrap_or_default())?

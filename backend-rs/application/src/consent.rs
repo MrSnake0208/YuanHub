@@ -31,9 +31,9 @@ pub struct Binding {
 #[async_trait]
 pub trait Work: Send {
     async fn record(&mut self, user: &str, owner: &str) -> Result<Choice>;
-    async fn previous(&mut self, id: &str) -> Result<Option<String>>;
+    async fn previous(&mut self, id: &str, owner: &str) -> Result<Option<(String, Option<i64>)>>;
     async fn save(&mut self, choice: Choice, event: Event<'_>) -> Result<()>;
-    async fn submit(&mut self, binding: &Binding) -> Result<()>;
+    async fn submit(&mut self, binding: &Binding, proof: &str) -> Result<()>;
     async fn name_exists(&mut self, name: &str) -> Result<bool>;
     async fn insert(&mut self, name: &str, email: &str, password: String) -> Result<User>;
     async fn commit(self: Box<Self>) -> Result<()>;
@@ -44,6 +44,7 @@ pub trait Accounts: Send + Sync {
     async fn work(&self, transactional: bool) -> Result<Box<dyn Work>>;
     async fn create_flow(&self, id: &str, lookup: &str, until: Time, expires: Time) -> Result<()>;
     async fn active(&self, id: &str, at: Time) -> Result<Option<Flow>>;
+    async fn submitted(&self, binding: &Binding, proof: &str) -> Result<bool>;
     async fn advance(&self, binding: Binding, delivery: String) -> Result<()>;
     async fn cancel(&self, id: String) -> Result<()>;
     async fn result(&self, lookup: String) -> Result<&'static str>;
@@ -118,26 +119,40 @@ impl Service {
         let id = self.policy.sign(("decision", user, &command.request_id));
         let request_digest = self.policy.sign(("intent", actor.as_str(), expected, &command.action,
             command.adult, command.accept_terms, &command.notice));
-        let mut work = self.store.work(true).await?;
-        if let Some(previous) = work.previous(&id).await? {
-            if previous != request_digest { return Err(Error::Conflict); }
-        } else {
-            let index = self.policy.catalog.index(Utc::now())?;
-            let old = work.record(user, &self.policy.owner(user)).await?;
-            let state = self.policy.status(&old, &index)?;
-            if state.version.as_deref() != Some(expected) { return Err(Error::Conflict); }
-            let proof = command.notice.as_ref().map(|notice|
-                self.policy.receipt(&actor, notice, Utc::now())).transpose()?;
-            let next = command.apply(old, state, &index, proof, Utc::now())?;
-            work.save(next, Event {
-                id, action: &command.action, declared_adult: command.adult, request_digest,
-                terms: proof.map(|v| v.0).filter(|_| command.action != "notice_displayed"),
-                privacy: proof.map(|v| v.1),
-            }).await?;
-            if self.policy.catalog.index(Utc::now())? != index { return Err(Error::Changed); }
-            self.actor(p).await?;
+        let owner = self.policy.owner(user);
+        let result = async {
+            let mut work = self.store.work(true).await?;
+            if let Some((previous, _)) = work.previous(&id, &owner).await? {
+                if previous != request_digest { return Err(Error::Conflict); }
+            } else {
+                let index = self.policy.catalog.index(Utc::now())?;
+                let old = work.record(user, &self.policy.owner(user)).await?;
+                let state = self.policy.status(&old, &index)?;
+                if state.version.as_deref() != Some(expected) { return Err(Error::Conflict); }
+                let proof = command.notice.as_ref().map(|notice|
+                    self.policy.receipt(&actor, notice, Utc::now())).transpose()?;
+                let next = command.apply(old, state, &index, proof, Utc::now())?;
+                work.save(next, Event {
+                    id: id.clone(), action: &command.action, declared_adult: command.adult, request_digest: request_digest.clone(),
+                    terms: proof.map(|v| v.0).filter(|_| command.action != "notice_displayed"),
+                    privacy: proof.map(|v| v.1),
+                }).await?;
+                if self.policy.catalog.index(Utc::now())? != index { return Err(Error::Changed); }
+                self.actor(p).await?;
+            }
+            work.commit().await
+        }.await;
+        if result == Err(Error::Conflict) {
+            for ms in [0, 10, 30, 60] {
+                if ms > 0 { tokio::time::sleep(std::time::Duration::from_millis(ms)).await; }
+                if let Some((previous, _)) = self.store.work(false).await?.previous(&id, &owner).await? {
+                    if previous != request_digest { return Err(Error::Conflict); }
+                    self.actor(p).await?;
+                    return self.status(user).await;
+                }
+            }
         }
-        work.commit().await?;
+        result?;
         self.status(user).await
     }
 
@@ -189,18 +204,57 @@ impl Service {
         let (id, terms, privacy) = self.policy.registration(&command, Utc::now())?;
         let binding = Binding { id, email_hash: self.policy.sign(("mail", &input.email)),
             generation: command.generation, at: Utc::now() };
-        let record = self.store.active(&binding.id, binding.at).await?.ok_or(Error::Conflict)?;
-        if record.generation != binding.generation || record.email_hash.as_ref() != Some(&binding.email_hash) {
-            return Err(Error::Conflict);
+        // The flow stores a keyed proof only. Verify the password against the original
+        // account hash, never persist another password verifier or a clear delivery code.
+        let proof = self.policy.sign(("submission", &command.flow, &command.request_id, command.generation,
+            &command.notice, &input.email, &input.name, &input.token));
+        let active = self.store.active(&binding.id, binding.at).await?;
+        let email = input.email.clone();
+        let password = input.password.clone();
+        let name = input.name.trim().to_owned();
+        let mut contended = false;
+        if let Some(record) = active {
+            if record.generation != binding.generation || record.email_hash.as_ref() != Some(&binding.email_hash) {
+                return Err(Error::Conflict);
+            }
+            self.store.check_code(&email).await?;
+            let result = async {
+                let mut work = self.store.work(true).await?;
+                work.submit(&binding, &proof).await?;
+                let key = format!("{}:{}", binding.id, binding.generation);
+                let user = self.create_user(&mut *work, input, Some(key)).await?;
+                self.evidence(&mut *work, &user.id, terms, privacy, &command.request_id).await?;
+                work.commit().await?;
+                Ok(user)
+            }.await;
+            if !matches!(result, Err(Error::Conflict)) { return result; }
+            contended = true;
         }
-        self.store.check_code(&input.email).await?;
-        let mut work = self.store.work(true).await?;
-        work.submit(&binding).await?;
-        let key = format!("{}:{}", binding.id, binding.generation);
-        let user = self.create_user(&mut *work, input, Some(key)).await?;
-        self.evidence(&mut *work, &user.id, terms, privacy, &command.request_id).await?;
-        work.commit().await?;
-        Ok(user)
+        // The winning transaction can still be hashing the password.
+        for ms in [0, 10, 30, 60, 120, 240] {
+            if ms > 0 {
+                if !contended { break; }
+                tokio::time::sleep(std::time::Duration::from_millis(ms)).await;
+            }
+            if !self.store.submitted(&binding, &proof).await? { continue; }
+            let user = self.store.by_email(&email).await?.ok_or(Error::Conflict)?;
+            let event = self.policy.sign(("register", &user.id, &command.request_id));
+            let digest = self.policy.sign(("register-evidence", &command.request_id));
+            let Some((previous, Some(at))) = self.store.work(false).await?
+                .previous(&event, &self.policy.owner(&user.id)).await? else { return Err(Error::Conflict); };
+            if user.name != name || user.status <= 0 || previous != digest {
+                return Err(Error::Conflict);
+            }
+            let (fresh, hash) = self.store.password(&user.id).await?;
+            // A later reset cannot be used to authenticate the original submission.
+            if fresh.status <= 0 || fresh.name != name || fresh.password_changed == i64::MIN
+                || fresh.password_changed > at || !self.store.matches(password, hash).await?
+            {
+                return Err(Error::Conflict);
+            }
+            return Ok(fresh);
+        }
+        Err(Error::Conflict)
     }
 
     async fn evidence(&self, work: &mut dyn Work, user: &str, terms: &Version, privacy: &Version,

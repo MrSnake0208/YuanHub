@@ -238,10 +238,10 @@ impl Claim {
         })
     }
     pub fn replay(&self, hash: Option<&str>, accepted: Option<bool>) -> Result<()> {
-        if hash == Some(&self.hash) && accepted == Some(true) {
-            Ok(())
-        } else {
-            Err(422)
+        match (hash, accepted) {
+            (Some(h), _) if h != self.hash => Err(409),
+            (Some(_), Some(true)) => Ok(()),
+            _ => Err(422),
         }
     }
 }

@@ -89,7 +89,15 @@ impl Revocations for Hub {
             .return_document(ReturnDocument::After).await.map_err(storage)?;
         match row {
             Some(row) => Ok((decode(row, owner)?, true)),
-            None => Ok((self.flow(owner, credential(owner, confirmation)).await?, false)),
+            None => {
+                let mut flow = self.flow(owner, credential(owner, confirmation)).await?;
+                for ms in [10, 30, 60] {
+                    if flow.status != "processing" { break; }
+                    tokio::time::sleep(Duration::from_millis(ms)).await;
+                    flow = self.flow(owner, credential(owner, confirmation)).await?;
+                }
+                Ok((flow, false))
+            }
         }
     }
 

@@ -23,6 +23,7 @@
 - 登录后通过 /user/integration-tokens 管理本人的集成令牌，GET /scopes 查看可选权限。明文只在签发时返回。externalAnalysis 关闭时仍可查看和撤销。令牌仅代表签发人，使用时重新核验当前权限。
 - /open-api/feedback 使用集成 Bearer 凭证。队列、详情、事件、附件和最新审阅需 feedback:read，写入审阅需 feedback:analysis:write 和 ticket_updated_at。自动化读取不推进团队已读。
 - POST /open-api/maayuan/diagnostics 使用已绑定子账号的 OpenAPI 连接码。要求 thirdPartyConnections、diagnosticsIntake、内测资格和账号选择。旧入口收 multipart，直传先发 /intents，再按签名头 PUT，最后向 /{eventId}/complete 发空 JSON 对象。直传未启用返回 HTTP 409 和 direct_upload_unavailable。配额按 UTC 切日。
+- 诊断新回执的 `requestHash` 按用户、档案、上传方式、原文及各文件独立加长度后计算 SHA-256。相同事件重放返回 duplicate，异文或旧回执缺摘要返回 409。重试须保留清单原文字节和文件顺序。
 - /open-api/maayuan-diagnostics 要求集成令牌显式包含 MAAYUAN 与对应诊断权限。原清单和写分析另核板块处理权。/v1/admin/maayuan-diagnostics 要求登录及板块处理权，日志仅此处可读。证据文件保留 30 天，清单和事件 90 天。COS 生命周期差异与未验证项见[迁移账本](MIGRATION.md)。
 - /v1/operator/panel-contribution/submissions/{id}/images/{index} 及其 /url 只允许投稿人或有共建管理权限者读取，同时校验原投稿保留期。
 
@@ -53,6 +54,7 @@
 - 设置 YUANHUB_DOCUMENTS_SHA256 后，启动时读取工作目录下的 `shared/documents/<摘要>.json`。受控实例必须设置。摘要、包结构或当前生效版本无效时拒绝启动。非受控实例省略该变量可使用旧注册流程。
 - 文档元数据 JSON 与账号选择签名使用 Jackson 字节写出规则，补充平面字符编码为大写 UTF-16 代理对转义。文档正文的 SHA-256 仍按未转义的 UTF-8 计算。注册条件不满足时也返回 `Cache-Control: private, no-store`。
 - 启用后，先通过 /user/registration/start 和 /display 获取回执，发送验证码和提交注册时携带 confirmation。注册与选择写入要求主库支持事务。默认建立 maa_user 的用户名索引和邮箱唯一索引，关闭自动建索引时仍要求已有完整邮箱唯一索引。/user/info 和 /user/search 受 crossUserVisibility 限制。
+- 启用文档后，注册流程与展示凭据仍有效时，同请求重放核对流程上的 `submission` 签名、注册事件、账号和密码。已提交的旧流程缺少签名时不再创建用户，可通过 /user/registration/result 核对结果。选择同号同文冲突后回查所属事件与请求摘要。两者均不会再次消费验证码或重做已提交的写入。
 - share.vcode.expire 默认 600 秒。debug.email.no-send 为 true 时仍签发验证码，跳过外部投递。启用投递后 SHARE_EMAIL_PROVIDER 默认 smtp，按 share.mails 顺序轮询，复用 Kotlin 的两份邮件模板。tencent-ses 使用 SHARE_SES_REGION、SHARE_SES_SECRET_ID、SHARE_SES_SECRET_KEY、SHARE_SES_FROM_ADDRESS、SHARE_SES_FROM_NAME、SHARE_SES_REGISTER_TEMPLATE_ID 和 SHARE_SES_RESET_PASSWORD_TEMPLATE_ID。两个模板编号必须为不同正数。异步投递失败不切换供应商，不记录地址、验证码和上游正文。优雅停机时，已受理请求和未结束的验证码投递共用 spring.lifecycle.timeout-per-shutdown-phase 的时限，默认 30 秒。超时仍可能中断投递。
 
 ## 管理权限与内测
@@ -71,7 +73,7 @@
 
 - /v1/accounts 使用登录主体和 Beta 权限。支持列表、创建、改名、面板和记账偏好、今日统计。切换游戏先 POST game-check，再携带返回的版本作为 If-Match 请求 PATCH game。有分享时先撤销，再重新预判。DELETE /v1/accounts/{accountId} 在同一 Hub 事务清档、撤销该档案的普通连接并退休旧分享码，提交成功后发布 account_deleted。用户级匹配连接保留。
 - GET /v1/accounts/{accountId}/events 只订阅本人当前档案，每 15 秒心跳，无历史重放。保留 Beta 的 `Cache-Control: no-store` 和流的 `Cache-Control: no-cache, no-transform`，同时发送 `X-Accel-Buffering: no`。每人每档案 8 条连接，账号流进程总计 4096 条，每个档案缓冲 64 帧，超限返回 429，落后时断开。
-- /v1/accounts/share/v2 使用 account_id 和带双引号的 If-Match。/user/share-revocation 下的 verify、prepare、confirm、receipt 可在选择受限或 Beta 关闭时凭当前会话撤销。密探公开视图、标签和星石公开视图已接。签名绑定 share.info.public-base-url、share.info.domain、签名配置和功能版本，整体替换前须与原站核对。
+- /v1/accounts/share/v2 使用 account_id 和带双引号的 If-Match。/user/share-revocation 下的 verify、prepare、confirm、receipt 可在选择受限或 Beta 关闭时凭当前会话撤销。并发确认只等待已领取的撤销结果，仍在处理时通过 receipt 核对。密探公开视图、标签和星石公开视图已接。签名绑定 share.info.public-base-url、share.info.domain、签名配置和功能版本，整体替换前须与原站核对。
 - prod、受控实例或存在 YUANHUB_JAR 或 YUANHUB_BINARY 时，复用工作目录 shared/state 下的 share-content-epoch、share-content.sha256 和 share-content.lock。共享锁采用 POSIX 记录锁。状态失效、封锁或模式不符时禁止扩权。启动时建同游戏名称唯一索引，保留旧索引待单独核验。首次保存重验记录时建过期和会话绑定索引。
 
 ## 本机双端比对
@@ -103,6 +105,8 @@
 绑定边界用 `python3 -B parity/run.py edges`。用合成登录、注册和发布草稿请求逐字节比对别名、分块、上限、递归、标量、数字和 UTF-16 长度边界，保留错误响应与限流命令差异。
 
 内测写入用 `python3 -B parity/run.py beta`。只在隔离进程启用本地活动并将 Beta 缓存时长设为零。核对末名额、取消重排、通知与重置回滚。开放授权用 `python3 -B parity/run.py openapi`，显式开启 dataSync、syncDownload，核对缩权、撤销、匹配重建、单向上传占位和跨端重试。两组均按写入检查点交换限定集合，回读后换回，发信与调度保持关闭。
+
+事务边界用 `python3 -B parity/run.py boundaries`，使用标准构建。每端启动两个关闭调度的进程，复用回环代理，禁发邮件，只读取本次签发的合成验证码。先丢成功应答，再在本轮所有权已核验的随机库内恢复合成初态，做跨进程并发、重放及撤权时序检查。具体状态与待定差异见[第 44 轮](MIGRATION.md#第-44-轮--事务边界补测)。
 
 运行期比对在 backend-rs/ 执行以下步骤。仅专用构建配合 runtime 夹具时启用三倍速定时器，不加速业务时间或停机时限。复制后重新生成标准二进制。禁止发布专用构建。
 
@@ -146,8 +150,8 @@ SSE 用 `python3 -B parity/run.py sse`。在两端隔离进程开启原生调度
 
 - GET /v1/level/catalog 支持 game、cat_one、cat_two、q、include_archived 和 open_only。列表成功时返回弱 ETag，详情用 /{levelKey}。管理入口为 /v1/admin/level-catalog。
 - GET /hub/ledger/catalog 公开。登录后使用 /hub/ledger/plan 和 /hub/ledger/purchases。已购量按子账号、游戏、礼包和限购批次同步，空批次仅记录，已核实批次由页面计算剩余额度。管理入口为 /v1/admin/ledger。
-- GET /v1/redeem-codes 要求 game，可选 event_id。登录后传本人 account_id 可查已兑换状态。PUT 或 DELETE /v1/redeem-codes/{id}/redemption 使用 account_id 标记或取消。管理入口为 /v1/admin/redeem-codes。
-- 服务启动从同树编译资源补缺账房目录及计数器。目录缓存使用 share.perf.catalog-cache-ttl-seconds，方案上限使用 share.ledger.max-plans-per-user。三组路由未做数据库或 HTTP 回放，切换阻断项见[迁移账本](MIGRATION.md)。
+- GET /v1/redeem-codes 要求 game，可选 event_id。登录后传本人 account_id 可查已兑换状态。PUT 或 DELETE /v1/redeem-codes/{id}/redemption 使用 account_id 标记或取消。并发标记冲突后只回查本人档案、当前可用兑换码和已提交标记。管理入口为 /v1/admin/redeem-codes。
+- 服务启动从同树编译资源补缺账房目录及计数器。目录缓存使用 share.perf.catalog-cache-ttl-seconds，方案上限使用 share.ledger.max-plans-per-user。已测范围和切换阻断项见[迁移账本](MIGRATION.md)。
 
 ## 活动日历、成就和羁绊
 
@@ -184,7 +188,7 @@ SSE 用 `python3 -B parity/run.py sse`。在两端隔离进程开启原生调度
 
 - 站内 /v1/inventory/mailbox-reserve 要求本人登录、Beta 权限与 account_id。GET 当前储备、GET /history、GET /daily-status 均只读，POST /sync 显式补算后重读。业务日按上海时间 05:00 切换，无独立定时器。
 - PUT 按 expected_version 覆盖储备。自动累计配置省略保留、null 关闭，手动包含当日邮件时用 manual_today_included 指明 coins 或 tickets。保存和补算不增加库存。
-- POST /claim 接受 expected_version、operation_id 和可选 selection。超时按原文重试，已删除的领取流水须显式恢复。批量领取和标准月卡导入均在各自的 Hub 事务中同步处理邮件、历史和库存。详见[第十五轮迁移账本](MIGRATION.md#第十五轮--mailbox)。
+- POST /claim 接受 expected_version、operation_id 和可选 selection。并发冲突后按归属和选择摘要核对流水与领取历史，命中返回当前储备。超时按原文重试，已删除的领取流水须显式恢复。批量领取和标准月卡导入均在各自的 Hub 事务中同步处理邮件、历史和库存。详见[第十五轮迁移账本](MIGRATION.md#第十五轮--mailbox)。
 
 ## 密探目录和基础档案
 
@@ -192,7 +196,7 @@ SSE 用 `python3 -B parity/run.py sse`。在两端隔离进程开启原生调度
 
 - GET /v1/operator/catalog 公开读取图鉴，支持弱 ETag。首次使用时引用同一工作树的 operator/operators.json，空库播种，旧库仅补缺失的形态、奇闻资料和本地图片关联。管理端 /v1/admin/operator-catalog 需要 operator_catalog:write。头像、心纸和立绘沿用 share.avatar.dir、share.xinzhi.dir、share.portrait.dir。立绘预览依赖 share.portrait.normalizer-dir 下的现有运行环境和处理程序。
 - /v1/operator 下 current、annotations、organization、relationships 和 {operatorId}/milestones 读取或修改本人档案。个人接口使用登录态、Beta 和 account_id，关系规则目录使用 game，关系功能另查权限。当前校正需要 game、expected_revision 和 reason。combat_stats 支持部分更新、清空和观测签名，成长、奇闻或星石变化会使旧观测失效。
-- POST /v1/operator/import 支持 V2 整批提交和 V3–V5 逐记录提交。POST /v1/operator/import/preview 仅支持 V3–V5，只读已持久化目录，单次最多 4096 项，含完整标注快照生成的重置项。JSON 正文上限 32 MiB。带 document 的请求需提供 account_mapping，目标账号必须属于本人。
+- POST /v1/operator/import 支持 V2 整批提交和 V3–V5 逐记录提交。V2 并发冲突后只回查，整批归属与记录正文匹配才返回重复成功。POST /v1/operator/import/preview 仅支持 V3–V5，只读已持久化目录，单次最多 4096 项，含完整标注快照生成的重置项。JSON 正文上限 32 MiB。带 document 的请求需提供 account_mapping，目标账号必须属于本人。
 - GET /v1/operator/scan-reviews 按 account_id 列待复核项，DELETE 同路径另传 record_id 和 operator_id。GET /v1/operator/records 分页查看 V2 记录，DELETE /v1/operator/records/{recordId} 按接收顺序重放该游戏的剩余记录与校正。GET /v1/operator/export 传 account_id 或 scope=all，直接返回交换文档。默认 V2，保留独立化极和等级突破请选 version=5。
 - GET /v1/operator/growth-targets 和 /heart-targets 按 account_id 读取本人养成目标和心纸目标。各自追加 /{operatorId} 后可 PUT 或 DELETE，写入带 expected_revision，删除通过查询参数传版本。养成目标支持部分修改和 targets=null 整组清除。心纸目标单独保存化极阶段及觉醒。
 - /v1/operator/upgrades 与 /v1/operator/resets 都先 POST /preview，再 POST /execute，执行时带 Idempotency-Key 和原 preview_token。两类预览各最多 4096 条，分别有效 60 秒和 300 秒，进程重启后失效。升级由服务端计算道具和心纸，五铢钱只展示，SP 化极返回 422。重置须核对游戏内返还并传 confirmed_game_preview=true。
@@ -210,7 +214,7 @@ SSE 用 `python3 -B parity/run.py sse`。在两端隔离进程开启原生调度
 
 - 登录后用 account_id 访问 /v1/star-state/current、/rebuild、/recovery-points 和 /v1/star-loadout/current。保存带代次和版本。/v1/star-loadout-presets/current 只按登录用户区分。恢复前保留安全副本，待继承的计划要先确认或放弃。
 - 本地识别文件先 POST /v1/star/inventory-sync/preview，再带预览版本 POST /v1/star/inventory-sync。自动同步使用 /open-api/star/inventory-sync，范围扫描追加 /scoped。完整与范围扫描都替换整个背包。按批次查询回执，重试保留原批次和内容。/open-api/star/inventory 的读取与逐颗修改各自校验连接授权。
-- GET /v1/star-state/completion-context 返回星石、瓶子余额和库存版本。POST /v1/star-state/completions 使用正文里的 account_id、三项版本及 operation_id。提交结果未知时以原请求重试或 GET /v1/star-state/completions/{operationId} 查回执。
+- GET /v1/star-state/completion-context 返回星石、瓶子余额和库存版本。POST /v1/star-state/completions 使用正文里的 account_id、三项版本及 operation_id。并发写冲突时有限等待并核对本人档案的同文回执。提交结果未知时以原请求重试或 GET /v1/star-state/completions/{operationId} 查回执。
 - POST /v1/star/share/view 仅传 code。只公开授权游戏的脱敏背包，不返回实例编号、计划和穿戴。分享请求上限 2048 字节，其他星石 JSON 上限 32 MiB。
 - 自动建索引开启时创建星石索引。非 test 启动时检查 star_completion，仅移除名称、唯一性及有序字段均符合历史误建定义的嵌套索引。切换前比对项见[迁移账本](MIGRATION.md)第二十一轮。
 
@@ -233,7 +237,7 @@ SSE 用 `python3 -B parity/run.py sse`。在两端隔离进程开启原生调度
 
 - 启动时从 `share.openapi.storage-key`（默认环境变量 `YUANHUB_OPENAPI_STORAGE_KEY`）读取标准 Base64 编码的 32 字节密钥。与原服务保持相同，缺失或格式错误拒绝启动。不要在命令行或日志中输出密钥、连接码和票据。
 - `GET /user/open-api/permissions` 公开。登录后使用 `POST /user/open-api/token` 和 `GET /user/open-api/tokens`，每子账号最多五条。修改权限或撤销必须带列表中的完整 If-Match 版本。secret 和 first-sync 仅限本人，后者仅认绑定来源的已生效库存流水。
-- `share.openapi.yuanassist-recruitment-paused` 默认 true，`share.openapi.yuanassist-recruitment-sync-write` 默认 false。旧同步仅延续已有配对，写入另核同配对历史回执。V2 单向上传仅有库存和密探两个入口，要求显式开启 dataSync、对应写权限及 Idempotency-Key。失败占位保留，成功返回空 204。
+- `share.openapi.yuanassist-recruitment-paused` 默认 true，`share.openapi.yuanassist-recruitment-sync-write` 默认 false。旧同步仅延续已有配对，写入另核同配对历史回执。V2 单向上传仅有库存和密探两个入口，要求显式开启 dataSync、对应写权限及 Idempotency-Key。失败占位保留。同键同文遇到占位时有限等待并复核当前授权，确认成功后返回空 204，仍未接受返回 422。同键异文返回 409。
 - 匹配连接在 `/user/operator-match/connections` 单独管理，停用时同时清除本人的历史重复项。成就目录使用独立的 `openapi.catalog-read-key`（环境变量 `YUANHUB_CATALOG_READ_KEY`）。开放方法和切换前比对范围见[迁移账本](MIGRATION.md)第二十四轮。
 
 ## 战斗草稿与练度方案

@@ -5,6 +5,17 @@ use indexmap::IndexMap;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, value::RawValue};
 mod validation;
+// Frame each original part separately, before image conversion.
+pub fn submission_digest(user: &str, account: &str, kind: &str, manifest: &[u8], files: &[Vec<u8>]) -> String {
+    use sha2::{Digest, Sha256};
+    let mut hash = Sha256::new();
+    for part in [user.as_bytes(), account.as_bytes(), kind.as_bytes(), manifest].into_iter().chain(files.iter().map(Vec::as_slice)) {
+        hash.update((part.len() as u64).to_be_bytes());
+        hash.update(part);
+    }
+    hex::encode(hash.finalize())
+}
+
 pub const INTENT_LIMIT: usize = 68 * 1024;
 pub const MANIFEST_LIMIT: usize = 64 * 1024;
 pub const LOG_LIMIT: i64 = 4 * 1024 * 1024;

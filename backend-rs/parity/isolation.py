@@ -303,7 +303,7 @@ class RedisCache(Cache):
                     return
                 return super().isolate(args)
             index = 3
-            valid = (script == CONSUME and re.fullmatch(rb"email-code:RESET_PASSWORD:[a-f0-9]{64}", args[3])
+            valid = (script == CONSUME and re.fullmatch(rb"email-code:(?:RESET_PASSWORD|REGISTER):[a-f0-9]{64}", args[3])
                      and re.fullmatch(rb"[A-Z0-9]{6}", args[4])) or (
                      script == REMOVE and args[3] == REMOVE_KEY and args[4] in (b'"match"', b'"other"'))
         elif cmd in (b"SET", b"SETEX", b"PSETEX"):
@@ -318,9 +318,9 @@ class RedisCache(Cache):
             else:
                 _, _, ttl, value = args
                 options, nx = [cmd[:-5] + b"EX", ttl], False
-            if re.fullmatch(rb"auth-attempt:delivery:RESET_PASSWORD:[a-f0-9]{64}", key):
+            if re.fullmatch(rb"auth-attempt:delivery:(?:RESET_PASSWORD|REGISTER):[a-f0-9]{64}", key):
                 valid = nx and value == b"1" and options in ([b"EX",b"60"], [b"PX",b"60000"])
-            elif re.fullmatch(rb"email-code:RESET_PASSWORD:[a-f0-9]{64}", key):
+            elif re.fullmatch(rb"email-code:(?:RESET_PASSWORD|REGISTER):[a-f0-9]{64}", key):
                 valid = not nx and re.fullmatch(rb"5:[A-Z0-9]{6}", value) and options in (
                     [b"EX",b"600"], [b"PX",b"600000"])
             else:
@@ -428,7 +428,8 @@ def launch(root, side, command, run, cache, secrets_env, port, smtp=None, *, run
         peer = side in ("kt-peer", "rs-peer")
         if not re.fullmatch(r"(kt|rs)(-peer)?", side) or not re.fullmatch("[0-9a-f]{24}", run):
             raise ValueError("invalid runtime database")
-        if peer:
+        scheduled = not peer and secrets_env.get("PARITY_SUITE") == "runtime"
+        if peer and secrets_env.get("PARITY_SUITE") == "runtime":
             env["YUANHUB_FEATURE_ONLINE_SHARE"] = "structured"
         proxy, management = runtime
         host, target = proxy.server_address
@@ -436,9 +437,11 @@ def launch(root, side, command, run, cache, secrets_env, port, smtp=None, *, run
             raise ValueError("non-local proxy")
         uri = f"mongodb://{HOST}:{target}/parity_{run}_{side.split('-')[0]}_"
         options = "?directConnection=true&serverSelectionTimeoutMS=2000"
-        env.update(PARITY_SUITE="runtime-peer" if peer else "runtime", SHARE_SCHEDULING_ENABLED=str(not peer).lower())
+        if secrets_env.get("PARITY_SUITE") == "runtime" and peer:
+            env["PARITY_SUITE"] = "runtime-peer"
+        env["SHARE_SCHEDULING_ENABLED"] = str(scheduled).lower()
         config.update({"spring.data.mongodb.uri": uri+"maa"+options, "share.mongo.hub-uri": uri+"hub"+options,
-                       "share.scheduling.enabled": not peer, "management.server.port": management,
+                       "share.scheduling.enabled": scheduled, "management.server.port": management,
                        "management.server.address": HOST, "spring.data.redis.timeout": "500ms",
                        "share.battle-panel.enabled": True, "share.battle-panel.rules": "absent-rules",
                        "share.battle-panel.engine": "absent-engine"})
@@ -446,7 +449,7 @@ def launch(root, side, command, run, cache, secrets_env, port, smtp=None, *, run
         config["spring.data.redis.timeout"] = "500ms"
     if secrets_env.get("PARITY_SUITE") in ("sse", "redis"):
         config["share.scheduling.enabled"] = True
-    if secrets_env.get("PARITY_SUITE") in ("beta", "sse"):
+    if secrets_env.get("PARITY_SUITE") in ("beta", "sse", "boundaries"):
         # Cross-reads must observe the exchanged BSON, including negative enrollment lookups.
         config["share.perf.beta-cache-ttl-seconds"] = 0
     if secrets_env.get("PARITY_SUITE") == "mail":

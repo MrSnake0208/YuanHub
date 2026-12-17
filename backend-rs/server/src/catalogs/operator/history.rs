@@ -191,11 +191,26 @@ impl Catalogs {
         if ordered.iter().any(|r| !array(&r["entries"]).is_empty()) {
             self.ensure_operators().await?
         }
-        let mut tx = self.begin().await?;
-        let (result, changed) = self
-            .operator_batch(&c.user, &c.body, ordered, &mut tx)
-            .await?;
-        tx.commit_transaction().await.map_err(mongo)?;
+        let attempt: Result<_> = async {
+            let mut tx = self.begin().await?;
+            let out = self.operator_batch(&c.user, &c.body, &ordered, &mut tx, false).await?;
+            tx.commit_transaction().await.map_err(mongo)?;
+            Ok(out)
+        }.await;
+        let (result, changed) = match attempt {
+            Err(e) if matches!(s(&e.1["code"]), "conflict" | "duplicate") => {
+                for ms in [0, 10, 30, 60] {
+                    if ms > 0 { tokio::time::sleep(std::time::Duration::from_millis(ms)).await; }
+                    let mut read = self.begin().await?;
+                    match self.operator_batch(&c.user, &c.body, &ordered, &mut read, true).await {
+                        Err(e) if e.1["code"] == "conflict" => continue,
+                        result => return result.map(|(response, _)| response),
+                    }
+                }
+                return Err(e);
+            }
+            other => other?,
+        };
         for a in changed {
             self.exchange_event(&c.user, &a, "operator_current_changed", json!({}))
                 .await
@@ -206,11 +221,12 @@ impl Catalogs {
         &self,
         user: &str,
         body: &Value,
-        ordered: Vec<Value>,
+        ordered: &[Value],
         tx: &mut Tx,
+        replay_only: bool,
     ) -> Result<(Value, Vec<String>)> {
         let mut accounts = HashMap::new();
-        for row in &ordered {
+        for row in ordered {
             let a = s(&row["account_id"]);
             if !accounts.contains_key(a) {
                 let g = self.account(user, a, Some(&mut *tx)).await.map_err(|e| {
@@ -236,7 +252,7 @@ impl Catalogs {
             .history_directory(ids.into_iter().collect(), &mut *tx)
             .await?;
         let mut warnings = vec![];
-        for r in &ordered {
+        for r in ordered {
             v2::validate(
                 r,
                 &accounts[s(&r["account_id"])],
@@ -246,7 +262,7 @@ impl Catalogs {
         }
         let mut seen = HashMap::new();
         let mut pending = vec![];
-        for r in &ordered {
+        for r in ordered {
             let (a, id) = (s(&r["account_id"]), s(&r["record_id"]));
             if let Some(prior) = seen.insert((a, id), r) {
                 if prior != r {
@@ -262,6 +278,9 @@ impl Catalogs {
             } else {
                 pending.push(r)
             }
+        }
+        if replay_only && !pending.is_empty() {
+            return Err(err(409, "conflict", "记录正在修改"));
         }
         let accepted = pending.len();
         let mut superseded = 0;

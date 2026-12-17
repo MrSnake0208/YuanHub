@@ -220,22 +220,25 @@ impl Intake for Diagnostics {
         }
         Ok(())
     }
-    async fn recorded(&self, id: &str) -> Result<bool> {
-        Ok(self
-            .rows(RECEIPTS)
-            .find_one(doc! {"_id":id})
-            .await
-            .map_err(unavailable)?
-            .is_some())
+    async fn recorded(&self, id: &str, digest: &str) -> Result<bool> {
+        let Some(row) = self.rows(RECEIPTS).find_one(doc! {"_id":id}).await.map_err(unavailable)? else {
+            return Ok(false);
+        };
+        // The digest includes the owner. Do not retain account identifiers in permanent receipts.
+        if row.get_str("requestHash").ok() != Some(digest)
+        {
+            return Err(reject(409, "Diagnostic event conflict"));
+        }
+        Ok(true)
     }
-    async fn persist(&self, p: &Owner, m: &Manifest, files: Payload) -> Result<Value> {
+    async fn persist(&self, p: &Owner, m: &Manifest, files: Payload, digest: &str) -> Result<Value> {
         let direct = matches!(files, Payload::Direct(..));
         let mut response = json!({"status":"accepted","event_id":m.event_id});
         if direct {
             response["uploads"] = json!([]);
         }
         let mut assets = Vec::new();
-        let result = self.write(p, m, files, &mut assets, &mut response).await;
+        let result = self.write(p, m, files, digest, &mut assets, &mut response).await;
         let Err(err) = result else {
             return Ok(response);
         };
@@ -271,12 +274,15 @@ impl Intake for Diagnostics {
         if own {
             return Ok(response);
         }
-        if self.recorded(&m.event_id).await? {
-            let mut dup = json!({"status":"duplicate","event_id":m.event_id});
-            if direct {
-                dup["uploads"] = json!([]);
+        for ms in [0, 10, 30, 60] {
+            if ms > 0 { tokio::time::sleep(std::time::Duration::from_millis(ms)).await; }
+            if self.recorded(&m.event_id, digest).await? {
+                let mut dup = json!({"status":"duplicate","event_id":m.event_id});
+                if direct {
+                    dup["uploads"] = json!([]);
+                }
+                return Ok(dup);
             }
-            return Ok(dup);
         }
         Err(err)
     }
@@ -439,6 +445,7 @@ impl Diagnostics {
         p: &Owner,
         m: &Manifest,
         files: Payload,
+        digest: &str,
         assets: &mut Vec<Asset>,
         response: &mut Value,
     ) -> Result<()> {
@@ -539,7 +546,8 @@ impl Diagnostics {
             }
         }
         self.record(&mut tx, p, m, assets, now).await?;
-        self.rows(RECEIPTS).insert_one(doc!{"_id":event,"_class":"com.lhs.share.openapi.diagnostics.DiagnosticEventReceipt"})
+        self.rows(RECEIPTS).insert_one(doc!{"_id":event,"requestHash":digest,
+            "_class":"com.lhs.share.openapi.diagnostics.DiagnosticEventReceipt"})
             .session(&mut tx).await.map_err(unavailable)?;
         tx.commit_transaction().await.map_err(unavailable)
     }

@@ -27,8 +27,8 @@ impl Payload {
 pub trait Intake: Send + Sync {
     fn direct(&self) -> bool;
     async fn charge(&self, quota: Quota) -> Result<()>;
-    async fn recorded(&self, id: &str) -> Result<bool>;
-    async fn persist(&self, p: &Owner, m: &Manifest, files: Payload) -> Result<Value>;
+    async fn recorded(&self, id: &str, digest: &str) -> Result<bool>;
+    async fn persist(&self, p: &Owner, m: &Manifest, files: Payload, digest: &str) -> Result<Value>;
     async fn complete(&self, p: &Owner, id: &str) -> Result<Value>;
 }
 pub struct Service {
@@ -98,7 +98,8 @@ impl Service {
         if m.images.len() != files.len() {
             return Err(reject(422, "Image index/count mismatch"));
         }
-        if self.intake.recorded(&m.event_id).await? {
+        let digest = submission_digest(&p.user, &p.account, "multipart", manifest, &files);
+        if self.intake.recorded(&m.event_id, &digest).await? {
             return Ok(json!({"status":"duplicate","event_id":m.event_id}));
         }
         let mut images = vec![];
@@ -118,7 +119,7 @@ impl Service {
         }
         self.packet(p, &m, files.iter().map(|f| f.len() as i64).sum())
             .await?;
-        self.intake.persist(p, &m, Payload::Legacy(images)).await
+        self.intake.persist(p, &m, Payload::Legacy(images), &digest).await
     }
     pub async fn intent(&self, p: &Owner, bytes: &[u8]) -> Result<Value> {
         if !self.intake.direct() {
@@ -129,12 +130,13 @@ impl Service {
             uploads,
             log,
         } = Intent::parse(bytes)?;
-        if self.intake.recorded(&m.event_id).await? {
+        let digest = submission_digest(&p.user, &p.account, "direct", bytes, &[]);
+        if self.intake.recorded(&m.event_id, &digest).await? {
             return Ok(json!({"status":"duplicate","event_id":m.event_id,"uploads":[]}));
         }
         let files = Payload::Direct(uploads, log);
         self.packet(p, &m, files.size()).await?;
-        self.intake.persist(p, &m, files).await
+        self.intake.persist(p, &m, files, &digest).await
     }
     pub async fn complete(&self, p: &Owner, id: &str, bytes: &[u8]) -> Result<Value> {
         if !serde_json::from_slice::<Unique>(bytes)

@@ -145,6 +145,12 @@ impl Accounts for MongoAccounts {
         })).transpose()
     }
 
+    async fn submitted(&self, binding: &Binding, proof: &str) -> Result<bool> {
+        let row = self.flows.find_one(doc! { "_id": &binding.id, "validUntil": { "$gt": date(Utc::now()) },
+            "cancelled": false, "submitted": true, "generation": binding.generation }).await.map_err(storage)?;
+        Ok(row.is_some_and(|r| r.get_str("submission").ok() == Some(proof)))
+    }
+
     async fn advance(&self, binding: Binding, delivery: String) -> Result<()> {
         let mut filter = active(&binding.id, binding.at);
         filter.insert("generation", binding.generation);

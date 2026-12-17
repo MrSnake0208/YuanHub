@@ -103,6 +103,30 @@ impl Catalogs {
         Ok(json!(id))
     }
     pub(super) async fn mark(&self, c: Command) -> Result<Value> {
+        let result = self.mark_attempt(&c).await;
+        if c.op == Mark && let Err(e) = &result && matches!(s(&e.1["code"]), "conflict" | "duplicate") {
+            let a = c.param("account_id").ok_or_else(malformed)?;
+            for ms in [0, 10, 30, 60] {
+                if ms > 0 { tokio::time::sleep(std::time::Duration::from_millis(ms)).await; }
+                let mut tx = self.begin().await?;
+                let game = self.account(&c.actor, a, Some(&mut tx)).await?;
+                let mut q = owner_filter(&c.actor, a);
+                q.insert("codeId", &c.id);
+                q.insert("game", &game);
+                if self.rows(RECORD).find_one(q).session(&mut tx).await.map_err(mongo)?.is_some() {
+                    let code = self.rows(CODE).find_one(doc! {"_id":&c.id,"game":game})
+                        .session(&mut tx).await.map_err(mongo)?.map(read).transpose()?.unwrap_or_default();
+                    if status(&code, Utc::now())? == "available" {
+                        return Ok(json!({"code_id":c.id,"redeemed":true}));
+                    }
+                    break;
+                }
+            }
+        }
+        result
+    }
+
+    async fn mark_attempt(&self, c: &Command) -> Result<Value> {
         let a = c.param("account_id").ok_or_else(malformed)?;
         let mut tx = self.begin().await?;
         let g = self.account(&c.actor, a, Some(&mut tx)).await?;

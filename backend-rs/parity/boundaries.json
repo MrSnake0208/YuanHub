@@ -1,0 +1,25 @@
+{
+  "fixture": "boundaries",
+  "campaign": "yuanhub-beta-local-parity",
+  "targets": {
+    "register": ["T1", "maa_user"],
+    "choice": ["T1", "yuanhub_choice_events"],
+    "beta": ["T2", "hub_beta_enrollments"],
+    "account": ["T3", "sub_accounts"],
+    "share": ["T3", "retired_share_codes"],
+    "nav": ["T4", "hub_user_nav_preferences"],
+    "approve": ["T4", "changelog_entries"],
+    "attach": ["T5", "feedback_tickets"],
+    "diagnosis": ["T5", "maayuan_diagnostic_receipts"],
+    "calendar": ["T6", "activity_calendar_subscriptions"],
+    "redeem": ["T6", "redeem_code_records"],
+    "inventory": ["T7", "inventory_records"],
+    "mail": ["T7", "mailbox_reserve_history"],
+    "star": ["T7", "star_completion"],
+    "operator": ["T8", "operator_records"],
+    "training": ["T8", "operator_training_receipts"],
+    "upload": ["T9", "inventory_records"],
+    "team": ["T10", "battle_drafts"],
+    "panel": ["T10", "battle_panel_drafts"]
+  }
+}

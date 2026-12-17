@@ -38,6 +38,9 @@ function seed(maa, hub) {
     if (auth) {
         maa.maa_user.insertOne({_id: "second", userName: "second", email: ["second", "example.com"].join("@"),
             password: auth.hash, status: 1, pwdUpdateTime: time, followingCount: 2, fansCount: 3});
+        if (auth.boundaries) {
+            return seedBoundaries(maa, hub, auth, time, game, author);
+        }
         if (auth.runtime) {
             seedRecruitment(hub, auth, time, game, author);
             hub.sub_accounts.updateOne({_id:"sample"}, {$set: {
@@ -606,6 +609,126 @@ function authState(side) {
         beta: rows(hub.hub_beta_enrollments),
     }, {relaxed: false});
 }
+// Called only after fixtures.js has reserved or verified all four owned databases.
+function seedBoundaries(maa, hub, auth, time, game, userId) {
+    seedOperators(hub, auth, time, game, userId);
+    hub.sub_accounts.deleteMany({accountId:{$in:["scan","legacy","sync","blocked"]}});
+    hub.sub_accounts.insertMany(["last","mail"].map(accountId => ({
+        _id:accountId, userId, accountId, game:accountId==="last" ? "代号鸢" : game,
+        name:accountId, createdAt:time, updatedAt:time
+    })));
+    hub.sub_accounts.updateOne({_id:"sample"}, {$set:{
+        shareToken:process.env.PARITY_SHARE, shareScopes:["operator","star"]}});
+    hub.open_api_token.updateOne({_id:"fixture"}, {$set:{scope:[10001,10002]}});
+    hub.open_api_token.insertOne({_id:"diag", userId, accountId:"sample",
+        token:"sha256:"+auth.uploadHash, scope:[20001], createTime:time});
+    hub.entity_catalog.insertMany(["fixture_x","fixture_y"].map(id => ({
+        _id:id, entityType:"item", entityId:id, name:"同名", category:"测试", catalogVersion:"test", createdAt:time
+    })));
+    hub.login_session.insertMany(auth.sessions.map(({_id,user,current,expires}) => ({
+        _id,user,start:Long(String(current)),current:Long(String(current)),expires:new Date(expires)
+    })));
+    maa.maa_user.insertOne({_id:"third",userName:"third",email:"third@example.com",
+        password:auth.hash,status:1,pwdUpdateTime:time});
+    hub.admin_role_bindings.updateOne({_id:"second"}, {$set:{roles:["CHANGELOG_EDITOR"]}});
+    hub.hub_beta_campaign.insertOne({_id:auth.campaign,snapshotStatus:"EMPTY"});
+    hub.hub_beta_snapshot_entries.insertOne({_id:"sample",campaignId:auth.campaign,snapshotId:"sample",userId:"second"});
+    const audit = {createdAt:time,updatedAt:time,createdBy:userId,updatedBy:userId};
+    hub.redeem_codes.insertOne({...audit,_id:"test",game,code:"SAMPLE",rewards:"测试",enabled:true,
+        version:Long(3),startAt:new Date("2023-12-31T21:00:00.123Z")});
+    hub.activity_calendar_events.insertOne({...audit,_id:"old",game,category:"OTHER",subtype:"OTHER",
+        title:"旧活动",startDate:new Date("2023-12-31T16:30:00.000Z"),enabled:true,timeZone:"Asia/Shanghai",version:Long(3)});
+    for (const [table, payload] of Object.entries(auth.payloads)) {
+        if (!["battle_drafts","battle_panel_drafts"].includes(table)) throw Error("draft table");
+        hub.getCollection(table).insertMany(Array.from({length:99}, (_,slot) => {
+            const title = "seed"+slot;
+            return {_id:title,userId,accountId:"last",game:"代号鸢",slot:new Int32(slot),revision:Long(1),
+                updatedAt:time,createdAt:time,title,payloadJson:JSON.stringify({...payload,title}),
+                _class:"com.lhs.share.hub.repository.entity.BattleDraft"};
+        }));
+    }
+}
+
+function boundaryState(maa, hub, action) {
+    // Only reset this suite's synthetic rows between the two independent scenarios.
+    if (action === "boundaryStart" || action === "boundaryReset") {
+        const tables = ["sub_accounts","inventory_current","operator_reserve_workspaces","open_api_token",
+            "hub_beta_campaign","battle_drafts","battle_panel_drafts","operator_current"];
+        if (action === "boundaryStart") {
+            for (const table of tables) hub.parity_initial.insertOne({_id:table,rows:hub.getCollection(table).find().toArray()});
+        } else {
+            for (const table of tables) {
+                const rows = hub.parity_initial.findOne({_id:table}).rows;
+                hub.getCollection(table).deleteMany({});
+                if (rows.length) hub.getCollection(table).insertMany(rows);
+            }
+            for (const table of ["hub_beta_enrollments","notifications","retired_share_codes","share_revocations",
+                "hub_user_nav_preferences","admin_audit_logs","changelog_entries","feedback_tickets","hub_media",
+                "maayuan_diagnostic_events","maayuan_diagnostic_receipts","maayuan_diagnostic_storage",
+                "maayuan_diagnostic_issues","redeem_code_records","activity_calendar_subscriptions",
+                "inventory_records","inventory_revision","star_completion","star_state_current","operator_records",
+                "operator_training_receipts","mailbox_reserve_history","open_api_upload_receipts"]) {
+                hub.getCollection(table).deleteMany({});
+            }
+            maa.yuanhub_choices.deleteMany({});
+            maa.yuanhub_choice_events.deleteMany({});
+            maa.yuanhub_registration.deleteMany({});
+            maa.maa_user.deleteMany({userName:"boundlost"});
+        }
+        return true;
+    }
+    const owner = accountId => ({userId:"parity",accountId});
+    const count = (name, query={}) => hub.getCollection(name).countDocuments(query);
+    const stock = (a,k) => Number(hub.inventory_current.findOne({...owner(a),entityType:"item"})?.entries?.[k]?.count ?? -1);
+    const changes = a => [count("inventory_records",owner(a)),Number(hub.inventory_revision.findOne(owner(a))?.revision ?? -1)];
+    const choice = maa.yuanhub_choice_events.findOne({owner:"parity:second"});
+    const ticket = hub.feedback_tickets.findOne();
+    const stars = hub.star_completion.findOne(owner("bottles"));
+    const upload = hub.open_api_upload_receipts.findOne();
+    const reserved = hub.open_api_upload_receipts.findOne({accepted:false});
+    const training = hub.operator_training_receipts.findOne();
+    const event = hub.maayuan_diagnostic_events.findOne(owner("sample"));
+    const receipt = hub.maayuan_diagnostic_receipts.findOne();
+    const registered = maa.maa_user.findOne({userName:/^bound(lost|race)$/});
+    const actor = registered && "parity:"+registered._id.toString();
+    return {
+        register:[maa.maa_user.countDocuments({userName:/^bound(lost|race)$/}),
+            maa.yuanhub_registration.countDocuments({submitted:true,generation:Long(1)}),
+            maa.yuanhub_choices.countDocuments({_id:actor,revision:Long(1)}),
+            maa.yuanhub_choice_events.countDocuments({owner:actor,action:"register"})],
+        choice:[maa.yuanhub_choices.countDocuments({_id:"parity:second",revision:Long(1)}),
+            maa.yuanhub_choice_events.countDocuments({owner:"parity:second"}),choice?._id,choice?.requestDigest],
+        beta:[count("hub_beta_enrollments"),count("hub_beta_enrollments",{userId:"third",status:"ACTIVE",queueSequence:Long(100)}),
+            Number(hub.hub_beta_campaign.findOne()?.grantedCount),count("notifications",{userId:"third"})],
+        account:[count("sub_accounts",{userId:"parity",name:"新档案"})],
+        share:[count("retired_share_codes"),count("share_revocations",{status:"completed"}),
+            count("sub_accounts",{...owner("sample"),shareToken:{$type:"string"}})],
+        nav:[count("hub_user_nav_preferences"),Number(hub.hub_user_nav_preferences.findOne()?.version)],
+        approve:[count("changelog_entries",{publishedRevision:{$type:"object"}}),count("admin_audit_logs",{action:"CHANGELOG_PUBLISHED"})],
+        attach:[count("feedback_tickets"),ticket ? count("hub_media",{feedbackTicketId:ticket._id.toString()}) : 0],
+        diagnosis:[count("maayuan_diagnostic_receipts"),count("maayuan_diagnostic_events"),count("maayuan_diagnostic_issues"),
+            event && event._id === receipt?._id ? event._id : null],
+        calendar:[count("activity_calendar_subscriptions",owner("sample"))],
+        redeem:[count("redeem_code_records",owner("sample"))],
+        inventory:[...changes("sample"),stock("sample","fixture_x"),stock("sample","fixture_y")],
+        mail:[...changes("mail"),stock("mail","baijinbi"),stock("mail","fuchuan"),
+            Number(hub.sub_accounts.findOne(owner("mail"))?.mailboxReserve?.version),
+            count("mailbox_reserve_history",{recordId:{$type:"string"}})],
+        star:[...changes("bottles"),stock("bottles","jiezhuping"),count("star_completion"),
+            !!stars && count("inventory_records",{...owner("bottles"),transactionId:stars._id})===1],
+        operator:[count("operator_records",{...owner("sample"),recordId:"first"}),
+            Number(hub.operator_current.findOne(owner("sample"))?.entries?.unit?.level)],
+        training:[count("operator_training_receipts"),training?._id,training?.runId],
+        upload:[...changes("upload"),stock("upload","fixture_x"),count("open_api_upload_receipts"),
+            upload?.accepted,upload?._id,upload?.hash],
+        team:[count("battle_drafts"),count("battle_drafts",{...owner("last"),slot:99})],
+        panel:[count("battle_panel_drafts"),count("battle_panel_drafts",{...owner("last"),slot:99})],
+        reserved:[reserved?._id,reserved?.hash,reserved?.accepted],
+        revoke:[count("open_api_upload_receipts",{accepted:true}),count("inventory_records",owner("upload")),
+            stock("upload","fixture_x")]
+    };
+}
+
 function main() {
     const present = existing();
     const owned = name => db.getSiblingDB(name).parity_owner.findOne({_id: run}) !== null;
@@ -624,6 +747,12 @@ function main() {
         case "auth":
             if (!own.every(owned)) throw Error("ownership");
             return ["kt", "rs"].map(authState);
+        case "boundaryStart":
+        case "boundaryReset":
+        case "boundaryState":
+            if (!own.every(owned)) throw Error("ownership");
+            return ["kt","rs"].map(side => boundaryState(...names(side).map(name => db.getSiblingDB(name)),
+                process.env.PARITY_ACTION));
         case "runtime":
             if (!own.every(owned)) throw Error("ownership");
             return ["kt","rs"].map(side => {
