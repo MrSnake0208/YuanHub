@@ -107,7 +107,9 @@
 
 - GET /v1/recruitment/catalog?game=… 公开，支持弱 ETag。个人路径需要登录和内测资格。GET /v1/recruitment/{archive,events,batches,export} 传 account_id。翻页须保持筛选、顺序和档案版本一致。
 - POST /v1/recruitment/commands 传 account_id、expected_revision、request_id、operation 和 data。提交结果不明时保持原请求重试。已启用且可见的卡池可以提前记录。目录和旧授权分别由 /v1/admin/recruitment-catalog 与 /v1/admin/recruitment-access 管理。
-- 写入 JSON 上限 16 MiB。导出包含删除记录，事件与批次各最多 20000 条，完整备份最多 5 MiB。档案导入、同步配对、确认和撤销尚未开放，账号删除仍返回 503。范围见[迁移账本](MIGRATION.md)第二十二轮。
+- POST /v1/recruitment/import/preview 和 /commit 支持完整备份与普通记录。预览只在当前进程保留 600 秒，最多 4096 份。确认时带回相同账号、文件、选项、预览令牌、文件摘要、目标版本和新的请求 ID。提交结果不明时原样重试。导出包含已删除记录，事件与批次各最多 20000 条，完整备份最多 5 MiB。导入请求体最多 16 MiB，普通记录展开的卡池快照累计最多 10 MiB。
+- GET /v1/recruitment/sync/batches 传 account_id、limit（默认 20，范围 1–50）。POST /v1/recruitment/sync/undo/preview 和 /commit 在 7 天内撤销符合条件的上传批次。撤销请求体最多 4096 字节，两个接口各限每人每分钟 30 次。
+- share.openapi.yuanassist-recruitment-sync-actions 默认 edit,delete,restore,progress,batch,order,conflict，设为 none 时使用旧版受限计划。同步预览、候选结果和回执沿用原有集合。招募及 V2 上传的开放适配尚未注册，账号删除仍返回 503。详见[迁移账本](MIGRATION.md)第二十三轮。
 
 ## 站内库存
 

@@ -324,6 +324,18 @@ impl Catalogs {
         let mut tx = self.begin().await?;
         let game = self.account(u, a, Some(&mut tx)).await?;
         let (archive, _) = self.recruit_archive(u, a, &game, &mut tx).await?;
+        let (events, batches) = self.recruit_history_rows(u, a, &mut tx).await?;
+        let catalog = self.recruit_catalog(&mut tx).await?;
+        let backup = exchange::Backup::export(archive, events, batches, &catalog, Utc::now())?;
+        tx.commit_transaction().await.map_err(mongo)?;
+        Ok(json!(backup))
+    }
+    pub(super) async fn recruit_history_rows(
+        &self,
+        u: &str,
+        a: &str,
+        tx: &mut Tx,
+    ) -> Result<(Vec<Event>, Vec<Batch>)> {
         let mut events = vec![];
         let mut batches = vec![];
         for (table, sort) in [
@@ -335,10 +347,10 @@ impl Catalogs {
                 .find(owner_filter(u, a))
                 .sort(sort)
                 .limit(20001)
-                .session(&mut tx)
+                .session(&mut *tx)
                 .await
                 .map_err(mongo)?;
-            while let Some(row) = cursor.next(&mut tx).await {
+            while let Some(row) = cursor.next(&mut *tx).await {
                 let row = row.map_err(mongo)?;
                 if table == EVENTS {
                     events.push(decode(row)?)
@@ -352,10 +364,7 @@ impl Catalogs {
                 }
             }
         }
-        let catalog = self.recruit_catalog(&mut tx).await?;
-        let backup = exchange::Backup::export(archive, events, batches, &catalog, Utc::now())?;
-        tx.commit_transaction().await.map_err(mongo)?;
-        Ok(json!(backup))
+        Ok((events, batches))
     }
 }
 

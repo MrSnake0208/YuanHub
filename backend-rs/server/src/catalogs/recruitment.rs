@@ -19,7 +19,10 @@ use yuanhub_application::recruitment::{
 mod access;
 mod manage;
 mod pages;
+mod transactions;
 mod writes;
+
+pub(super) use writes::Previews;
 const ARCHIVES: &str = "recruitment_archives";
 const EVENTS: &str = "recruitment_events";
 const BATCHES: &str = "recruitment_batches";
@@ -110,6 +113,9 @@ fn owner(u: &str, a: &str, extra: Document) -> Document {
 }
 impl Catalogs {
     pub(super) async fn recruit_catalog(&self, tx: &mut Tx) -> Result<Catalog> {
+        self.recruit_directory(tx, true).await
+    }
+    async fn recruit_directory(&self, tx: &mut Tx, seed: bool) -> Result<Catalog> {
         let mut pools = vec![];
         let mut cursor = self
             .rows(POOLS)
@@ -133,7 +139,7 @@ impl Catalogs {
         while let Some(d) = cursor.next(&mut *tx).await {
             agents.push(decode::<Operator>(d.map_err(mongo)?)?)
         }
-        if agents.is_empty() {
+        if seed && agents.is_empty() {
             agents = serde_json::from_str(include_str!(
                 "../../../../backend/src/main/resources/operator/operators.json"
             ))
@@ -241,6 +247,8 @@ impl rec::Store for Catalogs {
                 self.export_recruitment(&c.actor, c.required("account_id")?)
                     .await
             }
+            Op::ImportPreview | Op::ImportCommit => self.import_recruitment(c).await,
+            Op::SyncBatches | Op::UndoPreview | Op::UndoCommit => self.recruit_history(c).await,
             Op::Command => self.recruit_command(c).await,
             Op::Archive | Op::Events | Op::Batches => self.recruitment_read(c).await,
         }

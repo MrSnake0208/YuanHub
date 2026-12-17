@@ -22,3 +22,5 @@ pub trait MatchConnections: Send + Sync {
     /// Validate the retained connection, Beta, operatorMatch and tools consent.
     async fn authenticate(&self, authorization: &str) -> report::Result<MatchOwner>;
 }
+
+pub mod upload;

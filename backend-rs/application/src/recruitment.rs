@@ -6,6 +6,11 @@ pub use yuanhub_domain::recruitment::*;
 pub enum Op {
     Public,
     Export,
+    ImportPreview,
+    ImportCommit,
+    SyncBatches,
+    UndoPreview,
+    UndoCommit,
     Archive,
     Events,
     Batches,
@@ -60,7 +65,8 @@ pub async fn execute(store: &dyn Store, auth: &Authorization, c: Request) -> Res
             game(c.required("game")?)?;
             None
         }
-        Export | Archive | Events | Batches | Command => None,
+        ImportPreview | ImportCommit | SyncBatches | UndoPreview | UndoCommit | Export
+        | Archive | Events | Batches | Command => None,
         Me => {
             if !auth.active(&c.actor).await.map_err(|_| storage())? {
                 return Err(err(
@@ -87,4 +93,50 @@ pub async fn execute(store: &dyn Store, auth: &Authorization, c: Request) -> Res
         return Err(err(403, "forbidden", msg));
     }
     store.execute(c).await
+}
+
+// Only the open API adapter may supply a principal after checking the read scope.
+// The write ceiling must be evaluated against the live connection and exact pair.
+pub struct Principal {
+    pub user: String,
+    pub account: String,
+    pub connection: String,
+    pub version: i64,
+    pub existing_pairs_only: bool,
+}
+#[async_trait::async_trait]
+pub trait SyncAuthorization<T: Send>: Send + Sync {
+    async fn can_upload(&self, p: &Principal, pair: &str, tx: &mut T) -> Result<bool>;
+}
+pub enum SyncCall {
+    Pair(Vec<u8>),
+    Preview(Vec<u8>),
+    Page(Vec<u8>),
+    Commit(Vec<u8>),
+    Ack(Vec<u8>),
+    Receipt {
+        pair: String,
+        epoch: String,
+        request: String,
+    },
+    Document {
+        pair: String,
+        epoch: String,
+        request: String,
+        result: String,
+    },
+}
+pub enum SyncResponse {
+    Json(Value),
+    Document(Vec<u8>),
+}
+#[async_trait::async_trait]
+pub trait SyncStore: Send + Sync {
+    type Tx: Send;
+    async fn synchronize(
+        &self,
+        principal: &Principal,
+        auth: &dyn SyncAuthorization<Self::Tx>,
+        call: SyncCall,
+    ) -> Result<SyncResponse>;
 }

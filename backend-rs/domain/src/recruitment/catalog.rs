@@ -148,7 +148,7 @@ impl Catalog {
         }
         Ok(p.snapshot(None))
     }
-    fn personalize(&self, mut latest: Snapshot, reference: &Snapshot, ids: &[String]) -> Snapshot {
+    pub(super) fn personalize(&self, mut latest: Snapshot, reference: &Snapshot, ids: &[String]) -> Snapshot {
         if !latest.allow_custom_up {
             return latest;
         }

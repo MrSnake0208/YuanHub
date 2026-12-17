@@ -2,21 +2,24 @@ use super::*;
 use chrono::{DateTime, Utc};
 pub const SCHEMA: &str = "yuanhub.recruitment.v1";
 pub const MAX_BYTES: usize = 5 * 1024 * 1024;
-#[derive(Serialize, Debug)]
+#[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
 pub struct Backup {
-    pub schema: &'static str,
+    pub schema: String,
     pub exported_at: DateTime<Utc>,
     pub source_account: Option<Source>,
     pub game: String,
     pub archive_revision: i64,
     pub baseline: i64,
+    #[serde(deserialize_with = "nullable")]
     pub current_pool_id: Option<String>,
     pub pools: Vec<Pool>,
     pub temporary_agents: Vec<Temporary>,
     pub events: Vec<Event>,
     pub batches: Vec<Batch>,
 }
-#[derive(Serialize, Debug)]
+#[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
 pub struct Source {
     pub account_id: String,
 }
@@ -147,6 +150,9 @@ impl Backup {
         Ok(doc)
     }
     /// Sync hashes immutable stored snapshots at the epoch, without display projection.
+    pub fn stored(a: Archive, events: Vec<Event>, batches: Vec<Batch>) -> Self {
+        Self::assemble(a, events, batches, DateTime::<Utc>::UNIX_EPOCH)
+    }
     pub fn hub(a: Archive, events: Vec<Event>, batches: Vec<Batch>) -> Result<Self> {
         let doc = Self::from_archive(a, events, batches, DateTime::<Utc>::UNIX_EPOCH)?;
         if digest::byte_size(&doc)? > MAX_BYTES {
@@ -155,16 +161,26 @@ impl Backup {
         Ok(doc)
     }
     fn from_archive(
-        mut a: Archive,
+        a: Archive,
         events: Vec<Event>,
         batches: Vec<Batch>,
         now: DateTime<Utc>,
     ) -> Result<Self> {
+        let doc = Self::assemble(a, events, batches, now);
+        doc.validate()?;
+        Ok(doc)
+    }
+    fn assemble(
+        mut a: Archive,
+        events: Vec<Event>,
+        batches: Vec<Batch>,
+        now: DateTime<Utc>,
+    ) -> Self {
         for pool in &mut a.pools {
             pool.select(pool.choices());
         }
-        let doc = Self {
-            schema: SCHEMA,
+        Self {
+            schema: SCHEMA.into(),
             exported_at: now,
             source_account: Some(Source {
                 account_id: a.account_id,
@@ -177,9 +193,7 @@ impl Backup {
             temporary_agents: a.temporary_agents,
             events,
             batches,
-        };
-        doc.validate()?;
-        Ok(doc)
+        }
     }
     pub fn validate(&self) -> Result<()> {
         use mutation::count;
@@ -353,5 +367,94 @@ impl Backup {
             return Err(invalid("批次内已知间隔之和超出总抽数"));
         }
         Ok(())
+    }
+}
+
+impl Backup {
+    pub fn total(&self) -> i64 {
+        self.baseline
+            + self.pools.iter().filter_map(|p| p.progress).sum::<i64>()
+            + self
+                .events
+                .iter()
+                .filter(|e| e.deleted_at.is_none() && e.batch_id.is_none())
+                .filter_map(|e| e.pull_span)
+                .sum::<i64>()
+            + self
+                .batches
+                .iter()
+                .filter(|b| b.deleted_at.is_none())
+                .map(|b| b.total_pull_count)
+                .sum::<i64>()
+    }
+
+    // Stored rows have permissive defaults. Require the explicit fields and exact shape at the wire boundary.
+    pub fn read(mut node: Value) -> Result<Self> {
+        if digest::byte_size(&node)? > MAX_BYTES {
+            return Err(invalid("备份超过5MiB上限，请拆分整理后重试"));
+        }
+        if !node["source_account"].is_null() && !node["source_account"]["account_id"].is_string() {
+            return Err(invalid("source_account.account_id必须为字符串"));
+        }
+        tokens(&node)?;
+        if !node.is_object() {
+            return Err(invalid("请求必须是JSON对象"));
+        }
+        for key in ["events", "batches"] {
+            for row in node
+                .get_mut(key)
+                .and_then(Value::as_array_mut)
+                .into_iter()
+                .flatten()
+            {
+                if key == "events"
+                    && ["pull_span", "up_status", "source", "updated_at"]
+                        .iter()
+                        .any(|k| row.get(k).is_none())
+                {
+                    return Err(malformed());
+                }
+                for field in ["created_at", "updated_at", "deleted_at", "imported_at"] {
+                    if let Some(t) = row[field].as_str() {
+                        row[field] = json!(instant(t)?)
+                    }
+                }
+            }
+        }
+        let doc: Self = serde_json::from_value(node.clone()).map_err(|_| malformed())?;
+        fn shape(input: &Value, typed: &Value) -> Result<()> {
+            if let Some(o) = input.as_object() {
+                for (key, v) in o {
+                    shape(v, typed.get(key).ok_or_else(malformed)?)?
+                }
+            } else if let Some(a) = input.as_array() {
+                for (i, v) in a.iter().enumerate() {
+                    shape(v, &typed[i])?
+                }
+            }
+            Ok(())
+        }
+        shape(&node, &json!(doc))?;
+        doc.validate()?;
+        for p in node["pools"].as_array().ok_or_else(malformed)? {
+            if p.get("progress").is_none() {
+                return Err(invalid("卡池进度必须显式填写，未知时为null"));
+            }
+            if let Some(ids) = p.get("cumulative_choice_agent_ids")
+                && let Some(first) = p.get("cumulative_choice_agent_id")
+                && first != &ids[0]
+            {
+                return Err(invalid("累抽自选兼容字段须与列表第一位一致"));
+            }
+        }
+        if node["events"]
+            .as_array()
+            .ok_or_else(malformed)?
+            .iter()
+            .any(|e| e["agent_snapshot"].get("rarity").is_none())
+        {
+            return Err(invalid("密探快照必须记录稀有度"));
+        }
+        Ok(doc)
     }
 }

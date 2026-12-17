@@ -147,6 +147,8 @@ pub(crate) async fn filter(State(chain): State<Security>, mut req: Request, next
 fn business_allowed(route: &str) -> bool {
     if matches!(route, "/v1/recruitment/catalog" | "/v1/recruitment/export" | "/v1/recruitment/archive" | "/v1/recruitment/events"
         | "/v1/recruitment/batches" | "/v1/recruitment/commands" | "/v1/recruitment/access/me"
+        | "/v1/recruitment/import/preview" | "/v1/recruitment/import/commit" | "/v1/recruitment/sync/batches"
+        | "/v1/recruitment/sync/undo/preview" | "/v1/recruitment/sync/undo/commit"
         | "/v1/admin/recruitment-catalog" | "/v1/admin/recruitment-catalog/import"
         | "/v1/admin/recruitment-catalog/{poolId}" | "/v1/admin/recruitment-access"
         | "/v1/admin/recruitment-access/mode" | "/v1/admin/recruitment-access/users"
@@ -291,6 +293,7 @@ fn essential(method: &Method, route: &str) -> bool {
 
 fn limit(method: &Method, route: &str) -> Option<(bool, i64, u64)> {
     match (method.as_str(), route) {
+        ("POST", "/v1/recruitment/sync/undo/preview" | "/v1/recruitment/sync/undo/commit") => Some((false,30,60)),
         ("POST", "/open-api/star/inventory/ops") => Some((false,100,60)),
         ("GET" | "HEAD", "/v1/operator/share/view/{shareCode}" | "/v1/star/share/view/{code}") | ("POST", "/v1/operator/share/view" | "/v1/star/share/view") => Some((true,30,60)),
         ("POST","/v1/operator/panel/preview")=>Some((false,60,60)),
@@ -494,6 +497,9 @@ mod tests {
         for (method, path) in [
             (Method::GET, "/v1/recruitment/archive"), (Method::POST, "/v1/recruitment/commands"),
             (Method::GET, "/v1/recruitment/events"), (Method::GET, "/v1/recruitment/batches"),
+            (Method::POST, "/v1/recruitment/import/preview"), (Method::POST, "/v1/recruitment/import/commit"),
+            (Method::GET, "/v1/recruitment/sync/batches"),
+            (Method::POST, "/v1/recruitment/sync/undo/preview"), (Method::POST, "/v1/recruitment/sync/undo/commit"),
             (Method::GET, "/v1/recruitment/export"), (Method::GET, "/v1/recruitment/access/me"),
         ] {
             assert_eq!(policy(&method, path, false), Access::Required);
@@ -501,6 +507,10 @@ mod tests {
             assert!(!essential(&method, path));
             assert!(requires_beta(&method, path));
         }
+        for path in ["/v1/recruitment/sync/undo/preview", "/v1/recruitment/sync/undo/commit"] {
+            assert_eq!(limit(&Method::POST, path), Some((false, 30, 60)));
+        }
+        assert!(!business_allowed("/open-api/recruitment/sync/commit"));
         assert!(!business_allowed("/open-api/recruitment/commands"));
     }
 

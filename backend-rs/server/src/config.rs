@@ -91,6 +91,8 @@ impl Properties {
     fn build(env: &Map, read: impl Fn(&str) -> Result<Option<String>>) -> Result<Self> {
         let mut packaged = Map::new();
         yaml(&mut packaged, BASE)?;
+        let sync_key = "share.openapi.yuanassist-recruitment-sync-actions";
+        packaged.entry(sync_key.to_owned()).or_insert_with(|| yuanhub_application::recruitment::sync::ACTIONS.to_owned());
         let mut files = Map::new();
         for path in ["application.yml", "config/application.yml"] {
             if let Some(text) = read(path)? {

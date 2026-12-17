@@ -173,7 +173,7 @@ pub fn sync_id(parts: &[&str]) -> String {
     b[8] = (b[8] & 63) | 0x80;
     uuid::Uuid::from_bytes(b).to_string()
 }
-#[derive(Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct LegacyHint {
     pub event_id: String,
     pub downloaded: bool,
@@ -282,7 +282,7 @@ pub fn legacy(
         pools.push(Pool::new(p.pool_id, snapshot, p.progress))
     }
     let result = Backup {
-        schema: SCHEMA,
+        schema: SCHEMA.into(),
         exported_at: doc.exported_at,
         source_account: None,
         game: game.into(),
@@ -324,7 +324,7 @@ pub struct SyncInput {
     pub selection_ids: Vec<String>,
     pub preview_id: Option<String>,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Pair {
     pub pair_id: String,
     pub user_id: String,
@@ -377,7 +377,7 @@ impl Pair {
         Ok(())
     }
 }
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Base {
     pub id: String,
     pub pair_id: String,
@@ -503,4 +503,16 @@ pub fn undo_plan<T: Serialize>(
     groups: &T,
 ) -> Result<String> {
     sync(&(user, account_key, game, batch, after, revision, groups))
+}
+
+pub fn string<T: Serialize + ?Sized>(v: &T) -> Result<String> {
+    let mut buf = Vec::new();
+    v.serialize(&mut serde_json::Serializer::with_formatter(
+        &mut buf,
+        Jackson {
+            byte_generator: false,
+        },
+    ))
+    .map_err(|_| storage())?;
+    String::from_utf8(buf).map_err(|_| storage())
 }

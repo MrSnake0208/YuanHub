@@ -11,6 +11,7 @@ use yuanhub_application::catalogs::{Op::*, *};
 mod stronghold;
 mod star;
 mod recruitment;
+mod upload;
 mod inventory;
 mod operator;
 pub use operator::panels::Panels;
@@ -55,6 +56,8 @@ pub struct Catalogs {
     db: Database,
     max: i64,
     public_levels: crate::cache::Cache<Vec<Value>>,
+    recruitment_previews:recruitment::Previews,
+    sync_actions:std::collections::BTreeSet<String>,
     public_recruitment: crate::cache::Cache<Value>,
     public_ledger: crate::cache::Cache<Value>,
 }
@@ -98,6 +101,8 @@ impl Catalogs {
             db,
             max,
             public_levels: crate::cache::Cache::new(ttl, 1),
+            recruitment_previews:Default::default(),
+            sync_actions:yuanhub_application::recruitment::sync::actions(config.get("share.openapi.yuanassist-recruitment-sync-actions"))?,
             public_recruitment: crate::cache::Cache::new(ttl, 2),
             public_ledger: crate::cache::Cache::new(ttl, 1),
         };
@@ -309,6 +314,7 @@ impl Catalogs {
                 .await
                 .map_err(|_| "catalog index unavailable")?;
         }
+        if auto { store.recruit_sync_indexes().await.map_err(|_| "recruitment sync index unavailable")?; }
         store.star_indexes(auto, !config.active("test")).await.map_err(|_| "star indexes unavailable")?;
         if auto { store.operator_indexes().await.map_err(|_| "operator index unavailable")?; }
         if auto { store.inventory_indexes().await.map_err(|_| "inventory index unavailable")?; }

@@ -6,8 +6,10 @@ pub mod annual;
 pub mod catalog;
 pub mod digest;
 pub mod exchange;
+pub mod import;
 pub mod mutation;
 pub mod stats;
+pub mod sync;
 #[cfg(test)]
 mod tests;
 pub fn invalid(msg: impl AsRef<str>) -> Error {
@@ -121,7 +123,7 @@ fn nullable<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
     Option::deserialize(d)
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 pub struct Slot {
     pub id: String,
     pub name: String,
@@ -129,12 +131,12 @@ pub struct Slot {
     #[serde(default = "yes")]
     pub active: bool,
 }
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 pub struct SourcePage {
     pub url: String,
     pub revision: Option<i64>,
 }
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 pub struct Definition {
     pub pool_id: String,
     pub game: String,
@@ -168,7 +170,7 @@ pub struct Definition {
     #[serde(default)]
     pub allow_cumulative_choice: bool,
 }
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 pub struct Snapshot {
     pub name: String,
     pub game: String,
@@ -192,7 +194,7 @@ pub struct Snapshot {
     #[serde(default)]
     pub allow_cumulative_choice: bool,
 }
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 pub struct Pool {
     pub pool_id: String,
     pub snapshot: Snapshot,
@@ -238,14 +240,14 @@ impl Pool {
         self.cumulative_choice_agent_ids = ids
     }
 }
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 pub struct Temporary {
     pub agent_id: String,
     pub name: String,
     pub mapped_agent_id: Option<String>,
     pub mapped_name: Option<String>,
 }
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 pub struct Agent {
     pub agent_id: String,
     pub name: String,
@@ -255,7 +257,7 @@ pub struct Agent {
     #[serde(default = "five")]
     pub rarity: i32,
 }
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Archive {
     pub account_id: String,
     pub game_snapshot: String,
@@ -273,7 +275,7 @@ pub struct Archive {
     #[serde(default)]
     pub updated_at: String,
 }
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 pub struct Event {
     pub event_id: String,
     pub pool_id: String,
@@ -298,7 +300,7 @@ pub struct Event {
     #[serde(default, skip_serializing)]
     pub batch_count_deducted: bool,
 }
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 pub struct Batch {
     pub batch_id: String,
     pub pool_id: String,

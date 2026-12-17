@@ -26,6 +26,17 @@ pub fn routes<S: Clone + Send + Sync + 'static>(app: App) -> Router<S> {
     }
     Router::new()
         .route("/v1/recruitment/catalog", route!(get, Public))
+        .route(
+            "/v1/recruitment/import/preview",
+            route!(post, ImportPreview),
+        )
+        .route("/v1/recruitment/import/commit", route!(post, ImportCommit))
+        .route("/v1/recruitment/sync/batches", route!(get, SyncBatches))
+        .route(
+            "/v1/recruitment/sync/undo/preview",
+            route!(post, UndoPreview),
+        )
+        .route("/v1/recruitment/sync/undo/commit", route!(post, UndoCommit))
         .route("/v1/recruitment/export", route!(get, Export))
         .route("/v1/recruitment/archive", route!(get, Archive))
         .route("/v1/recruitment/events", route!(get, Events))
@@ -86,16 +97,37 @@ async fn handle(
             .or_default()
             .push_str(&v)
     }
-    let body = if matches!(op, Command | Create | Update | Import | Mode) {
+    let undo = matches!(op, UndoPreview | UndoCommit);
+    let body = if undo
+        || matches!(
+            op,
+            ImportPreview | ImportCommit | Command | Create | Update | Import | Mode
+        ) {
         if !strict::json_media(req.headers(), op == Mode) {
             return StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response();
         }
-        let Ok(bytes) = axum::body::to_bytes(req.into_body(), 16 * 1024 * 1024).await else {
+        let Ok(bytes) =
+            axum::body::to_bytes(req.into_body(), if undo { 4096 } else { 16 * 1024 * 1024 }).await
+        else {
+            if undo {
+                return failure(rec::err(
+                    413,
+                    "sync_too_large",
+                    "同步内容超限，不能截断处理",
+                ));
+            }
             return StatusCode::PAYLOAD_TOO_LARGE.into_response();
         };
-        match serde_json::from_slice::<Value>(&bytes) {
-            Ok(v) if !v.is_null() => v,
-            _ => return failure(rec::binding()),
+        if undo {
+            match rec::sync::tree(&bytes) {
+                Ok(v) => v,
+                Err(e) => return failure(e),
+            }
+        } else {
+            match serde_json::from_slice::<Value>(&bytes) {
+                Ok(v) if !v.is_null() => v,
+                _ => return failure(rec::binding()),
+            }
         }
     } else {
         Value::Null

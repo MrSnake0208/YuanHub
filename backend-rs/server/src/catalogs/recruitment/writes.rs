@@ -3,7 +3,7 @@ use mutation::{Action, Command, Records};
 use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
-struct Write<'a> {
+pub(super) struct Write<'a> {
     user: &'a str,
     account: &'a str,
     request: &'a str,
@@ -16,7 +16,7 @@ impl Write<'_> {
     fn scoped(&self, id: &str) -> String {
         format!("{}:{}:{id}", self.user, self.account)
     }
-    fn owned(&self, mut d: Document, id: &str) -> Document {
+    pub(super) fn owned(&self, mut d: Document, id: &str) -> Document {
         d.extend(doc! {"_id":self.scoped(id),"userId":self.user,"accountId":self.account});
         d
     }
@@ -27,7 +27,7 @@ struct Loaded {
     event_keys: HashMap<String, Bson>,
     batch_keys: HashMap<String, Bson>,
 }
-fn write_error(e: mongodb::error::Error) -> Error {
+pub(super) fn write_error(e: mongodb::error::Error) -> Error {
     if e.contains_label("UnknownTransactionCommitResult") {
         err(409, "conflict", "提交结果未知")
     } else {
@@ -111,6 +111,20 @@ impl Catalogs {
         let catalog = self.recruit_catalog(&mut tx).await?;
         let receipt = a.apply(&catalog, action, &mut loaded.records, &now)?;
         self.persist_records(w, loaded, &mut tx).await?;
+        self.save_archive(w, &a, exists, &mut tx).await?;
+        self.record_receipt(w, &receipt, &now, &mut tx).await?;
+        tx.commit_transaction().await.map_err(write_error)?;
+        self.recruitment_changed(w.user, w.account, a.archive_revision)
+            .await;
+        Ok(json!(receipt))
+    }
+    pub(super) async fn save_archive(
+        &self,
+        w: &Write<'_>,
+        a: &Archive,
+        exists: bool,
+        tx: &mut Tx,
+    ) -> Result<()> {
         let mut row = document(json!(a), "Archive")?;
         if exists {
             row.remove("_class");
@@ -123,7 +137,7 @@ impl Catalogs {
                     w.query(doc! {"archiveRevision":a.archive_revision-1}),
                     doc! {"$set":row},
                 )
-                .session(&mut tx)
+                .session(tx)
                 .await
                 .map_err(mongo)?
                 .matched_count;
@@ -134,28 +148,38 @@ impl Catalogs {
             row.extend(doc! {"_id":format!("{}:{}",w.user,w.account),"userId":w.user});
             self.rows(ARCHIVES)
                 .insert_one(row)
-                .session(&mut tx)
+                .session(tx)
                 .await
                 .map_err(mongo)?;
         }
+        Ok(())
+    }
+    async fn record_receipt(
+        &self,
+        w: &Write<'_>,
+        receipt: &Receipt,
+        now: &str,
+        tx: &mut Tx,
+    ) -> Result<()> {
         let mut d = w.owned(document(json!(receipt), "RequestRecord")?, w.request);
         d.extend(doc!{"requestId":w.request,"requestHash":&w.hash,"createdAt":encode("created_at",&json!(now))?});
         self.rows(REQUESTS)
             .insert_one(d)
-            .session(&mut tx)
+            .session(tx)
             .await
             .map_err(mongo)?;
-        tx.commit_transaction().await.map_err(write_error)?;
+        Ok(())
+    }
+    pub(super) async fn recruitment_changed(&self, user: &str, account: &str, revision: i64) {
         self.accounts
             .publish(
-                w.user,
-                w.account,
+                user,
+                account,
                 "recruitment_changed",
                 &Uuid::new_v4().to_string(),
-                json!({"archive_revision":a.archive_revision,"account_id":w.account}),
+                json!({"archive_revision":revision,"account_id":account}),
             )
             .await;
-        Ok(json!(receipt))
     }
     async fn load_records(&self, w: &Write<'_>, op: &Action, tx: &mut Tx) -> Result<Loaded> {
         let selection = op.selection()?;
@@ -272,7 +296,7 @@ impl Catalogs {
         }
         Ok(())
     }
-    async fn save_record(
+    pub(super) async fn save_record(
         &self,
         t: &str,
         mut d: Document,
@@ -302,5 +326,214 @@ impl Catalogs {
                 .map_err(mongo)?;
         }
         Ok(())
+    }
+}
+
+struct Binding {
+    user: String,
+    account: String,
+    document: String,
+    options: String,
+    revision: i64,
+    expires: chrono::DateTime<Utc>,
+    resolved: Option<String>,
+}
+#[derive(Default)]
+pub(in crate::catalogs) struct Previews(std::sync::Mutex<indexmap::IndexMap<String, Binding>>);
+impl Previews {
+    fn check(
+        &self,
+        w: &Write<'_>,
+        i: &import::Input,
+        doc: &str,
+        options: &str,
+    ) -> Result<Option<String>> {
+        let cache = self.0.lock().map_err(|_| storage())?;
+        let x = cache
+            .get(i.preview_token.as_deref().unwrap_or_default())
+            .filter(|x| x.expires > Utc::now())
+            .ok_or_else(|| {
+                err(
+                    409,
+                    "recruitment_preview_expired",
+                    "预览已过期或服务已重启，请重新预览",
+                )
+            })?;
+        if x.user != w.user
+            || x.account != w.account
+            || x.document != doc
+            || i.document_hash.as_deref() != Some(doc)
+            || x.options != options
+            || Some(x.revision) != i.expected_revision
+        {
+            return Err(err(
+                409,
+                "recruitment_preview_mismatch",
+                "预览不属于当前账号、文件或选择，请重新预览",
+            ));
+        }
+        Ok(x.resolved.clone())
+    }
+    fn insert(&self, token: String, b: Binding) -> Result<()> {
+        let mut cache = self.0.lock().map_err(|_| storage())?;
+        let now = Utc::now();
+        cache.retain(|_, x| x.expires > now);
+        if cache.len() >= 4096 {
+            cache.shift_remove_index(0);
+        }
+        cache.insert(token, b);
+        Ok(())
+    }
+}
+impl<'a> Write<'a> {
+    pub(super) fn sync(user: &'a str, account: &'a str) -> Self {
+        Self {
+            user,
+            account,
+            request: "",
+            hash: String::new(),
+        }
+    }
+}
+impl Catalogs {
+    pub(super) async fn import_recruitment(&self, c: Request) -> Result<Value> {
+        let commit = c.op == Op::ImportCommit;
+        let i = import::Input::parse(c.body, commit)?;
+        let w = Write {
+            user: &c.actor,
+            account: &i.account_id,
+            request: i.request_id.as_deref().unwrap_or_default(),
+            hash: if commit {
+                digest::command(&json!(["recruitment_import", i]))?
+            } else {
+                String::new()
+            },
+        };
+        self.account(w.user, w.account, None).await?;
+        if commit && let Some(v) = self.receipt(&w, None).await? {
+            return Ok(v);
+        }
+        let doc = digest::command(&i.document)?;
+        let options = digest::command(&json!(i.options))?;
+        if commit {
+            self.recruitment_previews.check(&w, &i, &doc, &options)?;
+        }
+        let result = match self.import_tx(&w, &i, doc, options).await {
+            Err(e) if commit && matches!(s(&e.1["code"]), "conflict" | "duplicate") => {
+                self.account(w.user, w.account, None).await?;
+                self.receipt(&w, None).await?.ok_or_else(stale)?
+            }
+            other => other?,
+        };
+        if let Some(t) = &i.preview_token {
+            self.recruitment_previews
+                .0
+                .lock()
+                .map_err(|_| storage())?
+                .shift_remove(t);
+        }
+        Ok(result)
+    }
+    async fn import_tx(
+        &self,
+        w: &Write<'_>,
+        i: &import::Input,
+        doc: String,
+        options: String,
+    ) -> Result<Value> {
+        let mut tx = self.begin().await?;
+        let commit = i.preview_token.is_some();
+        if commit {
+            if let Some(v) = self.receipt(w, Some(&mut tx)).await? {
+                tx.commit_transaction().await.map_err(write_error)?;
+                return Ok(v);
+            }
+            self.recruitment_previews.check(w, i, &doc, &options)?;
+        }
+        let g = self.account(w.user, w.account, Some(&mut tx)).await?;
+        let (archive, exists) = self.recruit_archive(w.user, w.account, &g, &mut tx).await?;
+        if archive.game_snapshot != g || i.document["game"] != g {
+            return Err(import::game_error());
+        }
+        let revision = archive.archive_revision;
+        if i.expected_revision.is_some_and(|r| r != revision) {
+            return Err(conflict("目标档案已变化，请重新预览"));
+        }
+        let catalog = self.recruit_catalog(&mut tx).await?;
+        let file = i.resolve(&archive, &catalog)?;
+        let resolved = i
+            .records()
+            .then(|| digest::command(&json!(file)))
+            .transpose()?;
+        if commit
+            && i.records()
+            && self.recruitment_previews.check(w, i, &doc, &options)? != resolved
+        {
+            return Err(conflict("目录或记录解析已变化，请重新预览"));
+        }
+        let (events, batches) = self
+            .recruit_history_rows(w.user, w.account, &mut tx)
+            .await?;
+        let old = exchange::Backup::stored(archive.clone(), events, batches);
+        let mut plan = import::plan(archive, old, &file, &catalog, i, Utc::now())?;
+        if !commit {
+            tx.commit_transaction().await.map_err(write_error)?;
+            let token = format!("recruitment_preview_{}", Uuid::new_v4());
+            let expires = Utc::now() + chrono::Duration::seconds(600);
+            self.recruitment_previews.insert(
+                token.clone(),
+                Binding {
+                    user: w.user.into(),
+                    account: w.account.into(),
+                    document: doc.clone(),
+                    options,
+                    revision,
+                    expires,
+                    resolved,
+                },
+            )?;
+            let mut response = json!({"preview_token":token,"document_hash":doc,"target_revision":revision,"expires_at":expires});
+            response
+                .as_object_mut()
+                .ok_or_else(storage)?
+                .append(plan.preview.as_object_mut().ok_or_else(storage)?);
+            return Ok(response);
+        }
+        if !plan.can_commit {
+            return Err(invalid("请先处理重复计数提示并重新预览"));
+        }
+        self.fence(&w.query(doc! {}), &g, &mut tx)
+            .await
+            .map_err(|e| {
+                if e.1["message"] == "账号正在修改" {
+                    conflict("账号已变化或删除，请重新读取账号列表")
+                } else {
+                    e
+                }
+            })?;
+        let now = sync::time(Utc::now());
+        plan.stamp(&format!("import_{}", Uuid::new_v4()), &now, i.records());
+        self.save_archive(w, &plan.archive, exists, &mut tx).await?;
+        for b in &plan.batches {
+            let row = w.owned(document(json!(b), "Batch")?, &b.batch_id);
+            self.save_record(BATCHES, row, doc! {}, None, &mut tx)
+                .await?;
+        }
+        for e in &plan.events {
+            let mut row = w.owned(document(json!(e), "Event")?, &e.event_id);
+            row.insert("batchCountDeducted", false);
+            self.save_record(EVENTS, row, doc! {}, None, &mut tx)
+                .await?;
+        }
+        let receipt = Receipt {
+            archive_revision: plan.archive.archive_revision,
+            event_ids: plan.events.into_iter().map(|e| e.event_id).collect(),
+            ..Default::default()
+        };
+        self.record_receipt(w, &receipt, &now, &mut tx).await?;
+        tx.commit_transaction().await.map_err(write_error)?;
+        self.recruitment_changed(w.user, w.account, receipt.archive_revision)
+            .await;
+        Ok(json!(receipt))
     }
 }

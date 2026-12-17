@@ -223,3 +223,87 @@ fn save_keeps_slots_and_deleted_batch_counts() {
         .is_err()
     );
 }
+
+#[test]
+fn record_import_requires_confirmation_and_binds_resolved_catalog() {
+    let a = empty();
+    let c = catalog();
+    let mut v = json!({"account_id":"a","document":{"schema":"yuanhub.recruitment.import.v1","game":"如鸢","events":[{"event_id":digest::sync_id(&["e"]),"catalog_pool_id":"one","agent_id":"a","pull_span":25}],"batches":[{"batch_id":digest::sync_id(&["b"]),"catalog_pool_id":"one","total_pull_count":60}]}});
+    let old = exchange::Backup::stored(a.clone(), vec![], vec![]);
+    for confirmed in [false, true] {
+        v["options"] = json!({"confirm_count_change":confirmed});
+        let i = import::Input::parse(v.clone(), false).unwrap();
+        let doc = i.resolve(&a, &c).unwrap();
+        let mut p = import::plan(
+            a.clone(),
+            old.clone(),
+            &doc,
+            &c,
+            &i,
+            chrono::DateTime::UNIX_EPOCH,
+        )
+        .unwrap();
+        assert_eq!(p.can_commit, confirmed);
+        assert_eq!(p.preview["candidate_known_total"], 85);
+        assert_eq!(p.preview["stats"]["added"], 2);
+        assert_eq!(p.preview["items"][1]["display_name"], "池 · 甲 · 25 抽");
+        p.stamp("import_1", NOW, true);
+        assert_eq!(p.events[0].created_at, NOW);
+        let mut changed = catalog();
+        changed.pools["one"].revision += 1;
+        assert_ne!(
+            digest::command(&json!(doc)).unwrap(),
+            digest::command(&json!(i.resolve(&a, &changed).unwrap())).unwrap()
+        );
+    }
+    v["document"]["events"][0]["pull_span"] = json!(41);
+    assert!(
+        import::Input::parse(v, false)
+            .unwrap()
+            .resolve(&a, &c)
+            .is_err()
+    );
+}
+#[test]
+fn backup_requires_explicit_nullable_fields_and_rejects_internal_metadata() {
+    let mut a = empty();
+    let mut r = Records::default();
+    run(&mut a,&mut r,"batch_create",json!({"pool_id":"catalog:one","mode":"historical","total_pull_count":60,"batch_id":"b","entries":[{"agent_id":"a","event_id":"e","pull_span":24}]})).unwrap();
+    let doc = exchange::Backup::hub(
+        a.clone(),
+        r.events.into_values().collect(),
+        r.batches.into_values().collect(),
+    )
+    .unwrap();
+    let value = json!(doc);
+    assert_eq!(exchange::Backup::read(value.clone()).unwrap(), doc);
+    for (path, key) in [
+        ("", "current_pool_id"),
+        ("/pools/0", "progress"),
+        ("/events/0", "pull_span"),
+        ("/events/0/agent_snapshot", "rarity"),
+    ] {
+        let mut v = value.clone();
+        v.pointer_mut(path)
+            .unwrap()
+            .as_object_mut()
+            .unwrap()
+            .remove(key);
+        assert!(exchange::Backup::read(v).is_err())
+    }
+    let mut v = value.clone();
+    v["events"][0]["batch_count_deducted"] = json!(true);
+    assert!(exchange::Backup::read(v).is_err());
+    let i = import::Input::parse(json!({"account_id":"a","document":value}), false).unwrap();
+    let p = import::plan(
+        a,
+        doc.clone(),
+        &doc,
+        &catalog(),
+        &i,
+        chrono::DateTime::UNIX_EPOCH,
+    )
+    .unwrap();
+    assert!(p.events.is_empty() && p.batches.is_empty());
+    assert_eq!(p.preview["stats"]["duplicates"], 3);
+}
