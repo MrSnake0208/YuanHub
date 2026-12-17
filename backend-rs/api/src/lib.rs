@@ -8,6 +8,7 @@ mod user;
 mod consent;
 mod admin;
 mod beta;
+mod notification;
 
 use axum::{
     Router,
@@ -36,7 +37,7 @@ pub struct HttpOptions {
 }
 
 pub fn router(app: Arc<System>, service: Arc<Service>, beta: Arc<yuanhub_application::beta::Service>,
-    options: HttpOptions) -> Result<Router, regex::Error> {
+    notifications: Arc<yuanhub_application::notification::Service>, options: HttpOptions) -> Result<Router, regex::Error> {
     let chain = security::Security {
         service: service.clone(),
         beta: beta.clone(),
@@ -51,6 +52,7 @@ pub fn router(app: Arc<System>, service: Arc<Service>, beta: Arc<yuanhub_applica
         .merge(consent::routes(service))
         .merge(admin::routes(beta.authorization.clone()))
         .merge(beta::routes(beta))
+        .merge(notification::routes(notifications))
         .method_not_allowed_fallback(|method: Method| async move {
             ApiError::WrongMethod(format!("Request method '{method}' is not supported"))
         })

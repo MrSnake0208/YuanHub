@@ -1,6 +1,6 @@
 # YuanHub Rust 后端
 
-本目录独立使用 Rust 2024 workspace 和 Cargo.lock。Kotlin 仍是线上实现。当前包含系统入口、用户、文档、账号选择、管理权限和内测，状态及差异见 [迁移账本](MIGRATION.md)。尚不可用于部署。
+本目录独立使用 Rust 2024 workspace 和 Cargo.lock。Kotlin 仍是线上实现。当前包含系统入口、用户、文档、账号选择、管理权限、内测和站内通知，状态及差异见 [迁移账本](MIGRATION.md)。尚不可用于部署。
 
 | crate | 职责 |
 |---|---|
@@ -35,7 +35,12 @@
 
 - GET /v1/admin/access/me 查询本人权限。管理接口复用 application::admin::Authorization 的 require_permission。角色替换和审计共用 Hub 事务。share.perf.permission-cache-ttl-seconds 默认 60，share.perf.beta-cache-ttl-seconds 默认 30，非正值禁用相应缓存。
 - GET /v1/beta/status 公开，GET /v1/beta/me 需登录。报名与候补属于当前活动。YUANHUB_BETA_CAMPAIGN_ID 默认 yuanhub-beta-202609，YUANHUB_BETA_CAPACITY_HARD_LIMIT 默认 100000。YUANHUB_BETA_LOCAL_TEST 默认关闭，启用时活动标识必须以 yuanhub-beta-local 开头。
-- 通知尚未接入。授予资格或清理本地活动通知时事务失败并回滚，先前已提交的报名或配置仍然保留。就绪检查及每 30 秒维护的入口未启动，整体切换前继续由 Kotlin 独占调度。
+- 授予资格与创建通知共用 Hub 事务，成功提交后才给接收人推送通知 ID。本地重置在重置事务中清理本轮资格通知。事务失败不撤销先前已提交的报名或配置。就绪检查及每 30 秒维护的入口未启动，整体切换前继续由 Kotlin 独占调度。
+
+## 站内通知
+
+- 登录后使用 GET /v1/notifications 分页，参数为 page、pageSize、unreadOnly、side（manage 或 personal）。GET /v1/notifications/unread-count 查询未读数。PATCH /v1/notifications/{id}/read 和 PATCH /v1/notifications/read-all 标记已读。仅处理最近 180 天内的本人可见通知。反馈权限与用户卡片未接入，暂时隐藏反馈，计数和批量已读也排除反馈。
+- GET /v1/notifications/events 用登录请求头订阅本人事件。每 15 秒心跳，300 秒轮换。每用户最多 8 条、进程最多 4096 条连接，超限返回 HTTP 429。每用户缓存最近 64 个事件供现有连接消费。连接落后超过缓冲上限时关闭。事件只在本进程发送，重连通过列表补齐。
 
 ## 验证边界
 

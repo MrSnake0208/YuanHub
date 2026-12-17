@@ -16,3 +16,5 @@ tower-http.workspace = true
 tracing.workspace = true
 utoipa.workspace = true
 url.workspace = true
+tokio.workspace = true
+futures-util.workspace = true

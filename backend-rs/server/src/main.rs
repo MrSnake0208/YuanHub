@@ -7,8 +7,8 @@ use yuanhub_application::{
 };
 use yuanhub_server::{auth::MongoIdentity, config::Properties, snapshots::StateStore, store::{ClientVersions, Stores}};
 use yuanhub_server::{accounts::{MongoAccounts, load_catalog}, mail::Sender};
-use yuanhub_application::{admin::Authorization, beta};
-use yuanhub_server::{admin::MongoAdmin, beta::{MongoBeta, PendingNotifications}};
+use yuanhub_application::{admin::Authorization, beta, notification};
+use yuanhub_server::{admin::MongoAdmin, beta::MongoBeta, notification::{MongoNotifications, NoFeedback}};
 
 fn build_git() -> Option<Git> {
     let id = option_env!("YH_GIT_ID")?;
@@ -82,10 +82,15 @@ async fn main() -> Result<(), &'static str> {
         local: config.parse("share.beta.local-test-mode")?,
         limit: config.parse("share.beta.capacity-hard-limit")?,
     };
+    let auto = config.parse("spring.data.mongodb.auto-index-creation")?;
+    let events = Arc::new(notification::Events::default());
+    let store = Arc::new(MongoNotifications::new(&stores.hub, auto, events.clone()).await?);
     let beta_store = MongoBeta::new(admin.clone(), campaign, config.parse("share.perf.beta-cache-ttl-seconds")?,
-        config.parse("spring.data.mongodb.auto-index-creation")?, Arc::new(PendingNotifications))?;
+        auto, store.clone())?;
+    let notifications = Arc::new(notification::Service { store, feedback: Arc::new(NoFeedback), events });
     let beta = Arc::new(beta::Service::new(Arc::new(Authorization::new(admin)), Arc::new(beta_store)));
-    let routes = yuanhub_api::router(app.clone(), service, beta, options).map_err(|_| "invalid HTTP configuration")?;
+    let routes = yuanhub_api::router(app.clone(), service, beta, notifications, options)
+        .map_err(|_| "invalid HTTP configuration")?;
     let listener = TcpListener::bind(("localhost", port)).await.map_err(|_| "cannot bind HTTP port")?;
     tracing::info!(port, "listening locally");
     let flush = tokio::spawn(async move {

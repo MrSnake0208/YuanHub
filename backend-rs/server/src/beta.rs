@@ -11,7 +11,7 @@ use mongodb::{
 };
 use std::{sync::Arc, time::Duration};
 use tokio::{sync::OnceCell, time::sleep};
-use yuanhub_application::{admin::{Grant, Store as AdminStore}, beta::*};
+use yuanhub_application::{admin::{Grant, Store as AdminStore}, beta::*, notification::Created};
 
 const CAMPAIGNS: &str = "hub_beta_campaign";
 const ENROLLMENTS: &str = "hub_beta_enrollments";
@@ -25,19 +25,11 @@ fn code(e: &MongoError) -> Option<i32> {
     }
 }
 
-fn mongo(e: MongoError) -> Error {
+pub(crate) fn mongo(e: MongoError) -> Error {
     if e.contains_label("UnknownTransactionCommitResult") { Error::Temporary }
     else if e.contains_label("TransientTransactionError") || matches!(code(&e), Some(112 | 11000 | 11001 | 12582)) {
         Error::Retry
     } else { Error::Temporary }
-}
-
-pub struct PendingNotifications;
-
-#[async_trait]
-impl Notifications<ClientSession> for PendingNotifications {
-    async fn granted(&self, _: &mut ClientSession, _: &str, _: &str) -> Result<()> { Err(Error::Temporary) }
-    async fn clear_granted(&self, _: &mut ClientSession, _: &str) -> Result<()> { Err(Error::Temporary) }
 }
 
 pub struct MongoBeta {
@@ -115,7 +107,7 @@ impl MongoBeta {
         self.indexes().await?;
         let mut session = self.admin.db.client().start_session().await.map_err(mongo)?;
         session.start_transaction().await.map_err(mongo)?;
-        let mut tx = Work { store: self, session, changed: None, reset: reset.is_some() };
+        let mut tx = Work { store: self, session, changed: None, reset: reset.is_some(), created: None };
         let result = match (op, reset) {
             (Some(op), None) => tx.apply(op).await,
             (None, Some((actor, reason))) => tx.reset(actor, reason).await,
@@ -124,6 +116,9 @@ impl MongoBeta {
         match result {
             Ok(progress) => {
                 tx.session.commit_transaction().await.map_err(mongo)?;
+                if let Some(created) = tx.created.take() {
+                    self.notifications.after_commit(created);
+                }
                 Ok(progress)
             }
             Err(e) => {
@@ -138,6 +133,7 @@ struct Work<'a> {
     store: &'a MongoBeta,
     session: ClientSession,
     changed: Option<String>,
+    created: Option<Created>,
     reset: bool,
 }
 
@@ -230,7 +226,10 @@ impl Transaction for Work<'_> {
     }
 
     async fn notify(&mut self, user: &str) -> Result<()> {
-        self.store.notifications.granted(&mut self.session, user, &self.store.cfg.id).await
+        // Allocation handles one candidate per transaction. Retries get a fresh Work.
+        if self.created.is_some() { return Err(Error::Temporary); }
+        self.created = Some(self.store.notifications.granted(&mut self.session, user, &self.store.cfg.id).await?);
+        Ok(())
     }
 
     async fn audit(&mut self, actor: &str, before: &Campaign, after: &Campaign, reason: &str, now: Time) -> Result<()> {

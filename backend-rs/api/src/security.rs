@@ -156,6 +156,8 @@ fn business_allowed(route: &str) -> bool {
         | "/v1/admin/beta" | "/v1/admin/beta/admissions" | "/v1/admin/beta/capacity"
         | "/v1/admin/beta/mode" | "/v1/admin/beta/local-reset"
         | "/v1/beta/status" | "/v1/beta/me" | "/v1/beta/join" | "/v1/beta/waitlist" | "/v1/beta/test-reset"
+        | "/v1/notifications" | "/v1/notifications/unread-count" | "/v1/notifications/events"
+        | "/v1/notifications/{id}/read" | "/v1/notifications/read-all"
         | "/documents/S" | "/documents/P" | "/documents/S/versions/{id}" | "/documents/P/versions/{id}")
 }
 
@@ -327,6 +329,22 @@ pub(crate) async fn intercept(State(chain): State<Security>, mut req: Request, n
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn notification_templates_require_login_and_consent_without_beta() {
+        for (method, route) in [
+            (Method::GET, "/v1/notifications"), (Method::GET, "/v1/notifications/events"),
+            (Method::GET, "/v1/notifications/unread-count"), (Method::PATCH, "/v1/notifications/{id}/read"),
+            (Method::PATCH, "/v1/notifications/read-all"),
+        ] {
+            assert!(business_allowed(route));
+            assert_eq!(policy(&method, route, true), Access::Required);
+            assert!(!skip_jwt(&method, route));
+            assert!(!essential(&method, route));
+            assert!(!requires_beta(&method, route));
+        }
+        assert!(!business_allowed("/v1/notifications/other"));
+    }
 
     #[test]
     fn gates_use_exact_templates_and_do_not_publish_private_routes() {

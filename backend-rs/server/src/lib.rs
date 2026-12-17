@@ -11,3 +11,4 @@ pub mod admin;
 pub mod beta;
 mod cache;
 mod beta_rows;
+pub mod notification;

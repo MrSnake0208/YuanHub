@@ -8,3 +8,4 @@ pub mod user;
 pub use yuanhub_domain::documents;
 pub mod admin;
 pub mod beta;
+pub mod notification;

@@ -1,5 +1,6 @@
 pub use yuanhub_domain::beta::*;
 use crate::admin::{Authorization, Permission};
+use crate::notification::Created;
 use async_trait::async_trait;
 use chrono::Utc;
 use serde::Serialize;
@@ -87,8 +88,9 @@ pub struct Admin {
 /// Both operations must participate in the caller's Hub transaction.
 #[async_trait]
 pub trait Notifications<T>: Send + Sync {
-    async fn granted(&self, tx: &mut T, user: &str, campaign: &str) -> Result<()>;
+    async fn granted(&self, tx: &mut T, user: &str, campaign: &str) -> Result<Created>;
     async fn clear_granted(&self, tx: &mut T, campaign: &str) -> Result<()>;
+    fn after_commit(&self, created: Created);
 }
 
 #[async_trait]
