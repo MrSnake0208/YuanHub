@@ -158,6 +158,16 @@ fn business_allowed(route: &str) -> bool {
         | "/v1/beta/status" | "/v1/beta/me" | "/v1/beta/join" | "/v1/beta/waitlist" | "/v1/beta/test-reset"
         | "/v1/notifications" | "/v1/notifications/unread-count" | "/v1/notifications/events"
         | "/v1/notifications/{id}/read" | "/v1/notifications/read-all"
+        | "/v1/reports" | "/v1/reports/unread-products" | "/v1/reports/access" | "/v1/reports/{id}"
+        | "/v1/reports/{id}/messages" | "/v1/reports/{id}/status" | "/v1/reports/{id}/attachments/{mediaId}"
+        | "/v1/admin/feedback/{id}" | "/v1/admin/feedback/queue" | "/v1/admin/feedback/queue/unread-summary"
+        | "/v1/admin/feedback/{id}/work-area" | "/v1/admin/feedback/{id}/events" | "/v1/admin/feedback/{id}/park"
+        | "/v1/admin/feedback/{id}/unpark" | "/v1/admin/feedback/{id}/read" | "/v1/admin/feedback/{id}/publish"
+        | "/v1/admin/feedback/{id}/unpublish" | "/v1/admin/feedback/{id}/public-status" | "/v1/admin/feedback/{id}/merge"
+        | "/v1/admin/feedback/{id}/type" | "/v1/admin/feedback/version-options" | "/v1/admin/feedback/{id}/versions"
+        | "/v1/admin/feedback-access" | "/v1/admin/feedback-access/users" | "/v1/admin/feedback-access/{userId}"
+        | "/v1/admin/feedback-categories" | "/v1/admin/feedback-categories/order" | "/v1/admin/feedback-categories/{key}"
+        | "/v1/admin/feedback-categories/{key}/visibility"
         | "/v1/nav/preferences/{mode}" | "/v1/today/preferences/{mode}"
         | "/hub/post" | "/hub/post/{id}" | "/hub/post/user/{userId}"
         | "/v1/changelog" | "/v1/release/changelog-draft" | "/v1/admin/changelog"
@@ -333,6 +343,10 @@ pub(crate) async fn intercept(State(chain): State<Security>, mut req: Request, n
     let matched = req.extensions().get::<MatchedPath>().cloned().ok_or(ApiError::Forbidden)?;
     let route = matched.as_str();
     if req.method() == Method::OPTIONS { return dispatch(&chain, route, req, next).await; }
+    if route == "/v1/reports" && req.method()==Method::POST {
+        let address = client_address(&req, &chain.proxies);
+        req.extensions_mut().insert(crate::report::Address(address));
+    }
     let form = route.starts_with("/user/registration/") || route.starts_with("/user/notice/")
         || route.starts_with("/user/choices");
     if form && req.method() == Method::POST && route != "/user/registration/start"

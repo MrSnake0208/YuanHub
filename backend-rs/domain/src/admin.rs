@@ -80,7 +80,7 @@ pub fn management(roles: &Names) -> bool {
     roles.iter().any(|r| ROLES.contains(&r.as_str()) && !NON_MANAGEMENT.contains(&r.as_str()))
 }
 
-#[derive(Clone, Default, Deserialize)]
+#[derive(Clone, Default, Deserialize, PartialEq, Serialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Grant {
     pub receive_areas: Names,
@@ -89,6 +89,7 @@ pub struct Grant {
     pub operator_areas: Names,
     pub owner_areas: Names,
     pub revision: Option<String>,
+    pub muted_operator_notice_areas: Names,
 }
 
 impl Grant {

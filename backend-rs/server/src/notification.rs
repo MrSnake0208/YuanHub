@@ -10,14 +10,8 @@ use serde::Deserialize;
 use std::sync::Arc;
 use yuanhub_application::{beta, notification::*};
 
-pub struct NoFeedback;
-
-#[async_trait]
-impl FeedbackCards for NoFeedback {
-    async fn visible(&self, _: &str) -> Result<Cards> { Ok(Cards::default()) }
-}
-
 pub struct MongoNotifications {
+    feedback: Arc<dyn FeedbackCards<ClientSession>>,
     rows: Collection<Document>,
     events: Arc<Events>,
 }
@@ -105,20 +99,8 @@ fn kinds(side: Side) -> Document {
     doc! { (op): MANAGE.to_vec() }
 }
 
-// Apply the same visibility predicate before counting, paginating or writing.
-// The single-row lookup omits the owner only to distinguish foreign from missing.
-fn visible(cards: &Cards, cutoff: Time, side: Option<Side>, unread: bool) -> Document {
-    let mut allowed = vec![doc! {
-        "refType": { "$ne": "FEEDBACK" }, "kind": { "$not": { "$regex": "^FEEDBACK_" } }
-    }];
-    for (scope, refs) in [(Side::Manage, &cards.manage), (Side::Personal, &cards.personal)] {
-        if !refs.is_empty() && side.is_none_or(|s| s == scope) {
-            allowed.push(doc! {
-                "refType": "FEEDBACK", "kind": kinds(scope),
-                "refId": { "$in": refs.keys().cloned().collect::<Vec<_>>() }
-            });
-        }
-    }
+// The inbox belongs to the recipient. Ticket access only controls the content projection.
+fn visible(cutoff: Time, side: Option<Side>, unread: bool) -> Document {
     let mut filter = doc! {
         "createdAt": { "$gt": date(cutoff) },
         // Scalar fields are required even on bulk updates that don't decode a Row.
@@ -129,22 +111,24 @@ fn visible(cards: &Cards, cutoff: Time, side: Option<Side>, unread: bool) -> Doc
             { "$eq": [{ "$type": "$kind" }, "string"] },
             { "$eq": [{ "$type": "$createdAt" }, "date"] },
         ] },
-        "$nor": [{ "refType": "FEEDBACK", "refId": { "$regex": "^rpt_diag_" } }],
-        "$or": allowed,
+        "$nor": [
+            { "refType": "FEEDBACK", "refId": { "$regex": "^rpt_diag_" } },
+            { "refType": { "$ne": "FEEDBACK" }, "kind": { "$regex": "^FEEDBACK_" } },
+        ],
     };
     if unread { filter.insert("readAt", Bson::Null); }
     if let Some(side) = side { filter.insert("kind", kinds(side)); }
     filter
 }
 
-fn owned(user: &str, cards: &Cards, cutoff: Time, side: Option<Side>, unread: bool) -> Document {
-    let mut filter = visible(cards, cutoff, side, unread);
+fn owned(user: &str, cutoff: Time, side: Option<Side>, unread: bool) -> Document {
+    let mut filter = visible(cutoff, side, unread);
     filter.insert("userId", user);
     filter
 }
 
 impl MongoNotifications {
-    pub async fn new(db: &Database, auto: bool, events: Arc<Events>) -> std::result::Result<Self, &'static str> {
+    pub async fn new(db: &Database, auto: bool, events: Arc<Events>, feedback: Arc<dyn FeedbackCards<ClientSession>>) -> std::result::Result<Self, &'static str> {
         let rows = db.collection("notifications");
         if auto {
             let index = |name: &str, keys| IndexModel::builder().keys(keys)
@@ -154,7 +138,7 @@ impl MongoNotifications {
                 index("user_id_read_at", doc! { "userId": 1, "readAt": 1 }),
             ]).await.map_err(|_| "cannot initialize notification indexes")?;
         }
-        Ok(Self { rows, events })
+        Ok(Self { rows, events, feedback })
     }
 
     async fn begin(&self) -> Result<ClientSession> {
@@ -167,18 +151,20 @@ impl MongoNotifications {
         self.rows.count_documents(filter).session(tx).await.map_err(storage)
     }
 
-    async fn page(&self, tx: &mut ClientSession, user: &str, cards: &Cards, q: Query) -> Result<Page> {
+    async fn page(&self, tx: &mut ClientSession, user: &str, q: Query) -> Result<Page> {
         let cutoff = Utc::now() - RETENTION;
-        let filter = |side, unread| owned(user, cards, cutoff, side, unread);
+        let filter = |side, unread| owned(user, cutoff, side, unread);
         let selected = filter(q.side, q.unread);
         let total = self.count(tx, selected.clone()).await?;
         let mut cursor = self.rows.find(selected).sort(doc! { "createdAt": -1, "_id": -1 })
             .skip(q.offset).limit(q.size).session(&mut *tx).await.map_err(storage)?;
-        let mut notifications = Vec::new();
+        let mut rows = Vec::new();
         while cursor.advance(tx).await.map_err(storage)? {
             let row = decode(cursor.deserialize_current().map_err(storage)?)?;
-            notifications.push(cards.project(user, row, cutoff)?);
+            rows.push(row);
         }
+        let cards = self.feedback.visible(tx,user,&rows).await?;
+        let notifications = rows.into_iter().map(|row|cards.project(user,row,cutoff)).collect::<Result<_>>()?;
         let unread_count = if q.unread && q.side.is_none() { total }
             else { self.count(tx, filter(None, true)).await? };
         let manage = match (unread_count, q.unread, q.side) {
@@ -192,18 +178,20 @@ impl MongoNotifications {
         Ok(Page { notifications, total, unread_count, unread_by_side: Counts { manage, personal }, all_total })
     }
 
-    async fn mark(&self, tx: &mut ClientSession, user: &str, cards: &Cards, id: &str) -> Result<Item> {
+    async fn mark(&self, tx: &mut ClientSession, user: &str, id: &str) -> Result<Item> {
         let now = Utc::now();
         let cutoff = now - RETENTION;
-        let mut lookup = visible(cards, cutoff, None, false);
+        let mut lookup = visible(cutoff, None, false);
         lookup.insert("_id", user_id(id));
         let doc = self.rows.find_one(lookup).session(&mut *tx).await.map_err(storage)?.ok_or(Error::Missing)?;
         let mut row = decode(doc)?;
         let unread = row.read_at.is_none();
         if unread { row.read_at = Some(now); }
+        if row.user_id != user { return Err(Error::Forbidden); }
+        let cards = self.feedback.visible(tx,user,std::slice::from_ref(&row)).await?;
         let item = cards.project(user, row, cutoff)?;
         if unread {
-            let mut filter = owned(user, cards, cutoff, None, true);
+            let mut filter = owned(user, cutoff, None, true);
             filter.insert("_id", user_id(id));
             let update = self.rows.update_one(filter, doc! { "$set": { "readAt": date(now) } })
                 .session(tx).await.map_err(storage)?;
@@ -228,28 +216,28 @@ async fn finish<T>(mut tx: ClientSession, result: Result<T>) -> Result<T> {
 
 #[async_trait]
 impl Store for MongoNotifications {
-    async fn list(&self, user: &str, cards: &Cards, query: Query) -> Result<Page> {
+    async fn list(&self, user: &str, query: Query) -> Result<Page> {
         let mut tx = self.begin().await?;
-        let result = self.page(&mut tx, user, cards, query).await;
+        let result = self.page(&mut tx, user, query).await;
         finish(tx, result).await
     }
 
-    async fn unread(&self, user: &str, cards: &Cards) -> Result<u64> {
+    async fn unread(&self, user: &str) -> Result<u64> {
         let mut tx = self.begin().await?;
-        let result = self.count(&mut tx, owned(user, cards, Utc::now() - RETENTION, None, true)).await;
+        let result = self.count(&mut tx, owned(user, Utc::now() - RETENTION, None, true)).await;
         finish(tx, result).await
     }
 
-    async fn read(&self, user: &str, cards: &Cards, id: &str) -> Result<Item> {
+    async fn read(&self, user: &str, id: &str) -> Result<Item> {
         let mut tx = self.begin().await?;
-        let result = self.mark(&mut tx, user, cards, id).await;
+        let result = self.mark(&mut tx, user, id).await;
         finish(tx, result).await
     }
 
-    async fn read_all(&self, user: &str, cards: &Cards) -> Result<i32> {
+    async fn read_all(&self, user: &str) -> Result<i32> {
         let mut tx = self.begin().await?;
         let now = Utc::now();
-        let filter = owned(user, cards, now - RETENTION, None, true);
+        let filter = owned(user, now - RETENTION, None, true);
         let result = self.rows.update_many(filter, doc! { "$set": { "readAt": date(now) } })
             .session(&mut tx).await.map_err(storage)
             .and_then(|r| i32::try_from(r.modified_count).map_err(storage));
@@ -300,25 +288,28 @@ mod tests {
     }
 
     #[test]
-    fn no_report_access_blocks_cards_and_all_unread_operations() {
+    fn revoked_access_keeps_owned_card_without_ticket_content() {
         let mut raw = grant();
         raw.insert("refType", "FEEDBACK");
         raw.insert("kind", "FEEDBACK_ASSIGNED");
         let mut cards = Cards::default();
         let cutoff = Time::UNIX_EPOCH - RETENTION;
-        let query = owned("owner", &cards, cutoff, None, true);
+        let query = owned("owner", cutoff, None, true);
         assert_eq!(query.get_str("userId").unwrap(), "owner");
         assert_eq!(query.get("readAt"), Some(&Bson::Null));
         assert_eq!(query.get_document("createdAt").unwrap().get_datetime("$gt").unwrap(), &date(cutoff));
-        assert_eq!(query.get_array("$or").unwrap(), &vec![Bson::Document(doc! {
-            "refType": { "$ne": "FEEDBACK" }, "kind": { "$not": { "$regex": "^FEEDBACK_" } }
-        })]);
-        let denied = |cards: &Cards, doc| matches!(cards.project("owner", decode(doc).unwrap(), cutoff), Err(Error::Missing));
-        assert!(denied(&cards, raw.clone()));
+        let redacted = |cards: &Cards, doc| {
+            let item = cards.project("owner",decode(doc).unwrap(),cutoff).unwrap();
+            let json=serde_json::to_value(item).unwrap();
+            assert_eq!(json["can_view_ticket"],false);
+            assert_eq!(json["body"],"收到一条新的反馈");
+            assert!(json["events"].as_array().unwrap().is_empty());
+        };
+        redacted(&cards,raw.clone());
         let card = FeedbackCard { summary: None, product: "product".into(), category_label: None,
             reporter_name: None, status: "OPEN".into(), actors: HashMap::new() };
         cards.personal.insert("round".into(), card);
-        assert!(denied(&cards, raw.clone()));
+        redacted(&cards,raw.clone());
         raw.insert("kind", "FEEDBACK_REPLY");
         raw.insert("events", vec![
             doc! { "kind": "old", "summary": "expired", "createdAt": date(cutoff) },
@@ -333,6 +324,70 @@ mod tests {
         raw.insert("refId", "rpt_diag_one");
         let card = cards.personal.remove("round").unwrap();
         cards.personal.insert("rpt_diag_one".into(), card);
-        assert!(denied(&cards, raw));
+        assert!(matches!(cards.project("owner",decode(raw).unwrap(),cutoff),Err(Error::Missing)));
+    }
+}
+
+mod feedback {
+    use super::*;
+    use mongodb::options::ReturnDocument;
+    use yuanhub_application::report::{self,Notice,Notifications};
+
+    fn aggregation(n: &Notice<'_>,now: Time,id: &str) -> report::Result<(Document,Vec<Document>)> {
+        let kinds = match n.kind {
+            "FEEDBACK_ASSIGNED" | "FEEDBACK_MESSAGE_FROM_REPORTER" => &MANAGE[..2],
+            "FEEDBACK_REPLY" | "FEEDBACK_STATUS_UPDATED" => &["FEEDBACK_REPLY","FEEDBACK_STATUS_UPDATED"],
+            _ => return Err(report::Error::Storage),
+        };
+        let filter=doc!{"userId":n.user,"refType":"FEEDBACK","refId":n.ticket,"kind":{"$in":kinds.to_vec()},
+            "readAt":null,"createdAt":{"$gt":date(now-RETENTION)}};
+        let original=doc!{"kind":"$kind","summary":"$body","createdAt":"$createdAt"};
+        let legacy=doc!{"$cond":[{"$ne":[{"$type":"$createdAt"},"missing"]},[original],[]]};
+        let previous=doc!{"$ifNull":["$events",legacy]};
+        let event=doc!{"kind":n.event.unwrap_or(n.kind),"actorUserId":n.actor,
+            "summary":n.summary.as_ref().unwrap_or(&n.body),"createdAt":date(now)};
+        let fields=doc!{
+            "_id":{"$ifNull":["$_id",id]},"kind":n.kind,"title":{"$literal":&n.title},"body":{"$literal":&n.body},
+            "createdAt":date(now),"messageIndex":n.index,
+            "eventCount":{"$add":[{"$ifNull":["$eventCount",{"$size":previous.clone()}]},1]},
+            "events":{"$slice":[{"$concatArrays":[previous,{"$literal":[event]}]},-20]}
+        };
+        Ok((filter,vec![doc!{"$set":fields}]))
+    }
+
+    #[async_trait]
+    impl Notifications<ClientSession> for MongoNotifications {
+        async fn merge(&self,tx: &mut ClientSession,n: Notice<'_>) -> report::Result<Created> {
+            let id=format!("ntf_{}",hex::encode(rand::random::<[u8;12]>()));
+            let (filter,pipeline)=aggregation(&n,Utc::now(),&id)?;
+            let row=self.rows.find_one_and_update(filter,pipeline).sort(doc!{"createdAt":-1,"_id":-1})
+                .upsert(true).return_document(ReturnDocument::After).session(tx).await.map_err(crate::report::mongo)?
+                .ok_or(report::Error::Storage)?;
+            let saved=decode(row).map_err(report::storage)?;
+            if saved.user_id!=n.user || saved.ref_id!=n.ticket || saved.ref_type!="FEEDBACK" { return Err(report::Error::Storage); }
+            Ok(Created { user:saved.user_id,id:saved.id })
+        }
+        async fn clear(&self,tx: &mut ClientSession,ticket: &str,through: Option<i32>) -> report::Result<()> {
+            let mut filter=doc!{"refType":"FEEDBACK","refId":ticket,"readAt":null};
+            if let Some(i)=through { filter.insert("messageIndex",doc!{"$ne":null,"$lte":i}); }
+            else { filter.insert("kind",doc!{"$nin":["FEEDBACK_REPLY","FEEDBACK_STATUS_UPDATED"]}); }
+            self.rows.update_many(filter,doc!{"$set":{"readAt":date(Utc::now())}}).session(tx).await.map_err(crate::report::mongo)?;
+            Ok(())
+        }
+        fn publish(&self,created: Created) { self.events.publish(created); }
+    }
+
+    #[test]
+    fn literal_content_and_separate_aggregation_keys() {
+        let n=Notice { user:"u",actor:"a",ticket:"t",kind:"FEEDBACK_REPLY",title:"$title".into(),body:"$body".into(),
+            summary:None,event:None,index:None };
+        let (filter,p)=aggregation(&n,Time::UNIX_EPOCH,"ntf_test").unwrap();
+        assert_eq!(filter.get_document("kind").unwrap(),&doc!{"$in":["FEEDBACK_REPLY","FEEDBACK_STATUS_UPDATED"]});
+        let set=p[0].get_document("$set").unwrap();
+        assert_eq!(set.get_document("body").unwrap(),&doc!{"$literal":"$body"});
+        let slice=set.get_document("events").unwrap().get_array("$slice").unwrap();
+        assert_eq!(slice[1],Bson::Int32(-20));
+        let concat=slice[0].as_document().unwrap().get_array("$concatArrays").unwrap();
+        assert_eq!(concat[1].as_document().unwrap().get_array("$literal").unwrap()[0].as_document().unwrap().get_str("summary").unwrap(),"$body");
     }
 }

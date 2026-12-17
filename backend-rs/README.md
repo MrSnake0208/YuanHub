@@ -1,6 +1,6 @@
 # YuanHub Rust 后端
 
-本目录独立使用 Rust 2024 workspace 和 Cargo.lock。Kotlin 仍是线上实现。当前包含系统入口、用户、文档、账号选择、管理权限、内测、站内通知、子账号与分享管理、导航和首页偏好、更新日志、示例帖子、媒体与帮助中心，状态及差异见 [迁移账本](MIGRATION.md)。尚不可用于部署。
+本目录独立使用 Rust 2024 workspace 和 Cargo.lock。Kotlin 仍是线上实现。当前包含系统入口、用户、文档、账号选择、管理权限、内测、站内通知、子账号与分享管理、导航和首页偏好、更新日志、示例帖子、媒体、帮助中心与反馈工单，状态及差异见 [迁移账本](MIGRATION.md)。尚不可用于部署。
 
 | crate | 职责 |
 |---|---|
@@ -10,6 +10,13 @@
 | yuanhub-server | 构建元数据、配置、双 Mongo、BCrypt、异步 Redis、SMTP、腾讯 SES、文件快照和进程生命周期 |
 
 依赖方向为 api → application → domain。server 依赖 api 和 application，负责装配。编译时复用同一工作树 backend/src/main/resources/ 的 yuanhub/feature-settings.tsv 与 redis-lua/ 四个脚本。只在本目录执行 [检查命令](AGENTS.md)。
+
+## 站内反馈
+
+- 登录后用 GET /v1/reports/access 读取可选板块。POST /v1/reports 提交，GET 同路径查询本人列表，GET /v1/reports/{id} 查看对话。追加消息用 POST /{id}/messages，改状态用 PATCH /{id}/status，均以 /v1/reports 为前缀。双重身份须传 actor_mode。
+- 附件先用 feedback=true 上传，再按顺序把 media_ids 随工单或消息提交。下载仅走 GET /v1/reports/{id}/attachments/{mediaId}，私有卷不对外映射。
+- GET /v1/admin/feedback/queue 查询处理队列，GET /v1/admin/feedback/{id} 打开管理详情并推进团队已读。仅超级管理员能看到提交人邮箱。玩家视图隐藏搁置，关闭仍用 DISMISSED。分类和授权入口分别为 /v1/admin/feedback-categories 与 /v1/admin/feedback-access。
+- 工单、附件绑定、工作流和通知共用 Hub 事务，提交成功后投递通知 ID。开放反馈、诊断与集成凭据入口尚未接入。逐项契约与差异见[第九轮迁移记录](MIGRATION.md#第九轮--report-与反馈通知)。
 
 ## 配置
 
@@ -39,7 +46,7 @@
 
 ## 站内通知
 
-- 登录后使用 GET /v1/notifications 分页，参数为 page、pageSize、unreadOnly、side（manage 或 personal）。GET /v1/notifications/unread-count 查询未读数。PATCH /v1/notifications/{id}/read 和 PATCH /v1/notifications/read-all 标记已读。仅处理最近 180 天内的本人可见通知。反馈权限与用户卡片未接入，暂时隐藏反馈，计数和批量已读也排除反馈。
+- 登录后使用 GET /v1/notifications 分页，参数为 page、pageSize、unreadOnly、side（manage 或 personal）。GET /v1/notifications/unread-count 查询未读数。PATCH /v1/notifications/{id}/read 和 PATCH /v1/notifications/read-all 标记已读。仅处理最近 180 天内的本人可见通知。反馈卡按管理侧板块权限或个人侧提交人身份投影。失权时隐藏正文、摘要和动态，保留收件人计数与已读操作。
 - GET /v1/notifications/events 用登录请求头订阅本人事件。每 15 秒心跳，300 秒轮换。每用户最多 8 条、进程最多 4096 条连接，超限返回 HTTP 429。每用户缓存最近 64 个事件供现有连接消费。连接落后超过缓冲上限时关闭。事件只在本进程发送，重连通过列表补齐。
 
 ## 子账号与分享

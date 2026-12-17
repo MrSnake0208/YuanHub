@@ -1,7 +1,7 @@
 pub use yuanhub_domain::notification::*;
 use async_trait::async_trait;
 use serde::Serialize;
-use std::{collections::HashMap, sync::Arc};
+use std::{collections::{HashMap,HashSet}, sync::Arc};
 
 mod events;
 pub use events::{Created, Events, Subscription};
@@ -10,6 +10,7 @@ pub use events::{Created, Events, Subscription};
 /// A ticket on one side never grants access to the other side.
 #[derive(Default)]
 pub struct Cards {
+    pub expired: HashSet<String>,
     pub manage: HashMap<String, FeedbackCard>,
     pub personal: HashMap<String, FeedbackCard>,
 }
@@ -24,8 +25,8 @@ pub struct FeedbackCard {
 }
 
 #[async_trait]
-pub trait FeedbackCards: Send + Sync {
-    async fn visible(&self, user: &str) -> Result<Cards>;
+pub trait FeedbackCards<T>: Send + Sync {
+    async fn visible(&self, tx: &mut T, user: &str, rows: &[Notification]) -> Result<Cards>;
 }
 
 #[derive(Serialize)]
@@ -73,11 +74,15 @@ impl Cards {
         let card = if row.ref_type == "FEEDBACK" {
             if row.ref_id.starts_with("rpt_diag_") { return Err(Error::Missing); }
             let visible = if manage { &self.manage } else { &self.personal };
-            Some(visible.get(&row.ref_id).ok_or(Error::Missing)?)
+            visible.get(&row.ref_id)
         } else {
             if row.kind.starts_with("FEEDBACK_") { return Err(Error::Missing); }
             None
         };
+        let feedback = row.ref_type == "FEEDBACK";
+        if feedback && card.is_none() {
+            row.body = if self.expired.contains(&row.ref_id) { "反馈已过保留期" } else { "收到一条新的反馈" }.into();
+        }
         row.retain_recent(cutoff);
         let events = match card {
             None => Vec::new(),
@@ -89,7 +94,7 @@ impl Cards {
         Ok(Item {
             id: row.id, kind: row.kind, title: row.title, body: row.body, ref_type: row.ref_type, ref_id: row.ref_id,
             read_at: row.read_at, created_at: row.created_at, side: if manage { "manage" } else { "personal" },
-            can_view_ticket: card.map(|_| true), event_count: row.event_count, events,
+            can_view_ticket: feedback.then_some(card.is_some()), event_count: row.event_count, events,
             feedback_summary: card.and_then(|c| c.summary.clone()), product: card.map(|c| c.product.clone()),
             category_label: card.and_then(|c| c.category_label.clone()),
             reporter_name: card.filter(|_| manage).and_then(|c| c.reporter_name.clone()),
@@ -112,32 +117,31 @@ pub struct Page {
 
 #[async_trait]
 pub trait Store: Send + Sync {
-    async fn list(&self, user: &str, cards: &Cards, query: Query) -> Result<Page>;
-    async fn unread(&self, user: &str, cards: &Cards) -> Result<u64>;
-    async fn read(&self, user: &str, cards: &Cards, id: &str) -> Result<Item>;
-    async fn read_all(&self, user: &str, cards: &Cards) -> Result<i32>;
+    async fn list(&self, user: &str, query: Query) -> Result<Page>;
+    async fn unread(&self, user: &str) -> Result<u64>;
+    async fn read(&self, user: &str, id: &str) -> Result<Item>;
+    async fn read_all(&self, user: &str) -> Result<i32>;
 }
 
 pub struct Service {
     pub store: Arc<dyn Store>,
-    pub feedback: Arc<dyn FeedbackCards>,
     pub events: Arc<Events>,
 }
 
 impl Service {
     pub async fn list(&self, user: &str, query: Query) -> Result<Page> {
-        self.store.list(user, &self.feedback.visible(user).await?, query).await
+        self.store.list(user, query).await
     }
 
     pub async fn unread(&self, user: &str) -> Result<u64> {
-        self.store.unread(user, &self.feedback.visible(user).await?).await
+        self.store.unread(user).await
     }
 
     pub async fn read(&self, user: &str, id: &str) -> Result<Item> {
-        self.store.read(user, &self.feedback.visible(user).await?, id).await
+        self.store.read(user, id).await
     }
 
     pub async fn read_all(&self, user: &str) -> Result<i32> {
-        self.store.read_all(user, &self.feedback.visible(user).await?).await
+        self.store.read_all(user).await
     }
 }

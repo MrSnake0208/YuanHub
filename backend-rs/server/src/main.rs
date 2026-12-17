@@ -8,7 +8,7 @@ use yuanhub_application::{
 use yuanhub_server::{auth::MongoIdentity, config::Properties, snapshots::StateStore, store::{ClientVersions, Stores}};
 use yuanhub_server::{accounts::{MongoAccounts, load_catalog}, mail::Sender};
 use yuanhub_application::{admin::Authorization, beta, notification};
-use yuanhub_server::{admin::MongoAdmin, beta::MongoBeta, notification::{MongoNotifications, NoFeedback}};
+use yuanhub_server::{admin::MongoAdmin, beta::MongoBeta, notification::MongoNotifications, report::{Directory, Reports}};
 
 fn build_git() -> Option<Git> {
     let id = option_env!("YH_GIT_ID")?;
@@ -85,10 +85,11 @@ async fn main() -> Result<(), &'static str> {
     };
     let auto = config.parse("spring.data.mongodb.auto-index-creation")?;
     let events = Arc::new(notification::Events::default());
-    let store = Arc::new(MongoNotifications::new(&stores.hub, auto, events.clone()).await?);
+    let directory = Arc::new(Directory::new(admin.clone(), &stores.maa, auto).await?);
+    let store = Arc::new(MongoNotifications::new(&stores.hub, auto, events.clone(), directory.clone()).await?);
     let beta_store = MongoBeta::new(admin.clone(), campaign, config.parse("share.perf.beta-cache-ttl-seconds")?,
         auto, store.clone())?;
-    let notifications = Arc::new(notification::Service { store, feedback: Arc::new(NoFeedback), events });
+    let notifications = Arc::new(notification::Service { store: store.clone(), events });
     let beta = Arc::new(beta::Service::new(Arc::new(Authorization::new(admin.clone())), Arc::new(beta_store)));
     let hub = Arc::new(yuanhub_server::account::Hub::new(&stores.hub, auto).await?);
     let accounts = Arc::new(yuanhub_application::account::Service {
@@ -103,10 +104,16 @@ async fn main() -> Result<(), &'static str> {
         auth: beta.authorization.clone(),
         store: Arc::new(yuanhub_server::help::Help::new(admin.clone(),auto).await?),
     });
+    let media = Arc::new(yuanhub_server::media::Storage::new(admin.clone(),media_config,auto).await?);
     let content = yuanhub_api::Content {
+        reports: Arc::new(Reports {
+            directory, media: media.clone(), notices: store, consent: service.clone(),
+            base: config.get("share.info.public-base-url").into(),
+            external: matches!(app.features.public.features.get("externalAnalysis"), Some(Value::Flag(true))),
+        }),
         media: Arc::new(yuanhub_application::media::Service {
             help: help.clone(),
-            store: Arc::new(yuanhub_server::media::Storage::new(admin.clone(),media_config,auto).await?),
+            store: media,
             public_upload: matches!(app.features.public.features.get("publicMediaUpload"), Some(Value::Flag(true))),
             max: config.parse("share.media.max-size")?,
             base: config.get("share.info.public-base-url").into(),

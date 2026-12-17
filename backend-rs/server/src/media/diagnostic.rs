@@ -137,6 +137,10 @@ impl Storage {
     }
     // Caller has already checked the event and account. No diagnostic GET URL is issued.
     pub async fn diagnostic_bytes(&self,a: &Asset,owner: &str,event: &str,roi: Option<(usize,usize)>) -> Result<Vec<u8>> {
+        let bytes = self.report_diagnostic(a,owner,event).await?;
+        if image(&a.mime) { Jpeg.jpeg(&bytes,roi.ok_or_else(missing)?,false) } else { Ok(bytes) }
+    }
+    pub(crate) async fn report_diagnostic(&self,a: &Asset,owner: &str,event: &str) -> Result<Vec<u8>> {
         if !a.diagnostic_path() || a.owner!=owner || a.diagnostic.as_deref()!=Some(event)
             || a.status!="ready" || a.deleted.is_some() || a.diagnostic_expires.is_none_or(|t|t<=Utc::now()) { return Err(missing()); }
         let max = match a.mime.as_str() {"image/jpeg"=>10*1024*1024,"application/gzip"=>4*1024*1024,_=>65536};
@@ -144,7 +148,7 @@ impl Storage {
         let bytes = if a.backend.is_some() { self.cos()?.read(&a.path,a.size as usize,false).await? }
             else { self.private_bytes(a).await? };
         if bytes.len() as i64!=a.size { return Err(missing()); }
-        if image(&a.mime) { Jpeg.jpeg(&bytes,roi.ok_or_else(missing)?,false) } else { Ok(bytes) }
+        Ok(bytes)
     }
     pub(super) async fn private_bytes(&self,a: &Asset) -> Result<Vec<u8>> {
         if !leaf(&a.path) || !(1..=10*1024*1024).contains(&a.size) { return Err(missing()); }

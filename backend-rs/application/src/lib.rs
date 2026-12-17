@@ -18,3 +18,5 @@ pub mod post;
 
 pub mod help;
 pub mod media;
+
+pub mod report;

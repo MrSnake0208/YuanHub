@@ -17,6 +17,7 @@ mod changelog;
 mod post;
 mod help;
 mod media;
+mod report;
 
 use axum::{
     Router,
@@ -45,6 +46,7 @@ pub struct HttpOptions {
 }
 
 pub struct Content {
+    pub reports: Arc<dyn yuanhub_application::report::Store>,
     pub help: Arc<yuanhub_application::help::Service>,
     pub media: Arc<yuanhub_application::media::Service>,
     pub preferences: Arc<dyn yuanhub_application::preferences::Store>,
@@ -75,6 +77,7 @@ pub fn router(app: Arc<System>, service: Arc<Service>, beta: Arc<yuanhub_applica
         .merge(post::routes(content.posts))
         .merge(changelog::routes(content.changelog))
         .merge(help::routes(content.help))
+        .merge(report::routes(content.reports))
         .merge(media::upload_route(content.media.clone()))
         .method_not_allowed_fallback(|method: Method| async move {
             ApiError::WrongMethod(format!("Request method '{method}' is not supported"))
