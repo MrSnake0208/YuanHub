@@ -24,3 +24,4 @@ pub mod yearreview;
 pub mod demo;
 
 pub mod inventory;
+pub mod operator;

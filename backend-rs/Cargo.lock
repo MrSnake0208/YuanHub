@@ -3415,6 +3415,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "subtle",
+ "unicode-normalization",
  "url",
  "uuid",
 ]
@@ -3445,6 +3446,7 @@ dependencies = [
  "serde_json",
  "sha1",
  "sha2",
+ "tempfile",
  "tokio",
  "tracing",
  "tracing-subscriber",

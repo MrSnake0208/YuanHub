@@ -24,6 +24,12 @@ pub trait Store: Send + Sync {
 pub enum CascadeStep {
     Mailbox,
     Inventory,
+    OperatorCurrent,
+    OperatorCorrections,
+    OperatorAnnotations,
+    OperatorMilestones,
+    OperatorRelationships,
+    OperatorOrganization,
     InventoryRevision,
     Stronghold,
     Ledger,

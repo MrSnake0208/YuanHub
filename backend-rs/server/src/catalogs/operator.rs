@@ -1,0 +1,157 @@
+use super::{Catalogs, mongo, owner_filter, read, write};
+use mongodb::{
+    ClientSession as Tx, IndexModel,
+    bson::{Bson, DateTime, Document, doc},
+    options::{IndexOptions, ReturnDocument},
+};
+use serde_json::{Value, json};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
+use tokio::sync::{Mutex, OnceCell};
+use uuid::Uuid;
+use yuanhub_application::operator::{Op::*, *};
+mod directory;
+mod files;
+mod profiles;
+mod records;
+const CATALOG: &str = "operator_catalog";
+pub(super) const CURRENT: &str = "operator_current";
+pub(super) const CORRECTIONS: &str = "operator_correction_records";
+pub(super) const ANNOTATIONS: &str = "operator_annotation";
+pub(super) const MILESTONES: &str = "operator_milestones";
+pub(super) const RELATIONSHIPS: &str = "operator_relationships";
+pub(super) const ORGANIZATION: &str = "operator_organization";
+fn discard<T>(_: T) -> Error {
+    storage()
+}
+pub(super) struct State {
+    files: files::Files,
+    seeded: OnceCell<()>,
+    last_version: std::sync::RwLock<Option<String>>,
+    edits: Mutex<()>,
+    public: crate::cache::Cache<Arc<Value>>,
+    rules: Value,
+}
+impl State {
+    pub(super) fn new(
+        config: &crate::config::Properties,
+        ttl: i64,
+    ) -> std::result::Result<Self, &'static str> {
+        let rules = serde_json::from_str(include_str!(
+            "../../../../backend/src/main/resources/operator/relationships.json"
+        ))
+        .map_err(|_| "invalid relationship rules")?;
+        profile::validate_rules(&rules).map_err(|_| "invalid relationship rules")?;
+        Ok(Self {
+            files: files::Files::new(config)?,
+            seeded: OnceCell::new(),
+            last_version: Default::default(),
+            edits: Mutex::new(()),
+            public: crate::cache::Cache::new(ttl, 1),
+            rules,
+        })
+    }
+}
+impl Catalogs {
+    pub(super) fn operators_ready(&self) -> bool {
+        self.operators.seeded.initialized()
+    }
+    pub(super) async fn operator_indexes(&self) -> Result<()> {
+        for (table, name, keys, unique) in [
+            (
+                CATALOG,
+                "idx_op_catalog_id_unique",
+                doc! {"operatorId":1},
+                true,
+            ),
+            (
+                CURRENT,
+                "idx_op_user_account_game",
+                doc! {"userId":1,"accountId":1,"game":1},
+                true,
+            ),
+            (
+                CORRECTIONS,
+                "idx_op_correction_user_account_game_created",
+                doc! {"userId":1,"accountId":1,"game":1,"createdAt":1},
+                false,
+            ),
+            (
+                ANNOTATIONS,
+                "idx_operator_annotation_owner_unique",
+                doc! {"userId":1,"accountId":1,"operatorId":1},
+                true,
+            ),
+            (
+                ORGANIZATION,
+                "operator_organization_owner",
+                doc! {"userId":1,"accountId":1},
+                true,
+            ),
+            (CURRENT, "userId", doc! {"userId":1}, false),
+            (CORRECTIONS, "userId", doc! {"userId":1}, false),
+            (ANNOTATIONS, "userId", doc! {"userId":1}, false),
+        ] {
+            self.rows(table)
+                .create_index(
+                    IndexModel::builder()
+                        .keys(keys)
+                        .options(
+                            IndexOptions::builder()
+                                .name(name.to_owned())
+                                .unique(unique)
+                                .build(),
+                        )
+                        .build(),
+                )
+                .await
+                .map_err(mongo)?;
+        }
+        Ok(())
+    }
+    async fn operator_event(&self, c: &Command, kind: &str, mut payload: Value) {
+        payload["account_id"] = json!(c.account);
+        self.accounts
+            .publish(
+                &c.user,
+                &c.account,
+                kind,
+                &Uuid::new_v4().to_string(),
+                payload,
+            )
+            .await;
+    }
+}
+#[async_trait::async_trait]
+impl Store for Catalogs {
+    async fn execute(&self, c: Command) -> Result<Value> {
+        match c.op {
+            Public => Ok(self.public_operators().await?.as_ref().clone()),
+            Admin | Create | Update | Delete | Image(_) => self.manage_operators(&c).await,
+            Current | Patch | Orphan => self.operator_records(&c).await,
+            Preview => Err(storage()),
+            _ => self.operator_profiles(&c).await,
+        }
+    }
+    async fn preview(&self, file: Vec<u8>) -> Result<Vec<u8>> {
+        self.operators.files.preview(file).await
+    }
+}
+#[async_trait::async_trait]
+impl LinkedWrites for Catalogs {
+    type Tx = Tx;
+    async fn combat_patch(&self, _: &Command, _: &mut Tx) -> Result<Value> {
+        Err(storage())
+    }
+    async fn upgrade(&self, _: &Command, _: &mut Tx) -> Result<Value> {
+        Err(storage())
+    }
+    async fn reset(&self, _: &Command, _: &mut Tx) -> Result<Value> {
+        Err(storage())
+    }
+    async fn training(&self, _: &Command, _: &mut Tx) -> Result<Value> {
+        Err(storage())
+    }
+}

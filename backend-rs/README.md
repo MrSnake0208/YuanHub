@@ -106,7 +106,7 @@
 ## 站内库存
 
 - /v1/inventory 提供当前库存、流水、收藏、心纸修正、资源记账、奖励补记、时段统计和 V2 交换。普通查询直接读当前库存。导入按登录用户、子账号和记录号去重，导出默认生成绝对快照，include=current,rewards 追加历史奖励。
-- 公开目录和版本图标使用 /v1/inventory/catalog。管理端 /v1/admin/item-catalog 需要 operator_catalog:write。编译引用同一工作树的 inventory/items.json，首次使用只补缺失道具。密探目录依赖已保存的 operator_catalog。
+- 公开目录和版本图标使用 /v1/inventory/catalog。管理端 /v1/admin/item-catalog 需要 operator_catalog:write。编译引用同一工作树的 inventory/items.json，首次使用只补缺失道具。密探目录与公开图鉴共用首次播种、回填和缓存，预览与资源只读查询不播种。
 - 库存 JSON 上限 32 MiB。密探和星石联合写入及整账号删除暂不开放。开放库存与单向上传只留端口。实际范围、差异和切换前待比对项见[第十四轮迁移账本](MIGRATION.md#第十四轮--inventory)。
 
 ## 游戏邮箱
@@ -114,3 +114,9 @@
 - 站内 /v1/inventory/mailbox-reserve 要求本人登录、Beta 权限与 account_id。GET 当前储备、GET /history、GET /daily-status 均只读，POST /sync 显式补算后重读。业务日按上海时间 05:00 切换，无独立定时器。
 - PUT 按 expected_version 覆盖储备。自动累计配置省略保留、null 关闭，手动包含当日邮件时用 manual_today_included 指明 coins 或 tickets。保存和补算不增加库存。
 - POST /claim 接受 expected_version、operation_id 和可选 selection。超时按原文重试，已删除的领取流水须显式恢复。批量领取和标准月卡导入均在各自的 Hub 事务中同步处理邮件、历史和库存。详见[第十五轮迁移账本](MIGRATION.md#第十五轮--mailbox)。
+
+## 密探目录和基础档案
+
+- GET /v1/operator/catalog 公开读取图鉴，支持弱 ETag。首次使用时引用同一工作树的 operator/operators.json，空库播种，旧库仅补缺失的形态、奇闻资料和本地图片关联。管理端 /v1/admin/operator-catalog 需要 operator_catalog:write。头像、心纸和立绘沿用 share.avatar.dir、share.xinzhi.dir、share.portrait.dir。立绘预览依赖 share.portrait.normalizer-dir 下的现有运行环境和处理程序。
+- /v1/operator 下 current、annotations、organization、relationships 和 {operatorId}/milestones 读取或修改本人档案。个人接口使用登录态、Beta 和 account_id，关系规则目录使用 game，关系功能另查权限。当前校正需要 game、expected_revision 和 reason。非空 combat_stats 暂返回 503，整笔不写入。
+- 账号删除仍返回 503。交换、升级、重置、训练、面板计算、共建写入和分享投影尚未开放。详见[迁移账本](MIGRATION.md)第十六轮。

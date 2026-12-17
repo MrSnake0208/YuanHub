@@ -54,29 +54,51 @@ impl Operators for Catalogs {
             .transpose()
     }
     async fn agents(&self) -> Result<(String, Vec<Value>)> {
-        let mut cursor = self
-            .rows("operator_catalog")
-            .find(doc! {})
-            .projection(doc! {"operatorId":1,"name":1,"catalogVersion":1})
-            .sort(doc! {"operatorId":1})
-            .await
-            .map_err(failure)?;
-        let mut out = vec![];
-        let mut version = String::new();
-        while cursor.advance().await.map_err(failure)? {
-            let d: Document = cursor.deserialize_current().map_err(discard)?;
-            version = version.max(text(&d, "catalogVersion")?.into());
-            out.push(
-                json!({"entity_type":"agent","id":text(&d,"operatorId")?,"name":text(&d,"name")?}),
-            );
-        }
-        if out.is_empty() {
-            return Err(unavailable());
-        }
-        Ok((version, out))
+        let catalog = self.public_operators().await.map_err(discard)?;
+        let version = catalog["catalog_version"].as_str().ok_or_else(storage)?;
+        let agents = catalog["operators"]
+            .as_array()
+            .ok_or_else(storage)?
+            .iter()
+            .map(|o| json!({"entity_type":"agent","id":o["id"],"name":o["name"]}))
+            .collect();
+        Ok((version.into(), agents))
     }
 }
 impl Catalogs {
+    pub(super) async fn batch_agents(
+        &self,
+        batch: &Exchange,
+        tx: &mut Tx,
+    ) -> Result<HashMap<String, Agent>> {
+        let ids = batch
+            .records
+            .iter()
+            .filter(|r| r.entity_type == "agent")
+            .flat_map(|r| r.entries.iter().map(|e| e.id.as_str()))
+            .collect::<IndexSet<_>>();
+        let mut agents = HashMap::new();
+        for part in ids.into_iter().collect::<Vec<_>>().chunks(1024) {
+            let mut rows = self
+                .rows("operator_catalog")
+                .find(doc! {"operatorId":{"$in":part.to_vec()}})
+                .projection(doc! {"operatorId":1,"name":1,"games":1})
+                .session(&mut *tx)
+                .await
+                .map_err(failure)?;
+            while let Some(d) = rows.next(&mut *tx).await {
+                let d = d.map_err(failure)?;
+                agents.insert(
+                    text(&d, "operatorId")?.into(),
+                    Agent {
+                        name: text(&d, "name")?.into(),
+                        games: strings(&d, "games")?,
+                    },
+                );
+            }
+        }
+        Ok(agents)
+    }
     pub(super) async fn ensure_items(&self) -> Result<&(String, IndexMap<String, String>)> {
         self.items
             .seed

@@ -10,6 +10,7 @@ use uuid::Uuid;
 use yuanhub_application::catalogs::{Op::*, *};
 mod stronghold;
 mod inventory;
+mod operator;
 pub mod yearreview;
 const STRONGHOLD: &str = "stronghold_record";
 mod archives;
@@ -38,6 +39,7 @@ const SETTINGS: &str = "hub_ledger_settings";
 const CODE: &str = "redeem_codes";
 const RECORD: &str = "redeem_code_records";
 pub struct Catalogs {
+    operators: operator::State,
     items: inventory::Items,
     accounts: std::sync::Arc<yuanhub_application::account::Service>,
     db: Database,
@@ -73,9 +75,11 @@ impl Catalogs {
         auto: bool,
         max: i64,
         ttl: i64,
+        config: &crate::config::Properties,
         accounts: std::sync::Arc<yuanhub_application::account::Service>,
     ) -> std::result::Result<Self, &'static str> {
         let store = Self {
+            operators: operator::State::new(config, ttl)?,
             items: inventory::Items::new(ttl),
             accounts,
             db,
@@ -283,6 +287,7 @@ impl Catalogs {
                 .await
                 .map_err(|_| "catalog index unavailable")?;
         }
+        if auto { store.operator_indexes().await.map_err(|_| "operator index unavailable")?; }
         if auto { store.inventory_indexes().await.map_err(|_| "inventory index unavailable")?; }
         store
             .seed()
@@ -491,6 +496,12 @@ impl OwnedRecords for Catalogs {
         let tables: &[&str] = match step {
             CascadeStep::Mailbox => inventory::MAIL_OWNED,
             CascadeStep::Inventory => inventory::OWNED,
+            CascadeStep::OperatorCurrent => &[operator::CURRENT],
+            CascadeStep::OperatorCorrections => &[operator::CORRECTIONS],
+            CascadeStep::OperatorAnnotations => &[operator::ANNOTATIONS],
+            CascadeStep::OperatorMilestones => &[operator::MILESTONES],
+            CascadeStep::OperatorRelationships => &[operator::RELATIONSHIPS],
+            CascadeStep::OperatorOrganization => &[operator::ORGANIZATION],
             CascadeStep::InventoryRevision => &[inventory::REV],
             CascadeStep::Stronghold => &[STRONGHOLD],
             CascadeStep::Ledger => &[PLAN, PURCHASE],

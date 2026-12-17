@@ -119,10 +119,11 @@ async fn main() -> Result<(), &'static str> {
         &stores, beta.authorization.clone(), reports.clone(), auto, config.parse("share.media.max-size")?).await?);
     let catalogs = Arc::new(yuanhub_server::catalogs::Catalogs::new(
             stores.hub.clone(), auto, config.parse("share.ledger.max-plans-per-user")?,
-            config.parse("share.perf.catalog-cache-ttl-seconds")?, accounts.clone(),
+            config.parse("share.perf.catalog-cache-ttl-seconds")?, &config, accounts.clone(),
         ).await?);
     let content = yuanhub_api::Content {
         inventory: catalogs.clone(),
+        operator: catalogs.clone(),
         demo: options.local_ready.then(|| Arc::new(yuanhub_server::demo::Demos(stores.maa.clone())) as Arc<dyn yuanhub_application::demo::Store>),
         stronghold: catalogs.clone(),
         yearreview: catalogs.clone(),

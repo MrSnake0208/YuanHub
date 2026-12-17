@@ -53,6 +53,7 @@ impl Catalogs {
     ) -> Result<Value> {
         let mut games = BTreeMap::new();
         let mut need_seed = false;
+        let mut need_agents = false;
         for r in &batch.records {
             if !games.contains_key(&r.account_id) {
                 let game = self.game(u, &r.account_id, None).await.map_err(|e| {
@@ -68,12 +69,17 @@ impl Catalogs {
                 })?;
                 games.insert(r.account_id.clone(), game);
             }
+            let needed = if r.entity_type == "agent" {
+                &mut need_agents
+            } else {
+                &mut need_seed
+            };
             if mode != Mode::Preview
-                && !need_seed
-                && r.entity_type == "item"
+                && !*needed
                 && !r.entries.is_empty()
+                && (r.entity_type != "agent" || !self.operators_ready())
             {
-                need_seed = self
+                *needed = self
                     .rows(LOG)
                     .find_one(scoped(u, &r.account_id, doc! {"recordId":&r.record_id}))
                     .projection(doc! {"_id":1})
@@ -81,6 +87,9 @@ impl Catalogs {
                     .map_err(failure)?
                     .is_none();
             }
+        }
+        if need_agents {
+            self.ensure_operators().await.map_err(discard)?;
         }
         if need_seed {
             self.ensure_items().await?;
@@ -173,6 +182,7 @@ impl Catalogs {
         let mut persisted = HashSet::new();
         let mut warnings = IndexSet::new();
         let mut prepared = vec![];
+        let mut agents = None;
         for r in &batch.records {
             let key = (&r.account_id, &r.record_id);
             let mut ignored = HashSet::new();
@@ -200,7 +210,13 @@ impl Catalogs {
                             ))
                         };
                         if r.entity_type == "agent" {
-                            let agent = self.agent(&e.id, tx).await?.ok_or_else(unknown)?;
+                            if agents.is_none() {
+                                agents = Some(self.batch_agents(batch, tx).await?);
+                            }
+                            let agent = agents
+                                .as_ref()
+                                .and_then(|m| m.get(&e.id))
+                                .ok_or_else(unknown)?;
                             if !agent.supports(game) {
                                 if r.record_type != SNAPSHOT || e.count != 0 {
                                     return Err(at(err(

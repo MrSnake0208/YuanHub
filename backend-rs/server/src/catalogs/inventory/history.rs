@@ -31,6 +31,9 @@ impl Catalogs {
             return Err(error("invalid_agent_id", format!("Invalid agent id: {id}")));
         }
         let add = c.op == AddFavorite;
+        if add {
+            self.ensure_operators().await.map_err(discard)?;
+        }
         let result = json!({"account_id":a,"agent_id":id,"favorite":add});
         let q = scoped(u, a, doc! {"agentId":id});
         for attempt in 0..5 {
@@ -101,6 +104,24 @@ impl Catalogs {
         let u = &c.user;
         let a = c.account()?;
         let id = &c.id;
+        if !self.operators_ready() {
+            let (table, field) = if c.op == Restore {
+                (TRASH, "record.entityType")
+            } else {
+                (LOG, "entityType")
+            };
+            if self
+                .rows(table)
+                .find_one(scoped(u, a, doc! {"recordId":id,(field):"agent"}))
+                .projection(doc! {"_id":1})
+                .await
+                .map_err(failure)?
+                .is_some()
+            {
+                self.game(u, a, None).await?;
+                self.ensure_operators().await.map_err(discard)?;
+            }
+        }
         let mut tx = self.begin().await.map_err(discard)?;
         let game = self.game(u, a, Some(&mut tx)).await?;
         let correction = matches!(c.op, Correct | Undo);

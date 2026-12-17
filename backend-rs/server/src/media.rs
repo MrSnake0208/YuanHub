@@ -32,7 +32,7 @@ pub struct Config {
     public: PathBuf, private: PathBuf, avatar: PathBuf, xinzhi: PathBuf, portraits: PathBuf,
     cos: Option<cos::Cos>,
 }
-fn resolve(raw: &str) -> std::result::Result<PathBuf,&'static str> {
+pub(crate) fn resolve(raw: &str) -> std::result::Result<PathBuf,&'static str> {
     if raw.trim().is_empty() { return Err("missing media root"); }
     let path = std::path::absolute(raw).map_err(|_|"invalid media root")?;
     for parent in path.ancestors() {

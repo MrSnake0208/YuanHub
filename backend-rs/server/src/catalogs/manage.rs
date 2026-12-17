@@ -290,6 +290,12 @@ impl Catalogs {
     ) -> Result<()> {
         self.store_catalog(v, bond, tx).await?;
         if v["game"] == "代号鸢" {
+            self.sync_game_links(ops, None, tx).await?;
+        }
+        Ok(())
+    }
+    pub(super) async fn sync_game_links(&self, ops: &[Value], operator: Option<&str>, tx: &mut ClientSession) -> Result<()> {
+        {
             for b in [true, false] {
                 let Some(src) = self.in_tx(table(b), doc! {"_id":"代号鸢"}, tx).await? else {
                     continue;
@@ -315,6 +321,7 @@ impl Catalogs {
                     let id = s(&e[if b { "bond_id" } else { "achievement_id" }]);
                     let ids = array(&e[if b { "members" } else { "operator_ids" }]);
                     if ids.is_empty()
+                        || operator.is_some_and(|id| !ids.iter().any(|x| x == id))
                         || !available(ops, ids, "如鸢")
                         || !dest["synced_sources"][id].is_null()
                         || b && e["status"] != "active"
