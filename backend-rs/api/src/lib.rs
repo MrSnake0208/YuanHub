@@ -61,6 +61,7 @@ pub struct Content {
     pub inventory: Arc<dyn yuanhub_application::inventory::Store>,
     pub demo: Option<Arc<dyn yuanhub_application::demo::Store>>,
     pub stronghold: Arc<dyn yuanhub_application::stronghold::Store>,
+    pub battle: Arc<dyn yuanhub_application::battle::Store>,
     pub yearreview: Arc<dyn yuanhub_application::yearreview::Store>,
     pub statistics: Arc<dyn yuanhub_application::yearreview::Statistics>,
     pub catalogs: Arc<dyn yuanhub_application::catalogs::Store>,
@@ -88,6 +89,7 @@ pub fn router(app: Arc<System>, service: Arc<Service>, beta: Arc<yuanhub_applica
     let routes = system::routes(options.local_ready)
         .merge(demo::routes(content.demo.filter(|_| options.local_ready)))
         .merge(stronghold::routes((content.stronghold, accounts.clone())))
+        .merge(battle::routes(content.battle))
         .merge(yearreview::routes((content.yearreview, content.statistics, beta.authorization.clone())))
         .merge(user::routes(service.clone()))
         .merge(operator::training::routes((content.operator.clone(), service.clone(), app.clone())))
@@ -204,5 +206,6 @@ async fn log_request(req: Request, next: Next) -> Response {
 }
 
 mod stronghold;
+mod battle;
 mod yearreview;
 mod demo;

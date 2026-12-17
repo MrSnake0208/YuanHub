@@ -325,6 +325,6 @@ impl LinkedWrites for Catalogs {
         self.reset_in_session(c, tx).await
     }
     async fn battle_panel(&self, _: &Command, _: &mut Tx) -> Result<Value> {
-        Err(storage())
+        Err(err(503, "battle_rules_unavailable", "当前环境尚未配置入战计算"))
     }
 }

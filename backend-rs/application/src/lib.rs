@@ -26,6 +26,7 @@ pub mod diagnostics;
 pub mod catalogs;
 
 pub mod stronghold;
+pub mod battle;
 pub mod yearreview;
 pub mod demo;
 

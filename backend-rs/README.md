@@ -163,3 +163,9 @@
 - `GET /user/open-api/permissions` 公开。登录后使用 `POST /user/open-api/token` 和 `GET /user/open-api/tokens`，每子账号最多五条。修改权限或撤销必须带列表中的完整 If-Match 版本。secret 和 first-sync 仅限本人，后者仅认绑定来源的已生效库存流水。
 - `share.openapi.yuanassist-recruitment-paused` 默认 true，`share.openapi.yuanassist-recruitment-sync-write` 默认 false。旧同步仅延续已有配对，写入另核同配对历史回执。V2 单向上传仅有库存和密探两个入口，要求显式开启 dataSync、对应写权限及 Idempotency-Key。失败占位保留，成功返回空 204。
 - 匹配连接在 `/user/operator-match/connections` 单独管理，停用时同时清除本人的历史重复项。成就目录使用独立的 `openapi.catalog-read-key`（环境变量 `YUANHUB_CATALOG_READ_KEY`）。开放方法和切换前比对范围见[迁移账本](MIGRATION.md)第二十四轮。
+
+## 战斗草稿与练度方案
+
+`/v1/battle-drafts` 和 `/v1/battle-presets` 均需登录、内测准入和 `account_id`。GET 列表、POST 创建、PUT 或 DELETE `/{id}`，草稿另有 GET `/{id}`。每个游戏账号最多 100 份草稿和 50 个方案。更新传上次读取的 `revision`，版本冲突后重新读取。同一游戏下方案名称不可重复。
+
+Rust 限制原始请求为 2 MiB，草稿的 `draft` 和方案整份 JSON 压紧后各限 1 MiB。槽位及重名保护依赖 Hub 库唯一索引，关闭自动建索引时须事先核实索引。入战面板的条件路由与计算引擎尚未接入。

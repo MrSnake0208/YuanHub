@@ -121,7 +121,7 @@ async fn icon(
         Err(e) => failure(e),
     }
 }
-fn parse(bytes: &[u8]) -> Result<Value> {
+pub(crate) fn parse(bytes: &[u8]) -> Result<Value> {
     if bytes.iter().all(u8::is_ascii_whitespace) {
         return Err(invalid());
     }

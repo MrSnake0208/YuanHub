@@ -217,6 +217,7 @@ fn business_allowed(route: &str) -> bool {
     if crate::catalogs::registered(route) { return true; }
     matches!(route,
         "/demo" | "/demo/{id}" | "/v1/stronghold" | "/v1/year-review"
+        | "/v1/battle-drafts" | "/v1/battle-drafts/{id}" | "/v1/battle-presets" | "/v1/battle-presets/{id}"
         | "/user/integration-tokens" | "/user/integration-tokens/scopes" | "/user/integration-tokens/{tokenId}"
         | "/open-api/feedback/queue" | "/open-api/feedback/{id}" | "/open-api/feedback/{id}/events"
         | "/open-api/feedback/{id}/attachments/{mediaId}" | "/open-api/feedback/{id}/analysis"

@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 use yuanhub_application::catalogs::{Op::*, *};
 mod stronghold;
+mod battle;
 mod star;
 mod recruitment;
 mod upload;
@@ -121,6 +122,9 @@ impl Catalogs {
             ("recruitment_batches","idx_recruitment_batch_page",doc!{"userId":1,"accountId":1,"deletedAt":1,"createdAt":-1,"batchId":-1},false,true),
             ("recruitment_requests","idx_recruitment_request_unique",doc!{"userId":1,"accountId":1,"requestId":1},true,true),
             (STRONGHOLD, "stronghold_record_owner", doc! {"userId":1,"accountId":1}, true, true),
+            ("battle_drafts", "battle_draft_slot", doc! {"userId":1,"accountId":1,"slot":1}, true, true),
+            ("battle_presets", "battle_preset_slot", doc! {"userId":1,"accountId":1,"slot":1}, true, true),
+            ("battle_presets", "battle_preset_name", doc! {"userId":1,"accountId":1,"game":1,"name":1}, true, true),
             (
                 "activity_calendar_suggestions",
                 "suggestion_request_unique",
