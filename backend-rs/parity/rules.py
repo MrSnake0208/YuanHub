@@ -6,7 +6,7 @@ import subprocess
 
 from auth import compact
 from isolation import HOST, TARGET, clean_env
-from replay import compare, first_diff, send
+from replay import Confirmed, compare, first_diff, send
 
 
 def bundle(version, game):
@@ -25,6 +25,21 @@ def bundle(version, game):
                           levels=table(range(1, level+1)), breakthrough=table(range(level//10))))
     return dict(ruleSet=dict(id=version, games=[game], operatorCount=1, starCount=5, kizunas=[]),
                 operators=[op], stars=stars)
+
+
+def known_rejection(case, kotlin, rust):
+    if case == "unconfirmed":
+        message = "Retention operation stopped. Recheck the inventory before retrying.\n"
+        return rust == message and kotlin == message.replace("stopped.", "stopped (IllegalStateException).")
+    errors = {
+        "missing": ("java.nio.file.NoSuchFileException: ", "/absent.json", "Cannot read private rule file"),
+        "duplicate": ("org.springframework.dao.DuplicateKeyException: ", "E11000",
+                      "Import failed; check indexes and version before retrying"),
+        "unknown": ("java.lang.IllegalArgumentException: ", "Rule version does not exist", "Invalid or missing panel version"),
+    }
+    prefix, detail, expected = errors[case]
+    return (rust == expected+"\n" and kotlin.startswith('Exception in thread "main" '+prefix)
+            and detail in kotlin and "\tat com.lhs.share.hub.service.operator.PanelRulesMaintenance.main(" in kotlin)
 
 
 class Rules:
@@ -79,7 +94,10 @@ class Rules:
             if codes != [1, 1] or not all(err.strip() for _, _, err in results):
                 delta.append("expected rejection")
             elif results[0][2] != results[1][2]:
-                delta.append("c stderr")
+                if known_rejection(case, results[0][2], results[1][2]):
+                    delta.append(Confirmed("b D82 stderr"))
+                else:
+                    delta.append("c stderr")
         elif any((code, line) != (0, expected) for code, line, _ in results):
             delta.append("exit/stdout")
         states = self.mongo("rules")

@@ -267,6 +267,9 @@ class RedisCache(Cache):
 
     def inject(self, cmd, key, script, args):
         self.commands.add(cmd)
+        if self.fault == "health" and cmd in (b"PING", b"INFO"):
+            self.injected.append(cmd)
+            return "error"
         if cmd == b"EVALSHA" and script in self.missing:
             self.missing.remove(script)
             return "miss"
@@ -399,7 +402,7 @@ def documents(root):
     return digest
 
 
-def launch(root, side, command, run, cache, secrets_env, port, smtp=None):
+def launch(root, side, command, run, cache, secrets_env, port, smtp=None, *, runtime=None):
     work = root / side
     work.mkdir(exist_ok=True)
     for name in ("media", "avatar", "portraits", "xinzhi"):
@@ -421,6 +424,24 @@ def launch(root, side, command, run, cache, secrets_env, port, smtp=None):
         "share.media.cos.contribution-direct-upload": False, "share.scheduling.enabled": False,
         "share.battle-panel.enabled": False, "share.info.public-base-url": "http://localhost",
     }
+    if runtime:
+        peer = side in ("kt-peer", "rs-peer")
+        if not re.fullmatch(r"(kt|rs)(-peer)?", side) or not re.fullmatch("[0-9a-f]{24}", run):
+            raise ValueError("invalid runtime database")
+        if peer:
+            env["YUANHUB_FEATURE_ONLINE_SHARE"] = "structured"
+        proxy, management = runtime
+        host, target = proxy.server_address
+        if host != HOST:
+            raise ValueError("non-local proxy")
+        uri = f"mongodb://{HOST}:{target}/parity_{run}_{side.split('-')[0]}_"
+        options = "?directConnection=true&serverSelectionTimeoutMS=2000"
+        env.update(PARITY_SUITE="runtime-peer" if peer else "runtime", SHARE_SCHEDULING_ENABLED=str(not peer).lower())
+        config.update({"spring.data.mongodb.uri": uri+"maa"+options, "share.mongo.hub-uri": uri+"hub"+options,
+                       "share.scheduling.enabled": not peer, "management.server.port": management,
+                       "management.server.address": HOST, "spring.data.redis.timeout": "500ms",
+                       "share.battle-panel.enabled": True, "share.battle-panel.rules": "absent-rules",
+                       "share.battle-panel.engine": "absent-engine"})
     if secrets_env.get("PARITY_SUITE") == "redis":
         config["spring.data.redis.timeout"] = "500ms"
     if secrets_env.get("PARITY_SUITE") in ("sse", "redis"):

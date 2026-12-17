@@ -38,6 +38,19 @@ function seed(maa, hub) {
     if (auth) {
         maa.maa_user.insertOne({_id: "second", userName: "second", email: ["second", "example.com"].join("@"),
             password: auth.hash, status: 1, pwdUpdateTime: time, followingCount: 2, fansCount: 3});
+        if (auth.runtime) {
+            seedRecruitment(hub, auth, time, game, author);
+            hub.sub_accounts.updateOne({_id:"sample"}, {$set: {
+                shareToken:process.env.PARITY_SHARE, shareScopes:["operator","star"]}});
+            const summary = {feature:"test", outcome:"ok", issueCodes:[], operatorIds:[], resourceVersion:"1"};
+            hub.maayuan_diagnostic_events.insertMany(["old","keep"].map(_id => ({
+                _id, userId:author, accountId:"sample", createdAt:_id === "old" ? time : new Date(auth.runtime),
+                summary, manifestAssetId:_id, images:[], signatures:[]
+            })));
+            hub.hub_media.insertOne({_id:"pending",storageBackend:"cos",privateStorage:true,status:"pending",
+                storagePath:"contributions/images/sample.jpg",contributionExpiresAt:time});
+            return;
+        }
         if (auth.mail) {
             for (const userName of auth.mail) maa.maa_user.insertOne({_id: userName, userName, status: 1,
                 email: [userName, "example.com"].join("@"), password: auth.hash, pwdUpdateTime: time});
@@ -611,6 +624,23 @@ function main() {
         case "auth":
             if (!own.every(owned)) throw Error("ownership");
             return ["kt", "rs"].map(authState);
+        case "runtime":
+            if (!own.every(owned)) throw Error("ownership");
+            return ["kt","rs"].map(side => {
+                const hub = db.getSiblingDB(names(side)[1]);
+                return {
+                    revision: Number(hub.hub_beta_campaign.findOne()?.allocationRevision || 0),
+                    diagnostics: hub.maayuan_diagnostic_events.distinct("_id").sort(),
+                    pending: hub.hub_media.countDocuments({_id:"pending",status:"pending"}),
+                    fence: Number(hub.sub_accounts.findOne({_id:"sample"}).recruitmentFence),
+                    archives: hub.recruitment_archives.find({}, {_id:0, userId:1, accountId:1,
+                        archiveRevision:1, baseline:1}).toArray().map(row => ({...row,
+                            archiveRevision:Number(row.archiveRevision), baseline:Number(row.baseline)})),
+                    receipts: hub.recruitment_requests.find({}, {_id:0, userId:1, accountId:1,
+                        requestId:1, requestHash:1, archiveRevision:1}).sort({archiveRevision:1}).toArray()
+                        .map(row => ({...row, archiveRevision:Number(row.archiveRevision)}))
+                };
+            });
         case "sse":
         case "sseRecover":
             if (!own.every(owned)) throw Error("ownership");

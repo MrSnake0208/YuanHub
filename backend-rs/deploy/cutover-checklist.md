@@ -15,3 +15,10 @@
 1. manifest、prepare、check-install、initialize、upgrade-tools、start 和 promote 统一识别受信清单，按摘要绑定二进制与唯一 TSV，移除按 ZIP 结构猜测能力的分支。保留 validate_manifest 对全部键、顺序依赖、保护行及类型的严格校验，缺项拒启。
 2. check_slot、slot_env 和历史记录按 YUANHUB_BINARY 校验槽位与进程环境，约束路径位于对应不可变发布目录。同步更新 applying 文件首行的槽位、可执行文件和指纹，保留锁持有、文件身份、实例预设、快照与文档批准摘要检查。禁止复用不同运行批次的凭据或验收结果。
 3. 保留历史配置、分享状态、代次、摘要、读租约排空、封锁、恢复及交接协议。旧归档仅供读取历史与已验证回退。配置模式和回退也要验二进制、TSV 和快照，不能因新格式绕过保护。
+
+## X4 蓝绿脚本与 feature-guard 适配
+
+1. 旧脚本 `stop_old_slot`（118–150 行）将 failed 记成 stopped，部分停槽分支也忽略失败。改为同步等待停止结果，逐槽记录本次进程身份、ActiveState、Result、ExecMainCode、ExecMainStatus 和残留进程。Rust 仅正常退出 0、inactive、Result=success 且整组退出才算排空完成。退出 1（含排空超时）、信号终止、强杀、状态缺失或停止失败均中止切流，维持停写并核账。Kotlin 的 143 也可能伴随邮件丢弃，须另查队列。禁止仅凭端口关闭或停止命令返回值放行。
+2. 模板向整个控制组发送 SIGTERM。应用默认 30 秒供 HTTP、SSE、当前维护和邮件共用，TimeoutStopSec=65 留出退出余量。覆盖应用时限须同步核对外层预算。延迟停槽的等待时间、脚本停止后的轮询和分享独占锁的 65 秒分别计时。显式停槽不能依赖 Restart=on-failure 恢复，意外退出后须防止旧槽自动重启并重新领取任务。
+3. 先摘流再发 TERM。就绪从 200 UP 变为 503 或管理口不可达都应撤流。liveness 与规则文件存在性均不能替代 readiness，入战能力另验。SSE 用户端须能重连并回读状态。重试写操作保持原账户、请求号和正文，提交未知先查回执，禁止换号重发。
+4. 发布调用方必须在同一把 feature-deploy.lock 上全程持有非阻塞排他 flock，单独调用守卫子命令不提供整段互斥。依次冻结批准输入、seal、核验两槽受保护的 /version、advance 等 POSIX 读租约、再核验、promote、unseal。锁文件不得替换。发现过渡日志时只允许匹配的已批准指纹 resume，修复状态和摘要后复查历史、槽位、代次及关闭视图。摘要不符时保持封锁，禁止直接清日志或回写旧代次。

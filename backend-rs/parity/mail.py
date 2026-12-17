@@ -281,7 +281,10 @@ class Mail:
         yield "shutdown", "X2", "deadline", [] if (
             all(t is not None and abs(t-grace) < 3 for t in elapsed)
             and None not in exits) else ["shutdown timeout"]
-        yield "shutdown", "X2", "exit", [] if exits[0] == exits[1] and None not in exits else ["c exit "+str(exits)]
+        timeout_error = 'Error: "shutdown timeout"' in (self.root/"rs/startup.log").read_text().splitlines()
+        known = (exits == [143, 1] and timeout_error and full and stalled and delivered == [9, 9]
+                 and grace == 30 and all(t is not None and abs(t-grace) < 3 for t in elapsed))
+        yield "shutdown", "X2", "exit", [Confirmed("b D82 exit 143/1") if known else "unexpected exit "+str(exits)]
         for user in [*self.cfg["smtp"], *self.held[1:]]:
             yield self.check_mail(user, caches)
 

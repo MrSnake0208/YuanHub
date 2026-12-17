@@ -60,15 +60,26 @@ impl Catalogs {
     }
     async fn resolve_write(&self, w: &Write<'_>, result: Result<Value>) -> Result<Value> {
         let Err(e) = result else { return result };
-        let fallback = match s(&e.1["code"]) {
+        let code = s(&e.1["code"]);
+        let contended = code == "conflict";
+        let fallback = match code {
             "duplicate" | "conflict" => stale(),
             "recruitment_revision_conflict" | "recruitment_preview_expired" => e,
             _ => return Err(e),
         };
-        // The failed transaction is gone. Read once outside its snapshot, never
-        // repeat the writes. receipt checks the original request digest.
-        self.account(w.user, w.account, None).await?;
-        self.receipt(w, None).await?.ok_or(fallback)
+        // A different process may still be committing the winning write.
+        // Only reread outside the failed transaction. Never resubmit the mutation.
+        let delays: &[u64] = if contended { &[0, 10, 30, 60] } else { &[0] };
+        for &ms in delays {
+            if ms > 0 {
+                tokio::time::sleep(std::time::Duration::from_millis(ms)).await;
+            }
+            self.account(w.user, w.account, None).await?;
+            if let Some(receipt) = self.receipt(w, None).await? {
+                return Ok(receipt);
+            }
+        }
+        Err(fallback)
     }
     pub(super) async fn recruit_command(&self, c: Request) -> Result<Value> {
         let hash = digest::command(&c.body)?;

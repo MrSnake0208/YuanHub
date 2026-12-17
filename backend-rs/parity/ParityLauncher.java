@@ -1,3 +1,9 @@
+import java.time.Duration;
+import java.time.Instant;
+import java.util.concurrent.ScheduledFuture;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
+import org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor;
+
 import com.lhs.share.ShareApplication;
 import org.springframework.boot.SpringApplication;
 import org.springframework.beans.factory.support.BeanDefinitionRegistry;
@@ -24,7 +30,17 @@ class ParityLauncher {
             }
         }
         var app = new SpringApplication(ShareApplication.class);
-        if (!redis && !"sse".equals(System.getenv("PARITY_SUITE"))) {
+        if ("runtime".equals(System.getenv("PARITY_SUITE"))) {
+            app.addInitializers((ApplicationContextInitializer<ConfigurableApplicationContext>) ctx -> {
+                ((org.springframework.context.support.GenericApplicationContext) ctx)
+                    .registerBean("taskScheduler", ParityClock.class);
+                ctx.addBeanFactoryPostProcessor(factory -> {
+                    var bean = factory.getBeanDefinition(TaskManagementConfigUtils.SCHEDULED_ANNOTATION_PROCESSOR_BEAN_NAME);
+                    ((org.springframework.beans.factory.support.AbstractBeanDefinition) bean)
+                        .setInstanceSupplier(ObservedTasks::new);
+                });
+            });
+        } else if (!redis && !"sse".equals(System.getenv("PARITY_SUITE"))) {
             app.addInitializers((ApplicationContextInitializer<ConfigurableApplicationContext>) context ->
                 context.addBeanFactoryPostProcessor(factory -> {
                     var registry = (BeanDefinitionRegistry) factory;
@@ -77,5 +93,44 @@ class ParityLauncher {
             }
             java.nio.file.Files.write(java.nio.file.Path.of("jackson.jsonl"), bytes);
         }
+    }
+}
+
+// Scale only the original fixed delays. Keep Spring's single worker and shutdown lifecycle.
+class ObservedTasks extends ScheduledAnnotationBeanPostProcessor {
+    private final long start = System.nanoTime();
+
+    @Override protected Runnable createRunnable(Object target, java.lang.reflect.Method method, String qualifier) {
+        Runnable task = super.createRunnable(target, method, qualifier);
+        var name = switch (method.getName()) {
+            case "keepAlive" -> method.getDeclaringClass().getSimpleName().startsWith("Account") ? "Account" : "Notification";
+            case "maintain" -> "Beta";
+            case "flushToRedis" -> "Versions";
+            case "cleanup" -> "Diagnostics";
+            case "cleanupContributionUploads" -> "Contributions";
+            default -> throw new IllegalArgumentException("unknown scheduled task");
+        };
+        return () -> {
+            log("start", name);
+            try { task.run(); }
+            finally { log("end", name); }
+        };
+    }
+
+    private void log(String phase, String name) {
+        System.err.println("X4 " + phase + " " + name + " " + ((System.nanoTime()-start)/1_000_000));
+    }
+
+}
+
+class ParityClock extends ThreadPoolTaskScheduler {
+    @Override public ScheduledFuture<?> scheduleWithFixedDelay(Runnable task, Instant first, Duration delay) {
+        var now = Instant.now();
+        return super.scheduleWithFixedDelay(task, now.plus(Duration.between(now, first).dividedBy(3)),
+                                            delay.dividedBy(3));
+    }
+
+    @Override public ScheduledFuture<?> scheduleWithFixedDelay(Runnable task, Duration delay) {
+        return super.scheduleWithFixedDelay(task, delay.dividedBy(3));
     }
 }

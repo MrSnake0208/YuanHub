@@ -12,6 +12,7 @@ pub struct Scheduler {
     pub media: Arc<Storage>,
 }
 
+#[derive(Debug)]
 enum Job {
     Account,
     Notification,
@@ -26,13 +27,19 @@ impl Scheduler {
     // cancels pending timers but lets the current transaction finish.
     pub async fn run(&self, mut stop: watch::Receiver<bool>) {
         let start = Instant::now();
+        // Only the explicitly built X4 fixture accelerates timers, never business timestamps.
+        #[cfg(feature = "parity-clock")]
+        let accelerated = std::env::var("PARITY_SUITE").as_deref() == Ok("runtime");
+        #[cfg(not(feature = "parity-clock"))]
+        let accelerated = false;
+        let delay = |seconds| Duration::from_secs(seconds) / if accelerated { 3 } else { 1 };
         let mut jobs = [
             (Job::Account, start, 15),
             (Job::Notification, start, 15),
-            (Job::Beta, start + Duration::from_secs(30), 30),
-            (Job::Versions, start + Duration::from_secs(60), 60),
-            (Job::Diagnostics, start + Duration::from_secs(60), 3600),
-            (Job::Contributions, start + Duration::from_secs(60), 3600),
+            (Job::Beta, start + delay(30), 30),
+            (Job::Versions, start + delay(60), 60),
+            (Job::Diagnostics, start + delay(60), 3600),
+            (Job::Contributions, start + delay(60), 3600),
         ];
         while let Some((job, due, interval)) = jobs.iter_mut().min_by_key(|entry| entry.1) {
             tokio::select! {
@@ -40,6 +47,7 @@ impl Scheduler {
                 _ = stop.changed() => return,
                 _ = sleep_until(*due) => {}
             }
+            if accelerated { eprintln!("X4 start {job:?} {}", start.elapsed().as_millis()); }
             match job {
                 Job::Account => self.accounts.keep_alive().await,
                 Job::Notification => self.notifications.events.keep_alive(),
@@ -56,7 +64,8 @@ impl Scheduler {
                     }
                 }
             }
-            *due = Instant::now() + Duration::from_secs(*interval);
+            if accelerated { eprintln!("X4 end {job:?} {}", start.elapsed().as_millis()); }
+            *due = Instant::now() + delay(*interval);
         }
     }
 }

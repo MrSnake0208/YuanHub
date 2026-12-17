@@ -15,10 +15,12 @@ EnvironmentFile=__BACKEND_PATH__/slots/%i.env
 EnvironmentFile=-__BACKEND_PATH__/slots/%i.features.env
 ExecStartPre=__PYTHON_EXECUTABLE__ -I __BACKEND_PATH__/shared/bin/feature-guard.py start __BACKEND_PATH__ %i
 ExecStart=__ENV_EXECUTABLE__ -- ${YUANHUB_BINARY}
-SuccessExitStatus=143
+# Graceful Rust shutdown exits 0. Exit 1 (including drain timeout) must fail.
+SuccessExitStatus=0
 Restart=on-failure
 RestartSec=5
 TimeoutStopSec=65
+KillMode=control-group
 KillSignal=SIGTERM
 LimitNOFILE=65535
 

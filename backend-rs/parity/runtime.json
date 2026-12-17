@@ -1,0 +1,14 @@
+{
+  "fixture": "runtime",
+  "campaign": "yuanhub-beta-local-parity",
+  "routes": {
+    "login": ["POST", "/user/login"],
+    "share": ["POST", "/v1/operator/share/view"],
+    "command": ["POST", "/v1/recruitment/commands"],
+    "account": ["GET", "/v1/accounts/sample/events"],
+    "notice": ["GET", "/v1/notifications/events"],
+    "record": ["GET", "/v1/public/config"]
+  },
+  "cache": {"notice":"no-store", "account":"no-store, no-cache, no-transform"},
+  "jobs": {"Account":5, "Notification":5, "Beta":10, "Versions":20, "Diagnostics":1200, "Contributions":1200}
+}

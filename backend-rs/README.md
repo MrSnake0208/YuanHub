@@ -39,7 +39,7 @@
 - 管理口 management.server.port 默认与应用同端口，-1 关闭，独立端口可另设 management.server.address。槽位使用 MANAGEMENT_SERVER_PORT 和 MANAGEMENT_SERVER_ADDRESS 并限制回环。仅公开 /actuator/health 及 probes.enabled 控制的 /liveness、/readiness 子路径。存活不查依赖，就绪默认检查服务状态、两个 Mongo 库、Redis 与工作目录可用空间。成功返回 HTTP 200 和 `{"status":"UP"}`，失败返回 503，不暴露细节。
 - logging.file.name 默认 ./logs/latest.log，留空仅输出控制台。logging.logback.rollingpolicy 下 max-file-size 默认 10 MB，按本地自然日或大小滚动，max-history 默认 30 天，clean-history-on-start 默认 true。各槽位单独设置 LOGGING_FILE_NAME。
 - springdoc.api-docs.enabled 控制 /v3/api-docs，另开 springdoc.swagger-ui.enabled 提供 /swagger-ui 和 /swagger-ui.html。两者默认关闭，local 和 template 开启。Swagger UI 静态资源随包交付，规范仅包含现有系统接口注解。
-- share.scheduling.enabled（SHARE_SCHEDULING_ENABLED）默认开启，测试配置关闭。唯一进程串行运行 6 项任务，关闭时同时停用 Beta 启动维护、两类 SSE 心跳和版本统计定时刷写。切换前由 Kotlin 独占线上读写和调度。停止时不再领取任务，关闭订阅，等待在途操作。
+- share.scheduling.enabled（SHARE_SCHEDULING_ENABLED）默认开启，测试配置关闭。唯一进程串行运行 6 项任务，关闭时同时停用 Beta 启动维护、两类 SSE 心跳和版本统计定时刷写。切换前由 Kotlin 独占线上读写和调度。停止时不再领取任务，关闭订阅，等待在途操作。HTTP、当前维护任务和邮件共用默认 30 秒排空时限。正常 TERM 退出 0，超时报错退出 1。启动维护完成前和停止接收连接后，管理口可能无响应，发布方只接受就绪 200 UP。
 - [服务模板](deploy/yuanhub-backend@.service)、[构建清单](deploy/build-manifest.md)和[切换清单](deploy/cutover-checklist.md)均为草案。切换时将诊断附件的 COS 生命周期从 15 天调至 30 天。
 
 ## 身份与版本
@@ -104,6 +104,17 @@
 
 内测写入用 `python3 -B parity/run.py beta`。只在隔离进程启用本地活动并将 Beta 缓存时长设为零。核对末名额、取消重排、通知与重置回滚。开放授权用 `python3 -B parity/run.py openapi`，显式开启 dataSync、syncDownload，核对缩权、撤销、匹配重建、单向上传占位和跨端重试。两组均按写入检查点交换限定集合，回读后换回，发信与调度保持关闭。
 
+运行期比对在 backend-rs/ 执行以下步骤。仅专用构建配合 runtime 夹具时启用三倍速定时器，不加速业务时间或停机时限。复制后重新生成标准二进制。禁止发布专用构建。
+
+```sh
+cargo build --release -p yuanhub-server --features parity-clock
+cp target/release/yuanhub-server target/release/parity-runtime
+cargo build --release -p yuanhub-server
+python3 -B parity/run.py runtime
+```
+
+每端两进程共用本端随机库、Redis 代理和受管状态，仅主进程开启定时器。以 HEAD 的 feature-guard 在临时目录核对两槽受保护版本信息、发布、排空和恢复。Mongo 回环代理只丢弃目标招募事务的成功提交应答，另测依赖不可用和停机。无真实部署、系统单元或外部存储操作。
+
 邮件用 `python3 -B parity/run.py mail`。只有本套件开启 SMTP，两个独立的回环监听端口只接收合成邮件。核对 MIME、模板、失败重试、退出排空和超时。SES 使用 bootJar 的应用拦截器与 Rust 的离线请求构造，核对两种模板及 TC3，不访问外部服务。
 
 规则用 `python3 -B parity/run.py rules`，另加 `--missing` 检查规则文件缺失。两种情况都不配置引擎。文件存在时使用 bootJar 中的临时 JSON 副本，只验证路径检查。此模式还以独立合成规则包和临时私有卷运行两端的面板规则与反馈保留命令，只操作本轮随机库。
@@ -153,7 +164,7 @@ SSE 用 `python3 -B parity/run.py sse`。在两端隔离进程开启原生调度
 
 ## 招募档案
 
-站内命令和导入确认按用户、账号和请求号查回执。同号同文返回原回执，异文 409。遇到写入或修订冲突，在失败事务外重新核对账号并查一次回执。没有回执时保留冲突，客户端应先核对结果，避免换号重复追加。
+站内命令和导入确认按用户、账号和请求号查回执。同号同文返回原回执，异文 409。遇到写入或修订冲突，在失败事务外重新核对账号并查回执。底层事务竞争时，首次未命中再分别等 10、30、60 毫秒后重查，每次复核归属及摘要，不自动重做写入。没有回执时保留冲突，客户端应先核对结果，避免换号重复追加。
 
 - GET /v1/recruitment/catalog?game=… 公开，支持弱 ETag。个人路径需要登录和内测资格。GET /v1/recruitment/{archive,events,batches,export} 传 account_id。翻页须保持筛选、顺序和档案版本一致。
 - POST /v1/recruitment/commands 传 account_id、expected_revision、request_id、operation 和 data。提交结果不明时保持原请求重试。已启用且可见的卡池可以提前记录。目录和旧授权分别由 /v1/admin/recruitment-catalog 与 /v1/admin/recruitment-access 管理。

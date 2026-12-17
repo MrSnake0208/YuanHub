@@ -22,11 +22,11 @@ PREFERENCE = "daily_zhuyu_preference_changed"
 
 
 class Stream:
-    def __init__(self, port, path, token, slow=False):
+    def __init__(self, port, path, token, slow=False, timeout=25):
         self.start = monotonic()
         self.frames = []
         self.closed = self.reader = None
-        self.conn = HTTPConnection(HOST, port, timeout=25)
+        self.conn = HTTPConnection(HOST, port, timeout=timeout)
         self.conn.connect()
         if slow:
             self.conn.sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1024)
