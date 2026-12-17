@@ -346,7 +346,7 @@ class RecruitmentSyncService(
         return SyncDirectory(definitions, available.associate { it.operatorId to it.rarity }, available.associate { it.operatorId to it.name })
     }
 
-    private fun digest(value: Any) = syncDigest(mapper.writeValueAsString(value))
+    private fun digest(value: Any) = syncDigest(mapper, value)
     private fun epoch(account: SubAccount) = digest(listOf(account.id, account.createdAt))
 
     private fun account(principal: OpenApiPrincipal) =

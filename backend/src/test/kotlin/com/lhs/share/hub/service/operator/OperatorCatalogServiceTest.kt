@@ -62,6 +62,43 @@ class OperatorCatalogServiceTest {
     )
 
     @Test
+    fun `import memo retains misses invalidates writes and releases on failure`() {
+        seed()
+        var row = existing("base", avatar = "old.webp")
+        every { repository.findByOperatorId("base") } answers { row }
+        every { repository.save(any()) } answers { firstArg<OperatorCatalogEntity>().also { row = it } }
+        assertThrows(IllegalStateException::class.java) {
+            service.withImportCatalog(batch = false) {
+                repeat(2) {
+                    assertNull(service.getOperator("missing"))
+                    assertEquals("old.webp", service.getOperator("base")?.avatar)
+                }
+                service.clearAvatar("base")
+                assertEquals(row, service.getOperator("base"))
+                error("rollback")
+            }
+        }
+        verify(exactly = 1) { repository.findByOperatorId("missing") }
+        verify(exactly = 3) { repository.findByOperatorId("base") }
+        every { repository.findByOperatorId("missing") } returns row
+        assertEquals(row, service.getOperator("missing"))
+    }
+
+    @Test
+    fun `import reads forms from the same rows without sharing the process index`() {
+        val base = existing("base")
+        seed(listOf(base))
+        assertEquals(emptyList<String>(), service.spFormsOf("base"))
+        val form = existing("sp").copy(spOf = "base")
+        every { repository.findAllByOrderByOperatorIdAsc() } returns listOf(base, form)
+        service.withImportCatalog(batch = true) {
+            assertEquals(form, service.getOperator("sp"))
+            assertEquals(listOf("sp"), service.spFormsOf("base"))
+        }
+        assertEquals(emptyList<String>(), service.spFormsOf("base"))
+    }
+
+    @Test
     fun `read only lookup does not initialize or backfill the catalog`() {
         every { repository.findByOperatorId("missing") } returns null
         assertNull(service.getOperatorReadOnly("missing"))

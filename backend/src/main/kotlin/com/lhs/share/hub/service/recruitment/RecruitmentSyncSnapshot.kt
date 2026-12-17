@@ -13,6 +13,9 @@ import com.lhs.share.hub.repository.entity.RecruitmentAgentSnapshot
 import com.lhs.share.hub.repository.entity.RecruitmentPool
 import com.lhs.share.hub.repository.entity.RecruitmentPoolSnapshot
 import org.springframework.http.HttpStatus
+import java.io.OutputStream
+import java.io.OutputStreamWriter
+import java.security.DigestOutputStream
 import java.security.MessageDigest
 import java.time.Instant
 import java.time.LocalDate
@@ -22,6 +25,18 @@ import java.util.UUID
 internal const val SYNC_PROTOCOL = "yuanhub.recruitment.sync.v1"
 internal val syncUuid = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 internal fun syncDigest(raw: String) = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(raw.toByteArray()))
+
+internal fun syncDigest(mapper: ObjectMapper, value: Any) = recruitmentDigest { output ->
+    // 保留 writeValueAsString 的字符生成器，直接使用字节生成器可能改变代理对的转义。
+    OutputStreamWriter(output, Charsets.UTF_8).use { mapper.writeValue(it, value) }
+}
+
+internal fun recruitmentDigest(write: (OutputStream) -> Unit): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    DigestOutputStream(OutputStream.nullOutputStream(), digest).use(write)
+    return HexFormat.of().formatHex(digest.digest())
+}
+
 internal fun syncId(vararg parts: String) = UUID.nameUUIDFromBytes(parts.joinToString("\u0000").toByteArray()).toString()
 internal fun syncConflict(code: String, message: String): Nothing =
     throw RecruitmentApiException(HttpStatus.CONFLICT, code, message)

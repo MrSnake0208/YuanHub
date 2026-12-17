@@ -16,6 +16,7 @@ import org.springframework.core.io.ClassPathResource
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.web.multipart.MultipartFile
 import java.io.IOException
 import java.text.Normalizer
@@ -40,12 +41,51 @@ class OperatorCatalogService(
     // SP 形态反向索引：本体 id -> 其 SP 形态 id 列表。惰性构建，目录写入时失效重建。
     @Volatile private var spIndexCache: Map<String, List<String>>? = null
 
+    private val importKey = Any()
+    private val importCatalog: ImportCatalog?
+        get() = TransactionSynchronizationManager.getResource(importKey) as? ImportCatalog
+
+    // 仅绑定一次同步的记录处理。嵌套的 patchCurrent 加入同一事务，结束后不保留任何条目。
+    internal fun <T> withImportCatalog(batch: Boolean, block: () -> T): T {
+        TransactionSynchronizationManager.bindResource(importKey, ImportCatalog(batch))
+        try {
+            return block()
+        } finally {
+            TransactionSynchronizationManager.unbindResource(importKey)
+        }
+    }
+
+    private inner class ImportCatalog(val batch: Boolean) {
+        val entries = mutableMapOf<String, OperatorCatalogEntity?>()
+        var forms: Map<String, List<String>>? = null
+
+        fun loadAll(): Map<String, List<String>> {
+            forms?.let { return it }
+            val all = repository.findAllByOrderByOperatorIdAsc()
+            all.associateByTo(entries) { it.operatorId }
+            return buildSpIndex(all).also { forms = it }
+        }
+
+        fun invalidate(id: String) {
+            entries.remove(id)
+            forms = null
+        }
+    }
+
     fun getOperator(id: String): OperatorCatalogEntity? {
         ensureSeeded()
+        importCatalog?.let { catalog ->
+            if (catalog.batch) catalog.loadAll()
+            if (catalog.forms == null && id !in catalog.entries) catalog.entries[id] = repository.findByOperatorId(id)
+            return catalog.entries[id]
+        }
         return reads.operatorById.get(id) { Optional.ofNullable(repository.findByOperatorId(id)) }.orElse(null)
     }
     private fun saveOperator(entry: OperatorCatalogEntity): OperatorCatalogEntity =
-        repository.save(entry).also { reads.operatorChanged(it.operatorId) }
+        repository.save(entry).also {
+            importCatalog?.invalidate(it.operatorId)
+            reads.operatorChanged(it.operatorId)
+        }
 
     fun exists(id: String): Boolean = getOperator(id) != null
 
@@ -132,19 +172,18 @@ class OperatorCatalogService(
      */
     fun spFormsOf(baseId: String): List<String> {
         ensureSeeded()
-        return spIndex()[baseId].orEmpty()
+        return (importCatalog?.loadAll() ?: spIndex())[baseId].orEmpty()
     }
+
+    private fun buildSpIndex(entries: List<OperatorCatalogEntity>): Map<String, List<String>> =
+        entries.filter { it.spOf != null }.groupBy({ checkNotNull(it.spOf) }, { it.operatorId })
 
     /** 本体 id -> SP 形态 id 列表；惰性构建，目录写入（create/update/delete）后失效。 */
     private fun spIndex(): Map<String, List<String>> {
         spIndexCache?.let { return it }
         synchronized(this) {
             spIndexCache?.let { return it }
-            val m = mutableMapOf<String, MutableList<String>>()
-            repository.findAllByOrderByOperatorIdAsc().forEach { e ->
-                e.spOf?.let { base -> m.getOrPut(base) { mutableListOf() }.add(e.operatorId) }
-            }
-            val idx = m.mapValues { it.value.toList() }
+            val idx = buildSpIndex(repository.findAllByOrderByOperatorIdAsc())
             spIndexCache = idx
             return idx
         }
@@ -266,6 +305,7 @@ class OperatorCatalogService(
             throw OperatorApiException(HttpStatus.CONFLICT, "operator_has_forms", "Remove movie-form relations before deleting their base")
         }
         repository.delete(existing)
+        importCatalog?.invalidate(operatorId)
         reads.operatorChanged(operatorId)
         // 级联清理头像文件：失败仅遗留孤儿文件，不阻断目录删除。
         avatarStorage.delete(operatorId)

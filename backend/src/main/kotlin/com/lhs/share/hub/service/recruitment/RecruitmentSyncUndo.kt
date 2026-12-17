@@ -291,7 +291,7 @@ internal class RecruitmentSyncUndo(
         put("after", batch.after)
     }
 
-    private fun digest(value: Any) = syncDigest(mapper.writeValueAsString(value))
+    private fun digest(value: Any) = syncDigest(mapper, value)
     private fun requestConflict(): Nothing = syncConflict("sync_request_conflict", "请求标识已用于其他内容")
     private fun conflict(): Nothing = syncConflict("sync_undo_conflict", "档案或批次依赖已变化，不能撤销")
     private fun previewExpired(): Nothing = syncConflict("sync_preview_expired", "撤销预览已失效")

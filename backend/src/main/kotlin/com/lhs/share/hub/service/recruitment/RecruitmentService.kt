@@ -2,6 +2,7 @@ package com.lhs.share.hub.service.recruitment
 
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.fasterxml.jackson.databind.cfg.JsonNodeFeature
 import com.lhs.share.hub.controller.recruitment.request.RecruitmentCommandRequest
 import com.lhs.share.hub.controller.recruitment.response.RecruitmentArchiveResponse
 import com.lhs.share.hub.controller.recruitment.response.RecruitmentBatchResponse
@@ -20,7 +21,6 @@ import org.springframework.data.domain.Sort
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionTemplate
-import java.security.MessageDigest
 import java.time.Instant
 import java.time.LocalDate
 import java.util.Base64
@@ -321,16 +321,9 @@ class RecruitmentService(
         return RecruitmentCommandResponse(previous.archiveRevision, previous.eventIds, previous.poolId, previous.agentId, previous.batchId)
     }
 
-    internal fun hash(node: JsonNode): String {
-        fun canonical(value: JsonNode): JsonNode = when {
-            value.isObject -> mapper.createObjectNode().also { target ->
-                value.fieldNames().asSequence().sorted().forEach { target.set<JsonNode>(it, canonical(value.path(it))) }
-            }
-            value.isArray -> mapper.createArrayNode().also { target -> value.forEach { target.add(canonical(it)) } }
-            else -> value
-        }
-        return MessageDigest.getInstance("SHA-256").digest(mapper.writeValueAsBytes(canonical(node))).joinToString("") { "%02x".format(it) }
-    }
+    private val canonicalWriter = mapper.writer().with(JsonNodeFeature.WRITE_PROPERTIES_SORTED)
+
+    internal fun hash(node: JsonNode): String = recruitmentDigest { canonicalWriter.writeValue(it, node) }
 
     internal fun empty(userId: String, accountId: String, game: String) = RecruitmentArchive("$userId:$accountId", userId, accountId, game)
 

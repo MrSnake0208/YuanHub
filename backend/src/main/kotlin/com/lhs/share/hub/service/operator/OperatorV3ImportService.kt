@@ -29,6 +29,7 @@ import com.lhs.share.hub.service.account.AccountEventService
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
+import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Instant
 import java.time.OffsetDateTime
@@ -110,7 +111,7 @@ class OperatorV3ImportService(
             val target = requireOwnedAccount(userId, targetAccountId)
             val game = targetGame(record, target)
             val written = mutableListOf<OperatorV3ImportItem>()
-            inTransaction {
+            inTransaction(record) {
                 var currentChanged = false
                 val priorAudit = importRecordRepository.findByUserIdAndAccountIdAndRecordId(
                     userId,
@@ -409,7 +410,12 @@ class OperatorV3ImportService(
                     .map { operatorId -> prepareAnnotationReset(userId, record, target, targetGame, operatorId) }
             }
         } else {
-            val prepared = entries(record).map { entry -> prepareEntry(userId, command, record, entry, target, targetGame) }
+            // 仅准备阶段共享事务内的只读视图。逐条写入、关联形态刷新和最终回执仍重新读取。
+            fun readEntries() = operatorService.current(userId, targetAccountId, targetGame).singleOrNull()?.entries.orEmpty()
+            val snapshot by lazy(LazyThreadSafetyMode.NONE, ::readEntries)
+            val transactional = TransactionSynchronizationManager.isActualTransactionActive()
+            fun currentEntry(id: String) = (if (transactional) snapshot else readEntries())[id]
+            val prepared = entries(record).map { entry -> prepareEntry(userId, command, record, entry, target, targetGame, ::currentEntry) }
             val source = entries(record).associateBy { text(it, "operator_id") }
             val invalidGroups = prepared.groupBy { OperatorSharedGrowth.baseId(it.operatorId, catalogService) }
                 .filterValues { group ->
@@ -546,6 +552,7 @@ class OperatorV3ImportService(
         rawEntry: ObjectNode,
         target: SubAccount,
         targetGame: String,
+        currentEntry: (String) -> OperatorCurrentEntryDto?,
     ): PreparedItem {
         // 归一仅作用于补丁副本；审计正文仍保留原文以维持 record_id 幂等比较。
         val entry = rawEntry.deepCopy()
@@ -600,7 +607,7 @@ class OperatorV3ImportService(
             val matchReview = entry.path("match").path("status").asText("ready") != "ready"
             if ((review || matchReview) && !command.confirmReview) removeReviewSections(patch, entry, matchReview)
             val scanning = command.scanAccountId != null || text(record, "source_kind") == "scan"
-            val latest = operatorService.current(userId, target.accountId, targetGame).singleOrNull()?.entries?.get(operatorId)
+            val latest = currentEntry(operatorId)
             val discReview = if (scanning && patch.has("disc_loadouts")) {
                 alignScanDiscLoadouts(patch, latest?.discLoadouts.orEmpty(), catalog)
             } else {
@@ -623,7 +630,7 @@ class OperatorV3ImportService(
                         recordId,
                         status,
                         warnings = warnings,
-                        targetRevision = currentRevision(userId, target.accountId, targetGame, operatorId),
+                        targetRevision = currentEntry(operatorId)?.revision ?: 0L,
                     ),
                 )
             }
@@ -648,7 +655,7 @@ class OperatorV3ImportService(
             val expectedRevision = if (scanning) {
                 latest?.revision ?: 0L
             } else {
-                currentRevision(userId, target.accountId, targetGame, operatorId)
+                currentEntry(operatorId)?.revision ?: 0L
             }
             patch.put("expected_revision", expectedRevision)
             val preview = operatorService.previewCurrentPatch(userId, target.accountId, targetGame, operatorId, patch)
@@ -690,7 +697,7 @@ class OperatorV3ImportService(
                     recordId = recordId,
                     status = REJECTED,
                     blockingErrors = listOf(issue(e.code, e.message, e.fieldPath)),
-                    targetRevision = currentRevision(userId, target.accountId, targetGame, operatorId),
+                    targetRevision = currentEntry(operatorId)?.revision ?: 0L,
                 ),
             )
         }
@@ -1147,7 +1154,14 @@ class OperatorV3ImportService(
         else -> emptyMap()
     }
 
-    private fun <T> inTransaction(block: () -> T): T = transactionTemplate?.execute { block() } ?: block()
+    private fun <T> inTransaction(record: ObjectNode, block: () -> T): T = transactionTemplate?.execute {
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            val batch = text(record, "record_type") != ANNOTATION_RECORD && record.path("entries").size() > 1
+            catalogService.withImportCatalog(batch, block)
+        } else {
+            block()
+        }
+    } ?: block()
 
     private fun String.takeCharacters(limit: Int): String {
         val count = codePointCount(0, length)

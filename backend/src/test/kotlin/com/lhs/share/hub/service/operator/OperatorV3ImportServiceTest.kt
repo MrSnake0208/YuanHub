@@ -1,5 +1,6 @@
 package com.lhs.share.hub.service.operator
 
+import com.fasterxml.jackson.databind.node.ObjectNode
 import com.lhs.share.hub.controller.operator.response.OperatorCurrentEntryDto
 import com.lhs.share.hub.controller.operator.response.OperatorCurrentResponse
 import com.lhs.share.hub.controller.operator.response.OperatorScanImportEvent
@@ -45,6 +46,7 @@ import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.TransactionStatus
 import org.springframework.transaction.support.SimpleTransactionStatus
+import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Instant
 
@@ -327,6 +329,52 @@ class OperatorV3ImportServiceTest {
     )
 
     @Test
+    fun `transaction shares only preparation reads and refreshes related forms and final audit`() {
+        val repository = mockk<OperatorCatalogRepository>()
+        every { repository.count() } returns 1L
+        every { repository.findByOperatorId(any()) } returns null
+        every { repository.findAllByOrderByOperatorIdAsc() } returns listOf(catalog(), catalog().copy(operatorId = "op2", spOf = "op1"))
+        val directory = OperatorCatalogService(
+            repository, mapper, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(),
+        )
+        directory.currentCatalogVersion()
+        io.mockk.clearMocks(repository, answers = false)
+        val importer = OperatorV3ImportService(
+            mapper, validator, accountRepository, directory, operatorService, importRecordRepository, accountEventService,
+            scanReviewRepository, transactionTemplate = TransactionTemplate(mockk<PlatformTransactionManager>(relaxed = true)),
+        )
+        val request = document()
+        val entries = (request.path("records")[0] as ObjectNode).withArray("entries")
+        entries.add((entries[0] as ObjectNode).deepCopy().put("operator_id", "op2"))
+        fun state(revision: Long) = listOf(
+            OperatorCurrentResponse(
+                "u1", "acc1", "如鸢", null, mapOf("op1" to entry(90, 1), "op2" to entry(90, revision)), Instant.EPOCH,
+            ),
+        )
+        every { operatorService.current("u1", "acc1", "如鸢") } returnsMany listOf(emptyList(), state(1), state(2))
+        every { operatorService.previewCurrentPatch(any(), any(), any(), any(), any()) } returns
+            OperatorCurrentPatchPreview(null, entry(90, 1), stale = false)
+        every { operatorService.patchCurrent(any(), any(), any(), "op1", any()) } returns entry(90, 1)
+        every { operatorService.patchCurrent(any(), any(), any(), "op2", match { it.path("expected_revision").asLong() == 1L }) } returns
+            entry(90, 2)
+
+        val previous = TransactionSynchronizationManager.isActualTransactionActive()
+        TransactionSynchronizationManager.setActualTransactionActive(true)
+        val result = try {
+            importer.commitScan("u1", "acc1", request)
+        } finally {
+            TransactionSynchronizationManager.setActualTransactionActive(previous)
+        }
+
+        assertEquals(2, result.accepted)
+        assertEquals(listOf(1L, 2L), result.items.map { it.revision })
+        verify(exactly = 1) { repository.findAllByOrderByOperatorIdAsc() }
+        verify(exactly = 0) { repository.findByOperatorId(any()) }
+        verify(exactly = 3) { operatorService.current("u1", "acc1", "如鸢") }
+        verify(exactly = 1) { importRecordRepository.save(match { it.revisions == mapOf("op1" to 1L, "op2" to 2L) }) }
+    }
+
+    @Test
     fun `commit creates revision one and writes an idempotency audit`() {
         every { operatorService.previewCurrentPatch("u1", "acc1", "如鸢", "op1", any()) } returns
             OperatorCurrentPatchPreview(null, entry(level = 90, revision = 1), stale = false)
@@ -434,10 +482,12 @@ class OperatorV3ImportServiceTest {
             OpenApiPrincipal("u1", "acc1")
         every { tokenService.validateAuthorization("Bearer read", OpenApiPermission.OPERATOR_READ) } returns
             OpenApiPrincipal("u1", "acc1")
+        val accounts = mockk<SubAccountService>()
+        every { accounts.requireAccount("u1", "acc1") } answers { checkNotNull(accountRepository.findByUserIdAndAccountId("u1", "acc1")) }
         val controller = OpenApiOperatorController(
             tokenService,
             realOperatorService,
-            mockk<SubAccountService>(),
+            accounts,
             realImportService,
         )
         val event = slot<OperatorScanImportEvent>()
