@@ -118,8 +118,12 @@ impl Session {
             }
         }
         for name in ["recruitment_sync_previews", "recruitment_sync_receipts", "recruitment_sync_batches",
-            "recruitment_sync_pairs", "achievement_archives", "bond_archives"] {
+            "recruitment_sync_pairs"] {
             self.rows(name).delete_many(q.clone()).session(&mut self.session).await.map_err(write)?;
+        }
+        for name in ["achievement_archives", "bond_archives"] {
+            self.rows(name).delete_many(q.clone()).session(&mut self.session).await.map_err(write)?;
+            yuanhub_application::catalogs::journal::clear_previews(name, &row.user, &row.account);
         }
         Ok(())
     }

@@ -135,7 +135,7 @@ async fn main() -> Result<(), &'static str> {
         help,
         catalogs: Arc::new(yuanhub_server::catalogs::Catalogs::new(
             stores.hub.clone(), auto, config.parse("share.ledger.max-plans-per-user")?,
-            config.parse("share.perf.catalog-cache-ttl-seconds")?,
+            config.parse("share.perf.catalog-cache-ttl-seconds")?, accounts.clone(),
         ).await?),
         preferences: Arc::new(yuanhub_server::preferences::Preferences(stores.hub.clone())),
         posts: Arc::new(yuanhub_application::post::Service::new(

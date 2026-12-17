@@ -19,6 +19,110 @@ pub fn routes<S: Clone + Send + Sync + 'static>(
     auth: Arc<Authorization>,
 ) -> Router<S> {
     Router::new()
+        .route("/v1/activity-calendar", get(handle))
+        .route(
+            "/v1/activity-calendar/rewards/{id}",
+            get(handle).put(handle),
+        )
+        .route("/v1/activity-calendar/rewards/{id}/edit", get(handle))
+        .route(
+            "/v1/activity-calendar/rewards/{id}/copy-sources/{sourceId}",
+            get(handle),
+        )
+        .route("/v1/activity-calendar/rewards/{id}/preview", post(handle))
+        .route("/v1/activity-calendar/subscriptions", get(handle))
+        .route("/v1/activity-calendar/subscriptions/summary", get(handle))
+        .route(
+            "/v1/activity-calendar/subscriptions/{id}",
+            get(handle).put(handle),
+        )
+        .route(
+            "/v1/activity-calendar/subscriptions/{id}/completion",
+            put(handle),
+        )
+        .route(
+            "/v1/activity-calendar/subscriptions/{id}/progress",
+            put(handle),
+        )
+        .route(
+            "/v1/activity-calendar/subscriptions/{id}/rewards",
+            put(handle),
+        )
+        .route(
+            "/v1/activity-calendar/private-items",
+            get(handle).post(handle),
+        )
+        .route(
+            "/v1/activity-calendar/private-items/{id}",
+            get(handle).put(handle).delete(handle),
+        )
+        .route("/v1/activity-calendar/suggestions", post(handle))
+        .route("/v1/activity-calendar/suggestions/mine", get(handle))
+        .route("/v1/activity-calendar/suggestions/{id}", get(handle))
+        .route("/v1/admin/activity-calendar", get(handle).post(handle))
+        .route("/v1/admin/activity-calendar/{id}", put(handle))
+        .route("/v1/admin/activity-calendar/export", get(handle))
+        .route(
+            "/v1/admin/activity-calendar/classification-import/preview",
+            post(handle),
+        )
+        .route(
+            "/v1/admin/activity-calendar/classification-import/commit",
+            post(handle),
+        )
+        .route("/v1/admin/activity-calendar/import/preview", post(handle))
+        .route("/v1/admin/activity-calendar/import/commit", post(handle))
+        .route("/v1/admin/activity-calendar/suggestions", get(handle))
+        .route(
+            "/v1/admin/activity-calendar/suggestions/{id}/accept",
+            post(handle),
+        )
+        .route(
+            "/v1/admin/activity-calendar/suggestions/{id}/reject",
+            post(handle),
+        )
+        .route("/v1/achievements/suggestions", get(handle).post(handle))
+        .route("/v1/achievements/suggestions/options", get(handle))
+        .route("/v1/achievements/suggestions/{id}", get(handle))
+        .route("/v1/admin/achievement-catalogs/suggestions", get(handle))
+        .route(
+            "/v1/admin/achievement-catalogs/suggestions/options",
+            get(handle),
+        )
+        .route(
+            "/v1/admin/achievement-catalogs/suggestions/{id}",
+            get(handle),
+        )
+        .route(
+            "/v1/admin/achievement-catalogs/suggestions/{id}/accept",
+            post(handle),
+        )
+        .route(
+            "/v1/admin/achievement-catalogs/suggestions/{id}/reject",
+            post(handle),
+        )
+        .route("/v1/bonds/battle/records/{id}", patch(handle))
+        .route("/v1/bonds/battle/batch", post(handle))
+        .route("/v1/bonds/catalog", get(handle))
+        .route("/v1/bonds/archive", get(handle))
+        .route("/v1/bonds/records/{id}", patch(handle))
+        .route("/v1/bonds/batch", post(handle))
+        .route("/v1/bonds/export", get(handle))
+        .route("/v1/bonds/import/preview", post(handle))
+        .route("/v1/bonds/import/confirm", post(handle))
+        .route("/v1/admin/bonds/catalog", get(handle))
+        .route("/v1/admin/bonds/catalog/export", get(handle))
+        .route("/v1/admin/bonds/catalog/{id}", post(handle))
+        .route("/v1/achievements/catalog", get(handle))
+        .route("/v1/achievements/archive", get(handle))
+        .route("/v1/achievements/records/{id}", patch(handle))
+        .route("/v1/achievements/batch", post(handle))
+        .route("/v1/achievements/export", get(handle))
+        .route("/v1/achievements/import/preview", post(handle))
+        .route("/v1/achievements/import/confirm", post(handle))
+        .route("/v1/admin/achievement-catalogs", get(handle))
+        .route("/v1/admin/achievement-catalogs/export", get(handle))
+        .route("/v1/admin/achievement-catalogs/{id}", post(handle))
         .route("/v1/level/catalog", get(handle))
         .route("/v1/level/catalog/{levelKey}", get(handle))
         .route("/v1/admin/level-catalog", get(handle).post(handle))
@@ -57,6 +161,71 @@ pub fn routes<S: Clone + Send + Sync + 'static>(
 }
 fn operation(path: &str, method: &str) -> Option<Op> {
     Some(match (path, method) {
+        ("/v1/activity-calendar", "GET" | "HEAD") => Events,
+        ("/v1/activity-calendar/rewards/{id}", "GET" | "HEAD") => Rewards,
+        ("/v1/activity-calendar/rewards/{id}/edit", "GET" | "HEAD") => EditRewards,
+        ("/v1/activity-calendar/rewards/{id}/copy-sources/{sourceId}", "GET" | "HEAD") => {
+            CopyRewards
+        }
+        ("/v1/activity-calendar/rewards/{id}/preview", "POST") => PreviewRewards,
+        ("/v1/activity-calendar/rewards/{id}", "PUT") => SaveRewards,
+        ("/v1/activity-calendar/subscriptions", "GET" | "HEAD") => Subscriptions,
+        ("/v1/activity-calendar/subscriptions/summary", "GET" | "HEAD") => Summary,
+        ("/v1/activity-calendar/subscriptions/{id}", "GET" | "HEAD") => Subscription,
+        ("/v1/activity-calendar/subscriptions/{id}", "PUT") => Subscribe,
+        ("/v1/activity-calendar/subscriptions/{id}/completion", "PUT") => Completion,
+        ("/v1/activity-calendar/subscriptions/{id}/progress", "PUT") => Progress,
+        ("/v1/activity-calendar/subscriptions/{id}/rewards", "PUT") => Collect,
+        ("/v1/activity-calendar/private-items", "GET" | "HEAD") => PrivateItems,
+        ("/v1/activity-calendar/private-items/{id}", "GET" | "HEAD") => PrivateItem,
+        ("/v1/activity-calendar/private-items", "POST") => NewPrivate,
+        ("/v1/activity-calendar/private-items/{id}", "PUT") => EditPrivate,
+        ("/v1/activity-calendar/private-items/{id}", "DELETE") => DeletePrivate,
+        ("/v1/activity-calendar/suggestions", "POST") => SuggestEvent,
+        ("/v1/activity-calendar/suggestions/mine", "GET" | "HEAD") => MyEvents,
+        ("/v1/activity-calendar/suggestions/{id}", "GET" | "HEAD") => EventSuggestion,
+        ("/v1/admin/activity-calendar", "GET" | "HEAD") => AdminEvents,
+        ("/v1/admin/activity-calendar", "POST") => NewEvent,
+        ("/v1/admin/activity-calendar/{id}", "PUT") => EditEvent,
+        ("/v1/admin/activity-calendar/export", "GET" | "HEAD") => ExportEvents,
+        ("/v1/admin/activity-calendar/classification-import/preview", "POST") => ClassPreview,
+        ("/v1/admin/activity-calendar/classification-import/commit", "POST") => ClassCommit,
+        ("/v1/admin/activity-calendar/import/preview", "POST") => EventPreview,
+        ("/v1/admin/activity-calendar/import/commit", "POST") => EventCommit,
+        ("/v1/admin/activity-calendar/suggestions", "GET" | "HEAD") => EventQueue,
+        ("/v1/admin/activity-calendar/suggestions/{id}/accept", "POST") => AcceptEvent,
+        ("/v1/admin/activity-calendar/suggestions/{id}/reject", "POST") => RejectEvent,
+        ("/v1/achievements/suggestions", "GET" | "HEAD") => MyAchievements,
+        ("/v1/achievements/suggestions", "POST") => SuggestAchievement,
+        ("/v1/achievements/suggestions/options", "GET" | "HEAD") => SuggestOptions,
+        ("/v1/achievements/suggestions/{id}", "GET" | "HEAD") => AchievementSuggestion,
+        ("/v1/admin/achievement-catalogs/suggestions", "GET" | "HEAD") => AchievementQueue,
+        ("/v1/admin/achievement-catalogs/suggestions/options", "GET" | "HEAD") => ReviewOptions,
+        ("/v1/admin/achievement-catalogs/suggestions/{id}", "GET" | "HEAD") => ReviewAchievement,
+        ("/v1/admin/achievement-catalogs/suggestions/{id}/accept", "POST") => AcceptAchievement,
+        ("/v1/admin/achievement-catalogs/suggestions/{id}/reject", "POST") => RejectAchievement,
+        ("/v1/bonds/battle/records/{id}", "PATCH") => BattleRecord,
+        ("/v1/bonds/battle/batch", "POST") => BattleBatch,
+        ("/v1/bonds/catalog", "GET" | "HEAD") => BondCatalog,
+        ("/v1/bonds/archive", "GET" | "HEAD") => BondArchive,
+        ("/v1/bonds/records/{id}", "PATCH") => BondRecord,
+        ("/v1/bonds/batch", "POST") => BondBatch,
+        ("/v1/bonds/export", "GET" | "HEAD") => BondExport,
+        ("/v1/bonds/import/preview", "POST") => BondPreview,
+        ("/v1/bonds/import/confirm", "POST") => BondConfirm,
+        ("/v1/admin/bonds/catalog", "GET" | "HEAD") => AdminBond,
+        ("/v1/admin/bonds/catalog/export", "GET" | "HEAD") => BondCatalogExport,
+        ("/v1/admin/bonds/catalog/{id}", "POST") => BondAction,
+        ("/v1/achievements/catalog", "GET" | "HEAD") => AchievementCatalog,
+        ("/v1/achievements/archive", "GET" | "HEAD") => AchievementArchive,
+        ("/v1/achievements/records/{id}", "PATCH") => AchievementRecord,
+        ("/v1/achievements/batch", "POST") => AchievementBatch,
+        ("/v1/achievements/export", "GET" | "HEAD") => AchievementExport,
+        ("/v1/achievements/import/preview", "POST") => AchievementPreview,
+        ("/v1/achievements/import/confirm", "POST") => AchievementConfirm,
+        ("/v1/admin/achievement-catalogs", "GET" | "HEAD") => AdminAchievement,
+        ("/v1/admin/achievement-catalogs/export", "GET" | "HEAD") => AchievementCatalogExport,
+        ("/v1/admin/achievement-catalogs/{id}", "POST") => AchievementAction,
         ("/v1/level/catalog", "GET" | "HEAD") => Levels,
         ("/v1/level/catalog/{levelKey}", "GET" | "HEAD") => Level,
         ("/v1/admin/level-catalog", "GET" | "HEAD") => AdminLevels,
@@ -96,7 +265,7 @@ fn operation(path: &str, method: &str) -> Option<Op> {
     })
 }
 pub fn registered(path: &str) -> bool {
-    ["GET", "PUT", "POST", "DELETE"]
+    ["GET", "PUT", "POST", "DELETE", "PATCH"]
         .iter()
         .any(|m| operation(path, m).is_some())
 }
@@ -156,6 +325,23 @@ async fn handle(
             })
             .or_insert(v.into_owned());
     }
+    query.remove("@origin");
+    query.remove("@source");
+    query.remove("@editor");
+    if let Some(source) = params.get("sourceId") {
+        query.insert("@source".into(), source.clone());
+    }
+    if let Some(origin) = req
+        .headers()
+        .get("X-Calendar-Origin")
+        .and_then(|h| h.to_str().ok())
+        .filter(|x| len(x) <= 64)
+    {
+        query.insert("@origin".into(), origin.into());
+    }
+    let bond = path.as_str().contains("/bonds/");
+    let achievement = path.as_str().contains("/achievement");
+    let journal = bond || achievement || path.as_str().contains("/activity-calendar");
     let etag = op == Levels && req.method() == "GET";
     let tags = req
         .headers()
@@ -164,7 +350,8 @@ async fn handle(
         .filter_map(|v| v.to_str().ok())
         .collect::<Vec<_>>()
         .join(",");
-    let body = if matches!(req.method().as_str(), "POST" | "PUT") && op != Mark {
+    let mut file = None;
+    let body = if matches!(req.method().as_str(), "POST" | "PUT" | "PATCH") && op != Mark {
         let optional = matches!(op, Archive | Restore);
         let media = crate::strict::json_media(
             req.headers(),
@@ -181,15 +368,94 @@ async fn handle(
                     | PreviewCodes
             ),
         );
-        let Ok(bytes) = axum::body::to_bytes(req.into_body(), 16 * 1024 * 1024).await else {
+        let strict_media = crate::strict::json_media(req.headers(), false);
+        let limit = if matches!(op, ClassPreview | ClassCommit) {
+            20 * 1024 * 1024 * 6 + 4096
+        } else if matches!(op, EventPreview | EventCommit) {
+            6 * 1024 * 1024 + 4096
+        } else if matches!(op, BondAction | AchievementAction) {
+            2097152
+        } else if bond {
+            8388608 + 4096
+        } else if achievement {
+            16777216 + 4096
+        } else {
+            16777216
+        };
+        let Ok(bytes) = axum::body::to_bytes(req.into_body(), limit).await else {
+            if op == AchievementAction {
+                return failure(op, err(413, "catalog_too_large", "管理请求最多2MiB"));
+            }
+            if matches!(op, ClassPreview | ClassCommit | EventPreview | EventCommit) {
+                return failure(op, invalid("导入文件过大"));
+            }
+            if bond {
+                return failure(
+                    op,
+                    err(413, "bond_request_too_large", "羁绊请求超过大小限制"),
+                );
+            }
+            if achievement {
+                return failure(
+                    op,
+                    err(413, "achievement_import_too_large", "导入请求超过大小限制"),
+                );
+            }
             return StatusCode::PAYLOAD_TOO_LARGE.into_response();
         };
         if optional && bytes.is_empty() {
             Value::Null
-        } else if !media {
+        } else if !media || journal && !strict_media {
             return StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response();
         } else {
-            match serde_json::from_slice::<Value>(&bytes) {
+            let mut parsed =
+                if bond || matches!(op, ClassPreview | ClassCommit | EventPreview | EventCommit) {
+                    serde_json::from_slice::<crate::strict::Unique>(&bytes).map(|v| v.0)
+                } else {
+                    serde_json::from_slice::<Value>(&bytes)
+                };
+            if let Ok(v) = &mut parsed
+                && matches!(
+                    op,
+                    AchievementRecord | AchievementBatch | AchievementPreview | AchievementConfirm
+                )
+                && let Err(e) = journal::preserve_fractional_progress(
+                    &bytes,
+                    v,
+                    matches!(op, AchievementPreview | AchievementConfirm),
+                )
+            {
+                return failure(op, err(422, "achievement_invalid", s(&e.1["message"])));
+            }
+            if parsed.is_ok()
+                && matches!(
+                    op,
+                    BondPreview | BondConfirm | AchievementPreview | AchievementConfirm
+                )
+            {
+                match journal::fingerprint(&bytes, bond) {
+                    Ok(f) => file = Some(f),
+                    Err(e) => return failure(op, e),
+                }
+            }
+            match parsed {
+                Err(_) if journal && !bond && !achievement => {
+                    return failure(op, invalid("请求字段或类型不符合活动日历要求"));
+                }
+                Err(_) if journal => {
+                    return failure(
+                        op,
+                        err(
+                            400,
+                            "invalid_json",
+                            if bond {
+                                "JSON 损坏或包含重复字段"
+                            } else {
+                                "JSON 损坏"
+                            },
+                        ),
+                    );
+                }
                 Ok(v)
                     if matches!(op, CreateLevel | UpdateLevel | Archive | Restore)
                         && !v.is_object()
@@ -221,12 +487,39 @@ async fn handle(
     let c = Command {
         op,
         actor: p.map(|p| p.user_id().to_owned()).unwrap_or_default(),
-        id: params.into_values().next().unwrap_or_default(),
+        id: params
+            .get("id")
+            .cloned()
+            .or_else(|| params.into_values().next())
+            .unwrap_or_default(),
         query,
         body,
+        file,
     };
     match execute(store.as_ref(), &auth, c).await {
-        Err(e) => failure(op, e),
+        Err(mut e) => {
+            if e.1["code"] == "schema_validation_failed" && (bond || achievement) {
+                e.1["code"] = json!(if bond {
+                    "invalid_bond_request"
+                } else {
+                    "achievement_invalid"
+                });
+            }
+            if e.0 == 409 && matches!(s(&e.1["code"]), "conflict" | "duplicate") {
+                e.1["code"] = json!(if bond {
+                    "bond_conflict"
+                } else if achievement {
+                    "achievement_conflict"
+                } else if matches!(op, NewPrivate | EditPrivate | DeletePrivate) {
+                    "private_item_conflict"
+                } else if journal {
+                    "activity_calendar_version_conflict"
+                } else {
+                    return failure(op, e);
+                });
+            }
+            failure(op, e)
+        }
         Ok(v) => {
             let data = ApiResult::success(v);
             if etag {
@@ -248,7 +541,10 @@ async fn handle(
                 return (headers, [(header::CONTENT_TYPE, "application/json")], bytes)
                     .into_response();
             }
-            if matches!(op, Catalog | AdminCatalog | Purchases | Codes | AdminCodes) {
+            if bond
+                || achievement
+                || matches!(op, Catalog | AdminCatalog | Purchases | Codes | AdminCodes)
+            {
                 return ([(header::CACHE_CONTROL, "no-store")], Json(data)).into_response();
             }
             Json(data).into_response()
@@ -258,6 +554,26 @@ async fn handle(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn journal_routes() {
+        assert_eq!(
+            operation("/v1/bonds/battle/records/{id}", "PATCH"),
+            Some(BattleRecord)
+        );
+        assert_eq!(
+            operation("/v1/activity-calendar/subscriptions/summary", "GET"),
+            Some(Summary)
+        );
+        assert!(!registered("/v1/bonds/suggestions"));
+        assert!(!registered("/v1/admin/bonds"));
+        assert_eq!(
+            operation(
+                "/v1/admin/achievement-catalogs/suggestions/{id}/accept",
+                "POST"
+            ),
+            Some(AcceptAchievement)
+        );
+    }
     #[test]
     fn weak_etag() {
         assert_eq!(tag(b"abc"), "W/\"0900150983cd24fb0d6963f7d28e17f72\"");

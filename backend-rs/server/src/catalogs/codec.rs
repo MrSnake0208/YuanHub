@@ -49,6 +49,9 @@ fn encode(k: &str, v: &Value) -> Result<Bson> {
             d.into()
         }
         Value::Array(a) => Bson::Array(a.iter().map(|v| encode(k, v)).collect::<Result<_>>()?),
+        Value::String(t) if matches!(k, "completed_on" | "date" | "excluded_dates") => {
+            local_midnight(t)?.into()
+        }
         Value::String(t) if k.ends_with("_at") || (k == "end_time" && t.contains('T')) => {
             DateTime::from_millis(instant(v)?.timestamp_millis()).into()
         }
@@ -56,11 +59,20 @@ fn encode(k: &str, v: &Value) -> Result<Bson> {
             let i = n.as_i64().ok_or_else(storage)?;
             if matches!(
                 k,
-                "id" | "content_id" | "last_id" | "revision" | "version" | "total_points"
+                "id" | "content_id"
+                    | "last_id"
+                    | "revision"
+                    | "version"
+                    | "total_points"
+                    | "write_fence"
             ) {
                 i.into()
             } else {
-                i32::try_from(i).map_err(|_| storage())?.into()
+                if matches!(k, "quantity" | "target" | "at") && i32::try_from(i).is_err() {
+                    i.into()
+                } else {
+                    i32::try_from(i).map_err(|_| storage())?.into()
+                }
             }
         }
         Value::Number(n) => n.as_f64().ok_or_else(storage)?.into(),
@@ -78,6 +90,17 @@ pub(super) fn write(v: &Value, class: &str) -> Result<Document> {
         format!("com.lhs.share.hub.repository.entity.{class}"),
     );
     Ok(d)
+}
+pub(super) fn local_midnight(t: &str) -> Result<DateTime> {
+    use chrono::TimeZone;
+    let day = date(t)?.and_hms_opt(0, 0, 0).ok_or_else(storage)?;
+    Ok(DateTime::from_millis(
+        chrono::Local
+            .from_local_datetime(&day)
+            .earliest()
+            .ok_or_else(storage)?
+            .timestamp_millis(),
+    ))
 }
 fn decode(b: Bson) -> Result<Value> {
     Ok(match b {
@@ -100,7 +123,19 @@ pub(super) fn read(d: Document) -> Result<Value> {
     let mut v = json!({});
     for (key, b) in d {
         if key != "_class" {
-            v[snake(&key)] = decode(b)?
+            v[snake(&key)] = if matches!(key.as_str(), "identities" | "syncedSources")
+                && b.as_document().is_some()
+            {
+                let mut map = json!({});
+                if let Bson::Document(d) = b {
+                    for (k, x) in d {
+                        map[k] = decode(x)?
+                    }
+                }
+                map
+            } else {
+                decode(b)?
+            }
         }
     }
     Ok(v)
@@ -108,6 +143,27 @@ pub(super) fn read(d: Document) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn calendar_and_archive_dates() {
+        let d = write(
+            &json!({"id":"e","start_date":"2026-12-17","version":0}),
+            "ActivityCalendarEvent",
+        )
+        .unwrap();
+        assert_eq!(d.get_str("startDate").unwrap(), "2026-12-17");
+        let day = local_midnight("2026-12-17").unwrap();
+        let row = read(doc! {"startDate":day,"endDate":null}).unwrap();
+        assert_eq!(local_day(&row["start_date"]).unwrap(), "2026-12-17");
+        assert!(local_day(&row["end_date"]).unwrap().is_null());
+        let r = write(
+            &json!({"completed_on":"2026-12-17","progress":1.0,"revision":2}),
+            "AchievementArchive",
+        )
+        .unwrap();
+        assert_eq!(r.get_datetime("completedOn").unwrap(), &day);
+        assert_eq!(r.get_i64("revision").unwrap(), 2);
+        assert_eq!(r.get_f64("progress").unwrap(), 1.0);
+    }
     #[test]
     fn settings_and_counter() {
         let a=write(&json!({"id":"default","version":0,"exchange_rate":6.7,"updated_at":"2026-01-01T00:00:00Z"}),"LedgerCatalogSettings").unwrap();

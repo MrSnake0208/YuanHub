@@ -8,7 +8,18 @@ use mongodb::{
 use serde_json::{Value, json};
 use uuid::Uuid;
 use yuanhub_application::catalogs::{Op::*, *};
+mod archives;
 mod billing;
+mod calendar;
+mod manage;
+mod suggestions;
+use journal::*;
+const SUB: &str = "activity_calendar_subscriptions";
+const PRIVATE: &str = "activity_calendar_private_items";
+const ACH: &str = "achievement_archives";
+const BOND: &str = "bond_archives";
+const EVENTS: &str = "activity_calendar_events";
+const REWARDS: &str = "activity_calendar_rewards";
 mod codec;
 mod codes;
 mod levels;
@@ -23,10 +34,17 @@ const SETTINGS: &str = "hub_ledger_settings";
 const CODE: &str = "redeem_codes";
 const RECORD: &str = "redeem_code_records";
 pub struct Catalogs {
+    accounts: std::sync::Arc<yuanhub_application::account::Service>,
     db: Database,
     max: i64,
     public_levels: crate::cache::Cache<Vec<Value>>,
     public_ledger: crate::cache::Cache<Value>,
+}
+fn owner_filter(user: &str, account: &str) -> Document {
+    doc! {"userId":user,"accountId":account,"$expr":{"$and":[
+       {"$eq":["$userId",{"$literal":user}]},
+       {"$eq":["$accountId",{"$literal":account}]}
+    ]}}
 }
 fn mongo(e: MongoError) -> Error {
     let code = match e.kind.as_ref() {
@@ -50,14 +68,143 @@ impl Catalogs {
         auto: bool,
         max: i64,
         ttl: i64,
+        accounts: std::sync::Arc<yuanhub_application::account::Service>,
     ) -> std::result::Result<Self, &'static str> {
         let store = Self {
+            accounts,
             db,
             max,
             public_levels: crate::cache::Cache::new(ttl, 1),
             public_ledger: crate::cache::Cache::new(ttl, 1),
         };
         for (table, name, keys, unique, conditional) in [
+            (
+                "activity_calendar_suggestions",
+                "suggestion_request_unique",
+                doc! {"submitterId":1,"clientRequestId":1},
+                true,
+                true,
+            ),
+            (
+                "activity_calendar_suggestions",
+                "suggestion_mine",
+                doc! {"submitterId":1,"createdAt":-1,"_id":-1},
+                false,
+                true,
+            ),
+            (
+                "activity_calendar_suggestions",
+                "suggestion_mine_status",
+                doc! {"submitterId":1,"status":1,"createdAt":-1,"_id":-1},
+                false,
+                true,
+            ),
+            (
+                "activity_calendar_suggestions",
+                "suggestion_queue",
+                doc! {"createdAt":1,"_id":1},
+                false,
+                true,
+            ),
+            (
+                "activity_calendar_suggestions",
+                "suggestion_queue_status",
+                doc! {"status":1,"createdAt":1,"_id":1},
+                false,
+                true,
+            ),
+            (
+                "activity_calendar_suggestions",
+                "suggestion_queue_game",
+                doc! {"original.game":1,"createdAt":1,"_id":1},
+                false,
+                true,
+            ),
+            (
+                "activity_calendar_suggestions",
+                "suggestion_queue_status_game",
+                doc! {"status":1,"original.game":1,"createdAt":1,"_id":1},
+                false,
+                true,
+            ),
+            (
+                "achievement_suggestions",
+                "achievement_suggestion_request",
+                doc! {"submitterId":1,"clientRequestId":1},
+                true,
+                true,
+            ),
+            (
+                "achievement_suggestions",
+                "achievement_suggestion_mine",
+                doc! {"submitterId":1,"createdAt":-1,"_id":-1},
+                false,
+                true,
+            ),
+            (
+                "achievement_suggestions",
+                "achievement_suggestion_mine_status",
+                doc! {"submitterId":1,"status":1,"createdAt":-1,"_id":-1},
+                false,
+                true,
+            ),
+            (
+                "achievement_suggestions",
+                "achievement_suggestion_queue",
+                doc! {"createdAt":1,"_id":1},
+                false,
+                true,
+            ),
+            (
+                "achievement_suggestions",
+                "achievement_suggestion_queue_status",
+                doc! {"status":1,"createdAt":1,"_id":1},
+                false,
+                true,
+            ),
+            (
+                "achievement_suggestions",
+                "achievement_suggestion_queue_game",
+                doc! {"original.game":1,"createdAt":1,"_id":1},
+                false,
+                true,
+            ),
+            (
+                "achievement_suggestions",
+                "achievement_suggestion_queue_status_game",
+                doc! {"status":1,"original.game":1,"createdAt":1,"_id":1},
+                false,
+                true,
+            ),
+            (
+                ACH,
+                "achievement_owner",
+                doc! {"userId":1,"accountId":1},
+                true,
+                true,
+            ),
+            (
+                BOND,
+                "bond_owner",
+                doc! {"userId":1,"accountId":1},
+                true,
+                true,
+            ),
+            (
+                SUB,
+                "calendar_subscription_owner_event",
+                doc! {"userId":1,"accountId":1,"eventId":1},
+                true,
+                true,
+            ),
+            (SUB, "eventId", doc! {"eventId":1}, false, true),
+            (
+                PRIVATE,
+                "calendar_private_owner_date",
+                doc! {"userId":1,"accountId":1,"game":1,"date":1,"_id":1},
+                false,
+                true,
+            ),
             (
                 PURCHASE,
                 "ledger_purchase_owner_batch",
@@ -154,6 +301,51 @@ impl Catalogs {
             .map(read)
             .transpose()
     }
+    async fn versioned(
+        &self,
+        t: &str,
+        class: &str,
+        v: &Value,
+        mut q: Document,
+        tx: &mut ClientSession,
+    ) -> Result<()> {
+        let mut d = write(v, class)?;
+        if t == PRIVATE {
+            d.insert("endDate", local_midnight(s(&v["end_date"]))?);
+        }
+        let version = v["version"].as_i64().ok_or_else(storage)?;
+        if version == 0 {
+            self.rows(t)
+                .insert_one(d)
+                .session(tx)
+                .await
+                .map_err(mongo)?;
+        } else {
+            q.insert("_id", s(&v["id"]));
+            q.insert("version", version - 1);
+            if self
+                .rows(t)
+                .replace_one(q, d)
+                .session(tx)
+                .await
+                .map_err(mongo)?
+                .matched_count
+                != 1
+            {
+                return Err(err(409, "conflict", "版本冲突"));
+            }
+        }
+        Ok(())
+    }
+    async fn in_tx(&self, t: &str, q: Document, tx: &mut ClientSession) -> Result<Option<Value>> {
+        self.rows(t)
+            .find_one(q)
+            .session(tx)
+            .await
+            .map_err(mongo)?
+            .map(read)
+            .transpose()
+    }
     async fn begin(&self) -> Result<ClientSession> {
         let mut tx = self.db.client().start_session().await.map_err(mongo)?;
         tx.start_transaction().await.map_err(mongo)?;
@@ -166,7 +358,7 @@ impl Catalogs {
         tx: Option<&mut ClientSession>,
     ) -> Result<String> {
         let accounts = self.rows("sub_accounts");
-        let find = accounts.find_one(doc! {"userId":user,"accountId":id});
+        let find = accounts.find_one(owner_filter(user, id));
         let a = match tx {
             Some(t) => find.session(t).await,
             None => find.await,
@@ -225,6 +417,36 @@ impl Catalogs {
 impl Store for Catalogs {
     async fn execute(&self, c: Command) -> Result<Value> {
         match c.op {
+            Events | Rewards | EditRewards | CopyRewards | PreviewRewards | SaveRewards
+            | Subscriptions | Summary | Subscription | Subscribe | Completion | Progress
+            | Collect | PrivateItems | PrivateItem | NewPrivate | EditPrivate | DeletePrivate
+            | AdminEvents | NewEvent | EditEvent | ExportEvents | ClassPreview | ClassCommit
+            | EventPreview | EventCommit => self.calendar(c).await,
+            SuggestEvent
+            | MyEvents
+            | EventSuggestion
+            | EventQueue
+            | AcceptEvent
+            | RejectEvent
+            | MyAchievements
+            | SuggestAchievement
+            | SuggestOptions
+            | AchievementSuggestion
+            | AchievementQueue
+            | ReviewOptions
+            | ReviewAchievement
+            | AcceptAchievement
+            | RejectAchievement => self.suggestions(c).await,
+            BattleRecord | BattleBatch | BondCatalog | BondArchive | BondRecord | BondBatch
+            | BondExport | BondPreview | BondConfirm | AchievementCatalog | AchievementArchive
+            | AchievementRecord | AchievementBatch | AchievementExport | AchievementPreview
+            | AchievementConfirm => self.archives(c).await,
+            AdminBond
+            | BondCatalogExport
+            | BondAction
+            | AdminAchievement
+            | AchievementCatalogExport
+            | AchievementAction => self.manage(c).await,
             Levels | Level | AdminLevels | CreateLevel | UpdateLevel | Archive | Restore
             | History | PreviewImport | CommitImport | Export => self.levels(c).await,
             Codes | AdminCodes | CreateCode | UpdateCode | Enable | PreviewCodes | BatchCodes => {
@@ -261,13 +483,17 @@ impl OwnedRecords for Catalogs {
         let tables: &[&str] = match step {
             CascadeStep::Ledger => &[PLAN, PURCHASE],
             CascadeStep::Redeem => &[RECORD],
+            CascadeStep::Calendar => &[SUB, PRIVATE],
+            CascadeStep::Achievement => &[ACH],
+            CascadeStep::Bond => &[BOND],
         };
         for t in tables {
             self.rows(t)
-                .delete_many(doc! {"userId":user,"accountId":account})
+                .delete_many(owner_filter(user, account))
                 .session(&mut *tx)
                 .await
                 .map_err(mongo)?;
+            clear_previews(t, user, account);
         }
         Ok(())
     }

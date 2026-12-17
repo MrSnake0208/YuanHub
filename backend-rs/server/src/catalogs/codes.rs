@@ -1,7 +1,7 @@
 use super::*;
 use redeem::*;
 use std::collections::HashSet;
-fn day(v: &Value) -> Option<String> {
+pub(super) fn day(v: &Value) -> Option<String> {
     let d = s(v);
     if d.contains('T') {
         return instant(v)
@@ -10,13 +10,34 @@ fn day(v: &Value) -> Option<String> {
     }
     d.parse::<chrono::NaiveDate>().ok().map(|x| x.to_string())
 }
-fn title(t: &str) -> String {
+pub(super) fn title(t: &str) -> String {
     t.chars()
         .filter(|c| !c.is_whitespace() && *c != '·')
         .collect()
 }
 fn window(r: &Value) -> Option<(String, Option<String>)> {
     Some((day(&r["start_date"])?, day(&r["end_date"])))
+}
+pub(super) fn level_window(row: &Value, g: &str) -> Option<(String, Option<String>)> {
+    let items = row["calendar_schedules"]
+        .as_array()
+        .map_or(&[][..], Vec::as_slice);
+    if items.is_empty() && row["cat_one"] == "白鹄" && (row["game"] == g || row["game"] == "通用")
+    {
+        let t = s(&row["name"]).trim();
+        t.strip_suffix('月')
+            .and_then(|t| t.split_once('年'))
+            .and_then(|(y, m)| {
+                if y.len() != 4 || m.len() > 2 || y == "0000" {
+                    return None;
+                }
+                let a = chrono::NaiveDate::from_ymd_opt(y.parse().ok()?, m.parse().ok()?, 1)?;
+                let b = a.checked_add_months(chrono::Months::new(1))?;
+                Some((a.to_string(), Some(b.to_string())))
+            })
+    } else {
+        items.iter().find(|r| r["game"] == g).and_then(window)
+    }
 }
 impl Catalogs {
     async fn event_window(
@@ -52,27 +73,7 @@ impl Catalogs {
             return Ok(None);
         };
         let Some(row)=self.one(LEVEL,doc!{"levelKey":key,"status":"ACTIVE","catOne":{"$in":["活动","地宫","洞窟","家具","白鹄"]}}).await?else{return Ok(None)};
-        let items = row["calendar_schedules"]
-            .as_array()
-            .map_or(&[][..], Vec::as_slice);
-        let range = if items.is_empty()
-            && row["cat_one"] == "白鹄"
-            && (row["game"] == g || row["game"] == "通用")
-        {
-            let t = s(&row["name"]).trim();
-            t.strip_suffix('月')
-                .and_then(|t| t.split_once('年'))
-                .and_then(|(y, m)| {
-                    if y.len() != 4 || m.len() > 2 || y == "0000" {
-                        return None;
-                    }
-                    let a = chrono::NaiveDate::from_ymd_opt(y.parse().ok()?, m.parse().ok()?, 1)?;
-                    let b = a.checked_add_months(chrono::Months::new(1))?;
-                    Some((a.to_string(), Some(b.to_string())))
-                })
-        } else {
-            items.iter().find(|r| r["game"] == g).and_then(window)
-        };
+        let range = level_window(&row, g);
         if let Some((a, Some(b))) = &range {
             let name = title(s(&row["name"]));
             for r in self

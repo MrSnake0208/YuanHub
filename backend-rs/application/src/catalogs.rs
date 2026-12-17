@@ -9,6 +9,7 @@ pub struct Command {
     pub id: String,
     pub query: HashMap<String, String>,
     pub body: Value,
+    pub file: Option<journal::Fingerprint>,
 }
 impl Command {
     pub fn param(&self, k: &str) -> Option<&str> {
@@ -19,10 +20,13 @@ impl Command {
 pub trait Store: Send + Sync {
     async fn execute(&self, c: Command) -> Result<Value>;
 }
-/// Both stages share the caller's account deletion transaction.
+/// All stages share the caller's account deletion transaction.
 pub enum CascadeStep {
     Ledger,
     Redeem,
+    Calendar,
+    Achievement,
+    Bond,
 }
 #[async_trait::async_trait]
 pub trait OwnedRecords: Send + Sync {
@@ -35,8 +39,63 @@ pub trait OwnedRecords: Send + Sync {
         tx: &mut Self::Transaction,
     ) -> Result<()>;
 }
-pub async fn execute(store: &dyn Store, auth: &Authorization, c: Command) -> Result<Value> {
+pub async fn execute(store: &dyn Store, auth: &Authorization, mut c: Command) -> Result<Value> {
     let rule = match c.op {
+        Events
+        | Rewards
+        | Subscriptions
+        | Summary
+        | Subscription
+        | Subscribe
+        | Completion
+        | Progress
+        | Collect
+        | PrivateItems
+        | PrivateItem
+        | NewPrivate
+        | EditPrivate
+        | DeletePrivate
+        | SuggestEvent
+        | MyEvents
+        | EventSuggestion
+        | MyAchievements
+        | SuggestAchievement
+        | SuggestOptions
+        | AchievementSuggestion
+        | BattleRecord
+        | BattleBatch
+        | BondCatalog
+        | BondArchive
+        | BondRecord
+        | BondBatch
+        | BondExport
+        | BondPreview
+        | BondConfirm
+        | AchievementCatalog
+        | AchievementArchive
+        | AchievementRecord
+        | AchievementBatch
+        | AchievementExport
+        | AchievementPreview
+        | AchievementConfirm => None,
+        EditRewards | CopyRewards | PreviewRewards | SaveRewards => {
+            Some((Permission::Reward, "需要活动奖励维护权限"))
+        }
+        AdminEvents | NewEvent | EditEvent | ExportEvents | ClassPreview | ClassCommit
+        | EventPreview | EventCommit | EventQueue | AcceptEvent | RejectEvent => {
+            Some((Permission::Calendar, "需要活动日历维护权限"))
+        }
+        AchievementQueue
+        | ReviewOptions
+        | ReviewAchievement
+        | AcceptAchievement
+        | RejectAchievement
+        | AdminAchievement
+        | AchievementCatalogExport
+        | AchievementAction => Some((Permission::Achievement, "需要成就目录管理权限")),
+        AdminBond | BondCatalogExport | BondAction => {
+            Some((Permission::Bond, "需要羁绊目录管理权限"))
+        }
         Levels | Level | Catalog | Codes => return store.execute(c).await,
         AdminLevels | CreateLevel | UpdateLevel | Archive | Restore | History | PreviewImport
         | CommitImport | Export => {
@@ -59,7 +118,25 @@ pub async fn execute(store: &dyn Store, auth: &Authorization, c: Command) -> Res
             .await
             .map_err(|_| storage())?
     {
-        return Err(err(403, "forbidden", msg));
+        let code = match c.op {
+            AdminBond | BondCatalogExport | BondAction => "bond_catalog_forbidden",
+            AdminAchievement | AchievementCatalogExport | AchievementAction => {
+                "achievement_catalog_forbidden"
+            }
+            AchievementQueue | ReviewOptions | ReviewAchievement | AcceptAchievement
+            | RejectAchievement => "achievement_suggestion_forbidden",
+            _ => "forbidden",
+        };
+        return Err(err(403, code, msg));
+    }
+    c.query.remove("@editor");
+    if c.op == EventSuggestion
+        && auth
+            .has_permission(&c.actor, Permission::Calendar)
+            .await
+            .map_err(|_| storage())?
+    {
+        c.query.insert("@editor".into(), "1".into());
     }
     store.execute(c).await
 }
