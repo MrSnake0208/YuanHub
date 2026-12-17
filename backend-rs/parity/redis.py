@@ -119,12 +119,10 @@ class Redis:
             elif "retry-after" in delta:
                 delta.remove("retry-after")
                 replies = [(s,{**h,"retry-after":str(retries[0])},b) for s,h,b in replies]
-        if (case == "minute-limit" and diagnostic_rejection(self.media.routes["submit"],dict(case=case),replies)
+        if (route == "submit" and case in ("minute-limit", "day-limit", "quota-fault")
+                and diagnostic_rejection(self.media.routes["submit"],dict(case=case),replies)
                 and all(d in ("vary","x-content-type-options","x-frame-options","x-xss-protection") for d in delta)):
             delta = [Confirmed("b D77")]
-        if case in ("day-limit","quota-fault") and delta:
-            self.notes.append(case+" 头 "+str([(k,replies[0][1][k],replies[1][1][k]) for k in delta
-                                                if k in ("vary","x-content-type-options","x-frame-options","x-xss-protection")]))
         self.same += not delta
         self.record(route,case,delta," ".join(codes) + (" retry="+str(retries) if retries else ""))
         return replies

@@ -11,7 +11,7 @@ use rand::Rng;
 use redis::{Script, cmd};
 use sha2::{Digest, Sha256};
 use std::{sync::Arc, time::Duration};
-use tokio::sync::OnceCell;
+use tokio::sync::{OnceCell, watch};
 use yuanhub_application::{
     auth::{Failure, IdentityStore, User},
     consent::{Accounts, Binding, Error, Flow, Result, Work},
@@ -41,6 +41,7 @@ pub struct MongoAccounts {
     registration_indexes: OnceCell<()>,
     owner_index: OnceCell<()>,
     sender: Arc<Sender>,
+    deliveries: watch::Sender<()>,
     ttl: u64,
 }
 
@@ -75,6 +76,11 @@ async fn exact(identity: &MongoIdentity, email: &str) -> Result<Option<User>> {
 }
 
 impl MongoAccounts {
+    /// Wait after the HTTP server stops accepting work. Each delivery owns one receiver.
+    pub async fn drain_mail(&self) {
+        self.deliveries.closed().await;
+    }
+
     pub async fn new(identity: Arc<MongoIdentity>, db: Database, sender: Sender, ttl: u64, auto: bool)
         -> std::result::Result<Self, &'static str>
     {
@@ -97,6 +103,7 @@ impl MongoAccounts {
             if !unique { return Err("missing unique email index"); }
         }
         Ok(Self { identity, flows: db.collection(FLOWS), db, sender: Arc::new(sender), ttl,
+            deliveries: watch::Sender::new(()),
             registration_indexes: OnceCell::new(), owner_index: OnceCell::new() })
     }
 }
@@ -180,7 +187,9 @@ impl Accounts for MongoAccounts {
 
     fn deliver(&self, email: String, purpose: Purpose, registration: Option<String>) {
         let (identity, sender, ttl) = (self.identity.clone(), self.sender.clone(), self.ttl);
+        let pending = self.deliveries.subscribe();
         tokio::spawn(async move {
+            let _pending = pending;
             let send = async {
                 let exists = exact(&identity, &email).await?.is_some();
                 if (purpose == Purpose::Register) == exists { return Ok(()); }

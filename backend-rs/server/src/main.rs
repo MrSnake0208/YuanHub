@@ -69,8 +69,9 @@ async fn main() -> Result<(), &'static str> {
         config.parse("share.vcode.expire")?, config.parse("spring.data.mongodb.auto-index-creation")?).await?;
     let auth = Arc::new(Auth::new(identity, jwt, config.parse("share.jwt.expire")?,
         config.parse("share.jwt.refresh-expire")?).map_err(|_| "invalid JWT lifetime")?);
+    let users = Arc::new(accounts);
     let service = Arc::new(Service {
-        auth, policy, store: Arc::new(accounts),
+        auth, policy, store: users.clone(),
         visible: matches!(features.public.features.get("crossUserVisibility"), Some(Value::Flag(true))),
     });
     let app = Arc::new(System {
@@ -173,7 +174,7 @@ async fn main() -> Result<(), &'static str> {
     };
     let routes = yuanhub_api::router(app, service, beta, notifications, accounts, content, options)
         .map_err(|_| "invalid HTTP configuration")?;
-    runtime::run(&config, stores, routes, jobs).await
+    runtime::run(&config, stores, routes, jobs, users).await
 }
 
 async fn shutdown_signal() -> Result<(), &'static str> {

@@ -4,7 +4,7 @@ use axum::{Json, Router, extract::{Request, State}, http::{HeaderMap, StatusCode
 use mongodb::bson::doc;
 use std::{net::{Ipv4Addr, SocketAddr}, sync::Arc, time::Duration};
 use tokio::{net::TcpListener, sync::watch, task::JoinSet, time::timeout};
-use yuanhub_server::{config::Properties, store::Stores};
+use yuanhub_server::{accounts::MongoAccounts, config::Properties, store::Stores};
 
 type Result<T> = std::result::Result<T, &'static str>;
 type Health = (StatusCode, Json<serde_json::Value>);
@@ -138,7 +138,9 @@ async fn serve(listener: TcpListener, router: Router, mut stop: watch::Receiver<
         .await.map_err(|_| "HTTP server failed")
 }
 
-pub async fn run(config: &Properties, stores: Stores, mut routes: Router, jobs: Scheduler) -> Result<()> {
+pub async fn run(
+    config: &Properties, stores: Stores, mut routes: Router, jobs: Scheduler, users: Arc<MongoAccounts>,
+) -> Result<()> {
     let grace = config.shutdown_timeout()?;
     let enabled = config.scheduled()?;
     let port = config.parse::<u16>("server.port")?;
@@ -187,6 +189,8 @@ pub async fn run(config: &Properties, stores: Stores, mut routes: Router, jobs: 
             while let Some(result) = tasks.join_next().await {
                 result.map_err(|_| "runtime task failed")??;
             }
+            // In-flight HTTP handlers may enqueue mail right up to completion.
+            users.drain_mail().await;
             Ok(())
         }).await.map_err(|_| "shutdown timeout")?
     } else {

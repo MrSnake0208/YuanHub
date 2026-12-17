@@ -8,6 +8,26 @@ function existing() {
     if (!result.ok) throw Error("database list");
     return result.databases.map(d => d.name);
 }
+function seedRetention(hub, ids, userId) {
+    const createdAt = new Date("2023-01-01T00:00:00Z");
+    const ticket = {type: "FEEDBACK", reporterUserId: userId, content: "测试", createdAt, updatedAt: createdAt};
+    hub.feedback_tickets.insertMany([
+        {...ticket, _id: ids.device, status: "OPEN", clientInfo: {}, diagnostics: {}},
+        {...ticket, _id: ids.ticket, status: "RESOLVED", closedAt: new Date("2024-02-29T00:00:00Z")},
+        {...ticket, _id: "keep", status: "DISMISSED"}
+    ]);
+    hub.feedback_workflow_events.insertOne({_id: "sample", ticketId: ids.ticket});
+    hub.feedback_agent_reviews.insertOne({_id: "sample", ticketId: ids.ticket});
+    hub.feedback_supports.insertOne({_id: "sample", feedbackId: ids.ticket, userId});
+    hub.notifications.insertOne({_id: ids.notification, userId, createdAt, kind: "FEEDBACK_REPLY",
+        title: "测试", body: "测试", refType: "FEEDBACK", refId: ids.device, events: []});
+    for (const id of [ids.upload, ids.retry]) {
+        hub.hub_media.insertOne({_id: id, ownerUserId: userId, originalName: "sample.txt",
+            mime: "text/plain", size: Long(4), storagePath: id + ".txt", createdAt,
+            privateStorage: true, feedbackUpload: true, kind: "FILE",
+            ...(id === ids.retry ? {status: "retiring", deletedAt: createdAt} : {status: "ready"})});
+    }
+}
 function seed(maa, hub) {
     const time = new Date("2025-01-01T00:00:00Z");
     const author = "parity";
@@ -18,6 +38,17 @@ function seed(maa, hub) {
     if (auth) {
         maa.maa_user.insertOne({_id: "second", userName: "second", email: ["second", "example.com"].join("@"),
             password: auth.hash, status: 1, pwdUpdateTime: time, followingCount: 2, fansCount: 3});
+        if (auth.mail) {
+            for (const userName of auth.mail) maa.maa_user.insertOne({_id: userName, userName, status: 1,
+                email: [userName, "example.com"].join("@"), password: auth.hash, pwdUpdateTime: time});
+            return;
+        }
+        if (auth.rules) {
+            hub.admin_role_bindings.insertOne({_id: author, roles: ["SUPER_ADMIN"], grantedAt: time,
+                grantedBy: author, updatedAt: time, updatedBy: author, version: Long(0)});
+            seedRetention(hub, auth.rules, author);
+            return;
+        }
         if (auth.sse) {
             hub.admin_role_bindings.insertOne({_id: author, roles: ["SUPER_ADMIN"], grantedAt: time,
                 grantedBy: author, updatedAt: time, updatedBy: author, version: Long(0)});
@@ -744,6 +775,11 @@ function main() {
             }
             return businessState(action.startsWith("swap"), true, action === "cascade" || action === "swapCascade");
         }
+        case "rules":
+            if (!own.every(owned)) throw Error("ownership");
+            return businessState(false, false, false, ["panel_rule_sets", "operator_panel_rules", "star_panel_rules",
+                "hub_media", "feedback_tickets", "feedback_workflow_events", "feedback_agent_reviews",
+                "feedback_supports", "notifications"]);
         case "compare":
             if (!own.every(owned)) throw Error("ownership");
             return names("kt").map((name, i) => {

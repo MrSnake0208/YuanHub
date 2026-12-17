@@ -73,7 +73,7 @@ def check(reply, status, delta, raw=False):
 
 
 def diagnostic_rejection(route, step, replies):
-    status = {"anonymous": 401, "minute-limit": 429}.get(step["case"])
+    status = {"anonymous": 401, "minute-limit": 429, "day-limit": 429, "quota-fault": 503}.get(step["case"])
     if (route != ["POST", "/open-api/maayuan/diagnostics", "upload"] or not status
             or step.get("as", "upload") != ("public" if status == 401 else "upload")):
         return False
@@ -82,9 +82,10 @@ def diagnostic_rejection(route, step, replies):
                       "access-control-request-method", "origin"],
              "x-content-type-options": "nosniff", "x-frame-options": "DENY", "x-xss-protection": "0"}
     retry = kh["retry-after"]
+    limit = 86400 if step["case"] == "day-limit" else 60
     return (ks == rs == status and kb == rb == b'{"error":"diagnostic_request_rejected"}'
             and kh["cache-control"] == ["no-store"]
-            and (retry == "" if status == 401 else retry.isdigit() and 1 <= int(retry) <= 60)
+            and (retry == "" if status != 429 else retry.isdigit() and 1 <= int(retry) <= limit)
             and all(kh[k] == ([] if k == "vary" else "") for k in extra)
             and rh == {**kh, **extra})
 

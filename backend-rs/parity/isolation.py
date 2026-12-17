@@ -399,7 +399,7 @@ def documents(root):
     return digest
 
 
-def launch(root, side, command, run, cache, secrets_env, port):
+def launch(root, side, command, run, cache, secrets_env, port, smtp=None):
     work = root / side
     work.mkdir(exist_ok=True)
     for name in ("media", "avatar", "portraits", "xinzhi"):
@@ -428,6 +428,17 @@ def launch(root, side, command, run, cache, secrets_env, port):
     if secrets_env.get("PARITY_SUITE") in ("beta", "sse"):
         # Cross-reads must observe the exchanged BSON, including negative enrollment lookups.
         config["share.perf.beta-cache-ttl-seconds"] = 0
+    if secrets_env.get("PARITY_SUITE") == "mail":
+        if smtp is None or smtp.server_address[0] != HOST or not smtp.server_address[1]:
+            raise RuntimeError("loopback SMTP required")
+        account = {"host": HOST, "port": smtp.server_address[1], "from": "sender@example.com",
+                   "user": "", "pass": "", "ssl": False, "starttls": False}
+        env["SPRING_APPLICATION_JSON"] = json.dumps({"share": {"mails": [account]}})
+        config["debug.email.no-send"] = False
+    if secrets_env.get("PARITY_SUITE") == "rules":
+        config["share.battle-panel.enabled"] = True
+        config["share.battle-panel.rules"] = str(root/"rules/battle.json")
+        config["share.battle-panel.engine"] = str(root/"rules/absent-engine")
     if secrets_env.get("PARITY_SUITE") == "drafts":
         enabled = not secrets_env.get("PARITY_PANEL_OFF")
         config["share.battle-panel.enabled"] = enabled

@@ -3,7 +3,7 @@ use chrono::{DateTime, Utc};
 use hmac::{Hmac, KeyInit, Mac};
 use lettre::{
     Address, AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor,
-    message::header::ContentType, transport::smtp::authentication::Credentials,
+    message::{MultiPart, SinglePart}, transport::smtp::authentication::Credentials,
 };
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -37,16 +37,17 @@ fn html(code: &str) -> String {
     let template = include_str!("../../../backend/src/main/resources/static/templates/ftlh/mail-includeHtml.ftlh");
     let body = include_str!("../../../backend/src/main/resources/static/templates/ftlh/mail-vCode.ftlh");
     let content = body.replace("${obj}", code);
-    template.split_inclusive('\n').map(|line|
-        if line.trim() == r#"<#include "${content}">"# { content.as_str() } else { line }).collect()
+    // FreeMarker preserves the indentation preceding this include.
+    template.replace(concat!(r#"<#include "${content}">"#, "\n"), &content)
 }
 
 impl Smtp {
     async fn send(&self, email: &str, code: &str) -> Result<()> {
         let message = Message::builder().from(self.from.parse().map_err(|_| FAILED)?)
             .to(email.parse::<Address>().map_err(|_| FAILED)?.into())
-            .subject("Share Backend 验证码").header(ContentType::TEXT_HTML)
-            .body(html(code)).map_err(|_| FAILED)?;
+            .subject("Share Backend 验证码").message_id(None)
+            .multipart(MultiPart::mixed().singlepart(SinglePart::html(html(code))))
+            .map_err(|_| FAILED)?;
         type Client = AsyncSmtpTransport<Tokio1Executor>;
         let mut transport = if self.ssl {
             Client::relay(&self.host).map_err(|_| FAILED)?
@@ -98,9 +99,9 @@ fn payload(from: &str, email: &str, purpose: Purpose, code: &str, register: i64,
         Purpose::Reset => (reset, "YuanHub 找回密码验证码"),
     };
     json!({
-        "FromEmailAddress": from, "Destination": [email], "Subject": subject,
-        "TriggerType": 1, "Unsubscribe": "0",
+        "FromEmailAddress": from, "Subject": subject, "Destination": [email],
         "Template": { "TemplateID": template, "TemplateData": json!({"code": code}).to_string() },
+        "Unsubscribe": "0", "TriggerType": 1,
     }).to_string()
 }
 
@@ -124,15 +125,18 @@ impl Ses {
         Ok(Self { client, from, region: region.into(), id: id.into(), key: key.into(), register, reset })
     }
 
-    async fn send(&self, email: &str, purpose: Purpose, code: &str) -> Result<()> {
+    fn request(&self, email: &str, purpose: Purpose, code: &str, now: DateTime<Utc>) -> reqwest::RequestBuilder {
         let body = payload(&self.from, email, purpose, code, self.register, self.reset);
-        let now = Utc::now();
-        let response = self.client.post(format!("https://{HOST}/"))
+        self.client.post(format!("https://{HOST}/"))
             .header("Authorization", authorization(&self.id, &self.key, now, &body, SES_JSON))
             .header("Content-Type", SES_JSON).header("X-TC-Action", "SendEmail")
             .header("X-TC-Version", "2020-10-02").header("X-TC-Region", &self.region)
             .header("X-TC-Timestamp", now.timestamp().to_string())
-            .body(body).send().await.map_err(|_| FAILED)?;
+            .body(body)
+    }
+
+    async fn send(&self, email: &str, purpose: Purpose, code: &str) -> Result<()> {
+        let response = self.request(email, purpose, code, Utc::now()).send().await.map_err(|_| FAILED)?;
         if response.status() != 200 { return Err(FAILED); }
         let data: Value = response.json().await.map_err(|_| FAILED)?;
         let response = &data["Response"];
@@ -181,6 +185,10 @@ impl Sender {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../../parity/mail.rs"]
+mod parity;
 
 #[cfg(test)]
 mod tests {

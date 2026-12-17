@@ -1,0 +1,22 @@
+{
+  "fixture": "rules",
+  "routes": {
+    "login": ["POST", "/user/login"],
+    "catalog": ["GET", "/v1/operator/panel/battle/catalog"],
+    "preview": ["POST", "/v1/operator/panel/battle/preview"]
+  },
+  "panel": [
+    ["catalog", 503, null],
+    ["preview", 503, {"members":[{"id":7}]}],
+    ["preview", 422, {"members":[]}]
+  ],
+  "version": "0123456789abcdef01234567",
+  "game": "如鸢",
+  "retire": {
+    "device": "device",
+    "notification": "notice",
+    "upload": "med_0000000000000001",
+    "retry": "med_0000000000000002",
+    "ticket": "ticket"
+  }
+}

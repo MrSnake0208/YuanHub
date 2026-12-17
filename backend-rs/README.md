@@ -53,7 +53,7 @@
 - 设置 YUANHUB_DOCUMENTS_SHA256 后，启动时读取工作目录下的 `shared/documents/<摘要>.json`。受控实例必须设置。摘要、包结构或当前生效版本无效时拒绝启动。非受控实例省略该变量可使用旧注册流程。
 - 文档元数据 JSON 与账号选择签名使用 Jackson 字节写出规则，补充平面字符编码为大写 UTF-16 代理对转义。文档正文的 SHA-256 仍按未转义的 UTF-8 计算。注册条件不满足时也返回 `Cache-Control: private, no-store`。
 - 启用后，先通过 /user/registration/start 和 /display 获取回执，发送验证码和提交注册时携带 confirmation。注册与选择写入要求主库支持事务。默认建立 maa_user 的用户名索引和邮箱唯一索引，关闭自动建索引时仍要求已有完整邮箱唯一索引。/user/info 和 /user/search 受 crossUserVisibility 限制。
-- share.vcode.expire 默认 600 秒。debug.email.no-send 为 true 时仍签发验证码，跳过外部投递。启用投递后 SHARE_EMAIL_PROVIDER 默认 smtp，按 share.mails 顺序轮询，复用 Kotlin 的两份邮件模板。tencent-ses 使用 SHARE_SES_REGION、SHARE_SES_SECRET_ID、SHARE_SES_SECRET_KEY、SHARE_SES_FROM_ADDRESS、SHARE_SES_FROM_NAME、SHARE_SES_REGISTER_TEMPLATE_ID 和 SHARE_SES_RESET_PASSWORD_TEMPLATE_ID。两个模板编号必须为不同正数。异步投递失败不切换供应商，不记录地址、验证码和上游正文。
+- share.vcode.expire 默认 600 秒。debug.email.no-send 为 true 时仍签发验证码，跳过外部投递。启用投递后 SHARE_EMAIL_PROVIDER 默认 smtp，按 share.mails 顺序轮询，复用 Kotlin 的两份邮件模板。tencent-ses 使用 SHARE_SES_REGION、SHARE_SES_SECRET_ID、SHARE_SES_SECRET_KEY、SHARE_SES_FROM_ADDRESS、SHARE_SES_FROM_NAME、SHARE_SES_REGISTER_TEMPLATE_ID 和 SHARE_SES_RESET_PASSWORD_TEMPLATE_ID。两个模板编号必须为不同正数。异步投递失败不切换供应商，不记录地址、验证码和上游正文。优雅停机时，已受理请求和未结束的验证码投递共用 spring.lifecycle.timeout-per-shutdown-phase 的时限，默认 30 秒。超时仍可能中断投递。
 
 ## 管理权限与内测
 
@@ -103,6 +103,10 @@
 绑定边界用 `python3 -B parity/run.py edges`。用合成登录、注册和发布草稿请求逐字节比对别名、分块、上限、递归、标量、数字和 UTF-16 长度边界，保留错误响应与限流命令差异。
 
 内测写入用 `python3 -B parity/run.py beta`。只在隔离进程启用本地活动并将 Beta 缓存时长设为零。核对末名额、取消重排、通知与重置回滚。开放授权用 `python3 -B parity/run.py openapi`，显式开启 dataSync、syncDownload，核对缩权、撤销、匹配重建、单向上传占位和跨端重试。两组均按写入检查点交换限定集合，回读后换回，发信与调度保持关闭。
+
+邮件用 `python3 -B parity/run.py mail`。只有本套件开启 SMTP，两个独立的回环监听端口只接收合成邮件。核对 MIME、模板、失败重试、退出排空和超时。SES 使用 bootJar 的应用拦截器与 Rust 的离线请求构造，核对两种模板及 TC3，不访问外部服务。
+
+规则用 `python3 -B parity/run.py rules`，另加 `--missing` 检查规则文件缺失。两种情况都不配置引擎。文件存在时使用 bootJar 中的临时 JSON 副本，只验证路径检查。此模式还以独立合成规则包和临时私有卷运行两端的面板规则与反馈保留命令，只操作本轮随机库。
 
 Redis 用 `python3 -B parity/run.py redis`。需要 htpasswd 和 Cargo 离线依赖。以 HEAD 的四份 Lua 核对 bootJar、Rust 编译常量及代理实际调用。只用选中的两个空库和本轮前缀，禁用发信及 COS。启用原生调度，等待两轮 60 秒版本统计刷写。代理只对本轮命令模拟脚本未命中、失败和延迟，最后关闭本轮监听端口验证断线与拒连。报告保留状态、重试秒数、计数及 TTL，省略验证码。分享查看与撤销的限流存储故障均返回 HTTP 503 和带 UTF-8 声明的 JSON。
 

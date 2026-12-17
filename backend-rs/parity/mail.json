@@ -1,0 +1,13 @@
+{
+  "fixture": "mail",
+  "routes": {
+    "login": ["POST", "/user/login"],
+    "issue": ["POST", "/user/password/reset_request"]
+  },
+  "smtp": {"success": 250, "temporary": 451, "permanent": 550, "disconnect": 0},
+  "retryObservationSeconds": 3,
+  "intervalToleranceMs": 250,
+  "graceSeconds": 30,
+  "releaseAfterSeconds": 1,
+  "ses": ["REGISTER", "RESET_PASSWORD"]
+}
