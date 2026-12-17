@@ -62,6 +62,26 @@ pub fn routes<S: Clone + Send + Sync + 'static>(app: App) -> Router<S> {
         .route("/v1/inventory/acquired-summary", endpoint!(get, ByDay))
         .route("/v1/inventory/export", endpoint!(get, Export))
         .route(
+            "/v1/inventory/mailbox-reserve",
+            endpoint!(get, MailCurrent).merge(endpoint!(put, MailSave)),
+        )
+        .route(
+            "/v1/inventory/mailbox-reserve/history",
+            endpoint!(get, MailHistory),
+        )
+        .route(
+            "/v1/inventory/mailbox-reserve/daily-status",
+            endpoint!(get, MailDaily),
+        )
+        .route(
+            "/v1/inventory/mailbox-reserve/sync",
+            endpoint!(post, MailSync),
+        )
+        .route(
+            "/v1/inventory/mailbox-reserve/claim",
+            endpoint!(post, MailClaim),
+        )
+        .route(
             "/v1/inventory/draw-resources",
             endpoint!(get, DrawContext).merge(endpoint!(post, Draw)),
         )
@@ -159,6 +179,9 @@ async fn handle(
     if items.len() == 1 {
         items = items[0].split(',').map(|s| s.trim().to_owned()).collect()
     }
+    if op.mailbox() && !query.contains_key("account_id") {
+        return Err(schema("Missing query parameter: account_id"));
+    }
     let mut file = None;
     let body = match op {
         Create | Update => {
@@ -180,8 +203,11 @@ async fn handle(
                 .map(|p| p.bytes.to_vec());
             parse(&item.bytes)?
         }
-        Import | Preview | Annotate | Correct | Draw => {
-            if !strict::json_media(req.headers(), matches!(op, Draw | Correct)) {
+        Import | Preview | Annotate | Correct | Draw | MailSave | MailClaim => {
+            if !strict::json_media(
+                req.headers(),
+                matches!(op, Draw | Correct | MailSave | MailClaim),
+            ) {
                 return Err(err(
                     415,
                     "unsupported_media_type",
@@ -221,7 +247,7 @@ async fn handle(
         ));
     }
     let mut response = Json(ApiResult::success(result)).into_response();
-    if matches!(op, Draw | DrawContext) {
+    if op.mailbox() || matches!(op, Draw | DrawContext) {
         response.headers_mut().insert(
             header::CACHE_CONTROL,
             header::HeaderValue::from_static("no-store"),

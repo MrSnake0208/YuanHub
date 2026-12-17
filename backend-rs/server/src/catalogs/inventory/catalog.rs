@@ -78,9 +78,28 @@ impl Operators for Catalogs {
 }
 impl Catalogs {
     pub(super) async fn ensure_items(&self) -> Result<&(String, IndexMap<String, String>)> {
-        self.items.seed.get_or_try_init(|| self.seed_items()).await
+        self.items
+            .seed
+            .get_or_try_init(|| self.seed_items(None))
+            .await
     }
-    async fn seed_items(&self) -> Result<(String, IndexMap<String, String>)> {
+    pub(super) async fn seed_for_claim(
+        &self,
+        tx: &mut Tx,
+    ) -> Result<Option<(String, IndexMap<String, String>)>> {
+        if self.items.seed.initialized() {
+            return Ok(None);
+        }
+        self.seed_items(Some(tx)).await.map(Some)
+    }
+    pub(super) fn claim_seed_committed(&self, seed: (String, IndexMap<String, String>)) {
+        let _ = self.items.seed.set(seed);
+        self.items.cache.invalidate(None);
+    }
+    async fn seed_items(
+        &self,
+        mut tx: Option<&mut Tx>,
+    ) -> Result<(String, IndexMap<String, String>)> {
         let list: Vec<Value> = serde_json::from_str(include_str!(
             "../../../../../backend/src/main/resources/inventory/items.json"
         ))
@@ -116,12 +135,13 @@ impl Catalogs {
         }
         for d in rows {
             let q = doc! {"entityType":"item","entityId":text(&d,"entityId")?};
-            if let Err(e) = self
-                .rows(ITEMS)
+            let items = self.rows(ITEMS);
+            let update = items
                 .update_one(q.clone(), doc! {"$setOnInsert":d})
-                .upsert(true)
-                .await
-            {
+                .upsert(true);
+            if let Some(session) = tx.as_deref_mut() {
+                update.session(session).await.map_err(failure)?;
+            } else if let Err(e) = update.await {
                 let e = failure(e);
                 if e.code != "duplicate"
                     || self
@@ -135,7 +155,9 @@ impl Catalogs {
                 }
             }
         }
-        self.items.cache.invalidate(None);
+        if tx.is_none() {
+            self.items.cache.invalidate(None);
+        }
         Ok((version, categories))
     }
     async fn item_rows(&self) -> Result<Vec<Document>> {

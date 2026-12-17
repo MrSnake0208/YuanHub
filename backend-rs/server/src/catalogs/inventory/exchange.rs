@@ -22,7 +22,29 @@ struct Prepared<'a> {
     existing: bool,
     ignored: HashSet<String>,
 }
+pub(super) enum Change {
+    Inventory(String),
+    Mailbox(String, i64),
+}
 impl Catalogs {
+    pub(super) async fn publish_changes(&self, u: &str, events: Vec<Change>) {
+        for event in events {
+            match event {
+                Change::Inventory(a) => self.changed(u, &a, "inventory_changed").await,
+                Change::Mailbox(a, version) => {
+                    self.accounts
+                        .publish(
+                            u,
+                            &a,
+                            "mailbox_changed",
+                            &Uuid::new_v4().to_string(),
+                            json!({"version":version,"account_id":a}),
+                        )
+                        .await
+                }
+            }
+        }
+    }
     pub(super) async fn inventory_exchange(
         &self,
         u: &str,
@@ -121,8 +143,25 @@ impl Catalogs {
         games: &BTreeMap<String, String>,
     ) -> Result<Value> {
         let mut tx = self.begin().await.map_err(discard)?;
+        let mut events = vec![];
+        let result = self
+            .import_in_session(u, batch, mode, games, &mut tx, &mut events)
+            .await?;
+        tx.commit_transaction().await.map_err(failure)?;
+        self.publish_changes(u, events).await;
+        Ok(result)
+    }
+    pub(super) async fn import_in_session(
+        &self,
+        u: &str,
+        batch: &Exchange,
+        mode: Mode,
+        games: &BTreeMap<String, String>,
+        tx: &mut Tx,
+        events: &mut Vec<Change>,
+    ) -> Result<Value> {
         for (a, g) in games {
-            if &self.game(u, a, Some(&mut tx)).await? != g {
+            if &self.game(u, a, Some(tx)).await? != g {
                 return Err(if mode == Mode::Import {
                     busy()
                 } else {
@@ -143,7 +182,7 @@ impl Catalogs {
                 let old = self
                     .rows(LOG)
                     .find_one(scoped(u, &r.account_id, doc! {"recordId":&r.record_id}))
-                    .session(&mut tx)
+                    .session(&mut *tx)
                     .await
                     .map_err(failure)?;
                 if let Some(d) = &old {
@@ -161,7 +200,7 @@ impl Catalogs {
                             ))
                         };
                         if r.entity_type == "agent" {
-                            let agent = self.agent(&e.id, &mut tx).await?.ok_or_else(unknown)?;
+                            let agent = self.agent(&e.id, tx).await?.ok_or_else(unknown)?;
                             if !agent.supports(game) {
                                 if r.record_type != SNAPSHOT || e.count != 0 {
                                     return Err(at(err(
@@ -180,7 +219,7 @@ impl Catalogs {
                             .rows(ITEMS)
                             .find_one(doc! {"entityType":"item","entityId":&e.id})
                             .projection(doc! {"_id":1})
-                            .session(&mut tx)
+                            .session(&mut *tx)
                             .await
                             .map_err(failure)?
                             .is_none()
@@ -199,15 +238,13 @@ impl Catalogs {
             });
         }
         if mode == Mode::Preview {
-            let rev = self
-                .revision(u, &batch.records[0].account_id, &mut tx)
-                .await?;
+            let rev = self.revision(u, &batch.records[0].account_id, tx).await?;
             let mut entries = vec![];
             let mut can = true;
             for p in prepared {
                 let r = p.record;
                 let s = self
-                    .load_stock(u, &r.account_id, &r.entity_type, &mut tx)
+                    .load_stock(u, &r.account_id, &r.entity_type, tx)
                     .await?;
                 for e in &r.entries {
                     let baseline = s.baseline(&r.entity_type, &e.id);
@@ -216,7 +253,6 @@ impl Catalogs {
                     entries.push(json!({"record_id":r.record_id,"entity_type":r.entity_type,"id":e.id,"baseline_at":baseline,"effective_at":r.effective_at,"history_only":covered}));
                 }
             }
-            tx.commit_transaction().await.map_err(failure)?;
             return Ok(
                 json!({"expected_inventory_revision":rev,"entries":entries,"can_confirm":can}),
             );
@@ -226,11 +262,11 @@ impl Catalogs {
         for p in prepared.iter().filter(|p| !p.duplicate) {
             let a = p.record.account_id.as_str();
             if (p.record.entity_type == "agent" || mode != Mode::Import) && fenced.insert(a) {
-                self.fence(&owner_filter(u, a), &games[a], &mut tx)
+                self.fence(&owner_filter(u, a), &games[a], tx)
                     .await
                     .map_err(|e| if e.0 == 409 { busy() } else { storage() })?;
                 if let Mode::Annotate(expected) = mode {
-                    self.bump(u, a, Some(expected), &mut tx).await?;
+                    self.bump(u, a, Some(expected), tx).await?;
                 }
             }
         }
@@ -247,23 +283,20 @@ impl Catalogs {
             let r = p.record;
             let a = r.account_id.as_str();
             accepted.insert(a);
-            if r.record_type == REWARD
-                && r.record_id
-                    .starts_with("yuanhub:daily-whitecoin:monthly-card:")
-            {
-                self.consume_daily(u, r, &mut tx).await?;
+            if let Some(version) = self.consume_daily(u, r, tx).await? {
+                events.push(Change::Mailbox(a.into(), version));
             }
-            let mut s = self.load_stock(u, a, &r.entity_type, &mut tx).await?;
+            let mut s = self.load_stock(u, a, &r.entity_type, tx).await?;
             let received = now();
             let effect = s.apply(r, &p.ignored, mode != Mode::Import, received)?;
             self.rows(LOG)
                 .insert_one(record_doc(u, r, &batch.producer, effect, received))
-                .session(&mut tx)
+                .session(&mut *tx)
                 .await
                 .map_err(failure)?;
             match effect {
                 APPLIED => {
-                    self.save_stock(u, a, &r.entity_type, &s, &mut tx).await?;
+                    self.save_stock(u, a, &r.entity_type, &s, tx).await?;
                     changed.insert(a);
                 }
                 HISTORY => history += 1,
@@ -272,11 +305,10 @@ impl Catalogs {
             }
         }
         for a in changed {
-            self.bump(u, a, None, &mut tx).await?;
+            self.bump(u, a, None, tx).await?;
         }
-        tx.commit_transaction().await.map_err(failure)?;
         for a in accepted {
-            self.changed(u, a, "inventory_changed").await;
+            events.push(Change::Inventory(a.into()));
         }
         Ok(receipt(
             batch.records.len() - duplicates,

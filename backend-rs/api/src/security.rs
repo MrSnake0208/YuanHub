@@ -151,6 +151,9 @@ fn business_allowed(route: &str) -> bool {
         | "/v1/inventory/records/{recordId}/entries/{entryId}" | "/v1/inventory/agent-favorites"
         | "/v1/inventory/agent-favorites/{agentId}" | "/v1/inventory/acquired" | "/v1/inventory/acquired-summary"
         | "/v1/inventory/export" | "/v1/inventory/draw-resources" | "/v1/inventory/catalog"
+        | "/v1/inventory/mailbox-reserve" | "/v1/inventory/mailbox-reserve/history"
+        | "/v1/inventory/mailbox-reserve/sync" | "/v1/inventory/mailbox-reserve/daily-status"
+        | "/v1/inventory/mailbox-reserve/claim"
         | "/v1/inventory/catalog/icons/{id}/{image}" | "/v1/admin/item-catalog" | "/v1/admin/item-catalog/{id}") { return true; }
     if crate::catalogs::registered(route) { return true; }
     matches!(route,

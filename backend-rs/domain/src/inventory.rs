@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 pub mod draw;
+pub mod mailbox;
 pub type Time = DateTime<Utc>;
 pub type Result<T> = std::result::Result<T, Error>;
 pub const MAX: i64 = i32::MAX as i64;

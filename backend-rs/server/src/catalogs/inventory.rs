@@ -12,6 +12,7 @@ use yuanhub_application::inventory::{Op::*, *};
 mod catalog;
 mod exchange;
 mod history;
+mod mail;
 mod reports;
 mod resources;
 mod rows;
@@ -23,6 +24,9 @@ const TRASH: &str = "inventory_deleted_records";
 const FAV: &str = "inventory_agent_favorites";
 pub(super) const REV: &str = "inventory_revision";
 const ITEMS: &str = "entity_catalog";
+const MAIL_HISTORY: &str = "mailbox_reserve_history";
+const DELIVERIES: &str = "mailbox_deliveries";
+pub(super) const MAIL_OWNED: &[&str] = &[MAIL_HISTORY, DELIVERIES];
 pub(super) const OWNED: &[&str] = &[STOCK, LOG, TRASH, FAV];
 fn failure(e: MongoError) -> Error {
     if e.contains_label("UnknownTransactionCommitResult") {
@@ -78,6 +82,7 @@ impl Store for Catalogs {
             Export => self.inventory_export(&c).await,
             Delete | Restore | Correct | Undo => self.edit_history(&c).await,
             Draw | DrawContext => self.resources(&c).await,
+            op if op.mailbox() => self.mailbox(&c).await,
             _ => {
                 let a = c.account()?;
                 self.game(&c.user, a, None).await?;
@@ -103,8 +108,13 @@ impl Store for Catalogs {
 #[async_trait::async_trait]
 impl LinkedWrites for Catalogs {
     type Tx = Tx;
-    async fn consume_daily(&self, _: &str, _: &Record, _: &mut Tx) -> Result<()> {
-        Err(unavailable())
+    async fn consume_daily(&self, user: &str, record: &Record, tx: &mut Tx) -> Result<Option<i64>> {
+        let Some(day) = mailbox::monthly_day(record)? else {
+            return Ok(None);
+        };
+        mail::Mailbox::new(self, user, &record.account_id, tx)
+            .consume(record, day)
+            .await
     }
     async fn operator(&self, _: &str, _: &str, _: &mut Tx) -> Result<()> {
         Err(unavailable())

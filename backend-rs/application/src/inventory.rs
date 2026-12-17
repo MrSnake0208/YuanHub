@@ -27,6 +27,21 @@ pub enum Op {
     Update,
     DrawContext,
     Draw,
+    MailCurrent,
+    MailHistory,
+    MailDaily,
+    MailSave,
+    MailSync,
+    MailClaim,
+}
+impl Op {
+    pub fn mailbox(self) -> bool {
+        use Op::*;
+        matches!(
+            self,
+            MailCurrent | MailHistory | MailDaily | MailSave | MailSync | MailClaim
+        )
+    }
 }
 pub struct Command {
     pub op: Op,
@@ -132,7 +147,13 @@ pub trait Operators: Send + Sync {
 #[async_trait::async_trait]
 pub trait LinkedWrites: Send + Sync {
     type Tx: Send;
-    async fn consume_daily(&self, user: &str, record: &Record, tx: &mut Self::Tx) -> Result<()>;
+    /// Publish the returned mailbox version only after the importing transaction commits.
+    async fn consume_daily(
+        &self,
+        user: &str,
+        record: &Record,
+        tx: &mut Self::Tx,
+    ) -> Result<Option<i64>>;
     async fn operator(&self, user: &str, account: &str, tx: &mut Self::Tx) -> Result<()>;
     async fn star(&self, user: &str, account: &str, tx: &mut Self::Tx) -> Result<()>;
 }

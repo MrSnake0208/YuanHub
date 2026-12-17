@@ -165,6 +165,24 @@ impl Catalogs {
     pub(in crate::catalogs) async fn inventory_indexes(&self) -> Result<()> {
         for (table, name, keys, unique) in [
             (
+                DELIVERIES,
+                "idx_mail_delivery_day",
+                doc! {"userId":1,"accountId":1,"type":1,"day":1},
+                true,
+            ),
+            (
+                MAIL_HISTORY,
+                "idx_mailbox_history_version",
+                doc! {"userId":1,"accountId":1,"version":1},
+                true,
+            ),
+            (
+                MAIL_HISTORY,
+                "idx_mailbox_history_time",
+                doc! {"userId":1,"accountId":1,"effectiveAt":1,"version":1},
+                false,
+            ),
+            (
                 STOCK,
                 "idx_user_account_entity",
                 doc! {"userId":1,"accountId":1,"entityType":1},

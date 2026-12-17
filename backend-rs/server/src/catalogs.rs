@@ -489,6 +489,7 @@ impl OwnedRecords for Catalogs {
         tx: &mut ClientSession,
     ) -> Result<()> {
         let tables: &[&str] = match step {
+            CascadeStep::Mailbox => inventory::MAIL_OWNED,
             CascadeStep::Inventory => inventory::OWNED,
             CascadeStep::InventoryRevision => &[inventory::REV],
             CascadeStep::Stronghold => &[STRONGHOLD],
