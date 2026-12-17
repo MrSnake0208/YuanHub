@@ -555,8 +555,12 @@ pub(crate) async fn intercept(State(chain): State<Security>, mut req: Request, n
     if recruitment_head {
         headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
     }
-    if no_store && (route != "/v1/accounts/{accountId}/events" || !headers.contains_key(header::CACHE_CONTROL)) {
-        headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    if no_store {
+        // BetaAccessInterceptor sets no-store before the SSE controller adds its proxy directives.
+        let previous = headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+        if route == "/v1/accounts/{accountId}/events" && let Some(value) = previous && value != "no-store" {
+            headers.append(header::CACHE_CONTROL, value);
+        }
     }
     if private {
         if matches!(route, "/user/registration/result" | "/user/choices/decisions" | "/user/register") {

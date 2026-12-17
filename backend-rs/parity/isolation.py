@@ -246,7 +246,9 @@ def launch(root, side, command, run, cache, secrets_env, port):
         "share.media.cos.contribution-direct-upload": False, "share.scheduling.enabled": False,
         "share.battle-panel.enabled": False, "share.info.public-base-url": "http://localhost",
     }
-    if secrets_env.get("PARITY_SUITE") == "beta":
+    if secrets_env.get("PARITY_SUITE") == "sse":
+        config["share.scheduling.enabled"] = True
+    if secrets_env.get("PARITY_SUITE") in ("beta", "sse"):
         # Cross-reads must observe the exchanged BSON, including negative enrollment lookups.
         config["share.perf.beta-cache-ttl-seconds"] = 0
     if secrets_env.get("PARITY_SUITE") == "drafts":

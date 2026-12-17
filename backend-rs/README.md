@@ -70,7 +70,7 @@
 ## 子账号与分享
 
 - /v1/accounts 使用登录主体和 Beta 权限。支持列表、创建、改名、面板和记账偏好、今日统计。切换游戏先 POST game-check，再携带返回的版本作为 If-Match 请求 PATCH game。有分享时先撤销，再重新预判。DELETE /v1/accounts/{accountId} 在同一 Hub 事务清档、撤销该档案的普通连接并退休旧分享码，提交成功后发布 account_deleted。用户级匹配连接保留。
-- GET /v1/accounts/{accountId}/events 只订阅本人当前档案，每 15 秒心跳，无历史重放。每人每档案 8 条连接，进程总计 4096 条，每个档案缓冲 64 帧，超限返回 429，落后时断开。
+- GET /v1/accounts/{accountId}/events 只订阅本人当前档案，每 15 秒心跳，无历史重放。保留 Beta 的 `Cache-Control: no-store` 和流的 `Cache-Control: no-cache, no-transform`，同时发送 `X-Accel-Buffering: no`。每人每档案 8 条连接，账号流进程总计 4096 条，每个档案缓冲 64 帧，超限返回 429，落后时断开。
 - /v1/accounts/share/v2 使用 account_id 和带双引号的 If-Match。/user/share-revocation 下的 verify、prepare、confirm、receipt 可在选择受限或 Beta 关闭时凭当前会话撤销。密探公开视图、标签和星石公开视图已接。签名绑定 share.info.public-base-url、share.info.domain、签名配置和功能版本，整体替换前须与原站核对。
 - prod、受控实例或存在 YUANHUB_JAR 或 YUANHUB_BINARY 时，复用工作目录 shared/state 下的 share-content-epoch、share-content.sha256 和 share-content.lock。共享锁采用 POSIX 记录锁。状态失效、封锁或模式不符时禁止扩权。启动时建同游戏名称唯一索引，保留旧索引待单独核验。首次保存重验记录时建过期和会话绑定索引。
 
@@ -103,6 +103,8 @@
 绑定边界用 `python3 -B parity/run.py edges`。用合成登录、注册和发布草稿请求逐字节比对别名、分块、上限、递归、标量、数字和 UTF-16 长度边界，保留错误响应与限流命令差异。
 
 内测写入用 `python3 -B parity/run.py beta`。只在隔离进程启用本地活动并将 Beta 缓存时长设为零。核对末名额、取消重排、通知与重置回滚。开放授权用 `python3 -B parity/run.py openapi`，显式开启 dataSync、syncDownload，核对缩权、撤销、匹配重建、单向上传占位和跨端重试。两组均按写入检查点交换限定集合，回读后换回，发信与调度保持关闭。
+
+SSE 用 `python3 -B parity/run.py sse`。仅此套件在两端隔离进程开启原生调度，使用合成内测活动，Beta 缓存时长设为零。保留 15 秒心跳和 300 秒通知流轮换。两类流分端、分轮建立最多 4097 个本机连接，需要足够的文件描述符和临时端口。报告旁的 `<runid>.sse.jsonl` 记录合成流的响应头、帧原文、相对秒数和结束原因，不含请求凭据。容量检查只读取首帧。
 
 ## 验证边界
 

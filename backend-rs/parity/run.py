@@ -26,6 +26,7 @@ from beta import Beta
 from openapi import OpenApi
 from edges import Edges
 from signatures import Signatures
+from sse import Sse
 
 
 def reserve():
@@ -103,7 +104,9 @@ def main(root, name, legacy=False, panel_off=False):
     summary, rows, caches, children = [], [], [], {}
     auth = Auth(env["SHARE_JWT_SECRET"]) if name != "public" else None
     business = None
-    if name == "signatures":
+    if name == "sse":
+        business = Sse(auth, env, suite, run, check_interrupt)
+    elif name == "signatures":
         business = Signatures(auth, env, suite, root, commands[0])
     elif name == "edges":
         business = Edges(auth, env, suite)
@@ -220,7 +223,7 @@ def main(root, name, legacy=False, panel_off=False):
             summary.append("删除 " + ", ".join(mongo(root, run, "drop")))
         except Exception:
             errors.append("Mongo 清理失败")
-        if name in ("media", "account", "ledger", "inventory", "operator", "recruitment", "drafts", "beta", "openapi", "edges", "signatures"):
+        if name in ("media", "account", "ledger", "inventory", "operator", "recruitment", "drafts", "beta", "openapi", "edges", "signatures", "sse"):
             import shutil
             for side in ("kt", "rs"):
                 volume = root / side / "data"
@@ -230,7 +233,7 @@ def main(root, name, legacy=False, panel_off=False):
                     errors.append(side + " 本地卷未清理")
                 else:
                     summary.append(side + " 临时数据卷已复查不存在。")
-        report(run, summary + errors, rows, complete, auth, name == "signatures")
+        report(run, summary + errors, rows, complete, auth, name in ("signatures", "sse"))
         if errors:
             raise RuntimeError(errors)
     return int(any(not isinstance(diff, Confirmed) for row in rows for diff in row[-1]))
@@ -254,7 +257,7 @@ if __name__ == "__main__":
     for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(sig, interrupt)
     parser = argparse.ArgumentParser()
-    parser.add_argument("suite", choices=["public", "auth", "content", "account", "media", "ledger", "inventory", "operator", "recruitment", "drafts", "beta", "openapi", "edges", "signatures"], default="public", nargs="?")
+    parser.add_argument("suite", choices=["public", "auth", "content", "account", "media", "ledger", "inventory", "operator", "recruitment", "drafts", "beta", "openapi", "edges", "signatures", "sse"], default="public", nargs="?")
     parser.add_argument("--panel-off", action="store_true", help="drafts 关闭面板路由及自动索引")
     parser.add_argument("--legacy", action="store_true", help="recruitment 旧追加和撤销模式")
     args = parser.parse_args()

@@ -18,6 +18,30 @@ function seed(maa, hub) {
     if (auth) {
         maa.maa_user.insertOne({_id: "second", userName: "second", email: ["second", "example.com"].join("@"),
             password: auth.hash, status: 1, pwdUpdateTime: time, followingCount: 2, fansCount: 3});
+        if (auth.sse) {
+            hub.admin_role_bindings.insertOne({_id: author, roles: ["SUPER_ADMIN"], grantedAt: time,
+                grantedBy: author, updatedAt: time, updatedBy: author, version: Long(0)});
+            // Reject the final campaign save, after the enrollment and notification inserts.
+            hub.createCollection("hub_beta_campaign", {validator: {grantedCount: {$ne: 1}}});
+            hub.createCollection("sub_accounts", {validator: {name: {$ne: "回滚"}}});
+            const profile = (userId, accountId) => ({_id: userId + "-" + accountId, userId, accountId,
+                name: accountId, game, createdAt: time, updatedAt: time});
+            hub.sub_accounts.insertMany([profile(author, "sample"), profile("second", "sample"),
+                profile("second", "backup")]);
+            const {current, expires, id} = auth.sse;
+            hub.login_session.insertOne({_id: id, user: "second", start: Long(String(current)),
+                current: Long(String(current)), expires: new Date(expires)});
+            // 512 independent groups of eight and an unused key for the overflow request.
+            const keys = Array.from({length: 513}, (_, i) => "stream" + i);
+            maa.maa_user.insertMany(keys.map(userName => ({_id: userName, userName, status: 1,
+                email: [userName, "example.com"].join("@"), password: auth.hash, pwdUpdateTime: time})));
+            hub.login_session.insertMany(keys.map((user, i) => ({
+                _id: "00000000-0000-4000-8000-" + String(i).padStart(12, "0"), user,
+                start: Long(String(current)), current: Long(String(current)), expires: new Date(expires)
+            })));
+            hub.sub_accounts.insertMany(keys.map(key => profile(author, key)));
+            return;
+        }
         if (auth.beta || auth.openapi) {
             hub.admin_role_bindings.insertOne({_id: author, roles: ["SUPER_ADMIN"], grantedAt: time,
                 grantedBy: author, updatedAt: time, updatedBy: author, version: Long(0)});
@@ -556,6 +580,21 @@ function main() {
         case "auth":
             if (!own.every(owned)) throw Error("ownership");
             return ["kt", "rs"].map(authState);
+        case "sse":
+        case "sseRecover":
+            if (!own.every(owned)) throw Error("ownership");
+            return ["kt","rs"].map(side => {
+                const hub = db.getSiblingDB(names(side)[1]);
+                const state = EJSON.serialize({
+                    accounts: hub.sub_accounts.find({accountId: {$in: ["sample", "backup"]}}).sort({_id: 1}).toArray(),
+                    notifications: hub.notifications.find().toArray(),
+                    entries: hub.hub_beta_enrollments.find().toArray(),
+                    granted: hub.hub_beta_campaign.findOne().grantedCount
+                }, {relaxed: false});
+                if (process.env.PARITY_ACTION === "sseRecover" &&
+                    !hub.runCommand({collMod: "hub_beta_campaign", validator: {}}).ok) throw Error("sse validator");
+                return state;
+            });
         case "openapi":
         case "rejectUpload":
         case "swapOpenapi": {

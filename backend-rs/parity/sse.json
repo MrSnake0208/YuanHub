@@ -1,0 +1,24 @@
+{
+  "fixture": "sse",
+  "campaign": "yuanhub-beta-local-parity",
+  "routes": {
+    "login": ["POST", "/user/login"],
+    "refresh": ["POST", "/user/refresh"],
+    "notice": ["GET", "/v1/notifications/events"],
+    "account": ["GET", "/v1/accounts/{account}/events"],
+    "list": ["GET", "/v1/notifications"],
+    "count": ["GET", "/v1/notifications/unread-count"],
+    "read": ["PATCH", "/v1/notifications/{id}/read"],
+    "all": ["PATCH", "/v1/notifications/read-all"],
+    "reset": ["POST", "/v1/beta/test-reset"],
+    "grant": ["POST", "/v1/beta/join"],
+    "rename": ["PATCH", "/v1/accounts/{account}"],
+    "save": ["PUT", "/v1/accounts/{account}/daily-zhuyu-preference"]
+  },
+  "grant": {"rules_version":"v1","accepted_terms":true,"accept_waitlist":true,"intent_tags":[]},
+  "cache": {"notice":"no-store","account":"no-store, no-cache, no-transform"},
+  "heartbeat": 15,
+  "tolerance": 2,
+  "rotation": 300,
+  "burst": 66
+}

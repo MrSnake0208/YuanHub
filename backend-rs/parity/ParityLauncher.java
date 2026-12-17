@@ -23,11 +23,13 @@ class ParityLauncher {
             }
         }
         var app = new SpringApplication(ShareApplication.class);
-        app.addInitializers((ApplicationContextInitializer<ConfigurableApplicationContext>) context ->
-            context.addBeanFactoryPostProcessor(factory -> {
-                var registry = (BeanDefinitionRegistry) factory;
-                registry.removeBeanDefinition(TaskManagementConfigUtils.SCHEDULED_ANNOTATION_PROCESSOR_BEAN_NAME);
-            }));
+        if (!"sse".equals(System.getenv("PARITY_SUITE"))) {
+            app.addInitializers((ApplicationContextInitializer<ConfigurableApplicationContext>) context ->
+                context.addBeanFactoryPostProcessor(factory -> {
+                    var registry = (BeanDefinitionRegistry) factory;
+                    registry.removeBeanDefinition(TaskManagementConfigUtils.SCHEDULED_ANNOTATION_PROCESSOR_BEAN_NAME);
+                }));
+        }
         if ("signatures".equals(System.getenv("PARITY_SUITE"))) {
             app.addInitializers((ApplicationContextInitializer<ConfigurableApplicationContext>) ctx ->
                 ctx.getBeanFactory().registerSingleton("parityChoices", (org.springframework.boot.ApplicationRunner) ignored -> {
