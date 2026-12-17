@@ -20,6 +20,7 @@ from media import Media
 from ledger import Ledger
 from inventory import Inventory
 from operators import Operators
+from recruitment import Recruitment
 
 
 def reserve():
@@ -77,7 +78,7 @@ def report(run, summary, rows, complete, auth):
     print(*summary[:-2], sep="\n")
 
 
-def main(root, name):
+def main(root, name, legacy=False):
     suite = json.loads((HERE / f"{name}.json").read_text())
     if suite["fixture"] != name:
         raise ValueError("unknown fixture")
@@ -93,7 +94,10 @@ def main(root, name):
     summary, rows, caches, children = [], [], [], {}
     auth = Auth(env["SHARE_JWT_SECRET"]) if name != "public" else None
     business = None
-    if name == "operator":
+    if name == "recruitment":
+        business = Recruitment(auth, env, suite, legacy)
+        summary.append("B8、T8、S6 招募，" + ("旧追加" if legacy else "合并") + "模式。")
+    elif name == "operator":
         business = Operators(auth, env, suite, root)
         summary.append("B7、T7、S5、T8 密探、星石、训练、扫描与共建。交换业务 BSON 与本地私图。")
     elif name == "inventory":
@@ -192,7 +196,7 @@ def main(root, name):
             summary.append("删除 " + ", ".join(mongo(root, run, "drop")))
         except Exception:
             errors.append("Mongo 清理失败")
-        if name in ("media", "account", "ledger", "inventory", "operator"):
+        if name in ("media", "account", "ledger", "inventory", "operator", "recruitment"):
             import shutil
             for side in ("kt", "rs"):
                 volume = root / side / "data"
@@ -226,8 +230,11 @@ if __name__ == "__main__":
     for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(sig, interrupt)
     parser = argparse.ArgumentParser()
-    parser.add_argument("suite", choices=["public", "auth", "content", "account", "media", "ledger", "inventory", "operator"], default="public", nargs="?")
+    parser.add_argument("suite", choices=["public", "auth", "content", "account", "media", "ledger", "inventory", "operator", "recruitment"], default="public", nargs="?")
+    parser.add_argument("--legacy", action="store_true", help="recruitment 旧追加和撤销模式")
     args = parser.parse_args()
+    if args.legacy and args.suite != "recruitment":
+        parser.error("--legacy requires recruitment")
     TARGET.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=TARGET) as directory:
-        raise SystemExit(main(Path(directory), args.suite))
+        raise SystemExit(main(Path(directory), args.suite, args.legacy))

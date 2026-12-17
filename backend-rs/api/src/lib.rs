@@ -170,6 +170,7 @@ async fn response_headers(State(compression): State<bool>, req: Request, next: N
     let buffered = req.method() == Method::GET && matches!(req.uri().path(),
         "/v1/operator/catalog" | "/v1/inventory/catalog" | "/v1/recruitment/catalog" | "/v1/level/catalog");
     let mut response = next.run(req).await;
+    let buffered = buffered || response.extensions().get::<openapi::SyncDocument>().is_some();
     let status = response.status();
     let headers = response.headers_mut();
     if status != StatusCode::METHOD_NOT_ALLOWED && let Some(allow) = headers.remove(header::ALLOW)

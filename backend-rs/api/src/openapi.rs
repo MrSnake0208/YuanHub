@@ -293,6 +293,18 @@ async fn recruit(State(a): State<App>, route: MatchedPath, req: Request) -> Resp
         Err(e) => crate::recruitment::failure(e),
     }
 }
+// The sync controller returns byte arrays for candidates and ordinary JSON for errors.
+#[derive(Clone)]
+pub(super) struct SyncDocument;
+
+fn sync_failure(e: rec::Error) -> Response {
+    if e.0 >= 500 {
+        return failure(denied(500, "recruitment_internal_error", "招募同步失败，请稍后重试"));
+    }
+    // Leave cache headers to the security middleware, as for token failures.
+    (status_code(e.0), Json(json!({"error":e.1}))).into_response()
+}
+
 async fn sync(
     State(a): State<App>,
     route: MatchedPath,
@@ -308,7 +320,7 @@ async fn sync(
         Err(
             Error::Business(n, _) | Error::Beta(yuanhub_application::beta::Error::Business(n, _)),
         ) => {
-            return crate::recruitment::failure(rec::err(
+            return sync_failure(rec::err(
                 n as u16,
                 "sync_account_unavailable",
                 "账号暂不可用",
@@ -327,7 +339,7 @@ async fn sync(
             || !rec::sync::uuid(id)
             || (document && !rec::sync::uuid(&result))
         {
-            return crate::recruitment::failure(rec::invalid("同步标识不正确"));
+            return sync_failure(rec::invalid("同步标识不正确"));
         }
         if document {
             SyncCall::Document {
@@ -350,7 +362,7 @@ async fn sync(
             4096
         };
         let Ok(bytes) = axum::body::to_bytes(req.into_body(), limit).await else {
-            return crate::recruitment::failure(rec::err(
+            return sync_failure(rec::err(
                 413,
                 "sync_too_large",
                 "同步内容超限，不能截断处理",
@@ -368,14 +380,12 @@ async fn sync(
     };
     match a.store.sync(p, call).await {
         Ok(SyncResponse::Document(b)) => {
-            private(([(header::CONTENT_TYPE, "application/json")], b).into_response())
+            let mut response = ([(header::CONTENT_TYPE, "application/json")], b).into_response();
+            response.extensions_mut().insert(SyncDocument);
+            private(response)
         }
         Ok(SyncResponse::Json(v)) => private(ok(v)),
-        Err(Error::Recruitment(e)) if e.0 >= 500 => failure(denied(
-            500,
-            "recruitment_internal_error",
-            "招募同步失败，请稍后重试",
-        )),
+        Err(Error::Recruitment(e)) => sync_failure(e),
         Err(e) => failure(e),
     }
 }

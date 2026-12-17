@@ -18,6 +18,10 @@ function seed(maa, hub) {
     if (auth) {
         maa.maa_user.insertOne({_id: "second", userName: "second", email: ["second", "example.com"].join("@"),
             password: auth.hash, status: 1, pwdUpdateTime: time, followingCount: 2, fansCount: 3});
+        if (auth.recruitment) {
+            seedRecruitment(hub, auth, time, game, author);
+            return;
+        }
         if (auth.operator) {
             seedOperators(hub, auth, time, game, author);
             return;
@@ -114,6 +118,27 @@ function seed(maa, hub) {
             discs: (discs || []).map(({ot_name, desp_aliases, ...disc}) =>
                 ({...disc, otName: ot_name, ...(desp_aliases ? {despAliases: desp_aliases} : {})}))})));
 }
+const recruitmentTables = ["sub_accounts", "recruitment_archives", "recruitment_events", "recruitment_batches",
+    "recruitment_requests", "recruitment_sync_pairs", "recruitment_sync_bases", "recruitment_sync_previews",
+    "recruitment_sync_receipts", "recruitment_sync_results", "recruitment_sync_batches"];
+function seedRecruitment(hub, auth, time, game, userId) {
+    hub.admin_role_bindings.insertMany([userId, "second"].map(_id => ({_id, roles: ["SUPER_ADMIN"],
+        grantedAt: time, grantedBy: userId, updatedAt: time, updatedBy: userId, version: Long(0)})));
+    hub.sub_accounts.insertMany(["sample", "backup"].map(accountId => ({_id: accountId, userId, accountId,
+        name: accountId, game, createdAt: time, updatedAt: time, recruitmentFence: Long(0)})));
+    const scope = [10001, 10002, 20004, 20001, 20007, 30004, 30005];
+    hub.open_api_token.insertMany([
+        {_id: "link", userId, accountId: "sample", token: auth.grants.link, scope, createTime: time,
+         presetKind: "YUANASSIST", remark: "合成连接", authorizationVersion: Long(1),
+         grantedScopes: [...scope, 50003, 50004], grantEvidence: "confirmed-v1"},
+        {_id: "limited", userId, accountId: "backup", token: auth.grants.limited, scope: [50001], createTime: time}
+    ]);
+    hub.recruitment_catalog.insertOne({_id: "pool", game, name: "合成池", enabled: true, revision: Long(1),
+        upAgents: [], upStatus: "unknown", updatedAt: time});
+    hub.operator_catalog.insertOne({_id: "unit", operatorId: "unit", name: "合成", rarity: 5, games: [game],
+        prof: [], subProf: [], discs: [], starStones: [], createdAt: time, catalogVersion: "test"});
+}
+
 function seedInventory(hub, auth, time, game, userId) {
     hub.admin_role_bindings.insertMany([userId, "second"].map(_id => ({_id, roles: ["SUPER_ADMIN"],
         grantedAt: time, grantedBy: userId, updatedAt: time, updatedBy: userId, version: Long(0)})));
@@ -403,7 +428,7 @@ function businessState(exchange, accounts = false, deletion = false, selected = 
         // Even when two writes happen in the same millisecond, read the peer's copy.
         if (!exchange || rows.every(documents => !documents.length)) continue;
         for (const [i, c] of pair.entries()) {
-            const incoming = rows[1-i];
+            const incoming = rows[exchange === "sameKt" ? 0 : exchange === "sameRs" ? 1 : 1-i];
             c.deleteMany({});
             if (incoming.length) c.insertMany(incoming);
             if (canonical(c.find().toArray()) !== canonical(incoming)) throw Error("business exchange");
@@ -445,6 +470,44 @@ function main() {
         case "auth":
             if (!own.every(owned)) throw Error("ownership");
             return ["kt", "rs"].map(authState);
+        case "recruitment":
+        case "swapRecruitment":
+        case "sameKt":
+        case "sameRs":
+        case "oldRecruitment":
+        case "rejectImport":
+        case "rejectPreview":
+        case "rejectBatch":
+        case "rejectResult":
+        case "rejectAck":
+        case "recoverRecruitment": {
+            if (!own.every(owned)) throw Error("ownership");
+            const action = process.env.PARITY_ACTION;
+            const failures = {rejectImport: "recruitment_requests", rejectPreview: "recruitment_sync_previews",
+                rejectBatch: "recruitment_sync_batches", rejectResult: "recruitment_sync_results",
+                rejectAck: "recruitment_sync_bases"};
+            for (const side of ["kt", "rs"]) {
+                const hub = db.getSiblingDB(names(side)[1]);
+                if (action === "oldRecruitment") {
+                    const result = hub.open_api_token.updateOne({_id: "link", accountId: "sample", userId: "parity"},
+                        {$unset: {authorizationVersion: "", grantedScopes: "", grantEvidence: ""}});
+                    if (result.modifiedCount !== 1) throw Error("legacy grant");
+                    // Old append-only rows had no tombstone or batch action metadata.
+                    hub.recruitment_sync_bases.updateMany({}, {$unset: {
+                        aliasOnly: "", localTombstone: "", hubTombstone: "", deducted: ""}});
+                    hub.recruitment_sync_batches.updateMany({}, {$unset: {
+                        "changes.$[].batchIds": "", "changes.$[].actions": ""}});
+                }
+                const targets = action === "recoverRecruitment" ? Object.values(failures) :
+                    failures[action] ? [failures[action]] : [];
+                for (const collMod of targets) {
+                    const validator = failures[action] ? {_id: {$exists: false}} : {};
+                    if (!hub.runCommand({collMod, validator}).ok) throw Error("validator");
+                }
+            }
+            const exchange = ["sameKt","sameRs","swapRecruitment"].includes(action) && action;
+            return businessState(exchange, false, false, recruitmentTables);
+        }
         case "operator":
         case "swapOperator":
             if (!own.every(owned)) throw Error("ownership");

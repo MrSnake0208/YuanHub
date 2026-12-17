@@ -40,6 +40,39 @@ ACCOUNTS_FOR = {"upload":"upload", "consume":"bottles", "scan":"scan", "close":"
                 **dict.fromkeys(("plan","claim","result","dispatch","finish"), "train")}
 
 
+def difference_79(step, route, pair, second=False):
+    targets = {
+        "import": ("POST", "/v1/operator/import", "sample", {"id":"blocked"}),
+        "organize": ("PUT", "/v1/operator/organization?account_id=$account", "blocked", {}),
+        "upgrade": ("POST", "/v1/operator/upgrades/execute", "sample", {"key":"blocked"}),
+        "reset": ("POST", "/v1/operator/resets/execute", "sample", {"key":"blocked"}),
+        "claim": ("POST", "/open-api/operator/training-run/batches", "train",
+                  {"body":{"execution_id":"00000000-0000-4000-8000-000000000030"}}),
+        "scan": ("POST", "/open-api/operator/scan-import/commit", "scan", {"id":"blocked"}),
+    }
+    key = step["route"]
+    if key not in targets or pair[0][1] != pair[1][1]:
+        return False
+    method, path, account, fixture = targets[key]
+    if route != [method,path]:
+        return False
+    def error(code, message):
+        return dict(error=dict(code=code, message=message, record_id=None, entry_id=None,
+                               operator_id=None, field_path=None))
+    kt = (200, dict(status_code=500, message="服务暂时不可用，请稍后再试"))
+    rs = (503, error("service_unavailable","服务暂时不可用，请稍后重试"))
+    if second:
+        if key != "scan" or step != dict(route="scan", account="scan", case="first", race=409,
+                change="current corrections audit", item="accepted", extraFence="D48"):
+            return False
+        rs = (409, error("conflict","记录正在修改"))
+    elif step != dict(route=key, account=account, case="rollback", failure=True, **fixture):
+        return False
+    elif key == "upgrade":
+        kt = (409, error("inventory_state_stale","Inventory state has changed"))
+    return [(r[0],result(r)) for r in pair] == [kt,rs]
+
+
 def key_bytes(key):
     return compact(["parity", "upload", 1735689600000, "如鸢", "fixture", 20002, key])
 
@@ -452,7 +485,7 @@ class Operators:
                         if difference:
                             diff.append("concurrent replay "+difference)
                 self.notes.append(label+" 并发第二响应 "+" / ".join(response_label(r) for r in other))
-                yield route,"T7/T8",case+"-second",diff
+                race_diff = diff
             else:
                 replies = [self.request(p,i,route,step) for i,p in enumerate(ports)]
             for i,r in enumerate(replies):
@@ -470,7 +503,16 @@ class Operators:
                 diff = first_diff(*(s[name] for s in snapshots))
                 if diff:
                     delta.append("BSON "+name+diff[1:])
-            self.compare(replies,delta,True)
+            http = []
+            self.compare(replies,http,True)
+            if not delta and http and difference_79(step,self.routes[route],replies):
+                delta.append(Confirmed("b D79 " + ", ".join(http)))
+            else:
+                delta.extend(http)
+            if step.get("race"):
+                if not delta and difference_79(step,self.routes[route],other,second=True):
+                    race_diff = [Confirmed("b D79 HTTP 200/409 scan conflict")]
+                yield route,"T7/T8",case+"-second",race_diff
             if step.get("extraFence") and not delta:
                 delta.append(Confirmed("b "+step["extraFence"]+" recruitmentFence +0/+1"))
             codes = " / ".join(response_label(r) for r in replies)

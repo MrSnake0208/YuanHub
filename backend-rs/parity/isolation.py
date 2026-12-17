@@ -244,6 +244,10 @@ def launch(root, side, command, run, cache, secrets_env, port):
         "share.media.cos.contribution-direct-upload": False, "share.scheduling.enabled": False,
         "share.battle-panel.enabled": False, "share.info.public-base-url": "http://localhost",
     }
+    if secrets_env.get("PARITY_SUITE") == "recruitment":
+        config["share.openapi.yuanassist-recruitment-sync-write"] = True
+        if secrets_env.get("PARITY_LEGACY"):
+            config["share.openapi.yuanassist-recruitment-sync-actions"] = "none"
     if "YUANHUB_JAR" in secrets_env:
         config["share.info.domain"] = "example.com"
     with (work / "startup.log").open("wb") as log:
