@@ -6,7 +6,7 @@ import time
 from auth import compact, millis, trace
 from content import Content, UUID, substitute
 from isolation import HERE
-from replay import compare, first_diff, send
+from replay import Confirmed, compare, first_diff, send
 
 GROUPS = {
     "level_catalog level_catalog_revisions": "importLevel editLevel archive",
@@ -38,6 +38,33 @@ def response_label(reply):
     code = result(reply).get("error", {}).get("code", "")
     suffix = " " + code if isinstance(code, str) and re.fullmatch("[a-z_]{1,48}", code) else ""
     return f"{reply[0]} ({status(reply)})" + suffix
+
+
+def rollback_78(step, route, pair):
+    targets = {
+        "importLevel": ["POST", "/v1/admin/level-catalog/import/commit"],
+        "buy": ["PUT", "/hub/ledger/purchases"],
+        "mark": ["PUT", "/v1/redeem-codes/test/redemption?account_id=$account"],
+        "subscribe": ["PUT", "/v1/activity-calendar/subscriptions/old"],
+        "achPatch": ["PATCH", "/v1/achievements/records/test"],
+        "bondPatch": ["PATCH", "/v1/bonds/battle/records/$battle"],
+    }
+    key = step["route"]
+    if (step["case"] != "rollback" or not step.get("failure") or targets.get(key) != route
+            or step.get("as", "parity") != "parity" or pair[0][1] != pair[1][1]):
+        return False
+    if key == "importLevel":
+        if [r.get("id") for r in step["body"]] != ["lvl_block"]:
+            return False
+    elif step.get("account") != "blocked":
+        return False
+    kt = (200, dict(status_code=500, message="服务暂时不可用，请稍后再试"))
+    rs = (503, dict(error=dict(code="service_unavailable", message="服务暂时不可用，请稍后重试")))
+    if key in ("achPatch", "bondPatch"):
+        kt = (500, dict(error=dict(code="internal_error", message="Unexpected server error")))
+    if key == "buy":
+        rs = (200, dict(status_code=503, message="服务暂时不可用，请稍后重试"))
+    return [(r[0], result(r)) for r in pair] == [kt, rs]
 
 
 def outcome(reply, step, delta):
@@ -331,7 +358,12 @@ class Ledger:
                 diff = first_diff(*(s[name] for s in snapshots))
                 if diff:
                     delta.append("BSON " + name + diff[1:])
-            self.compare(replies, delta, self.ids)
+            http = []
+            self.compare(replies, http, self.ids)
+            if http and not delta and rollback_78(step, self.routes[route], replies):
+                delta.append(Confirmed("b D78 " + ", ".join(http)))
+            else:
+                delta.extend(http)
             print(label, [status(r) for r in replies], delta or "OK", flush=True)
             yield route, "S4" if "doc" in step else "B5/B6/H5", case, list(dict.fromkeys(delta))
             before = states[::-1]

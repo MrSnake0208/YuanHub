@@ -299,6 +299,54 @@ pub trait UploadStore: Send + Sync {
 mod tests {
     use super::*;
     #[test]
+    fn parity_inventory_upload_bytes() {
+        let fixture: Value =
+            serde_json::from_str(include_str!("../../../parity/inventory.json")).unwrap();
+        let grant = Grant {
+            user: "parity".into(),
+            account: "upload".into(),
+            connection: "fixture".into(),
+            game: "如鸢".into(),
+            game_epoch: 1735689600000,
+            version: 0,
+        };
+        for step in fixture["steps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|s| s["route"] == "upload")
+        {
+            let expected = &fixture["uploads"][step["dto"].as_str().unwrap()];
+            let key = step["key"].as_str().unwrap();
+            let mut input = expected.clone();
+            fn omit_null(v: &mut Value) {
+                match v {
+                    Value::Array(a) => a.iter_mut().for_each(omit_null),
+                    Value::Object(m) => {
+                        m.retain(|_, v| !v.is_null());
+                        m.values_mut().for_each(omit_null);
+                        m.sort_keys();
+                    }
+                    _ => {}
+                }
+            }
+            omit_null(&mut input);
+            assert!(valid_dto(Scope::Inventory, &input));
+            let dto = canonical(Scope::Inventory, &input).unwrap();
+            assert_eq!(dto.to_string().as_bytes(), expected.to_string().as_bytes());
+            let claim = Claim::new(&grant, Scope::Inventory, key, &dto).unwrap();
+            let id = json!([
+                "parity", "upload", 1735689600000_i64, "如鸢", "fixture", 10002, key
+            ]);
+            assert_eq!(claim.id, format!("sha256:{}", digest::raw(&id.to_string())));
+            assert_eq!(
+                claim.hash,
+                format!("sha256:{}", digest::raw(&expected.to_string()))
+            );
+        }
+    }
+
+    #[test]
     fn dto_key_and_failure_reservation_are_stable() {
         let g = Grant {
             user: "u".into(),

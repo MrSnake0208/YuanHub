@@ -18,6 +18,10 @@ function seed(maa, hub) {
     if (auth) {
         maa.maa_user.insertOne({_id: "second", userName: "second", email: ["second", "example.com"].join("@"),
             password: auth.hash, status: 1, pwdUpdateTime: time, followingCount: 2, fansCount: 3});
+        if (auth.inventory) {
+            seedInventory(hub, auth, time, game, author);
+            return;
+        }
         if (auth.ledger) {
             seedLedger(hub, time, game, author);
             return;
@@ -106,6 +110,61 @@ function seed(maa, hub) {
             discs: (discs || []).map(({ot_name, desp_aliases, ...disc}) =>
                 ({...disc, otName: ot_name, ...(desp_aliases ? {despAliases: desp_aliases} : {})}))})));
 }
+function seedInventory(hub, auth, time, game, userId) {
+    hub.admin_role_bindings.insertMany([userId, "second"].map(_id => ({_id, roles: ["SUPER_ADMIN"],
+        grantedAt: time, grantedBy: userId, updatedAt: time, updatedBy: userId, version: Long(0)})));
+    const accounts = ["sample", "legacy", "blocked", "mail", "late", "linked", "upload", "draw", "bottles"];
+    hub.sub_accounts.insertMany(accounts.map(accountId => {
+        const row = {_id: accountId, userId, accountId, game, name: accountId, createdAt: time, updatedAt: time,
+            recruitmentFence: Long(0)};
+        if (accountId === "legacy") row.mailboxReserve = {version: Long(2), updatedAt: time};
+        if (accountId === "late") {
+            const schedule = {startDate: "2025-02-01", endDate: "2025-02-03", throughDate: "2025-02-01"};
+            row.mailboxReserve = {version: Long(1), updatedAt: time, whiteCoinMails: [{count: 0, coinsPerMail: 90}],
+                fuChuanMailCount: 0, whiteCoinSchedule: {...schedule, coinsPerMail: 90}, fuChuanSchedule: schedule};
+        }
+        return row;
+    }));
+    hub.open_api_token.insertOne({_id: "fixture", userId, accountId: "upload", token: "sha256:" + auth.uploadHash,
+        scope: [10001, 10002], createTime: time});
+    const items = JSON.parse(require("fs").readFileSync(process.env.PARITY_RESOURCES + "/inventory/items.json", "utf8"));
+    items.push(...["fixture_x", "fixture_y", "fixture_z"].map(id => ({id, name: "同名", category: "测试"})));
+    hub.entity_catalog.insertMany(items.map(({id, name, category}) => ({_id: id, entityType: "item",
+        entityId: id, name, category, catalogVersion: "2025-01-01", createdAt: time})));
+    // Abort only after stock + log, claim + import, or consumption + stock have been attempted.
+    hub.createCollection("inventory_revision", {validator: {accountId: {$ne: "blocked"}}});
+    hub.createCollection("mailbox_reserve_history", {validator: {recordId: {$ne: "yuanhub:mail:1:blocked"}}});
+    hub.createCollection("star_completion", {validator: {operationId: {$ne: "blocked"}}});
+    hub.createCollection("open_api_upload_receipts", {validator: {$nor: [{_id: auth.blocked, accepted: true}]}});
+    const stock = (accountId, entityType, entries) => ({_id: userId + ":" + accountId + ":" + entityType,
+        userId, accountId, entityType, entries, updatedAt: time});
+    hub.inventory_current.insertMany([
+        stock("sample", "agent", {fixture_x: {count: Long(77)}}),
+        stock("legacy", "item", {fixture_x: {}, fixture_y: {count: Long(42)}}),
+        {...stock("linked", "item", {fixture_x: {count: Long(13)}}), fullBaselineAt: time}
+    ]);
+    // Inventory-side history only. No operator command or catalog is needed for replay.
+    const log = (i, recordId, recordType, n, extra = {}) => ({
+        _id: ObjectId(String(i).padStart(24, "0")), userId, accountId: "linked", entityType: "item",
+        recordId, recordType, producer: {platform: "fixture"}, effectiveAt: new Date(+time + i),
+        receivedAt: new Date(+time + i), stockEffect: "applied", entries: [{id: "fixture_x", count: Long(n)}],
+        _class: "com.lhs.share.hub.repository.entity.InventoryRecord", ...extra
+    });
+    hub.inventory_records.insertMany([
+        log(0, "base", "stock_snapshot", 10, {snapshotScope: "full"}),
+        log(1, "upgrade:upgrade_one:item", "consumption_delta", 4, {transactionId: "upgrade_one"}),
+        log(2, "upgrade:upgrade_one:undo:item", "resource_delta", 4, {transactionId: "upgrade_one"}),
+        log(3, "upgrade:upgrade_two:item", "consumption_delta", 3, {transactionId: "upgrade_two"}),
+        log(4, "reset:reset_one:item", "resource_delta", 4, {transactionId: "reset_one"}),
+        log(5, "gain", "reward_delta", 2),
+        log(6, "old", "reward_delta", 7, {accountId: "legacy"})
+    ]);
+    hub.star_state_current.insertOne({_id: userId + ":bottles", userId, accountId: "bottles", generation: Long(0),
+        revision: Long(3), updatedAt: time, inventory: [{instanceId: "sample", kind: "main", name: "测试",
+            quality: "orange", level: 10}], planTargets: [{instanceId: "sample", targetLevel: 20}],
+        experience: {orange: 1, purple: 0, white: 0}, bag: {}, loadoutFence: Long(0)});
+}
+
 const ledgerTables = ["sub_accounts", "level_catalog", "level_catalog_revisions", "hub_ledger_plan",
     "hub_ledger_purchases", "redeem_codes", "redeem_code_records", "activity_calendar_events",
     "activity_calendar_private_items", "activity_calendar_subscriptions", "achievement_archives",
@@ -333,6 +392,12 @@ function main() {
         case "auth":
             if (!own.every(owned)) throw Error("ownership");
             return ["kt", "rs"].map(authState);
+        case "inventory":
+        case "swapInventory":
+            if (!own.every(owned)) throw Error("ownership");
+            return businessState(process.env.PARITY_ACTION === "swapInventory", false, false,
+                ["sub_accounts", "inventory_current", "inventory_records", "inventory_deleted_records",
+                 "inventory_revision", "mailbox_reserve_history", "mailbox_deliveries", "open_api_upload_receipts"]);
         case "ledger":
         case "swapLedger":
             if (!own.every(owned)) throw Error("ownership");

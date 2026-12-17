@@ -268,16 +268,30 @@ impl Catalogs {
             if name == "idx_inventory_snapshot_channel_previous" {
                 options.partial_filter_expression = Some(doc! {"recordType":SNAPSHOT});
             }
+            // Spring also indexes InventoryDeletedRecord.record. It prefixes keys
+            // and names, but leaves the annotation's partial filter unchanged.
+            if table == LOG {
+                let nested = keys
+                    .iter()
+                    .map(|(key, value)| (format!("record.{key}"), value.clone()))
+                    .collect::<Document>();
+                let mut backup = options.clone();
+                backup.name = Some(format!("record.{name}"));
+                self.rows(TRASH)
+                    .create_index(IndexModel::builder().keys(nested).options(backup).build())
+                    .await
+                    .map_err(failure)?;
+            }
             self.rows(table)
                 .create_index(IndexModel::builder().keys(keys).options(options).build())
                 .await
                 .map_err(failure)?;
         }
-        for table in [STOCK, LOG, FAV, ITEMS] {
-            let key = if table == ITEMS {
-                "entityType"
-            } else {
-                "userId"
+        for table in [STOCK, LOG, TRASH, FAV, ITEMS] {
+            let key = match table {
+                ITEMS => "entityType",
+                TRASH => "record.userId",
+                _ => "userId",
             };
             let mut keys = Document::new();
             keys.insert(key, 1);

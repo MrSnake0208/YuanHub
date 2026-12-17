@@ -87,6 +87,8 @@
 
 关卡、账本、兑换码、日历、成就、羁绊、据点和年度回顾使用 `python3 -B parity/run.py ledger`。依次读取 ledger.json 和 progress.json，战斗羁绊标识在运行时从 bootJar 读取。两个服务进程使用上海时区。并发请求共用一次提交后的存储检查，年度回顾只读。日历导入摘要按声明顺序保留空值，成就与羁绊的个人预览令牌只在签发进程有效。报告列出令牌字节长度及相等性，不记录令牌原文。
 
+库存与邮箱使用 `python3 -B parity/run.py inventory`。仅隔离进程显式开启 dataSync。运行时从 bootJar 读取道具目录，使用合成账号和条目核对快照、奖励、储备、领取、消费联写及单向上传回执。每步交换八个业务集合，检查索引和双向回读。上传身份样本由 Spring 的 ObjectMapper 及 Rust 纯函数测试 `parity_inventory_upload_bytes` 分别核对，实际写入的摘要另与预期原文字节核对。
+
 公开读取按媒体类型协商响应，普通 OPTIONS 返回允许的方法，预检和未授权响应不附加路由的 Allow。分享使用 private, no-store。静态错误按资源目录内的相对路径提示，账房保留同序条目的查询顺序。双斜杠路径返回 400，直接 GET /error 返回 500。库存和密探目录的 HEAD 与 GET 同样公开，关卡目录的重复布尔参数取首值。管理探针支持 Actuator JSON 与普通 JSON，启用探针时根健康响应列出 liveness 和 readiness 两组。
 
 ## 验证边界
@@ -137,6 +139,8 @@
 - share.openapi.yuanassist-recruitment-sync-actions 默认 edit,delete,restore,progress,batch,order,conflict，设为 none 时使用旧版受限计划。同步预览、候选结果和回执沿用原有集合。站内撤销与开放同步共用批次和回执，详见[迁移账本](MIGRATION.md)第二十三、二十四轮。
 
 ## 站内库存
+
+自动建索引开启时，`inventory_deleted_records` 同时建立外层记录号唯一索引和内嵌 `record.*` 索引。切换前需核对历史备份的内嵌归属和记录号唯一性，旧数据若有冲突会导致建索引失败。
 
 - /v1/inventory 提供当前库存、流水、收藏、心纸修正、资源记账、奖励补记、时段统计和 V2 交换。普通查询直接读当前库存。导入按登录用户、子账号和记录号去重，导出默认生成绝对快照，include=current,rewards 追加历史奖励。
 - 公开目录和版本图标使用 /v1/inventory/catalog。管理端 /v1/admin/item-catalog 需要 operator_catalog:write。编译引用同一工作树的 inventory/items.json，首次使用只补缺失道具。密探目录与公开图鉴共用首次播种、回填和缓存，预览与资源只读查询不播种。

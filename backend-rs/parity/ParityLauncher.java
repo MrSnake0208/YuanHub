@@ -28,6 +28,18 @@ class ParityLauncher {
                 var registry = (BeanDefinitionRegistry) factory;
                 registry.removeBeanDefinition(TaskManagementConfigUtils.SCHEDULED_ANNOTATION_PROCESSOR_BEAN_NAME);
             }));
-        app.run(args);
+        var context = app.run(args);
+        if ("inventory".equals(System.getenv("PARITY_SUITE"))) {
+            var mapper = context.getBean(com.fasterxml.jackson.databind.ObjectMapper.class);
+            var input = mapper.readTree(new java.io.File("identities.json"));
+            var bytes = new java.util.ArrayList<String>();
+            for (var sample : input) {
+                var dto = mapper.treeToValue(sample.get("body"),
+                    com.lhs.share.hub.controller.inventory.request.InventoryImportRequest.class);
+                bytes.add(mapper.writeValueAsString(sample.get("key")));
+                bytes.add(mapper.writeValueAsString(dto));
+            }
+            java.nio.file.Files.write(java.nio.file.Path.of("jackson.jsonl"), bytes);
+        }
     }
 }
