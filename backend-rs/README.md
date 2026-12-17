@@ -96,3 +96,9 @@
 - /v1/achievements 和 /v1/bonds 提供目录、档案、单条修改、批量修改、导出及导入。导入先请求 import/preview，确认时向 import/confirm 提交相同文件、策略、版本和预览令牌。每类档案每个账号只保留最近一次预览，10 分钟后失效，切换游戏会清除。预览仅存当前进程。
 - 管理目录入口为 /v1/admin/achievement-catalogs 和 /v1/admin/bonds/catalog。旧成就资料存在兼容问题时可用 scope=legacy 导出，先处理旧资料再改目录。羁绊没有补报入口。
 - 账号删除仍返回 503。开放日历接口依赖独立令牌权限，当前未开放。三组差异和未验证范围见[迁移账本](MIGRATION.md)第十二轮。
+
+### 据点、年度回顾和本地示例
+
+- 本人可通过 GET、PUT /v1/stronghold?account_id=… 读取和按修订号替换据点记录。提交后发送 stronghold 事件。新增删除步骤尚未启用整账号删除，仍返回 503。
+- GET /v1/year-review?account_id=…&year=… 只对通过内测检查的超级管理员开放，仅查询本人账号。按上海自然年统计，当前支持旅程、记录志、白金币与盘点余额。密探、心纸、出金和抽数分区返回 unavailable。
+- 仅 local 且非 prod 注册匿名 GET、POST /demo 和 GET /demo/{id}，读写 MaaBackend.demo。示例创建和据点提交的 JSON 上限为 1 MiB。详见[迁移账本](MIGRATION.md)第十三轮。

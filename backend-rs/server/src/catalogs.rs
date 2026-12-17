@@ -8,6 +8,9 @@ use mongodb::{
 use serde_json::{Value, json};
 use uuid::Uuid;
 use yuanhub_application::catalogs::{Op::*, *};
+mod stronghold;
+pub mod yearreview;
+const STRONGHOLD: &str = "stronghold_record";
 mod archives;
 mod billing;
 mod calendar;
@@ -78,6 +81,7 @@ impl Catalogs {
             public_ledger: crate::cache::Cache::new(ttl, 1),
         };
         for (table, name, keys, unique, conditional) in [
+            (STRONGHOLD, "stronghold_record_owner", doc! {"userId":1,"accountId":1}, true, true),
             (
                 "activity_calendar_suggestions",
                 "suggestion_request_unique",
@@ -481,6 +485,7 @@ impl OwnedRecords for Catalogs {
         tx: &mut ClientSession,
     ) -> Result<()> {
         let tables: &[&str] = match step {
+            CascadeStep::Stronghold => &[STRONGHOLD],
             CascadeStep::Ledger => &[PLAN, PURCHASE],
             CascadeStep::Redeem => &[RECORD],
             CascadeStep::Calendar => &[SUB, PRIVATE],

@@ -18,3 +18,7 @@ pub mod diagnostics;
 pub mod report;
 mod strict;
 pub mod catalogs;
+
+pub mod stronghold;
+pub mod yearreview;
+pub mod demo;

@@ -147,7 +147,8 @@ pub(crate) async fn filter(State(chain): State<Security>, mut req: Request, next
 fn business_allowed(route: &str) -> bool {
     if crate::catalogs::registered(route) { return true; }
     matches!(route,
-        "/user/integration-tokens" | "/user/integration-tokens/scopes" | "/user/integration-tokens/{tokenId}"
+        "/demo" | "/demo/{id}" | "/v1/stronghold" | "/v1/year-review"
+        | "/user/integration-tokens" | "/user/integration-tokens/scopes" | "/user/integration-tokens/{tokenId}"
         | "/open-api/feedback/queue" | "/open-api/feedback/{id}" | "/open-api/feedback/{id}/events"
         | "/open-api/feedback/{id}/attachments/{mediaId}" | "/open-api/feedback/{id}/analysis"
         | "/v1/admin/maayuan-diagnostics/issues" | "/v1/admin/maayuan-diagnostics/issues/{id}"

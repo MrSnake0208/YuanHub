@@ -117,7 +117,15 @@ async fn main() -> Result<(), &'static str> {
     });
     let diagnostic_store = Arc::new(yuanhub_server::diagnostics::Diagnostics::new(
         &stores, beta.authorization.clone(), reports.clone(), auto, config.parse("share.media.max-size")?).await?);
+    let catalogs = Arc::new(yuanhub_server::catalogs::Catalogs::new(
+            stores.hub.clone(), auto, config.parse("share.ledger.max-plans-per-user")?,
+            config.parse("share.perf.catalog-cache-ttl-seconds")?, accounts.clone(),
+        ).await?);
     let content = yuanhub_api::Content {
+        demo: options.local_ready.then(|| Arc::new(yuanhub_server::demo::Demos(stores.maa.clone())) as Arc<dyn yuanhub_application::demo::Store>),
+        stronghold: catalogs.clone(),
+        yearreview: catalogs.clone(),
+        statistics: Arc::new(yuanhub_server::catalogs::yearreview::PendingStatistics),
         diagnostics: Arc::new(yuanhub_application::diagnostics::Service {
             tokens: diagnostic_store.clone(), intake: diagnostic_store.clone(), center: diagnostic_store,
             jpeg: Arc::new(yuanhub_server::media::Jpeg), beta: beta.clone(), consent: service.clone(), integration,
@@ -133,10 +141,7 @@ async fn main() -> Result<(), &'static str> {
             base: config.get("share.info.public-base-url").into(),
         }),
         help,
-        catalogs: Arc::new(yuanhub_server::catalogs::Catalogs::new(
-            stores.hub.clone(), auto, config.parse("share.ledger.max-plans-per-user")?,
-            config.parse("share.perf.catalog-cache-ttl-seconds")?, accounts.clone(),
-        ).await?),
+        catalogs,
         preferences: Arc::new(yuanhub_server::preferences::Preferences(stores.hub.clone())),
         posts: Arc::new(yuanhub_application::post::Service::new(
             Arc::new(yuanhub_server::post::Posts::new(&stores, auto).await?), &app.features)),

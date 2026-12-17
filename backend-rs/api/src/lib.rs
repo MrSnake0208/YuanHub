@@ -49,6 +49,10 @@ pub struct HttpOptions {
 }
 
 pub struct Content {
+    pub demo: Option<Arc<dyn yuanhub_application::demo::Store>>,
+    pub stronghold: Arc<dyn yuanhub_application::stronghold::Store>,
+    pub yearreview: Arc<dyn yuanhub_application::yearreview::Store>,
+    pub statistics: Arc<dyn yuanhub_application::yearreview::Statistics>,
     pub catalogs: Arc<dyn yuanhub_application::catalogs::Store>,
     pub diagnostics: Arc<yuanhub_application::diagnostics::Service>,
     pub reports: Arc<dyn yuanhub_application::report::Store>,
@@ -72,6 +76,9 @@ pub fn router(app: Arc<System>, service: Arc<Service>, beta: Arc<yuanhub_applica
     let origins = RegexSet::new(options.origins.split(',').map(str::trim).filter(|s| !s.is_empty())
         .map(|s| format!("^{}$", escape(s.trim_end_matches('/')).replace(r"\*", ".*"))))?;
     let routes = system::routes(options.local_ready)
+        .merge(demo::routes(content.demo.filter(|_| options.local_ready)))
+        .merge(stronghold::routes((content.stronghold, accounts.clone())))
+        .merge(yearreview::routes((content.yearreview, content.statistics, beta.authorization.clone())))
         .merge(user::routes(service.clone()))
         .merge(consent::routes(service))
         .merge(catalogs::routes(content.catalogs, beta.authorization.clone()))
@@ -179,3 +186,7 @@ async fn log_request(req: Request, next: Next) -> Response {
     );
     response
 }
+
+mod stronghold;
+mod yearreview;
+mod demo;

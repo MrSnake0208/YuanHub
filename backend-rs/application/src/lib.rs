@@ -24,3 +24,7 @@ pub mod integration;
 pub mod openapi;
 pub mod diagnostics;
 pub mod catalogs;
+
+pub mod stronghold;
+pub mod yearreview;
+pub mod demo;

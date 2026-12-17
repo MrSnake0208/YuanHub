@@ -22,6 +22,7 @@ pub trait Store: Send + Sync {
 }
 /// All stages share the caller's account deletion transaction.
 pub enum CascadeStep {
+    Stronghold,
     Ledger,
     Redeem,
     Calendar,
