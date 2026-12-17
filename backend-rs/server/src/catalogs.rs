@@ -1,0 +1,274 @@
+use chrono::Utc;
+use mongodb::{
+    ClientSession, Collection, Database, IndexModel,
+    bson::{Bson, DateTime, Document, doc},
+    error::{Error as MongoError, ErrorKind, WriteFailure},
+    options::{IndexOptions, ReturnDocument},
+};
+use serde_json::{Value, json};
+use uuid::Uuid;
+use yuanhub_application::catalogs::{Op::*, *};
+mod billing;
+mod codec;
+mod codes;
+mod levels;
+use codec::*;
+const LEVEL: &str = "level_catalog";
+const HISTORY: &str = "level_catalog_revisions";
+const PLAN: &str = "hub_ledger_plan";
+const PURCHASE: &str = "hub_ledger_purchases";
+const PACKAGE: &str = "hub_ledger_packages";
+const CAMPAIGN: &str = "hub_ledger_campaigns";
+const SETTINGS: &str = "hub_ledger_settings";
+const CODE: &str = "redeem_codes";
+const RECORD: &str = "redeem_code_records";
+pub struct Catalogs {
+    db: Database,
+    max: i64,
+    public_levels: crate::cache::Cache<Vec<Value>>,
+    public_ledger: crate::cache::Cache<Value>,
+}
+fn mongo(e: MongoError) -> Error {
+    let code = match e.kind.as_ref() {
+        ErrorKind::Write(WriteFailure::WriteError(w)) => w.code,
+        ErrorKind::Command(c) => c.code,
+        _ => 0,
+    };
+    if e.contains_label("UnknownTransactionCommitResult") {
+        storage()
+    } else if matches!(code, 11000 | 11001 | 12582) {
+        err(409, "duplicate", "记录重复")
+    } else if e.contains_label("TransientTransactionError") || matches!(code, 112 | 251) {
+        err(409, "conflict", "记录正在修改")
+    } else {
+        storage()
+    }
+}
+impl Catalogs {
+    pub async fn new(
+        db: Database,
+        auto: bool,
+        max: i64,
+        ttl: i64,
+    ) -> std::result::Result<Self, &'static str> {
+        let store = Self {
+            db,
+            max,
+            public_levels: crate::cache::Cache::new(ttl, 1),
+            public_ledger: crate::cache::Cache::new(ttl, 1),
+        };
+        for (table, name, keys, unique, conditional) in [
+            (
+                PURCHASE,
+                "ledger_purchase_owner_batch",
+                doc! {"userId":1,"accountId":1,"game":1,"contentId":1,"quotaKey":1},
+                true,
+                false,
+            ),
+            (
+                CODE,
+                "redeem_code_game_code",
+                doc! {"game":1,"code":1},
+                true,
+                false,
+            ),
+            (
+                RECORD,
+                "redeem_code_record_owner_code",
+                doc! {"userId":1,"accountId":1,"codeId":1},
+                true,
+                false,
+            ),
+            (
+                PLAN,
+                "idx_user_updated",
+                doc! {"userId":1,"updatedAt":-1},
+                false,
+                true,
+            ),
+            (PLAN, "userId", doc! {"userId":1}, false, true),
+            (
+                LEVEL,
+                "idx_level_catalog_level_key_unique",
+                doc! {"levelKey":1},
+                true,
+                true,
+            ),
+            (
+                LEVEL,
+                "idx_level_catalog_game_stage_unique",
+                doc! {"game":1,"stageId":1},
+                true,
+                true,
+            ),
+            (
+                LEVEL,
+                "idx_level_catalog_game_level_unique",
+                doc! {"game":1,"levelId":1},
+                true,
+                true,
+            ),
+            (
+                HISTORY,
+                "idx_level_catalog_revision_key_time",
+                doc! {"levelKey":1,"occurredAt":-1},
+                false,
+                true,
+            ),
+        ] {
+            if conditional && !auto {
+                continue;
+            }
+            let options = IndexOptions::builder()
+                .name(name.to_string())
+                .unique(unique)
+                .build();
+            store
+                .rows(table)
+                .create_index(IndexModel::builder().keys(keys).options(options).build())
+                .await
+                .map_err(|_| "catalog index unavailable")?;
+        }
+        store
+            .seed()
+            .await
+            .map_err(|_| "ledger initialization failed")?;
+        Ok(store)
+    }
+    fn rows(&self, t: &str) -> Collection<Document> {
+        self.db.collection(t)
+    }
+    async fn list(&self, t: &str, q: Document, sort: Document) -> Result<Vec<Value>> {
+        let mut cursor = self.rows(t).find(q).sort(sort).await.map_err(mongo)?;
+        let mut out = vec![];
+        while cursor.advance().await.map_err(mongo)? {
+            out.push(read(cursor.deserialize_current().map_err(|_| storage())?)?)
+        }
+        Ok(out)
+    }
+    async fn one(&self, t: &str, q: Document) -> Result<Option<Value>> {
+        self.rows(t)
+            .find_one(q)
+            .await
+            .map_err(mongo)?
+            .map(read)
+            .transpose()
+    }
+    async fn begin(&self) -> Result<ClientSession> {
+        let mut tx = self.db.client().start_session().await.map_err(mongo)?;
+        tx.start_transaction().await.map_err(mongo)?;
+        Ok(tx)
+    }
+    async fn account(
+        &self,
+        user: &str,
+        id: &str,
+        tx: Option<&mut ClientSession>,
+    ) -> Result<String> {
+        let accounts = self.rows("sub_accounts");
+        let find = accounts.find_one(doc! {"userId":user,"accountId":id});
+        let a = match tx {
+            Some(t) => find.session(t).await,
+            None => find.await,
+        }
+        .map_err(mongo)?
+        .ok_or_else(|| err(404, "account_not_found", "Account not found"))?;
+        match a.get("game") {
+            None | Some(Bson::Null) => Ok("代号鸢".into()),
+            Some(Bson::String(g)) => Ok(g.clone()),
+            _ => Err(storage()),
+        }
+    }
+    async fn fence(&self, owner: &Document, game: &str, tx: &mut ClientSession) -> Result<()> {
+        let mut q = owner.clone();
+        q.insert(
+            "game",
+            if game == "代号鸢" {
+                Bson::Document(doc! {"$in":[game,null]})
+            } else {
+                game.into()
+            },
+        );
+        if self
+            .rows("sub_accounts")
+            .update_one(q, doc! {"$inc":{"recruitmentFence":1}})
+            .session(tx)
+            .await
+            .map_err(mongo)?
+            .matched_count
+            != 1
+        {
+            return Err(err(409, "conflict", "账号正在修改"));
+        }
+        Ok(())
+    }
+    async fn save(&self, t: &str, class: &str, v: &Value, version: Option<i64>) -> Result<()> {
+        let row = write(v, class)?;
+        if let Some(ver) = version {
+            if self
+                .rows(t)
+                .replace_one(doc! {"_id":s(&v["id"]),"version":ver}, row)
+                .await
+                .map_err(mongo)?
+                .matched_count
+                != 1
+            {
+                return Err(err(409, "conflict", "版本冲突"));
+            }
+        } else {
+            self.rows(t).insert_one(row).await.map_err(mongo)?;
+        }
+        Ok(())
+    }
+}
+#[async_trait::async_trait]
+impl Store for Catalogs {
+    async fn execute(&self, c: Command) -> Result<Value> {
+        match c.op {
+            Levels | Level | AdminLevels | CreateLevel | UpdateLevel | Archive | Restore
+            | History | PreviewImport | CommitImport | Export => self.levels(c).await,
+            Codes | AdminCodes | CreateCode | UpdateCode | Enable | PreviewCodes | BatchCodes => {
+                self.codes(c).await
+            }
+            Mark | Unmark => self
+                .mark(c)
+                .await
+                .map_err(|e| if e.0 == 409 { redeem::conflict() } else { e }),
+            Plans | Plan | CreatePlan | UpdatePlan | DeletePlan => self.plans(c).await,
+            Purchases | SetQuantity => self.purchases(c).await.map_err(|e| {
+                if e.0 == 409 && e.1["code"] != "quota" {
+                    err(409, "conflict", "账号或已购记录正在修改，请重试")
+                } else {
+                    e
+                }
+            }),
+            Catalog => self.public_ledger.get("", self.catalog(c)).await,
+            AdminCatalog | CreatePackage | UpdatePackage | CreateCampaign | PreviewCampaign
+            | UpdateCampaign | Settings => self.catalog(c).await,
+        }
+    }
+}
+#[async_trait::async_trait]
+impl OwnedRecords for Catalogs {
+    type Transaction = ClientSession;
+    async fn delete_owned(
+        &self,
+        step: CascadeStep,
+        user: &str,
+        account: &str,
+        tx: &mut ClientSession,
+    ) -> Result<()> {
+        let tables: &[&str] = match step {
+            CascadeStep::Ledger => &[PLAN, PURCHASE],
+            CascadeStep::Redeem => &[RECORD],
+        };
+        for t in tables {
+            self.rows(t)
+                .delete_many(doc! {"userId":user,"accountId":account})
+                .session(&mut *tx)
+                .await
+                .map_err(mongo)?;
+        }
+        Ok(())
+    }
+}

@@ -145,6 +145,7 @@ pub(crate) async fn filter(State(chain): State<Security>, mut req: Request, next
 
 // The consent exemption does not grant access through the remaining feature and beta gates.
 fn business_allowed(route: &str) -> bool {
+    if crate::catalogs::registered(route) { return true; }
     matches!(route,
         "/user/integration-tokens" | "/user/integration-tokens/scopes" | "/user/integration-tokens/{tokenId}"
         | "/open-api/feedback/queue" | "/open-api/feedback/{id}" | "/open-api/feedback/{id}/events"
@@ -223,6 +224,7 @@ fn essential(method: &Method, route: &str) -> bool {
 
 fn limit(method: &Method, route: &str) -> Option<(bool, i64, u64)> {
     match (method.as_str(), route) {
+        ("POST", "/hub/ledger/plan") | ("PUT" | "DELETE", "/hub/ledger/plan/{id}") | ("PUT", "/hub/ledger/purchases") => Some((false, 100, 60)),
         ("POST", "/user/login") => Some((true, 240, 60)),
         ("POST", "/user/share-revocation/verify") => Some((false, 16, 120)),
         ("POST", "/user/share-revocation/prepare" | "/user/share-revocation/confirm"

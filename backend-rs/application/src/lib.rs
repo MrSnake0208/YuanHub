@@ -23,3 +23,4 @@ pub mod report;
 pub mod integration;
 pub mod openapi;
 pub mod diagnostics;
+pub mod catalogs;

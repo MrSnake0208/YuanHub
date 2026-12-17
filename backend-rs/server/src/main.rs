@@ -133,6 +133,10 @@ async fn main() -> Result<(), &'static str> {
             base: config.get("share.info.public-base-url").into(),
         }),
         help,
+        catalogs: Arc::new(yuanhub_server::catalogs::Catalogs::new(
+            stores.hub.clone(), auto, config.parse("share.ledger.max-plans-per-user")?,
+            config.parse("share.perf.catalog-cache-ttl-seconds")?,
+        ).await?),
         preferences: Arc::new(yuanhub_server::preferences::Preferences(stores.hub.clone())),
         posts: Arc::new(yuanhub_application::post::Service::new(
             Arc::new(yuanhub_server::post::Posts::new(&stores, auto).await?), &app.features)),

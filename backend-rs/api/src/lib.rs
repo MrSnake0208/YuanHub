@@ -13,6 +13,7 @@ mod account;
 mod sharing;
 mod strict;
 mod preferences;
+mod catalogs;
 mod changelog;
 mod post;
 mod help;
@@ -48,6 +49,7 @@ pub struct HttpOptions {
 }
 
 pub struct Content {
+    pub catalogs: Arc<dyn yuanhub_application::catalogs::Store>,
     pub diagnostics: Arc<yuanhub_application::diagnostics::Service>,
     pub reports: Arc<dyn yuanhub_application::report::Store>,
     pub help: Arc<yuanhub_application::help::Service>,
@@ -72,6 +74,7 @@ pub fn router(app: Arc<System>, service: Arc<Service>, beta: Arc<yuanhub_applica
     let routes = system::routes(options.local_ready)
         .merge(user::routes(service.clone()))
         .merge(consent::routes(service))
+        .merge(catalogs::routes(content.catalogs, beta.authorization.clone()))
         .merge(admin::routes(beta.authorization.clone()))
         .merge(beta::routes(beta))
         .merge(notification::routes(notifications))

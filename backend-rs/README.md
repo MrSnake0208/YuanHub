@@ -1,6 +1,6 @@
 # YuanHub Rust 后端
 
-本目录独立使用 Rust 2024 workspace 和 Cargo.lock。Kotlin 仍是线上实现。当前包含系统入口、用户、文档、账号选择、管理权限、内测、站内通知、子账号与分享管理、导航和首页偏好、更新日志、示例帖子、媒体、帮助中心、反馈工单、集成令牌与 MaaYuan 诊断，状态及差异见 [迁移账本](MIGRATION.md)。尚不可用于部署。
+本目录独立使用 Rust 2024 workspace 和 Cargo.lock。Kotlin 仍是线上实现。当前包含系统入口、用户、文档、账号选择、管理权限、内测、站内通知、子账号与分享管理、导航和首页偏好、更新日志、示例帖子、媒体、帮助中心、反馈工单、集成令牌、MaaYuan 诊断、关卡、账房与兑换码，状态及差异见 [迁移账本](MIGRATION.md)。尚不可用于部署。
 
 | crate | 职责 |
 |---|---|
@@ -9,7 +9,7 @@
 | yuanhub-api | axum 路由、鉴权和主体提取、响应封装、错误映射、请求限制、CORS、gzip、tracing、utoipa 描述 |
 | yuanhub-server | 构建元数据、配置、双 Mongo、BCrypt、异步 Redis、SMTP、腾讯 SES、文件快照和进程生命周期 |
 
-依赖方向为 api → application → domain。server 依赖 api 和 application，负责装配。编译时复用同一工作树 backend/src/main/resources/ 的 yuanhub/feature-settings.tsv 与 redis-lua/ 四个脚本。只在本目录执行 [检查命令](AGENTS.md)。
+依赖方向为 api → application → domain。server 依赖 api 和 application，负责装配。编译时复用同一工作树 backend/src/main/resources/ 的 yuanhub/feature-settings.tsv、redis-lua/ 四个脚本和 ledger/catalog-v1.json。只在本目录执行 [检查命令](AGENTS.md)。
 
 ## 站内反馈
 
@@ -82,3 +82,10 @@
 - COS 默认关闭。启用时配置 SHARE_COS_ENABLED 及同前缀 REGION、BUCKET、SECRET_ID、SECRET_KEY。ENDPOINT 可省略，PUT_URL_TTL_SECONDS、GET_URL_TTL_SECONDS 默认 600、300。CONTRIBUTION_DIRECT_UPLOAD 默认开启，仅在 COS 启用时有效。具体权限和生命周期见 [私有图片配置](../backend/docs/cos-private-images.md)。普通上传不写 COS。已接诊断直传和授权下载。共建仅接私有截图读取和签名地址查询。
 - GET /v1/help/articles、/v1/help/articles/{id}、/v1/help/pages/{pageKey} 和 /v1/help/search?q= 仅返回未删除的公开版本。/v1/admin/help 下文章、历史、分类和选项都要求 help_center:write。修改文章传 expected_version，历史恢复只更新草稿。发布前检查 Markdown 图片网址、代码块和原始 HTML。
 - 诊断清理未注册调度。feedback_retention 是独立离线程序，仅供整体切换后单独授权使用。默认或 inspect 输出计数，apply 只处理指定动作和单个对象。必须显式指定 RETENTION_HUB_MONGO_URI、RETENTION_EXPECTED_DATABASE 和两个媒体绝对目录。写入额外核对 RETENTION_OBJECT_ID 及 RETENTION_CONFIRM 与库、动作和对象的一致性。HTTP 服务不执行该程序。
+
+## 关卡、账房与兑换码
+
+- GET /v1/level/catalog 支持 game、cat_one、cat_two、q、include_archived 和 open_only。列表成功时返回弱 ETag，详情用 /{levelKey}。管理入口为 /v1/admin/level-catalog。
+- GET /hub/ledger/catalog 公开。登录后使用 /hub/ledger/plan 和 /hub/ledger/purchases。已购量按子账号、游戏、礼包和限购批次同步，空批次仅记录，已核实批次由页面计算剩余额度。管理入口为 /v1/admin/ledger。
+- GET /v1/redeem-codes 要求 game，可选 event_id。登录后传本人 account_id 可查已兑换状态。PUT 或 DELETE /v1/redeem-codes/{id}/redemption 使用 account_id 标记或取消。管理入口为 /v1/admin/redeem-codes。
+- 服务启动从同树编译资源补缺账房目录及计数器。目录缓存使用 share.perf.catalog-cache-ttl-seconds，方案上限使用 share.ledger.max-plans-per-user。账号删除仍返回 503。三组路由未做数据库或 HTTP 回放，切换阻断项见[迁移账本](MIGRATION.md)。

@@ -25,3 +25,4 @@ pub mod media;
 pub mod report;
 pub mod integration;
 pub mod diagnostics;
+pub mod catalogs;
