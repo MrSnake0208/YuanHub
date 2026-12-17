@@ -88,7 +88,6 @@ impl Storage {
         }
         Ok(())
     }
-    /// Explicit maintenance entry only. No recurring worker runs during migration.
     pub async fn cleanup_contribution_uploads(&self) -> Result<()> {
         if self.config.cos.is_none() {
             return Ok(());

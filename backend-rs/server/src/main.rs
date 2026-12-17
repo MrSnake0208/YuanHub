@@ -1,6 +1,9 @@
-use chrono::{DateTime, SecondsFormat, Utc};
-use std::{collections::BTreeMap, env, future::IntoFuture, sync::Arc, time::Duration};
-use tokio::{net::TcpListener, signal, sync::oneshot, time};
+mod logging;
+mod runtime;
+mod scheduler;
+use chrono::{DateTime, SecondsFormat};
+use std::{collections::BTreeMap, env, sync::Arc};
+use tokio::signal;
 use yuanhub_application::{
     auth::{Auth, Jwt}, clients::ClientStatistics, consent::{Policy, Service},
     features::{Settings, Value}, system::{Git, ReleaseToken, ShareState, System},
@@ -23,17 +26,15 @@ fn build_git() -> Option<Git> {
 
 #[tokio::main]
 async fn main() -> Result<(), &'static str> {
-    tracing_subscriber::fmt().json().with_target(false).init();
     std::panic::set_hook(Box::new(|_| tracing::error!("unexpected panic")));
     let env: BTreeMap<_, _> = env::vars().collect();
     let features = Settings::resolve(&env)?;
     let config = Properties::load(&env)?;
-    let battle_panel_enabled = config.get("share.battle-panel.enabled").eq_ignore_ascii_case("true");
+    let battle_panel_enabled = config.parse::<bool>("share.battle-panel.enabled")?;
     let rules = config.get("share.battle-panel.rules");
     let rules_present = !rules.trim().is_empty() && std::path::Path::new(rules).is_file();
-    tracing::info!(battle_panel_enabled, rules_present, "入战面板引擎未内置，忽略 share.battle-panel.engine，计算不可用");
     // No isolated database ownership adapter exists yet.
-    if config.active("agent-test") || config.active("test") || config.get("share.agent-test.enabled") == "true" {
+    if config.active("agent-test") || config.active("test") || config.parse::<bool>("share.agent-test.enabled")? {
         return Err("test database isolation is not available");
     }
     if config.active("prod") || !config.active("local") {
@@ -46,7 +47,9 @@ async fn main() -> Result<(), &'static str> {
             return Err("invalid signing or email configuration");
         }
     }
-    let snapshots = if config.active("prod") || env.contains_key("YUANHUB_JAR")
+    logging::init(&config)?;
+    tracing::info!(battle_panel_enabled, rules_present, "入战面板引擎未内置，忽略 share.battle-panel.engine，计算不可用");
+    let snapshots = if config.active("prod") || env.contains_key("YUANHUB_JAR") || env.contains_key("YUANHUB_BINARY")
         || features.release.instance_profile == "controlled"
     {
         StateStore::Managed(Default::default())
@@ -55,8 +58,6 @@ async fn main() -> Result<(), &'static str> {
     };
     let options = config.http()?;
     let jwt = Jwt::new(config.get("share.jwt.secret")).map_err(|_| "JWT signing key is required")?;
-    let port = config.parse::<u16>("server.port")?;
-    let grace = config.shutdown_timeout()?;
     let catalog = load_catalog(env.get("YUANHUB_DOCUMENTS_SHA256").map(String::as_str),
         features.release.instance_profile == "controlled")?;
     let policy = Policy::new(catalog, config.get("share.jwt.secret")).map_err(|_| "invalid choice key")?;
@@ -149,7 +150,7 @@ async fn main() -> Result<(), &'static str> {
         reports,
         media: Arc::new(yuanhub_application::media::Service {
             help: help.clone(),
-            store: media,
+            store: media.clone(),
             public_upload: matches!(app.features.public.features.get("publicMediaUpload"), Some(Value::Flag(true))),
             max: config.parse("share.media.max-size")?,
             base: config.get("share.info.public-base-url").into(),
@@ -166,35 +167,13 @@ async fn main() -> Result<(), &'static str> {
                 .cloned().map(ReleaseToken::new),
         }),
     };
-    let routes = yuanhub_api::router(app.clone(), service, beta, notifications, accounts, content, options)
+    let jobs = scheduler::Scheduler {
+        accounts: accounts.clone(), notifications: notifications.clone(),
+        beta: beta.clone(), system: app.clone(), media,
+    };
+    let routes = yuanhub_api::router(app, service, beta, notifications, accounts, content, options)
         .map_err(|_| "invalid HTTP configuration")?;
-    let listener = TcpListener::bind(("localhost", port)).await.map_err(|_| "cannot bind HTTP port")?;
-    tracing::info!(port, "listening locally");
-    let flush = tokio::spawn(async move {
-        loop {
-            time::sleep(Duration::from_secs(60)).await;
-            app.clients.flush(Utc::now()).await;
-        }
-    });
-
-    let (stop, stopped) = oneshot::channel::<()>();
-    let server = axum::serve(listener, routes.into_make_service_with_connect_info::<std::net::SocketAddr>()).with_graceful_shutdown(async move {
-        let _ = stopped.await;
-    }).into_future();
-    tokio::pin!(server);
-    tokio::select! {
-        result = &mut server => result.map_err(|_| "HTTP server failed")?,
-        result = shutdown_signal() => {
-            result?;
-            let _ = stop.send(());
-            if config.get("server.shutdown") == "graceful" {
-                time::timeout(grace, &mut server).await.map_err(|_| "shutdown timeout")?
-                    .map_err(|_| "HTTP drain failed")?;
-            }
-        }
-    }
-    flush.abort();
-    Ok(())
+    runtime::run(&config, stores, routes, jobs).await
 }
 
 async fn shutdown_signal() -> Result<(), &'static str> {

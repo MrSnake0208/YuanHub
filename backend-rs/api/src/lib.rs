@@ -45,6 +45,8 @@ use tower_http::{
 use yuanhub_application::{consent::Service, system::System};
 
 pub struct HttpOptions {
+    pub api_docs: bool,
+    pub swagger_ui: bool,
     pub local_ready: bool,
     pub compression: bool,
     pub origins: String,
@@ -78,6 +80,7 @@ pub struct Content {
 pub fn router(app: Arc<System>, service: Arc<Service>, beta: Arc<yuanhub_application::beta::Service>,
     notifications: Arc<yuanhub_application::notification::Service>,
     accounts: Arc<yuanhub_application::account::Service>, content: Content, options: HttpOptions) -> Result<Router, regex::Error> {
+    let documentation = system::documentation(&app.info, &options);
     let chain = security::Security {
         service: service.clone(),
         beta: beta.clone(),
@@ -118,6 +121,7 @@ pub fn router(app: Arc<System>, service: Arc<Service>, beta: Arc<yuanhub_applica
         })
         .route_layer(middleware::from_fn_with_state(app.clone(), count_version))
         .route_layer(middleware::from_fn_with_state(chain.clone(), security::intercept))
+        .merge(documentation)
         .merge(media::static_routes(content.media))
         .fallback(|uri: Uri| async move {
             ApiError::MissingResource(uri.path().trim_start_matches('/').into())

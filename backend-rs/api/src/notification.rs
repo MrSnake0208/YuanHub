@@ -7,7 +7,7 @@ use axum::{
 use futures_util::stream;
 use serde::Serialize;
 use std::{convert::Infallible, sync::Arc, time::Duration};
-use tokio::time::{self, Instant, MissedTickBehavior};
+use tokio::time::{self, Instant};
 use yuanhub_application::notification::{Error, Item, Page, Query, Service};
 
 type App = Arc<Service>;
@@ -95,7 +95,6 @@ async fn read_all(State(app): State<App>, p: Authenticated) -> Reply<Updated> {
 
 const CONNECTED: &str = "retry:3000\n:connected\n\n";
 const KEEPALIVE: &str = ":keepalive\n\n";
-const HEARTBEAT: Duration = Duration::from_secs(15);
 const ROTATION: Duration = Duration::from_secs(300);
 
 fn created(id: &str) -> Option<String> {
@@ -109,17 +108,15 @@ async fn events(State(app): State<App>, p: Authenticated) -> Response {
     let Some(subscription) = app.events.subscribe(p.user_id()) else {
         return (StatusCode::TOO_MANY_REQUESTS, [(header::RETRY_AFTER, "3")]).into_response();
     };
-    let start = Instant::now();
-    let deadline = start + ROTATION;
-    let mut heartbeat = time::interval_at(start + HEARTBEAT, HEARTBEAT);
-    heartbeat.set_missed_tick_behavior(MissedTickBehavior::Skip);
+    let deadline = Instant::now() + ROTATION;
+    let heartbeat = app.events.heartbeats();
     // The response body owns the subscription. No detached writer survives cancellation.
     let frames = stream::unfold((subscription, heartbeat, true), move |(mut sub, mut beat, first)| async move {
         let frame = if first { CONNECTED.to_owned() } else {
             tokio::select! {
                 biased;
                 _ = time::sleep_until(deadline) => return None,
-                _ = beat.tick() => KEEPALIVE.to_owned(),
+                pulse = beat.changed() => { pulse.ok()?; KEEPALIVE.to_owned() },
                 id = sub.recv() => created(&id?)?,
             }
         };

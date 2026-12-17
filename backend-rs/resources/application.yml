@@ -30,6 +30,7 @@ spring:
     timeout-per-shutdown-phase: 30s
 
 server:
+  address: ""
   port: 8080
   shutdown: graceful
   forward-headers-strategy: native
@@ -49,6 +50,10 @@ management:
     web:
       exposure:
         include: health
+  health:
+    diskspace:
+      path: .
+      threshold: 10MB
   endpoint:
     health:
       show-details: never
@@ -63,6 +68,7 @@ logging:
     name: ./logs/latest.log
   logback:
     rollingpolicy:
+      max-file-size: 10MB
       max-history: 30
       clean-history-on-start: true
 
@@ -70,6 +76,10 @@ openapi:
   catalog-read-key: ${YUANHUB_CATALOG_READ_KEY:}
 
 share:
+  scheduling:
+    enabled: true
+  agent-test:
+    enabled: false
   battle-panel:
     enabled: ${SHARE_BATTLE_PANEL_ENABLED:false}
     rules: ${SHARE_BATTLE_PANEL_RULES:}

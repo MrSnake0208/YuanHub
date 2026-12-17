@@ -28,11 +28,19 @@
 
 ## 配置
 
-- 编译内置 resources/application.yml，默认 dev。利用 SPRING_PROFILES_ACTIVE 指定逗号分隔的 profile，按顺序叠加。local 与 template 有内置覆盖文件，template 不会随 dev 自动启用。工作目录及 config/ 下的 application.yml、application-对应环境.yml 可覆盖内置值，本地文件已忽略。
-- 同名环境变量高于 YAML。支持点转下划线、连字符移除或转下划线、全大写，支持文件中整值的 `${变量:默认值}` 和嵌套默认值。SPRING_APPLICATION_JSON 作为更高优先级覆盖。后端与产品版本分别使用 YUANHUB_BACKEND_VERSION、YUANHUB_PRODUCT_VERSION。功能预设、发布凭据和文档摘要直接读取进程环境。
+- 编译内置 resources/application.yml，默认 dev。利用 SPRING_PROFILES_ACTIVE 指定逗号分隔的 profile，按顺序叠加。local 与 template 有内置覆盖文件，template 不会随 dev 自动启用。工作目录及 config/ 下的 application 与 application-对应环境 文件支持 .yaml、.yml 和简单 .properties。可用 SPRING_CONFIG_ADDITIONAL_LOCATION 追加逗号分隔、以斜杠结尾的本地目录。
+- 同名环境变量高于 YAML。支持点转下划线、连字符移除或转下划线、全大写，支持行内多个 `${变量:默认值}`、嵌套变量名和默认值。SPRING_APPLICATION_JSON 优先级更高，最后应用 `--键=值`。敏感配置只通过受保护的配置源提供。后端与产品版本分别使用 YUANHUB_BACKEND_VERSION、YUANHUB_PRODUCT_VERSION。功能预设、发布凭据和文档摘要直接读取进程环境。
 - 主连接 SPRING_DATA_MONGODB_URI 在 dev 下须显式提供。SHARE_MONGO_HUB_URI 为空时复用主客户端并选 HubBackend，等于主 URI 时保留 URI 的库名，其他 URI 建独立池。未指定库名分别回退 MaaBackend、HubBackend。SPRING_DATA_REDIS_URL 优先，否则绑定 HOST、PORT、DATABASE、USERNAME、PASSWORD 同前缀键。Redis 连接按需建立。
-- HTTP 当前仅绑定 localhost，端口默认 8080。前端表单 30 KiB，multipart 总量 50 MiB、单文件 12 MiB、最多 50 个 part。业务媒体另有 10 MiB 配置。日志只记录方法、路由模板、耗时和状态。收到停机信号后默认最多等待 30 秒。
-- 配置模型覆盖本仓库 YAML 使用的键和常用覆盖方式。未实现 Spring 全部配置源、CLI、复杂占位表达式和宽松类型转换。示例地址和凭据均为安全占位或留空。管理端口、通用自动索引、日志滚动、Springdoc 及未迁模块的配置目前只加载。无隔离适配器时运行入口拒绝 test 和 agent-test。
+- HTTP 使用 server.address、server.port（SERVER_ADDRESS、SERVER_PORT），缺省绑定所有 IPv4 接口的 8080 端口。仅本机使用时显式设置 localhost。前端表单 30 KiB，multipart 总量 50 MiB、单文件 12 MiB、最多 50 个 part。业务媒体另有 10 MiB 配置。日志只记录方法、路由模板、耗时和状态。收到停机信号后默认最多等待 30 秒。
+- 常用布尔值支持 true/false、yes/no、on/off 和 1/0，大小写不限。配置兼容范围及限制见[迁移账本](MIGRATION.md)。无隔离适配器时运行入口拒绝 test、agent-test 和启用 share.agent-test.enabled。
+
+## 运行入口与调度
+
+- 管理口 management.server.port 默认与应用同端口，-1 关闭，独立端口可另设 management.server.address。槽位使用 MANAGEMENT_SERVER_PORT 和 MANAGEMENT_SERVER_ADDRESS 并限制回环。仅公开 /actuator/health 及 probes.enabled 控制的 /liveness、/readiness 子路径。存活不查依赖，就绪默认检查服务状态、两个 Mongo 库、Redis 与工作目录可用空间。成功返回 HTTP 200 和 `{"status":"UP"}`，失败返回 503，不暴露细节。
+- logging.file.name 默认 ./logs/latest.log，留空仅输出控制台。logging.logback.rollingpolicy 下 max-file-size 默认 10 MB，按本地自然日或大小滚动，max-history 默认 30 天，clean-history-on-start 默认 true。各槽位单独设置 LOGGING_FILE_NAME。
+- springdoc.api-docs.enabled 控制 /v3/api-docs，另开 springdoc.swagger-ui.enabled 提供 /swagger-ui 和 /swagger-ui.html。两者默认关闭，local 和 template 开启。Swagger UI 静态资源随包交付，规范仅包含现有系统接口注解。
+- share.scheduling.enabled（SHARE_SCHEDULING_ENABLED）默认开启，测试配置关闭。唯一进程串行运行 6 项任务，关闭时同时停用 Beta 启动维护、两类 SSE 心跳和版本统计定时刷写。切换前由 Kotlin 独占线上读写和调度。停止时不再领取任务，关闭订阅，等待在途操作。
+- [服务模板](deploy/yuanhub-backend@.service)、[构建清单](deploy/build-manifest.md)和[切换清单](deploy/cutover-checklist.md)均为草案。切换时将诊断附件的 COS 生命周期从 15 天调至 30 天。
 
 ## 身份与版本
 
@@ -50,7 +58,7 @@
 
 - GET /v1/admin/access/me 查询本人权限。管理接口复用 application::admin::Authorization 的 require_permission。角色替换和审计共用 Hub 事务。share.perf.permission-cache-ttl-seconds 默认 60，share.perf.beta-cache-ttl-seconds 默认 30，非正值禁用相应缓存。
 - GET /v1/beta/status 公开，GET /v1/beta/me 需登录。报名与候补属于当前活动。YUANHUB_BETA_CAMPAIGN_ID 默认 yuanhub-beta-202609，YUANHUB_BETA_CAPACITY_HARD_LIMIT 默认 100000。YUANHUB_BETA_LOCAL_TEST 默认关闭，启用时活动标识必须以 yuanhub-beta-local 开头。
-- 授予资格与创建通知共用 Hub 事务，成功提交后才给接收人推送通知 ID。本地重置在重置事务中清理本轮资格通知。事务失败不撤销先前已提交的报名或配置。就绪检查及每 30 秒维护的入口未启动，整体切换前继续由 Kotlin 独占调度。
+- 授予资格与创建通知共用 Hub 事务，成功提交后才给接收人推送通知 ID。本地重置在重置事务中清理本轮资格通知。事务失败不撤销先前已提交的报名或配置。调度开启时在就绪前初始化本地活动并立即维护，之后每次完成 30 秒后再维护。
 
 ## 站内通知
 
@@ -62,7 +70,7 @@
 - /v1/accounts 使用登录主体和 Beta 权限。支持列表、创建、改名、面板和记账偏好、今日统计。切换游戏先 POST game-check，再携带返回的版本作为 If-Match 请求 PATCH game。有分享时先撤销，再重新预判。DELETE /v1/accounts/{accountId} 在同一 Hub 事务清档、撤销该档案的普通连接并退休旧分享码，提交成功后发布 account_deleted。用户级匹配连接保留。
 - GET /v1/accounts/{accountId}/events 只订阅本人当前档案，每 15 秒心跳，无历史重放。每人每档案 8 条连接，进程总计 4096 条，每个档案缓冲 64 帧，超限返回 429，落后时断开。
 - /v1/accounts/share/v2 使用 account_id 和带双引号的 If-Match。/user/share-revocation 下的 verify、prepare、confirm、receipt 可在选择受限或 Beta 关闭时凭当前会话撤销。密探公开视图、标签和星石公开视图已接。签名绑定 share.info.public-base-url、share.info.domain、签名配置和功能版本，整体替换前须与原站核对。
-- prod、受控实例或存在 YUANHUB_JAR 时，复用工作目录 shared/state 下的 share-content-epoch、share-content.sha256 和 share-content.lock。共享锁采用 POSIX 记录锁。状态失效、封锁或模式不符时禁止扩权。启动时建同游戏名称唯一索引，保留旧索引待单独核验。首次保存重验记录时建过期和会话绑定索引。
+- prod、受控实例或存在 YUANHUB_JAR 或 YUANHUB_BINARY 时，复用工作目录 shared/state 下的 share-content-epoch、share-content.sha256 和 share-content.lock。共享锁采用 POSIX 记录锁。状态失效、封锁或模式不符时禁止扩权。启动时建同游戏名称唯一索引，保留旧索引待单独核验。首次保存重验记录时建过期和会话绑定索引。
 
 ## 验证边界
 
@@ -79,9 +87,9 @@
 
 - 登录后向 POST /v1/media/upload 提交 multipart 的 file，业务上限由 share.media.max-size 控制。普通上传受 publicMediaUpload 开关限制，更新日志编辑者可用。feedback=true 强制私有，purpose=help 优先，需帮助编辑权，只收图片，articleId 可省略。仅公开图片返回完整 URL。
 - SHARE_MEDIA_DIR、SHARE_AVATAR_DIR、SHARE_XINZHI_DIR 和 SHARE_PORTRAIT_DIR 分别映射 /media、/avatar、/xinzhi 和 /portraits。SHARE_PRIVATE_MEDIA_DIR 必须独立于上述所有目录。切换前须挂载原持久卷，默认相对目录随工作目录改变。临时文件和正式文件在同一卷，要求支持硬链接。
-- COS 默认关闭。启用时配置 SHARE_COS_ENABLED 及同前缀 REGION、BUCKET、SECRET_ID、SECRET_KEY。ENDPOINT 可省略，PUT_URL_TTL_SECONDS、GET_URL_TTL_SECONDS 默认 600、300。CONTRIBUTION_DIRECT_UPLOAD 默认开启，仅在 COS 启用时有效。具体权限和生命周期见 [私有图片配置](../backend/docs/cos-private-images.md)。普通上传不写 COS。已接诊断直传和授权下载。共建支持本地私图和 COS 直传，沿用图片不会延长原图保留期。过期直传清理未挂定时任务。
+- COS 默认关闭。启用时配置 SHARE_COS_ENABLED 及同前缀 REGION、BUCKET、SECRET_ID、SECRET_KEY。ENDPOINT 可省略，PUT_URL_TTL_SECONDS、GET_URL_TTL_SECONDS 默认 600、300。CONTRIBUTION_DIRECT_UPLOAD 默认开启，仅在 COS 启用时有效。具体权限和生命周期见 [私有图片配置](../backend/docs/cos-private-images.md)。普通上传不写 COS。已接诊断直传和授权下载。共建支持本地私图和 COS 直传，沿用图片不会延长原图保留期。过期共建直传首次 60 秒后清理，后续固定延迟一小时，仅 COS 启用时执行。
 - GET /v1/help/articles、/v1/help/articles/{id}、/v1/help/pages/{pageKey} 和 /v1/help/search?q= 仅返回未删除的公开版本。/v1/admin/help 下文章、历史、分类和选项都要求 help_center:write。修改文章传 expected_version，历史恢复只更新草稿。发布前检查 Markdown 图片网址、代码块和原始 HTML。
-- 诊断清理未注册调度。feedback_retention 是独立离线程序，仅供整体切换后单独授权使用。默认或 inspect 输出计数，apply 只处理指定动作和单个对象。必须显式指定 RETENTION_HUB_MONGO_URI、RETENTION_EXPECTED_DATABASE 和两个媒体绝对目录。写入额外核对 RETENTION_OBJECT_ID 及 RETENTION_CONFIRM 与库、动作和对象的一致性。HTTP 服务不执行该程序。
+- 诊断清理首次延迟 60 秒，后续固定延迟一小时，包含过期媒体、旧事件、旧诊断工单和本地孤儿文件。feedback_retention 是独立离线程序，仅供整体切换后单独授权使用。默认或 inspect 输出计数，apply 只处理指定动作和单个对象。必须显式指定 RETENTION_HUB_MONGO_URI、RETENTION_EXPECTED_DATABASE 和两个媒体绝对目录。写入额外核对 RETENTION_OBJECT_ID 及 RETENTION_CONFIRM 与库、动作和对象的一致性。HTTP 服务不执行该程序。
 
 ## 关卡、账房与兑换码
 
@@ -133,6 +141,13 @@
 - /v1/operator/upgrades 与 /v1/operator/resets 都先 POST /preview，再 POST /execute，执行时带 Idempotency-Key 和原 preview_token。两类预览各最多 4096 条，分别有效 60 秒和 300 秒，进程重启后失效。升级由服务端计算道具和心纸，五铢钱只展示，SP 化极返回 422。重置须核对游戏内返还并传 confirmed_game_preview=true。
 - 两类操作均可 POST /{id}/undo-preview 后 POST /{id}/undo。升级撤销传 account_id，重置撤销还需 game 和撤销预览返回的 preview_token。GET /v1/operator/resets 以 account_id、game、operator_id 和可选 cursor 查历史。库存和成长同事务写入。响应丢失时保留原请求与操作编号重试。
 - 导入和删除重放会在原事务内清理失效的星石穿戴。升级、重置及撤销需要联写时也使用原事务。失败回滚当次事务，V3–V5 先前已提交的记录保留。开放扫描写入复核队列，提交后按条发布 operator_scan_import。
+
+## 普通面板规则离线维护
+
+仅独立程序读取 PANEL_HUB_MONGO_URI，连接串必须显式指定目标库，无应用配置回退。规则包留在仓库外。仅在另行授权后使用。与入战面板引擎无关。
+
+1. `panel_rules_maintenance import <private-bundle.json>` 校验 1–10,000,000 字节的文件和已发布目录，建索引后在同一事务内只插入新版本，重复版本失败，成功后不自动激活。
+2. `panel_rules_maintenance activate <game> <version>` 重新读取目标库版本，复核游戏和目录能力后更新对应活动指针。失败或提交结果未知时先核对数据库状态。
 
 ## 星石
 

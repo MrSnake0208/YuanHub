@@ -1,0 +1,26 @@
+# Draft. Install only with the binary-aware feature guard and verified slot environment.
+[Unit]
+Description=YuanHub Rust Backend (%i slot)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=__RUN_USER__
+Group=__RUN_GROUP__
+WorkingDirectory=__BACKEND_PATH__
+Environment=MALLOC_ARENA_MAX=2
+EnvironmentFile=__BACKEND_PATH__/shared/backend.env
+EnvironmentFile=__BACKEND_PATH__/slots/%i.env
+EnvironmentFile=-__BACKEND_PATH__/slots/%i.features.env
+ExecStartPre=__PYTHON_EXECUTABLE__ -I __BACKEND_PATH__/shared/bin/feature-guard.py start __BACKEND_PATH__ %i
+ExecStart=__ENV_EXECUTABLE__ -- ${YUANHUB_BINARY}
+SuccessExitStatus=143
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=65
+KillSignal=SIGTERM
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target

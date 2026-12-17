@@ -9,6 +9,7 @@ type Key = (String, String);
 struct Registry {
     channels: HashMap<Key, broadcast::Sender<String>>,
     count: usize,
+    closed: bool,
 }
 
 #[derive(Default)]
@@ -21,9 +22,16 @@ pub struct Subscription {
 }
 
 impl Events {
+    pub fn close(&self) {
+        if let Ok(mut registry) = self.0.lock() {
+            registry.closed = true;
+            registry.channels.clear();
+        }
+    }
+
     pub fn subscribe(self: &Arc<Self>, user: &str, account: &str) -> Option<Subscription> {
         let mut registry = self.0.lock().ok()?;
-        if registry.count >= 4096 { return None; }
+        if registry.closed || registry.count >= 4096 { return None; }
         let key = (user.into(), account.into());
         let channel = registry.channels.entry(key.clone()).or_insert_with(|| broadcast::channel(64).0);
         if channel.receiver_count() >= 8 { return None; }
@@ -61,6 +69,19 @@ pub fn frame(name: &str, id: &str, data: &Value) -> Option<String> {
 }
 
 impl Service {
+    pub async fn keep_alive(&self) {
+        let keys = self.events.0.lock().map(|r| r.channels.keys().cloned().collect::<Vec<_>>())
+            .unwrap_or_default();
+        for (user, account) in keys {
+            if self.authorize_events(&user, &account).await
+                && let Ok(registry) = self.events.0.lock()
+                && let Some(sender) = registry.channels.get(&(user, account))
+            {
+                let _ = sender.send(":keepalive\n\n".into());
+            }
+        }
+    }
+
     pub async fn authorize_events(&self, user: &str, account: &str) -> bool {
         if self.beta.require_access(user).await.is_ok() { return true; }
         if let Ok(Some(row)) = self.users.store.profile(user).await

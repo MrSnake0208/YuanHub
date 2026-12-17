@@ -34,6 +34,13 @@ fn flatten(values: &mut Map, key: &str, value: Value) {
                 flatten(values, &name, value);
             }
         }
+        Value::Array(items) if matches!(key, "spring.profiles.active"
+            | "management.endpoints.web.exposure.include"
+            | "management.endpoint.health.group.readiness.include"
+            | "share.cors.allowed-origin-patterns") => {
+            values.insert(key.into(), items.into_iter()
+                .map(|item| item.as_str().unwrap_or_default().to_owned()).collect::<Vec<_>>().join(","));
+        }
         Value::Array(items) => {
             // Spring replaces a sequence across profiles instead of appending to it.
             let prefix = format!("{key}.");
@@ -60,35 +67,87 @@ fn override_for<'a>(env: &'a Map, key: &str) -> Option<&'a str> {
         .or_else(|| env.get(&upper.replace('-', "_"))).map(String::as_str)
 }
 
-fn resolve<'a>(raw: &'a str, env: &'a Map, values: &'a Map, depth: u8) -> Result<&'a str> {
-    let Some(expr) = raw.strip_prefix("${").and_then(|s| s.strip_suffix('}')) else {
-        return Ok(raw);
-    };
-    if depth == 0 {
-        return Err("cyclic application property");
+fn resolve(raw: &str, env: &Map, values: &Map, depth: u8) -> Result<String> {
+    let mut rest = raw;
+    let mut result = String::new();
+    while let Some((before, tail)) = rest.split_once("${") {
+        if depth == 0 {
+            return Err("cyclic application property");
+        }
+        result.push_str(before);
+        let mut nesting = 0;
+        let mut separator = None;
+        let end = tail.char_indices().find_map(|(i, ch)| {
+            match ch {
+                '{' => nesting += 1,
+                '}' if nesting == 0 => return Some(i),
+                '}' => nesting -= 1,
+                ':' if nesting == 0 && separator.is_none() => separator = Some(i),
+                _ => (),
+            }
+            None
+        }).ok_or("invalid application placeholder")?;
+        let key = resolve(&tail[..separator.unwrap_or(end)], env, values, depth - 1)?;
+        let next = values.get(&key).map(String::as_str)
+            .or_else(|| override_for(env, &key))
+            .or_else(|| separator.map(|i| &tail[i+1..end]))
+            .ok_or("missing application property")?;
+        result.push_str(&resolve(next, env, values, depth - 1)?);
+        rest = &tail[end+1..];
     }
-    let (key, fallback) = expr.split_once(':').map_or((expr, None), |(k, v)| (k, Some(v)));
-    if !values.contains_key(key) && let Some(value) = override_for(env, key) {
-        return Ok(value);
+    result.push_str(rest);
+    Ok(result)
+}
+
+fn load_files(files: &mut Map, dirs: &[String], suffix: &str, read: &impl Fn(&str) -> Result<Option<String>>) -> Result<()> {
+    for dir in dirs {
+        for ext in ["yaml", "yml", "properties"] {
+            let file = format!("{dir}application{suffix}.{ext}");
+            let Some(text) = read(&file)? else { continue };
+            if ext == "properties" {
+                for line in text.lines().map(str::trim).filter(|s| !s.is_empty() && !s.starts_with(['#','!'])) {
+                    let (k,v) = line.split_once(['=', ':']).ok_or("invalid properties line")?;
+                    files.insert(k.trim().into(),v.trim().into());
+                }
+            } else {
+                yaml(files, &text)?;
+            }
+        }
     }
-    let next = values.get(key).map(String::as_str).or(fallback).ok_or("missing application property")?;
-    resolve(next, env, values, depth - 1)
+    Ok(())
+}
+
+fn normalized(key: &str) -> String {
+    key.to_ascii_lowercase().replace(['-', '_'], "")
+}
+
+fn overlay(values: &mut Map, source: Map) {
+    let known: Map = values.keys().map(|k| (normalized(k), k.clone())).collect();
+    for (key, value) in source {
+        values.insert(known.get(&normalized(&key)).cloned().unwrap_or(key), value);
+    }
 }
 
 fn external(path: &str) -> Result<Option<String>> {
     match fs::read_to_string(path) {
         Ok(text) => Ok(Some(text)),
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
-        Err(_) => Err("cannot read application YAML"),
+        Err(_) => Err("cannot read application configuration"),
     }
 }
 
 impl Properties {
     pub fn load(env: &Map) -> Result<Self> {
-        Self::build(env, external)
+        let mut cli = Map::new();
+        for arg in std::env::args().skip(1) {
+            let (k,v) = arg.strip_prefix("--").and_then(|a| a.split_once('='))
+                .filter(|(k,_)| !k.is_empty()).ok_or("expected --property=value")?;
+            cli.insert(k.into(),v.into());
+        }
+        Self::build(env, cli, external)
     }
 
-    fn build(env: &Map, read: impl Fn(&str) -> Result<Option<String>>) -> Result<Self> {
+    fn build(env: &Map, mut cli: Map, read: impl Fn(&str) -> Result<Option<String>>) -> Result<Self> {
         let mut packaged = Map::new();
         yaml(&mut packaged, BASE)?;
         for (key, default) in [("yuanassist-recruitment-paused","true"),("yuanassist-recruitment-sync-write","false")] {
@@ -96,19 +155,26 @@ impl Properties {
         }
         let sync_key = "share.openapi.yuanassist-recruitment-sync-actions";
         packaged.entry(sync_key.to_owned()).or_insert_with(|| yuanhub_application::recruitment::sync::ACTIONS.to_owned());
-        let mut files = Map::new();
-        for path in ["application.yml", "config/application.yml"] {
-            if let Some(text) = read(path)? {
-                yaml(&mut files, &text)?;
-            }
-        }
         let mut json = Map::new();
-        if let Some(text) = env.get("SPRING_APPLICATION_JSON") {
+        let cli_json = cli.remove("spring.application.json");
+        if let Some(text) = cli_json.as_ref().or_else(|| env.get("SPRING_APPLICATION_JSON")) {
             flatten(&mut json, "", serde_json::from_str(text).map_err(|_| "invalid SPRING_APPLICATION_JSON")?);
         }
+        let setting = |key: &str| cli.get(key).or_else(|| json.get(key)).map(String::as_str).or_else(|| override_for(env,key));
+        let mut dirs = vec![String::new(), "config/".into()];
+        if let Some(extra) = setting("spring.config.additional-location") {
+            for raw in extra.split(',').map(str::trim) {
+                let dir = raw.strip_prefix("optional:").unwrap_or(raw);
+                let dir = dir.strip_prefix("file:").unwrap_or(dir);
+                if !dir.ends_with('/') || dir.contains(':') { return Err("expected a local configuration directory"); }
+                dirs.push(dir.to_owned());
+            }
+        }
+        let mut files = Map::new();
+        load_files(&mut files, &dirs, "", &read)?;
         let key = "spring.profiles.active";
-        let active = json.get(key).map(String::as_str).or_else(|| override_for(env, key))
-            .or_else(|| files.get(key).map(String::as_str)).unwrap_or(&packaged[key]);
+        let active = setting(key).or_else(|| files.get(key).map(String::as_str)).unwrap_or(&packaged[key]);
+        let active = resolve(active, env, &files, 16)?;
         let profiles: Vec<_> = active.split(',').map(str::trim).filter(|s| !s.is_empty())
             .map(str::to_owned).collect();
         for profile in &profiles {
@@ -120,13 +186,9 @@ impl Properties {
                 "template" => yaml(&mut packaged, TEMPLATE)?,
                 _ => {}
             }
-            for dir in ["", "config/"] {
-                if let Some(text) = read(&format!("{dir}application-{profile}.yml"))? {
-                    yaml(&mut files, &text)?;
-                }
-            }
+            load_files(&mut files, &dirs, &format!("-{profile}"), &read)?;
         }
-        packaged.extend(files);
+        overlay(&mut packaged, files);
         for (name, value) in env {
             if let Some((index, field)) = name.strip_prefix("SHARE_MAILS_").and_then(|s| s.split_once('_'))
                 && index.parse::<usize>().is_ok()
@@ -139,10 +201,11 @@ impl Properties {
                 *value = replacement.to_owned();
             }
         }
-        packaged.extend(json);
+        overlay(&mut packaged, json);
+        overlay(&mut packaged, cli);
         let mut values = Map::new();
         for (key, raw) in &packaged {
-            values.insert(key.clone(), resolve(raw, env, &packaged, 8)?.to_owned());
+            values.insert(key.clone(), resolve(raw, env, &packaged, 16)?);
         }
         Ok(Self { profiles, values })
     }
@@ -159,8 +222,25 @@ impl Properties {
         self.values.keys().any(|key| key.starts_with(prefix))
     }
 
-    pub fn parse<T: FromStr>(&self, key: &'static str) -> Result<T> {
-        self.get(key).trim().parse().map_err(|_| key)
+    pub fn parse<T: FromStr + 'static>(&self, key: &'static str) -> Result<T> {
+        let value = self.get(key).trim();
+        if std::any::TypeId::of::<T>() == std::any::TypeId::of::<bool>() {
+            return match value.to_ascii_lowercase().as_str() {
+                "true" | "1" | "on" | "yes" => "true",
+                "false" | "0" | "off" | "no" => "false",
+                _ => return Err(key),
+            }.parse().map_err(|_| key);
+        }
+        value.parse().map_err(|_| key)
+    }
+
+    pub fn scheduled(&self) -> Result<bool> {
+        Ok(!cfg!(test) && !self.active("test") && !self.active("agent-test")
+            && !self.parse::<bool>("share.agent-test.enabled")? && self.parse("share.scheduling.enabled")?)
+    }
+
+    pub fn size(&self, key: &str) -> Result<usize> {
+        size(self.get(key))
     }
 
     pub fn info(&self) -> Info {
@@ -191,6 +271,8 @@ impl Properties {
 
     pub fn http(&self) -> Result<HttpOptions> {
         Ok(HttpOptions {
+            api_docs: self.parse("springdoc.api-docs.enabled")?,
+            swagger_ui: self.parse("springdoc.swagger-ui.enabled")?,
             jwt_header: self.parse("share.jwt.header")?,
             internal_proxies: self.get("server.tomcat.remoteip.internal-proxies").into(),
             local_ready: self.active("local") && !self.active("prod"),
@@ -206,25 +288,29 @@ impl Properties {
     }
 
     pub fn shutdown_timeout(&self) -> Result<Duration> {
-        let raw = self.get("spring.lifecycle.timeout-per-shutdown-phase");
+        let raw = self.get("spring.lifecycle.timeout-per-shutdown-phase").trim().to_ascii_lowercase();
+        let raw = raw.as_str();
         let (n, factor) = if let Some(n) = raw.strip_suffix("ms") {
             (n, 1)
         } else if let Some(n) = raw.strip_suffix('s') {
             (n, 1000)
         } else if let Some(n) = raw.strip_suffix('m') {
             (n, 60000)
+        } else if let Some(n) = raw.strip_suffix('h') {
+            (n, 3600000)
         } else {
             (raw, 1)
         };
-        n.parse::<u64>().ok().and_then(|n| n.checked_mul(factor)).map(Duration::from_millis)
+        n.trim().parse::<u64>().ok().and_then(|n| n.checked_mul(factor)).map(Duration::from_millis)
             .ok_or("invalid shutdown timeout")
     }
 }
 
 fn size(raw: &str) -> Result<usize> {
+    let raw = raw.trim().to_ascii_uppercase();
     let end = raw.find(|c: char| !c.is_ascii_digit()).unwrap_or(raw.len());
     let (amount, unit) = raw.split_at(end);
-    let factor = match unit {
+    let factor = match unit.trim() {
         "" | "B" => 1,
         "KB" => 1024,
         "MB" => 1024 * 1024,
@@ -241,7 +327,7 @@ mod tests {
     #[test]
     fn base_defaults_and_nested_placeholders() {
         let env = Map::from([("SERVER_PORT".into(), "9000".into())]);
-        let config = Properties::build(&env, |_| Ok(None)).unwrap();
+        let config = Properties::build(&env, Map::new(), |_| Ok(None)).unwrap();
         assert!(config.active("dev"));
         assert!(config.databases().is_err());
         assert_eq!(config.get("management.server.port"), "9000");
@@ -262,7 +348,7 @@ mod tests {
             ("SERVER_PORT".into(), "9000".into()),
             ("SPRING_APPLICATION_JSON".into(), r#"{"server":{"port":9001}}"#.into()),
         ]);
-        let config = Properties::build(&env, |file| {
+        let config = Properties::build(&env, Map::new(), |file| {
             Ok((file == "config/application-local.yml").then(|| "server.port: 8999".into()))
         }).unwrap();
         assert!(config.http().unwrap().local_ready);
@@ -271,7 +357,7 @@ mod tests {
         assert_eq!(config.info().version, "v1");
         assert!(config.databases().unwrap().hub_uri.is_empty());
         env.insert("SPRING_PROFILES_ACTIVE".into(), "local,prod".into());
-        let config = Properties::build(&env, |_| Ok(None)).unwrap();
+        let config = Properties::build(&env, Map::new(), |_| Ok(None)).unwrap();
         assert!(!config.http().unwrap().local_ready);
     }
 }

@@ -1,5 +1,5 @@
 use std::{collections::HashMap, sync::{Arc, Mutex}};
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, watch};
 
 const PER_USER: usize = 8;
 const TOTAL: usize = 4096;
@@ -14,10 +14,11 @@ pub struct Created {
 struct Registry {
     senders: HashMap<String, broadcast::Sender<String>>,
     count: usize,
+    closed: bool,
 }
 
 #[derive(Default)]
-pub struct Events(Mutex<Registry>);
+pub struct Events(Mutex<Registry>, watch::Sender<()>);
 
 pub struct Subscription {
     owner: Arc<Events>,
@@ -26,14 +27,29 @@ pub struct Subscription {
 }
 
 impl Events {
+    pub fn close(&self) {
+        if let Ok(mut registry) = self.0.lock() {
+            registry.closed = true;
+            registry.senders.clear();
+        }
+    }
+
     pub fn subscribe(self: &Arc<Self>, user: &str) -> Option<Subscription> {
         let mut registry = self.0.lock().ok()?;
-        if registry.count >= TOTAL { return None; }
+        if registry.closed || registry.count >= TOTAL { return None; }
         let sender = registry.senders.entry(user.into()).or_insert_with(|| broadcast::channel(CAPACITY).0);
         if sender.receiver_count() >= PER_USER { return None; }
         let receiver = sender.subscribe();
         registry.count += 1;
         Some(Subscription { owner: self.clone(), user: user.into(), receiver: Some(receiver) })
+    }
+
+    pub fn keep_alive(&self) {
+        self.1.send_replace(());
+    }
+
+    pub fn heartbeats(&self) -> watch::Receiver<()> {
+        self.1.subscribe()
     }
 
     pub fn publish(&self, created: Created) {

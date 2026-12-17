@@ -128,6 +128,23 @@ impl Stone {
     }
 }
 impl Rules {
+    pub fn validate_catalog(&self, catalog: &[Value]) -> Result<()> {
+        let mut entries = HashMap::new();
+        for row in catalog {
+            let id = row["operator_id"].as_str().ok_or_else(storage)?;
+            if entries.insert(id, row).is_some() {
+                return Err(storage());
+            }
+        }
+        for (id, rule) in &self.operators {
+            let entry = entries.get(id.as_str()).ok_or_else(storage)?;
+            if entry["rarity"] != rule.rarity || maximum(entry) != rule.max_star {
+                return Err(storage());
+            }
+        }
+        Ok(())
+    }
+
     pub fn supports(&self, game: &str) -> bool {
         self.games.iter().any(|g| g == game)
     }

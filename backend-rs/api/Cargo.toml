@@ -23,3 +23,4 @@ mime_guess = "2"
 httpdate = "1"
 tokio-util = { version = "0.7", features = ["io"] }
 md-5 = "0.11"
+utoipa-swagger-ui = { version = "10", default-features = false, features = ["axum", "vendored"] }

@@ -7,8 +7,7 @@ use axum::{
 use futures_util::stream;
 use serde::Serialize;
 use serde_json::{Value, json};
-use std::{convert::Infallible, sync::Arc, time::Duration};
-use tokio::time::{self, Instant, MissedTickBehavior};
+use std::{convert::Infallible, sync::Arc};
 use yuanhub_application::account::*;
 
 type App = Arc<Service>;
@@ -164,19 +163,13 @@ async fn events(State(app): State<App>, p: Authenticated, Path(id): Path<String>
     let Some(sub) = app.events.subscribe(p.user_id(), &id) else {
         return Ok((StatusCode::TOO_MANY_REQUESTS, [(header::RETRY_AFTER, "3")]).into_response());
     };
-    let delay = Duration::from_secs(15);
-    let mut beat = time::interval_at(Instant::now() + delay, delay);
-    beat.set_missed_tick_behavior(MissedTickBehavior::Skip);
-    let frames = stream::unfold((app, sub, beat, true), |(app, mut sub, mut beat, first)| async move {
+    let frames = stream::unfold((app, sub, true), |(app, mut sub, first)| async move {
         let frame = if first { "retry:3000\n:connected\n\n".to_string() } else {
-            let data = tokio::select! {
-                _ = beat.tick() => ":keepalive\n\n".to_string(),
-                event = sub.recv() => event?,
-            };
+            let data = sub.recv().await?;
             if !sub.allowed(&app).await { return None; }
             data
         };
-        Some((Ok::<_, Infallible>(frame), (app, sub, beat, false)))
+        Some((Ok::<_, Infallible>(frame), (app, sub, false)))
     });
     Ok((headers, Body::from_stream(frames)).into_response())
 }

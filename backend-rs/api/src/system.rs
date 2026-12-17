@@ -124,6 +124,29 @@ async fn clients(_: Authenticated, State(app): State<App>, headers: HeaderMap) -
 #[openapi(paths(root, ready, version, clients, public_config))]
 pub struct SystemApi;
 
+pub fn documentation(info: &Info, options: &crate::HttpOptions) -> Router<App> {
+    use utoipa::OpenApi;
+    use utoipa_swagger_ui::SwaggerUi;
+    let mut routes = Router::new();
+    if !options.api_docs {
+        return routes;
+    }
+    let mut doc = SystemApi::openapi();
+    doc.info.title.clone_from(&info.title);
+    doc.info.version.clone_from(&info.version);
+    doc.info.description = Some(info.description.clone());
+    if !options.local_ready {
+        doc.paths.paths.remove("/ready");
+    }
+    if options.swagger_ui {
+        routes = routes.merge(SwaggerUi::new("/swagger-ui").url("/v3/api-docs", doc))
+            .route("/swagger-ui.html", get(|| async { axum::response::Redirect::to("/swagger-ui/") }));
+    } else {
+        routes = routes.route("/v3/api-docs", get(move || async move { Json(doc) }));
+    }
+    routes
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

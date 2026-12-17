@@ -1,4 +1,3 @@
-// Dormant until exclusive scheduler ownership. No startup hook or HTTP route.
 use super::*;
 use crate::evidence::date;
 use chrono::Duration;

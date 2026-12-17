@@ -11,7 +11,7 @@ share:
     rules: ${SHARE_BATTLE_PANEL_RULES:../.dev/battle-panel/rules.json}
     engine: ${SHARE_BATTLE_PANEL_ENGINE:../.dev/battle-panel/engine.jar}
   info:
-    public-base-url: http://localhost:8080
+    public-base-url: http://localhost:${server.port:8080}
   jwt:
     secret: ${SHARE_JWT_SECRET:}
   mongo:

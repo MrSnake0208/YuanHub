@@ -302,12 +302,3 @@ impl Store for MongoBeta {
         Ok(())
     }
 }
-
-// Intentionally not spawned by main until a single scheduler owns the campaign.
-pub async fn run_after_cutover(service: Arc<Service>) -> Result<()> {
-    service.on_ready().await?;
-    loop {
-        sleep(Duration::from_secs(30)).await;
-        service.maintain().await;
-    }
-}

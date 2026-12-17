@@ -1,3 +1,4 @@
+mod maintenance;
 use super::*;
 use mongodb::{Collection, Database};
 use yuanhub_application::{
@@ -54,36 +55,34 @@ impl Panels {
             return Ok(None);
         }
         let version = active["version"].as_str().ok_or_else(storage)?;
-        let rules = self
-            .cache
-            .get(version, async {
-                let set = self
-                    .one(
-                        "panel_rule_sets",
-                        doc! {"_id":crate::auth::user_id(version)},
-                    )
-                    .await?;
-                let operators = self
-                    .list(
-                        "operator_panel_rules",
-                        doc! {"version":version},
-                        doc! {"sourceId":1},
-                    )
-                    .await?;
-                let stars = self
-                    .list(
-                        "star_panel_rules",
-                        doc! {"version":version},
-                        doc! {"sourceId":1},
-                    )
-                    .await?;
-                panel::Rules::load(game, version, set, operators, stars).map(Arc::new)
-            })
-            .await?;
+        let rules = self.cache.get(version, self.load_version(game, version)).await?;
         if !rules.supports(game) {
             return Err(storage());
         }
         Ok(Some(rules))
+    }
+    async fn load_version(&self, game: &str, version: &str) -> Result<Arc<panel::Rules>> {
+        let set = self
+            .one(
+                "panel_rule_sets",
+                doc! {"_id":crate::auth::user_id(version)},
+            )
+            .await?;
+        let operators = self
+            .list(
+                "operator_panel_rules",
+                doc! {"version":version},
+                doc! {"sourceId":1},
+            )
+            .await?;
+        let stars = self
+            .list(
+                "star_panel_rules",
+                doc! {"version":version},
+                doc! {"sourceId":1},
+            )
+            .await?;
+        panel::Rules::load(game, version, set, operators, stars).map(Arc::new)
     }
     pub(super) async fn catalog(&self, ids: Option<&[String]>) -> Result<Vec<Value>> {
         let filter = ids
