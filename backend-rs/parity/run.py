@@ -14,6 +14,7 @@ from pathlib import Path
 from isolation import Cache, HERE, HOST, TARGET, launch, mongo, prepare_jar, redis, select_empty, stop
 from replay import replay, send
 from auth import Auth
+from content import Content
 
 
 def reserve():
@@ -85,8 +86,12 @@ def main(root, name):
     env = dict(SHARE_JWT_SECRET=secrets.token_hex(48), YUANHUB_CATALOG_READ_KEY=secrets.token_hex(32),
                YUANHUB_OPENAPI_STORAGE_KEY=base64.b64encode(secrets.token_bytes(32)).decode())
     summary, rows, caches, children = [], [], [], {}
-    auth = Auth(env["SHARE_JWT_SECRET"]) if name == "auth" else None
-    if auth:
+    auth = Auth(env["SHARE_JWT_SECRET"]) if name in ("auth", "content") else None
+    if name == "content":
+        content = Content(auth, env, suite)
+        summary.append("B3、T4。每次写后核对内容集合、索引、TTL 和预期变化。每条读路径按原写端分别计一对请求，"
+                       "交叉读取与原端读取比较同一份 BSON。原始字节单列，JSON 按字段和数组顺序比较。")
+    elif auth:
         summary.append("登录与权限。按预期状态、业务码、关键头、正文、Redis 命令顺序及指定存储检查点计。"
                        "JWT 独立验签后归一，动态时间和随机 ID 按字段核对。")
     else:
@@ -122,12 +127,18 @@ def main(root, name):
                 delta.append("Redis")
             return delta
 
-        cases = (auth.replay(suite, ports, caches, lambda: mongo(root, run, "auth")) if auth else
-                 replay(suite, ports, share, env["YUANHUB_CATALOG_READ_KEY"], after_write))
+        if name == "content":
+            cases = content.replay(ports, caches, lambda action: mongo(root, run, action))
+        elif auth:
+            cases = auth.replay(suite, ports, caches, lambda: mongo(root, run, "auth"))
+        else:
+            cases = replay(suite, ports, share, env["YUANHUB_CATALOG_READ_KEY"], after_write)
         for row in cases:
             rows.append(row)
             check_interrupt()
-        if auth:
+        if name == "content":
+            summary.extend(content.summary(rows))
+        elif auth:
             summary.append(f"归一前 HTTP 严格一致 {auth.raw}/{len(rows)}，核签 {auth.pairs} 对令牌，"
                            f"BSON 与事务检查点 {auth.checkpoints} 个。")
             summary.append("Retry-After 秒数（Kotlin / Rust）" + "，".join(
@@ -183,7 +194,7 @@ if __name__ == "__main__":
     for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(sig, interrupt)
     parser = argparse.ArgumentParser()
-    parser.add_argument("suite", choices=["public", "auth"], default="public", nargs="?")
+    parser.add_argument("suite", choices=["public", "auth", "content"], default="public", nargs="?")
     args = parser.parse_args()
     TARGET.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=TARGET) as directory:

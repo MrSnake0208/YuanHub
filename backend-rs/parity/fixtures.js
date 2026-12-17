@@ -18,6 +18,10 @@ function seed(maa, hub) {
     if (auth) {
         maa.maa_user.insertOne({_id: "second", userName: "second", email: ["second", "example.com"].join("@"),
             password: auth.hash, status: 1, pwdUpdateTime: time, followingCount: 2, fansCount: 3});
+        if (auth.content) {
+            seedContent(maa, hub, auth, time);
+            return;
+        }
         hub.sub_accounts.insertOne({_id: "other", userId: "second", accountId: "other", name: "其他", game,
             createdAt: time, updatedAt: time});
         hub.admin_role_bindings.insertMany([author, "second"].map(_id => ({_id, roles: ["SUPER_ADMIN"],
@@ -76,6 +80,65 @@ function seed(maa, hub) {
             discs: (discs || []).map(({ot_name, desp_aliases, ...disc}) =>
                 ({...disc, otName: ot_name, ...(desp_aliases ? {despAliases: desp_aliases} : {})}))})));
 }
+function seedContent(maa, hub, auth, time) {
+    const roles = {parity: ["SUPER_ADMIN"], editor: ["CHANGELOG_EDITOR", "CHANGELOG_REVIEWER"],
+        reviewer: ["CHANGELOG_REVIEWER"]};
+    for (const userName of ["editor", "reviewer"]) {
+        maa.maa_user.insertOne({_id: userName, userName, email: [userName, "example.com"].join("@"),
+            password: auth.hash, status: 1, pwdUpdateTime: time});
+    }
+    hub.admin_role_bindings.insertMany(Object.entries(roles).map(([_id, roles]) => ({_id, roles,
+        grantedAt: time, grantedBy: "parity", updatedAt: time, updatedBy: "parity", version: Long(0)})));
+    // Fail the final insert, after the article/history or approval has been written.
+    hub.createCollection("admin_audit_logs", {validator: {$nor: [
+        {targetResource: "blocked"}, {action: "CHANGELOG_PUBLISHED", actorUserId: "reviewer"}
+    ]}});
+    hub.help_articles.insertOne({_id: "guide", version: Long(1), lastRevision: Long(0),
+        working: {title: "旧版", markdown: "初稿", aliases: [], pageKeys: [], sortOrder: 0}});
+    // Not ready until the isolated reset. Neither startup hook can allocate a slot.
+    hub.hub_beta_campaign.insertOne({_id: auth.campaign, snapshotStatus: "EMPTY"});
+    const recent = new Date(auth.recent);
+    hub.notifications.insertMany(["second", "parity"].map(userId => ({
+        _id: "seed_" + userId, userId, kind: "BETA_GRANTED", title: "旧通知", body: "提醒",
+        refType: "BETA", refId: "previous", createdAt: recent, eventCount: 2, messageIndex: 1,
+        events: [0, 1].map(n => ({kind: "BETA_GRANTED", summary: String(n), createdAt: new Date(+recent + n)})),
+        _class: "com.lhs.share.hub.repository.entity.Notification",
+        ...(userId === "parity" ? {legacyMarker: "keep"} : {})
+    })));
+}
+
+// Capture the original documents before exchanging them. Leave indexes and validators
+// in place, never move identities or sessions. The next write consumes the other writer's rows.
+function contentState(exchange) {
+    const collections = ["demo", "hub_post", "hub_user_nav_preferences", "hub_user_today_preferences",
+        "notifications", "hub_beta_campaign", "hub_beta_enrollments", "hub_beta_snapshot_entries",
+        "changelog_entries", "help_articles", "help_article_revisions", "help_category_catalog",
+        "hub_media", "admin_audit_logs"];
+    const states = [{}, {}];
+    const sides = ["kt", "rs"].map(side => names(side).map(name => db.getSiblingDB(name)));
+    const existing = sides.map(pair => pair.map(database => new Set(database.getCollectionNames())));
+    const canonical = rows => EJSON.stringify(rows, {relaxed: false});
+    for (const name of collections) {
+        const index = name === "demo" ? 0 : 1;
+        const pair = sides.map(dbs => dbs[index].getCollection(name));
+        const rows = pair.map(c => c.find().toArray());
+        for (const [i, c] of pair.entries()) {
+            const indexes = existing[i][index].has(name) ? c.getIndexes() : [];
+            states[i][name] = {rows: JSON.parse(canonical(rows[i])),
+                indexes: indexes.map(({key, ...options}) => ({...options, key: Object.entries(key)}))
+                    .sort((a, b) => a.name.localeCompare(b.name))};
+        }
+        // Even when two writes happen in the same millisecond, read the peer's copy.
+        if (!exchange || rows.every(documents => !documents.length)) continue;
+        for (const [i, c] of pair.entries()) {
+            const incoming = rows[1-i];
+            c.deleteMany({});
+            if (incoming.length) c.insertMany(incoming);
+            if (canonical(c.find().toArray()) !== canonical(incoming)) throw Error("content exchange");
+        }
+    }
+    return states;
+}
 function snapshot(name) {
     const database = db.getSiblingDB(name);
     return Object.fromEntries(database.getCollectionNames().sort().filter(c => c !== "parity_owner").map(c =>
@@ -110,6 +173,10 @@ function main() {
         case "auth":
             if (!own.every(owned)) throw Error("ownership");
             return ["kt", "rs"].map(authState);
+        case "content":
+        case "exchange":
+            if (!own.every(owned)) throw Error("ownership");
+            return contentState(process.env.PARITY_ACTION === "exchange");
         case "compare":
             if (!own.every(owned)) throw Error("ownership");
             return names("kt").map((name, i) => {

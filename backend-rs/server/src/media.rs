@@ -71,7 +71,7 @@ impl Storage {
             let mut indexes = vec![IndexModel::builder().keys(doc!{"ownerUserId":1,"createdAt":-1})
                 .options(IndexOptions::builder().name("idx_owner_created".to_string()).build()).build()];
             for key in ["deletedAt","diagnosticEventId","diagnosticExpiresAt","contributionExpiresAt","feedbackTicketId"] {
-                indexes.push(IndexModel::builder().keys(doc!{(key):1}).build());
+                indexes.push(crate::store::ascending(key));
             }
             admin.collection(MEDIA).create_indexes(indexes).await.map_err(|_|"cannot initialize media indexes")?;
         }

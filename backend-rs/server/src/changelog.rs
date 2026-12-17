@@ -2,7 +2,7 @@ use crate::{admin::{LOGS,MongoAdmin,audit}, evidence::{code,date}};
 use std::sync::Arc;
 use async_trait::async_trait;
 use chrono::{Local,NaiveDate,Utc};
-use mongodb::{ClientSession,Collection,IndexModel,
+use mongodb::{ClientSession,Collection,
     bson::{Bson,Document,doc,deserialize_from_document,serialize_to_document}};
 use yuanhub_application::changelog::*;
 
@@ -135,7 +135,7 @@ impl Changelog {
     pub async fn new(admin: Arc<MongoAdmin>, auto: bool) -> std::result::Result<Self,&'static str> {
         let rows = admin.collection("changelog_entries");
         if auto {
-            rows.create_index(IndexModel::builder().keys(doc!{"publishedRevision.publishedAt":1}).build())
+            rows.create_index(crate::store::ascending("publishedRevision.publishedAt"))
                 .await.map_err(|_|"cannot initialize changelog index")?;
         }
         Ok(Self { admin,rows })

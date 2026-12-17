@@ -1,7 +1,7 @@
 use crate::{auth::user_id, cache::Cache, evidence::date, store::Stores};
 use async_trait::async_trait;
 use chrono::{DateTime,Utc};
-use mongodb::{Collection,IndexModel,bson::{Bson,Document,doc,oid::ObjectId}};
+use mongodb::{Collection,bson::{Bson,Document,doc,oid::ObjectId}};
 use std::collections::HashMap;
 use yuanhub_application::post::*;
 
@@ -15,7 +15,7 @@ impl Posts {
     pub async fn new(stores: &Stores, auto: bool) -> std::result::Result<Self,&'static str> {
         let posts = stores.hub.collection("hub_post");
         if auto {
-            posts.create_index(IndexModel::builder().keys(doc!{"userId":1}).build()).await
+            posts.create_index(crate::store::ascending("userId")).await
                 .map_err(|_| "cannot initialize post index")?;
         }
         Ok(Self { posts, users:stores.maa.collection("maa_user"), cache:Cache::new(300,500) })

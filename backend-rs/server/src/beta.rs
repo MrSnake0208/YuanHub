@@ -48,12 +48,16 @@ fn index(name: &str, keys: Document, unique: bool) -> IndexModel {
 }
 
 impl MongoBeta {
-    pub fn new(admin: Arc<MongoAdmin>, cfg: Config, ttl: i64, auto: bool, notifications: Arc<dyn Notifications<ClientSession>>)
+    pub async fn new(admin: Arc<MongoAdmin>, cfg: Config, ttl: i64, auto: bool, notifications: Arc<dyn Notifications<ClientSession>>)
         -> std::result::Result<Self, &'static str>
     {
         cfg.validate()?;
-        Ok(Self { admin, cfg, campaigns: Cache::new(ttl, 1), entries: Cache::new(ttl, 10_000),
-            notifications, auto, indexes: OnceCell::new() })
+        let store = Self { admin, cfg, campaigns: Cache::new(ttl, 1), entries: Cache::new(ttl, 10_000),
+            notifications, auto, indexes: OnceCell::new() };
+        if auto {
+            store.indexes().await.map_err(|_| "cannot initialize beta indexes")?;
+        }
+        Ok(store)
     }
 
     fn collection(&self, name: &str) -> Collection<Document> { self.admin.collection(name) }

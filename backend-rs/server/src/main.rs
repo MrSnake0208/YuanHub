@@ -93,7 +93,7 @@ async fn main() -> Result<(), &'static str> {
     let directory = Arc::new(Directory::new(admin.clone(), &stores.maa, auto).await?);
     let store = Arc::new(MongoNotifications::new(&stores.hub, auto, events.clone(), directory.clone()).await?);
     let beta_store = MongoBeta::new(admin.clone(), campaign, config.parse("share.perf.beta-cache-ttl-seconds")?,
-        auto, store.clone())?;
+        auto, store.clone()).await?;
     let notifications = Arc::new(notification::Service { store: store.clone(), events });
     let beta = Arc::new(beta::Service::new(Arc::new(Authorization::new(admin.clone())), Arc::new(beta_store)));
     let hub = Arc::new(yuanhub_server::account::Hub::new(&stores.hub, auto).await?);
