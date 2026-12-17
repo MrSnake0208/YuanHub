@@ -105,12 +105,26 @@ async fn main() -> Result<(), &'static str> {
         store: Arc::new(yuanhub_server::help::Help::new(admin.clone(),auto).await?),
     });
     let media = Arc::new(yuanhub_server::media::Storage::new(admin.clone(),media_config,auto).await?);
+    let reports = Arc::new(Reports {
+        directory, media: media.clone(), notices: store, consent: service.clone(),
+        base: config.get("share.info.public-base-url").into(),
+        external: matches!(app.features.public.features.get("externalAnalysis"), Some(Value::Flag(true))),
+    });
+    let integration = Arc::new(yuanhub_application::integration::Service {
+        store: Arc::new(yuanhub_server::integration::Tokens::new(admin.clone(), auto).await?),
+        auth: beta.authorization.clone(), external: reports.external,
+        reports: reports.clone(), reviews: reports.clone(),
+    });
+    let diagnostic_store = Arc::new(yuanhub_server::diagnostics::Diagnostics::new(
+        &stores, beta.authorization.clone(), reports.clone(), auto, config.parse("share.media.max-size")?).await?);
     let content = yuanhub_api::Content {
-        reports: Arc::new(Reports {
-            directory, media: media.clone(), notices: store, consent: service.clone(),
-            base: config.get("share.info.public-base-url").into(),
-            external: matches!(app.features.public.features.get("externalAnalysis"), Some(Value::Flag(true))),
+        diagnostics: Arc::new(yuanhub_application::diagnostics::Service {
+            tokens: diagnostic_store.clone(), intake: diagnostic_store.clone(), center: diagnostic_store,
+            jpeg: Arc::new(yuanhub_server::media::Jpeg), beta: beta.clone(), consent: service.clone(), integration,
+            enabled: ["thirdPartyConnections", "diagnosticsIntake"].iter().all(|k|
+                app.features.release.items.get(*k).is_some_and(|v| v.value == Value::Flag(true))),
         }),
+        reports,
         media: Arc::new(yuanhub_application::media::Service {
             help: help.clone(),
             store: media,

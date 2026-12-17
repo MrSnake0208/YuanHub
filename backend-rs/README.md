@@ -1,6 +1,6 @@
 # YuanHub Rust 后端
 
-本目录独立使用 Rust 2024 workspace 和 Cargo.lock。Kotlin 仍是线上实现。当前包含系统入口、用户、文档、账号选择、管理权限、内测、站内通知、子账号与分享管理、导航和首页偏好、更新日志、示例帖子、媒体、帮助中心与反馈工单，状态及差异见 [迁移账本](MIGRATION.md)。尚不可用于部署。
+本目录独立使用 Rust 2024 workspace 和 Cargo.lock。Kotlin 仍是线上实现。当前包含系统入口、用户、文档、账号选择、管理权限、内测、站内通知、子账号与分享管理、导航和首页偏好、更新日志、示例帖子、媒体、帮助中心、反馈工单、集成令牌与 MaaYuan 诊断，状态及差异见 [迁移账本](MIGRATION.md)。尚不可用于部署。
 
 | crate | 职责 |
 |---|---|
@@ -16,7 +16,15 @@
 - 登录后用 GET /v1/reports/access 读取可选板块。POST /v1/reports 提交，GET 同路径查询本人列表，GET /v1/reports/{id} 查看对话。追加消息用 POST /{id}/messages，改状态用 PATCH /{id}/status，均以 /v1/reports 为前缀。双重身份须传 actor_mode。
 - 附件先用 feedback=true 上传，再按顺序把 media_ids 随工单或消息提交。下载仅走 GET /v1/reports/{id}/attachments/{mediaId}，私有卷不对外映射。
 - GET /v1/admin/feedback/queue 查询处理队列，GET /v1/admin/feedback/{id} 打开管理详情并推进团队已读。仅超级管理员能看到提交人邮箱。玩家视图隐藏搁置，关闭仍用 DISMISSED。分类和授权入口分别为 /v1/admin/feedback-categories 与 /v1/admin/feedback-access。
-- 工单、附件绑定、工作流和通知共用 Hub 事务，提交成功后投递通知 ID。开放反馈、诊断与集成凭据入口尚未接入。逐项契约与差异见[第九轮迁移记录](MIGRATION.md#第九轮--report-与反馈通知)。
+- 工单、附件绑定、工作流和通知共用 Hub 事务，提交成功后投递通知 ID。开放反馈共用工单权限和附件校验。逐项契约与差异见[第九轮迁移记录](MIGRATION.md#第九轮--report-与反馈通知)。
+
+## 集成与诊断
+
+- 登录后通过 /user/integration-tokens 管理本人的集成令牌，GET /scopes 查看可选权限。明文只在签发时返回。externalAnalysis 关闭时仍可查看和撤销。令牌仅代表签发人，使用时重新核验当前权限。
+- /open-api/feedback 使用集成 Bearer 凭证。队列、详情、事件、附件和最新审阅需 feedback:read，写入审阅需 feedback:analysis:write 和 ticket_updated_at。自动化读取不推进团队已读。
+- POST /open-api/maayuan/diagnostics 使用已绑定子账号的 OpenAPI 连接码。要求 thirdPartyConnections、diagnosticsIntake、内测资格和账号选择。旧入口收 multipart，直传先发 /intents，再按签名头 PUT，最后向 /{eventId}/complete 发空 JSON 对象。直传未启用返回 HTTP 409 和 direct_upload_unavailable。配额按 UTC 切日。
+- /open-api/maayuan-diagnostics 要求集成令牌显式包含 MAAYUAN 与对应诊断权限。原清单和写分析另核板块处理权。/v1/admin/maayuan-diagnostics 要求登录及板块处理权，日志仅此处可读。证据文件保留 30 天，清单和事件 90 天。COS 生命周期差异与未验证项见[迁移账本](MIGRATION.md)。
+- /v1/operator/panel-contribution/submissions/{id}/images/{index} 及其 /url 只允许投稿人或有共建管理权限者读取，同时校验原投稿保留期。普通 OpenAPI 令牌管理与匹配连接未开放。
 
 ## 配置
 
@@ -71,6 +79,6 @@
 
 - 登录后向 POST /v1/media/upload 提交 multipart 的 file，业务上限由 share.media.max-size 控制。普通上传受 publicMediaUpload 开关限制，更新日志编辑者可用。feedback=true 强制私有，purpose=help 优先，需帮助编辑权，只收图片，articleId 可省略。仅公开图片返回完整 URL。
 - SHARE_MEDIA_DIR、SHARE_AVATAR_DIR、SHARE_XINZHI_DIR 和 SHARE_PORTRAIT_DIR 分别映射 /media、/avatar、/xinzhi 和 /portraits。SHARE_PRIVATE_MEDIA_DIR 必须独立于上述所有目录。切换前须挂载原持久卷，默认相对目录随工作目录改变。临时文件和正式文件在同一卷，要求支持硬链接。
-- COS 默认关闭。启用时配置 SHARE_COS_ENABLED 及同前缀 REGION、BUCKET、SECRET_ID、SECRET_KEY。ENDPOINT 可省略，PUT_URL_TTL_SECONDS、GET_URL_TTL_SECONDS 默认 600、300。CONTRIBUTION_DIRECT_UPLOAD 默认开启，仅在 COS 启用时有效。具体权限和生命周期见 [私有图片配置](../backend/docs/cos-private-images.md)。普通上传不写 COS。尚未开放私有读取、诊断和共建直传 HTTP 接口。
+- COS 默认关闭。启用时配置 SHARE_COS_ENABLED 及同前缀 REGION、BUCKET、SECRET_ID、SECRET_KEY。ENDPOINT 可省略，PUT_URL_TTL_SECONDS、GET_URL_TTL_SECONDS 默认 600、300。CONTRIBUTION_DIRECT_UPLOAD 默认开启，仅在 COS 启用时有效。具体权限和生命周期见 [私有图片配置](../backend/docs/cos-private-images.md)。普通上传不写 COS。已接诊断直传和授权下载。共建仅接私有截图读取和签名地址查询。
 - GET /v1/help/articles、/v1/help/articles/{id}、/v1/help/pages/{pageKey} 和 /v1/help/search?q= 仅返回未删除的公开版本。/v1/admin/help 下文章、历史、分类和选项都要求 help_center:write。修改文章传 expected_version，历史恢复只更新草稿。发布前检查 Markdown 图片网址、代码块和原始 HTML。
 - 诊断清理未注册调度。feedback_retention 是独立离线程序，仅供整体切换后单独授权使用。默认或 inspect 输出计数，apply 只处理指定动作和单个对象。必须显式指定 RETENTION_HUB_MONGO_URI、RETENTION_EXPECTED_DATABASE 和两个媒体绝对目录。写入额外核对 RETENTION_OBJECT_ID 及 RETENTION_CONFIRM 与库、动作和对象的一致性。HTTP 服务不执行该程序。

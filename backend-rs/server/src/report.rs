@@ -3,6 +3,7 @@ mod query;
 mod tickets;
 mod public;
 mod reviews;
+mod automation;
 mod rows;
 use crate::{admin::{MongoAdmin,LOGS,audit},auth::user_id,evidence::{date,code},media};
 use async_trait::async_trait;
@@ -82,6 +83,11 @@ struct Work<'a> {
     app: &'a Reports, user: &'a str, tx: ClientSession, ctx: Context, created: Vec<Created>,
 }
 impl Reports {
+    pub(crate) async fn require_diagnostics(&self,user:&str)->Result<()> {
+        let w=self.begin(user).await?;
+        if !w.ctx.viewer.operators.contains("MAAYUAN"){return Err(forbidden("没有 MaaYuan 诊断的查看权限"));}
+        w.commit().await
+    }
     async fn begin<'a>(&'a self,user: &'a str) -> Result<Work<'a>> {
         let mut tx=self.directory.admin.db.client().start_session().await.map_err(storage)?;
         tx.start_transaction().await.map_err(storage)?;
@@ -107,7 +113,7 @@ impl Work<'_> {
             Command::Update(id,req)=>self.grant(&id,Some(*req),None).await,
             Command::Delete(id,expected)=>self.grant(&id,None,expected).await,
             Command::Category(change)=>self.category(change).await,
-            Command::List(q)=>self.list(q).await,
+            Command::List(q)=>self.list(q,false).await,
             Command::Summary=>self.summary().await,
             Command::Products=>self.products().await,
             Command::Detail(id,admin)=>self.detail(&id,if admin { Detail::Management } else { Detail::Report }).await,
@@ -143,9 +149,14 @@ impl Store for Reports {
         Ok(out)
     }
     async fn download(&self,user: &str,id: &str,media: &str) -> Result<Download> {
+        self.attachment_bytes(user,id,media,None).await
+    }
+}
+impl Reports {
+    async fn attachment_bytes(&self,user:&str,id:&str,media:&str,principal:Option<&Principal>)->Result<Download>{
         let mut w=self.begin(user).await?;
         let ticket=w.ticket(id).await?;
-        w.viewable(&ticket)?;
+        if let Some(auth)=principal {w.automation_access(&ticket,auth)?;}else{w.viewable(&ticket)?;}
         let (author,image)=ticket.reference(media)?;
         let mut assets=media::images(&self.directory.admin,&mut w.tx,vec![media.into()]).await.map_err(storage)?;
         let a=assets.0.remove(media).ok_or_else(missing)?;
@@ -161,7 +172,11 @@ impl Store for Reports {
         } else {
             if a.diagnostic_expires.is_some() { return Err(missing()); }
             self.media.feedback_bytes(&a,author,id).await
-        }.map_err(media_error)?;
+        }.map_err(|e|match e {
+            yuanhub_application::media::Error::Status(c,m) if principal.is_some() =>
+                Error::External(c as u16,if c==404 {"feedback_attachment_not_found"}else{"integration_request_failed"},m),
+            e=>media_error(e),
+        })?;
         Ok(Download {bytes,mime:a.mime,name:a.name})
     }
 }

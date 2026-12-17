@@ -11,7 +11,8 @@ sha2.workspace = true
 hex.workspace = true
 base64.workspace = true
 hmac.workspace = true
-serde_json.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
+uuid.workspace = true
 chrono.workspace = true
 regex.workspace = true
 subtle.workspace = true

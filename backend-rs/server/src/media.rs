@@ -1,4 +1,4 @@
-mod rows;
+pub(crate) mod rows;
 mod cos;
 mod diagnostic;
 mod feedback;

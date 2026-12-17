@@ -18,6 +18,8 @@ mod post;
 mod help;
 mod media;
 mod report;
+mod integration;
+mod diagnostics;
 
 use axum::{
     Router,
@@ -46,6 +48,7 @@ pub struct HttpOptions {
 }
 
 pub struct Content {
+    pub diagnostics: Arc<yuanhub_application::diagnostics::Service>,
     pub reports: Arc<dyn yuanhub_application::report::Store>,
     pub help: Arc<yuanhub_application::help::Service>,
     pub media: Arc<yuanhub_application::media::Service>,
@@ -78,6 +81,8 @@ pub fn router(app: Arc<System>, service: Arc<Service>, beta: Arc<yuanhub_applica
         .merge(changelog::routes(content.changelog))
         .merge(help::routes(content.help))
         .merge(report::routes(content.reports))
+        .merge(integration::routes(content.diagnostics.integration.clone()))
+        .merge(diagnostics::routes(content.diagnostics.clone()))
         .merge(media::upload_route(content.media.clone()))
         .method_not_allowed_fallback(|method: Method| async move {
             ApiError::WrongMethod(format!("Request method '{method}' is not supported"))
@@ -91,6 +96,8 @@ pub fn router(app: Arc<System>, service: Arc<Service>, beta: Arc<yuanhub_applica
         .with_state(app)
         .layer(middleware::from_fn_with_state(options.limits, limits::enforce))
         .layer(middleware::from_fn_with_state(chain, security::filter))
+        // Diagnostic intake authenticates and charges quota before reading the bounded body.
+        .merge(diagnostics::intake(content.diagnostics))
         .layer(CatchPanicLayer::custom(|_| ApiError::Internal { share: false }.into_response()));
     let routes = if options.compression {
         routes.layer(CompressionLayer::new()

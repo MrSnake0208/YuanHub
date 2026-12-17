@@ -20,3 +20,6 @@ pub mod help;
 pub mod media;
 
 pub mod report;
+pub mod integration;
+pub mod openapi;
+pub mod diagnostics;

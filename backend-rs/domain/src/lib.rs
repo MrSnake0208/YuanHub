@@ -1,17 +1,19 @@
 //! Shared policy. No HTTP, database or process environment access.
-pub mod features;
-pub mod auth;
-pub mod documents;
-pub mod consent;
 pub mod admin;
+pub mod auth;
 pub mod beta;
+pub mod consent;
+pub mod documents;
+pub mod features;
 pub mod notification;
 
 pub mod account;
-pub mod preferences;
 pub mod changelog;
+pub mod preferences;
 
 pub mod help;
 pub mod media;
 
+pub mod diagnostics;
 pub mod report;
+mod strict;

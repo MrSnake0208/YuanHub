@@ -48,7 +48,7 @@ impl Context {
         if granted.is_empty() { return Err(forbidden("没有任何反馈模块的管理权限")); }
         Ok(granted)
     }
-    fn filters(&self,user: &str,q: &Query) -> Result<Document> {
+    fn filters(&self,user: &str,q: &Query,automation: bool) -> Result<Document> {
         if q.page<1 { return Err(bad("page 必须大于等于 1")); }
         if !(1..=100).contains(&q.size) { return Err(bad("pageSize 必须在 1..100 之间")); }
         let keys=&self.keys;
@@ -79,7 +79,10 @@ impl Context {
                 Some("UNASSIGNED")=>"PENDING",Some("CLAIMED") if q.needs_reply=>"PENDING",
                 Some("CLAIMED")=>"FOLLOWING",Some(s)=>s,None=>"ALL",
             };
-            filters.push(queue(name,keyword.is_some())?);
+            if automation && name=="PARKED" {return Err(bad("无效的工作队列"));}
+            let mut condition=queue(name,keyword.is_some())?;
+            if automation {condition.remove("parking");}
+            filters.push(condition);
         }
         if !matches!(q.sort.as_str(),"createdAt"|"updatedAt") { return Err(bad("sortBy 只允许 createdAt 或 updatedAt")); }
         if !matches!(upper(&q.order).as_str(),"ASC"|"DESC") || q.order.trim()!=q.order { return Err(bad("sortOrder 只允许 asc 或 desc")); }
@@ -107,8 +110,9 @@ impl Context {
     }
 }
 impl Work<'_> {
-    pub(super) async fn list(&mut self,q: Query) -> Result<Value> {
-        let filter=self.ctx.filters(self.user,&q)?;
+    pub(super) async fn list(&mut self,q: Query,automation:bool) -> Result<Value> {
+        let filter=self.ctx.filters(self.user,&q,automation)?;
+        if automation && !self.app.external {return Err(Error::Disabled("externalAnalysis"));}
         let rows=self.collection(TICKETS);
         let total=rows.count_documents(filter.clone()).session(&mut self.tx).await.map_err(mongo)?;
         let sort=if q.order.eq_ignore_ascii_case("asc") {1} else {-1};
@@ -118,6 +122,7 @@ impl Work<'_> {
         let mut ids=Names::new();
         while let Some(row)=cursor.next(&mut self.tx).await {
             let t=decode(row.map_err(mongo)?)?;
+            if automation && !self.ctx.viewer.operators.contains(&t.board()) {return Err(forbidden("没有该反馈模块的后台查看权限"));}
             if q.mine && t.reporter_user_id!=self.user { return Err(Error::Storage); }
             ids.insert(t.reporter_user_id.clone());
             if q.queue.is_some() && let Some(p)=&t.parking { ids.insert(p.by.clone()); }

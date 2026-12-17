@@ -10,7 +10,8 @@ pub struct Jpeg;
 impl DiagnosticImage for Jpeg {
     fn jpeg(&self, bytes: &[u8], (width,height): (usize,usize), reencode: bool) -> Result<Vec<u8>> {
         let bad = ||status(422,"Invalid JPEG pixels");
-        if bytes.len()>if reencode {524288} else {10*1024*1024} || !signature(bytes,"image/jpeg")
+        if !signature(bytes,"image/jpeg"){return Err(status(422,"Invalid JPEG"));}
+        if bytes.len()>if reencode {524288} else {10*1024*1024}
             || !(1..=4096).contains(&width) || !(1..=4096).contains(&height) || width*height>4_194_304 {
             return Err(status(422,"Invalid JPEG dimensions or ROI"));
         }
@@ -19,7 +20,7 @@ impl DiagnosticImage for Jpeg {
         let mut decoder = zune_jpeg::JpegDecoder::new_with_options(ZCursor::new(bytes),options);
         decoder.decode_headers().map_err(|_|bad())?;
         let info = decoder.info().ok_or_else(bad)?;
-        if (info.width as usize,info.height as usize)!=(width,height) { return Err(bad()); }
+        if (info.width as usize,info.height as usize)!=(width,height) { return Err(status(422,"Invalid JPEG dimensions or ROI")); }
         let pixels = decoder.decode().map_err(|_|bad())?;
         if pixels.len()!=width*height*3 { return Err(bad()); }
         if !reencode { return Ok(bytes.to_vec()); }
@@ -37,6 +38,13 @@ fn contribution(a: &Asset) -> bool {
         && uuid::Uuid::parse_str(&a.id).is_ok() && a.path==format!("contributions/images/{}.{ext}",a.id)
 }
 impl Storage {
+    pub(crate) fn put_ttl(&self)->Option<i64>{self.config.cos.as_ref().map(|cos|cos.put_ttl)}
+    pub(crate) async fn contribution_bytes(&self,a:&Asset)->Result<Vec<u8>>{
+        if !a.private || a.feedback || a.ticket.is_some() || a.diagnostic.is_some() || a.backend.is_some()
+            || !generated(&a.id) || !a.path.rsplit_once('.').is_some_and(|(id,ext)|id==a.id && matches!(ext,"jpg"|"png"|"webp"))
+            || !image(&a.mime) || a.status!="ready" || a.deleted.is_some(){return Err(missing());}
+        self.private_bytes(a).await
+    }
     fn cos(&self) -> Result<&cos::Cos> { self.config.cos.as_ref().ok_or_else(unavailable) }
 
     // The caller owns the diagnostic event transaction and validates account, quota and receipt.
@@ -94,14 +102,12 @@ impl Storage {
         cos.delete(&a.path).await?;
         Ok("invalid")
     }
-    pub async fn store_diagnostic(&self,tx: &mut ClientSession,owner: &str,event: &str,expires: Time,
-        upload: Upload<'_>,roi: Option<(usize,usize)>) -> Result<Asset> {
-        let (mime,ext) = upload.validate(10*1024*1024,false)?;
-        let bytes = match (mime,roi) {
-            ("image/jpeg",Some(dimensions)) => Jpeg.jpeg(upload.bytes,dimensions,true)?,
-            ("application/json",None) if upload.bytes.len()<=65536 => upload.bytes.to_vec(),
-            _ => return Err(missing()),
-        };
+    pub(crate) async fn store_diagnostic(&self,tx: &mut ClientSession,owner: &str,event: &str,expires: Time,
+        max:usize,upload: Upload<'_>) -> Result<Asset> {
+        let (mime,ext) = upload.validate(max,false)?;
+        // Legacy JPEGs were decoded and re-encoded before quota and budget reservation.
+        if !matches!(mime,"image/jpeg"|"application/json"){return Err(missing());}
+        let bytes=upload.bytes;
         let mut a = new_asset(owner,upload.name,mime,bytes.len() as i64,ext,false);
         a.private = true;
         a.diagnostic = Some(event.into());
@@ -109,10 +115,10 @@ impl Storage {
         if image(mime) && let Some(cos) = &self.config.cos {
             a.backend = Some("cos".into());
             a.path = format!("diagnostics/images/{}.jpg",a.id);
-            cos.put(&a,&bytes).await?;
+            cos.put(&a,bytes).await?;
         } else {
             a.path = format!("diagnostic-{}.{ext}",a.id);
-            self.local(&a,&bytes).await?;
+            self.local(&a,bytes).await?;
         }
         if self.collection(MEDIA).insert_one(rows::row(&a)).session(tx).await.is_err() {
             let _ = self.delete_diagnostic_file(&a).await;
@@ -143,7 +149,7 @@ impl Storage {
     pub(crate) async fn report_diagnostic(&self,a: &Asset,owner: &str,event: &str) -> Result<Vec<u8>> {
         if !a.diagnostic_path() || a.owner!=owner || a.diagnostic.as_deref()!=Some(event)
             || a.status!="ready" || a.deleted.is_some() || a.diagnostic_expires.is_none_or(|t|t<=Utc::now()) { return Err(missing()); }
-        let max = match a.mime.as_str() {"image/jpeg"=>10*1024*1024,"application/gzip"=>4*1024*1024,_=>65536};
+        let max = match a.mime.as_str() {"image/jpeg"=>10*1024*1024,"application/gzip"=>4*1024*1024,_=>10*1024*1024};
         if !(1..=max).contains(&a.size) { return Err(missing()); }
         let bytes = if a.backend.is_some() { self.cos()?.read(&a.path,a.size as usize,false).await? }
             else { self.private_bytes(a).await? };

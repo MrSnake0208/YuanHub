@@ -8,7 +8,7 @@ pub type Time = DateTime<Utc>;
 pub type Result<T> = std::result::Result<T, Error>;
 #[derive(Debug)]
 pub enum Error {
-    Business(i32, String), Storage, Disabled(&'static str), Consent(crate::consent::Error),
+    External(u16, &'static str, String), Business(i32, String), Storage, Disabled(&'static str), Consent(crate::consent::Error),
 }
 pub fn err(code: i32, message: impl Into<String>) -> Error { Error::Business(code, message.into()) }
 pub fn bad(message: impl Into<String>) -> Error { err(400, message) }

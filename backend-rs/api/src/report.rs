@@ -53,7 +53,7 @@ impl From<Error> for ApiError {
             Error::Business(c,m)=>Self::Business(c,Some(m)),
             Error::Disabled(k)=>Self::FeatureDisabled(Some(k)),
             Error::Consent(e)=>e.into(),
-            Error::Storage=>Self::Internal {share:false},
+            Error::External(..)|Error::Storage=>Self::Internal {share:false},
         }
     }
 }
@@ -71,7 +71,7 @@ async fn simple(State(app): State<App>,p: Authenticated,path: MatchedPath) -> Re
     };
     run(app,p,cmd).await
 }
-fn flag(q: &RawQuery,k: &str,default: bool) -> Result<bool,ApiError> {
+pub(crate) fn flag(q: &RawQuery,k: &str,default: bool) -> Result<bool,ApiError> {
     let pairs=url::form_urlencoded::parse(q.0.as_deref().unwrap_or_default().as_bytes());
     let Some((_,v))=pairs.into_iter().find(|(name,_)|name==k) else {return Ok(default);};
     match v.trim().to_ascii_lowercase().as_str() {
@@ -240,10 +240,13 @@ async fn download(State(app): State<App>,p: Authenticated,Path((id,media)): Path
             Json(ApiResult::fail(c,Some(m)))).into_response()),
         Err(e)=>return Err(e.into()),
     };
+    Ok(attachment(file))
+}
+pub(crate) fn attachment(file: yuanhub_application::report::Download) -> Response {
     let mime=file.mime.parse::<mime::Mime>().map(|v|v.to_string()).unwrap_or("application/octet-stream".into());
-    Ok(([(header::CONTENT_TYPE,mime),(header::CONTENT_LENGTH,file.bytes.len().to_string()),
+    ([(header::CONTENT_TYPE,mime),(header::CONTENT_LENGTH,file.bytes.len().to_string()),
         (header::CACHE_CONTROL,"no-store, private".into()),(header::X_CONTENT_TYPE_OPTIONS,"nosniff".into()),
-        (header::CONTENT_DISPOSITION,disposition(&file.name))],file.bytes).into_response())
+        (header::CONTENT_DISPOSITION,disposition(&file.name))],file.bytes).into_response()
 }
 
 #[cfg(test)]

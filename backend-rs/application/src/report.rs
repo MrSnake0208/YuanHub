@@ -65,9 +65,8 @@ pub trait Notifications<T>: Send+Sync {
     fn publish(&self,created: Created);
 }
 
-// No implementation is installed until integration can check revocation, expiry, scope and owner.
 #[derive(Clone,Copy,PartialEq)]
-pub enum Scope { Read, AnalysisWrite }
+pub enum Scope { Read, AnalysisWrite, DiagnosticRead, DiagnosticWrite }
 pub struct Principal {
     pub user: String, pub token_id: String, pub areas: Option<Names>,
 }

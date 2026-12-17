@@ -145,7 +145,18 @@ pub(crate) async fn filter(State(chain): State<Security>, mut req: Request, next
 
 // The consent exemption does not grant access through the remaining feature and beta gates.
 fn business_allowed(route: &str) -> bool {
-    matches!(route, "/" | "/ready" | "/version" | "/version/clients" | "/v1/public/config"
+    matches!(route,
+        "/user/integration-tokens" | "/user/integration-tokens/scopes" | "/user/integration-tokens/{tokenId}"
+        | "/open-api/feedback/queue" | "/open-api/feedback/{id}" | "/open-api/feedback/{id}/events"
+        | "/open-api/feedback/{id}/attachments/{mediaId}" | "/open-api/feedback/{id}/analysis"
+        | "/v1/admin/maayuan-diagnostics/issues" | "/v1/admin/maayuan-diagnostics/issues/{id}"
+        | "/v1/admin/maayuan-diagnostics/events/{eventId}" | "/v1/admin/maayuan-diagnostics/events/{eventId}/media/{assetId}"
+        | "/v1/admin/maayuan-diagnostics/events/{eventId}/log"
+        | "/open-api/maayuan-diagnostics/issues" | "/open-api/maayuan-diagnostics/issues/{id}"
+        | "/open-api/maayuan-diagnostics/events/{eventId}" | "/open-api/maayuan-diagnostics/events/{eventId}/media/{assetId}"
+        | "/open-api/maayuan-diagnostics/issues/{id}/analysis"
+        | "/v1/operator/panel-contribution/submissions/{id}/images/{index}"
+        | "/v1/operator/panel-contribution/submissions/{id}/images/{index}/url" | "/" | "/ready" | "/version" | "/version/clients" | "/v1/public/config"
         | "/user/login" | "/user/refresh" | "/user/logout" | "/user/register" | "/user/sendRegistrationToken"
         | "/user/password/reset" | "/user/password/reset_request" | "/user/update/password" | "/user/update/info"
         | "/user/info" | "/user/search" | "/user/choices" | "/user/choices/decisions"

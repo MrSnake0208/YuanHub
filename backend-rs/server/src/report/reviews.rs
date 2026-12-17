@@ -4,13 +4,17 @@ use review::Analysis;
 impl Work<'_> {
     async fn review_target(&mut self,id: &str,auth: &Principal) -> Result<Time> {
         let t=self.ticket(id).await?;
+        self.automation_access(&t,auth)?;
+        Ok(t.updated_at)
+    }
+    pub(super) fn automation_access(&self,t:&Ticket,auth:&Principal)->Result<()> {
         let area=t.board();
         if !self.ctx.viewer.can_manage(&area) { return Err(forbidden("没有该反馈模块的后台查看权限")); }
         if auth.areas.as_ref().is_some_and(|areas|!areas.iter().any(|a|upper(a)==area)) {
             return Err(forbidden("Integration token 不允许访问该反馈板块"));
         }
         if !self.app.external { return Err(Error::Disabled("externalAnalysis")); }
-        Ok(t.updated_at)
+        Ok(())
     }
 }
 fn review(row: Document,updated: Time) -> Result<Review> {
