@@ -28,3 +28,5 @@ pub mod catalogs;
 pub mod stronghold;
 pub mod yearreview;
 pub mod demo;
+
+pub mod inventory;

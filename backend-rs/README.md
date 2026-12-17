@@ -102,3 +102,9 @@
 - 本人可通过 GET、PUT /v1/stronghold?account_id=… 读取和按修订号替换据点记录。提交后发送 stronghold 事件。新增删除步骤尚未启用整账号删除，仍返回 503。
 - GET /v1/year-review?account_id=…&year=… 只对通过内测检查的超级管理员开放，仅查询本人账号。按上海自然年统计，当前支持旅程、记录志、白金币与盘点余额。密探、心纸、出金和抽数分区返回 unavailable。
 - 仅 local 且非 prod 注册匿名 GET、POST /demo 和 GET /demo/{id}，读写 MaaBackend.demo。示例创建和据点提交的 JSON 上限为 1 MiB。详见[迁移账本](MIGRATION.md)第十三轮。
+
+## 站内库存
+
+- /v1/inventory 提供当前库存、流水、收藏、心纸修正、资源记账、奖励补记、时段统计和 V2 交换。普通查询直接读当前库存。导入按登录用户、子账号和记录号去重，导出默认生成绝对快照，include=current,rewards 追加历史奖励。
+- 公开目录和版本图标使用 /v1/inventory/catalog。管理端 /v1/admin/item-catalog 需要 operator_catalog:write。编译引用同一工作树的 inventory/items.json，首次使用只补缺失道具。密探目录依赖已保存的 operator_catalog。
+- 库存 JSON 上限 32 MiB。标准月卡奖励新写入、跨模块联合写入及整账号删除暂不开放。开放库存与单向上传只留端口。实际范围、差异和切换前待比对项见[第十四轮迁移账本](MIGRATION.md#第十四轮--inventory)。

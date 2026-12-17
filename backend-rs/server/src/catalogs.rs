@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 use yuanhub_application::catalogs::{Op::*, *};
 mod stronghold;
+mod inventory;
 pub mod yearreview;
 const STRONGHOLD: &str = "stronghold_record";
 mod archives;
@@ -37,6 +38,7 @@ const SETTINGS: &str = "hub_ledger_settings";
 const CODE: &str = "redeem_codes";
 const RECORD: &str = "redeem_code_records";
 pub struct Catalogs {
+    items: inventory::Items,
     accounts: std::sync::Arc<yuanhub_application::account::Service>,
     db: Database,
     max: i64,
@@ -74,6 +76,7 @@ impl Catalogs {
         accounts: std::sync::Arc<yuanhub_application::account::Service>,
     ) -> std::result::Result<Self, &'static str> {
         let store = Self {
+            items: inventory::Items::new(ttl),
             accounts,
             db,
             max,
@@ -280,6 +283,7 @@ impl Catalogs {
                 .await
                 .map_err(|_| "catalog index unavailable")?;
         }
+        if auto { store.inventory_indexes().await.map_err(|_| "inventory index unavailable")?; }
         store
             .seed()
             .await
@@ -485,6 +489,8 @@ impl OwnedRecords for Catalogs {
         tx: &mut ClientSession,
     ) -> Result<()> {
         let tables: &[&str] = match step {
+            CascadeStep::Inventory => inventory::OWNED,
+            CascadeStep::InventoryRevision => &[inventory::REV],
             CascadeStep::Stronghold => &[STRONGHOLD],
             CascadeStep::Ledger => &[PLAN, PURCHASE],
             CascadeStep::Redeem => &[RECORD],

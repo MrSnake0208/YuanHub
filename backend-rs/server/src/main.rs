@@ -122,6 +122,7 @@ async fn main() -> Result<(), &'static str> {
             config.parse("share.perf.catalog-cache-ttl-seconds")?, accounts.clone(),
         ).await?);
     let content = yuanhub_api::Content {
+        inventory: catalogs.clone(),
         demo: options.local_ready.then(|| Arc::new(yuanhub_server::demo::Demos(stores.maa.clone())) as Arc<dyn yuanhub_application::demo::Store>),
         stronghold: catalogs.clone(),
         yearreview: catalogs.clone(),

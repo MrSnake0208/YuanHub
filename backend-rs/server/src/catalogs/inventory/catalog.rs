@@ -1,0 +1,340 @@
+use super::*;
+use indexmap::{IndexMap, IndexSet};
+use mongodb::{
+    bson::{Binary, spec::BinarySubtype},
+    options::ReturnDocument,
+};
+use std::io::Cursor;
+use tokio::sync::OnceCell;
+
+pub(in crate::catalogs) struct Items {
+    seed: OnceCell<(String, IndexMap<String, String>)>,
+    cache: crate::cache::Cache<Vec<Document>>,
+}
+impl Items {
+    pub(in crate::catalogs) fn new(ttl: i64) -> Self {
+        Self {
+            seed: OnceCell::new(),
+            cache: crate::cache::Cache::new(ttl, 1),
+        }
+    }
+}
+fn id_ok(id: &str) -> bool {
+    !id.is_empty()
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+}
+fn strings(d: &Document, k: &str) -> Result<Vec<String>> {
+    d.get_array(k)
+        .map_err(discard)?
+        .iter()
+        .map(|v| v.as_str().map(str::to_owned).ok_or_else(storage))
+        .collect()
+}
+fn stamp(t: Time) -> String {
+    t.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true)
+}
+#[async_trait::async_trait]
+impl Operators for Catalogs {
+    type Tx = Tx;
+    async fn agent(&self, id: &str, tx: &mut Tx) -> Result<Option<Agent>> {
+        self.rows("operator_catalog")
+            .find_one(doc! {"operatorId":id})
+            .projection(doc! {"name":1,"games":1})
+            .session(tx)
+            .await
+            .map_err(failure)?
+            .map(|d| {
+                Ok(Agent {
+                    name: text(&d, "name")?.into(),
+                    games: strings(&d, "games")?,
+                })
+            })
+            .transpose()
+    }
+    async fn agents(&self) -> Result<(String, Vec<Value>)> {
+        let mut cursor = self
+            .rows("operator_catalog")
+            .find(doc! {})
+            .projection(doc! {"operatorId":1,"name":1,"catalogVersion":1})
+            .sort(doc! {"operatorId":1})
+            .await
+            .map_err(failure)?;
+        let mut out = vec![];
+        let mut version = String::new();
+        while cursor.advance().await.map_err(failure)? {
+            let d: Document = cursor.deserialize_current().map_err(discard)?;
+            version = version.max(text(&d, "catalogVersion")?.into());
+            out.push(
+                json!({"entity_type":"agent","id":text(&d,"operatorId")?,"name":text(&d,"name")?}),
+            );
+        }
+        if out.is_empty() {
+            return Err(unavailable());
+        }
+        Ok((version, out))
+    }
+}
+impl Catalogs {
+    pub(super) async fn ensure_items(&self) -> Result<&(String, IndexMap<String, String>)> {
+        self.items.seed.get_or_try_init(|| self.seed_items()).await
+    }
+    async fn seed_items(&self) -> Result<(String, IndexMap<String, String>)> {
+        let list: Vec<Value> = serde_json::from_str(include_str!(
+            "../../../../../backend/src/main/resources/inventory/items.json"
+        ))
+        .map_err(discard)?;
+        let version = chrono::Local::now().date_naive().to_string();
+        let mut categories = IndexMap::new();
+        let mut rows = vec![];
+        for row in &list {
+            let id = row["id"]
+                .as_str()
+                .filter(|v| id_ok(v))
+                .ok_or_else(storage)?;
+            let name = row["name"]
+                .as_str()
+                .filter(|v| !v.trim().is_empty())
+                .ok_or_else(storage)?;
+            let category = row["category"].as_str().filter(|v| !v.trim().is_empty());
+            if categories
+                .insert(id.to_string(), category.unwrap_or("未分类").to_owned())
+                .is_some()
+            {
+                return Err(storage());
+            }
+            let mut d = doc! {
+               "entityType":"item", "entityId":id, "name":name,
+               "catalogVersion":&version, "aliases":[], "createdAt":DateTime::now(),
+               "_class":class("EntityCatalogEntity")
+            };
+            if let Some(cat) = category {
+                d.insert("category", cat);
+            }
+            rows.push(d);
+        }
+        for d in rows {
+            let q = doc! {"entityType":"item","entityId":text(&d,"entityId")?};
+            if let Err(e) = self
+                .rows(ITEMS)
+                .update_one(q.clone(), doc! {"$setOnInsert":d})
+                .upsert(true)
+                .await
+            {
+                let e = failure(e);
+                if e.code != "duplicate"
+                    || self
+                        .rows(ITEMS)
+                        .find_one(q)
+                        .await
+                        .map_err(failure)?
+                        .is_none()
+                {
+                    return Err(e);
+                }
+            }
+        }
+        self.items.cache.invalidate(None);
+        Ok((version, categories))
+    }
+    async fn item_rows(&self) -> Result<Vec<Document>> {
+        let mut cur = self
+            .rows(ITEMS)
+            .find(doc! {"entityType":"item"})
+            .projection(doc! {"iconBytes":0})
+            .sort(doc! {"entityId":1})
+            .await
+            .map_err(failure)?;
+        let mut rows = vec![];
+        while cur.advance().await.map_err(failure)? {
+            rows.push(cur.deserialize_current().map_err(discard)?);
+        }
+        Ok(rows)
+    }
+    pub(super) async fn public_items(&self) -> Result<Value> {
+        let (version, seed) = self.ensure_items().await?;
+        let (operators, agents) = self.agents().await?;
+        let rows = self.items.cache.get("", self.item_rows()).await?;
+        let mut latest = version.clone().max(operators);
+        let mut entities = vec![];
+        for d in rows {
+            if let Some(t) = opt(&d, "updatedAt", time)? {
+                latest = latest.max(stamp(t))
+            }
+            entities.push(item(&d, seed, false)?);
+        }
+        entities.extend(agents);
+        Ok(
+            json!({"format":"myshare-entity-catalog","version":1,"catalog_version":latest,"entities":entities}),
+        )
+    }
+    pub(super) async fn item_catalog(&self, c: &Command) -> Result<Value> {
+        if c.op == Catalog {
+            return self.public_items().await;
+        }
+        let (_, seed) = self.ensure_items().await?;
+        let rows = self.item_rows().await?;
+        let mut categories = seed.values().cloned().collect::<IndexSet<_>>();
+        for d in &rows {
+            if let Some(cat) = string(d, "category")? {
+                categories.insert(cat);
+            }
+        }
+        categories.insert("未分类".to_owned());
+        if c.op == Admin {
+            return Ok(
+                json!({"categories":categories,"items":rows.iter().map(|d|item(d,seed,true)).collect::<Result<Vec<_>>>()?}),
+            );
+        }
+        let id = c.body["id"].as_str().ok_or_else(invalid)?;
+        let name = c.body["name"].as_str().ok_or_else(invalid)?.trim();
+        let category = c.body["category"].as_str().ok_or_else(invalid)?;
+        let expected = match &c.body["updated_at"] {
+            Value::Null => Bson::Null,
+            Value::String(s) => date(instant(s, "updated_at")?).into(),
+            _ => return Err(invalid()),
+        };
+        let bad = |msg| err(422, "invalid_item_catalog_entry", msg);
+        if c.op == Update && c.id != id {
+            return Err(bad("道具 ID 创建后不可修改"));
+        }
+        if id.len() > 64 || !id_ok(id) {
+            return Err(bad("道具 ID 只能包含小写字母、数字和下划线，最多 64 字符"));
+        }
+        if !valid_text(name, 80) || name.chars().any(char::is_control) {
+            return Err(bad("道具名称须为 1–80 个字符"));
+        }
+        if !categories.contains(category) {
+            return Err(bad("请从现有道具分类中选择"));
+        }
+        let old = rows.iter().find(|d| d.get_str("entityId").ok() == Some(id));
+        let duplicate = || err(409, "item_id_conflict", "此道具 ID 已存在");
+        if c.op == Create && old.is_some() {
+            return Err(duplicate());
+        }
+        if c.op == Update && old.is_none() {
+            return Err(err(404, "item_not_found", "道具不存在"));
+        }
+        let mut at = now();
+        if let Some(d) = old
+            && let Some(t) = opt(d, "updatedAt", time)?
+        {
+            at = at.max(
+                t.checked_add_signed(chrono::Duration::milliseconds(1))
+                    .ok_or_else(storage)?,
+            );
+        }
+        let mut fields = doc! {"name":name,"category":category,"catalogVersion":stamp(at),"updatedBy":&c.user,"updatedAt":date(at)};
+        if let Some(file) = &c.file {
+            fields.insert(
+                "iconBytes",
+                Binary {
+                    subtype: BinarySubtype::Generic,
+                    bytes: icon_png(file)?,
+                },
+            );
+            fields.insert("iconRevision", Uuid::new_v4().to_string());
+        }
+        let row = if let Some(d) = old {
+            let mut patch = doc! {"$set":fields};
+            if name != text(d, "name")? {
+                patch.insert("$addToSet", doc! {"aliases":text(d,"name")?});
+            }
+            self.rows(ITEMS)
+                .find_one_and_update(
+                    doc! {"entityType":"item","entityId":id,"updatedAt":expected},
+                    patch,
+                )
+                .return_document(ReturnDocument::After)
+                .projection(doc! {"iconBytes":0})
+                .await
+                .map_err(failure)?
+                .ok_or_else(|| {
+                    err(
+                        409,
+                        "item_changed",
+                        "道具已被修改，请返回列表，刷新目录后再编辑",
+                    )
+                })?
+        } else {
+            fields.extend(doc!{"entityType":"item","entityId":id,"aliases":[],"createdAt":DateTime::now(),"_class":class("EntityCatalogEntity")});
+            self.rows(ITEMS).insert_one(&fields).await.map_err(|e| {
+                let e = failure(e);
+                if e.code == "duplicate" {
+                    duplicate()
+                } else {
+                    e
+                }
+            })?;
+            fields
+        };
+        self.items.cache.invalidate(None);
+        item(&row, seed, true)
+    }
+}
+fn item(d: &Document, seed: &IndexMap<String, String>, admin: bool) -> Result<Value> {
+    let id = text(d, "entityId")?;
+    let name = text(d, "name")?;
+    let cat = string(d, "category")?
+        .or_else(|| seed.get(id).cloned())
+        .unwrap_or_else(|| "未分类".into());
+    let mut aliases = if d.contains_key("aliases") {
+        strings(d, "aliases")?
+    } else {
+        vec![]
+    };
+    aliases.retain(|n| n != name);
+    let icon =
+        string(d, "iconRevision")?.map(|r| format!("/v1/inventory/catalog/icons/{id}/{r}.png"));
+    if admin {
+        return Ok(
+            json!({"id":id,"name":name,"category":cat,"aliases":aliases,"icon_url":icon,"updated_by":string(d,"updatedBy")?,"updated_at":opt(d,"updatedAt",time)?}),
+        );
+    }
+    let mut v = json!({"entity_type":"item","id":id,"name":name,"category":cat});
+    if !aliases.is_empty() {
+        v["aliases"] = json!(aliases)
+    }
+    if icon.is_some() {
+        v["icon_url"] = json!(icon)
+    }
+    Ok(v)
+}
+fn icon_png(bytes: &[u8]) -> Result<Vec<u8>> {
+    let bad = |msg| err(422, "invalid_item_icon", msg);
+    if bytes.len() > 200 * 1024 {
+        return Err(bad("图标不能超过 200 KB"));
+    }
+    if !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return Err(bad("请选择透明 PNG 图标"));
+    }
+    let mut dec = png::Decoder::new(Cursor::new(bytes));
+    dec.set_transformations(png::Transformations::EXPAND);
+    let mut reader = dec.read_info().map_err(|_| bad("无法读取 PNG 图标"))?;
+    if reader.info().size() != (100, 100) {
+        return Err(bad("图标须为 100 × 100 像素"));
+    }
+    let mut pixels = vec![0; reader.output_buffer_size().ok_or_else(storage)?];
+    let info = reader
+        .next_frame(&mut pixels)
+        .map_err(|_| bad("无法读取 PNG 图标"))?;
+    if !matches!(
+        info.color_type,
+        png::ColorType::Rgba | png::ColorType::GrayscaleAlpha
+    ) {
+        return Err(bad("图标须包含透明通道"));
+    }
+    if (info.width, info.height) != (100, 100) {
+        return Err(bad("图标须为 100 × 100 像素"));
+    }
+    let mut out = vec![];
+    let mut enc = png::Encoder::new(&mut out, 100, 100);
+    enc.set_color(info.color_type);
+    enc.set_depth(info.bit_depth);
+    enc.write_header()
+        .map_err(discard)?
+        .write_image_data(&pixels[..info.buffer_size()])
+        .map_err(discard)?;
+    Ok(out)
+}

@@ -294,6 +294,25 @@ fn failure(op: Op, Error(status, e): Error) -> Response {
         _ => (http, Json(json!({"error":e}))).into_response(),
     }
 }
+pub(crate) fn public_response(data: ApiResult<Value>, tags: &str) -> Response {
+    let Ok(bytes) = serde_json::to_vec(&data) else {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    };
+    let weak = tag(&bytes);
+    let unchanged = tags
+        .split(',')
+        .map(str::trim)
+        .any(|t| t == "*" || t == weak || t == &weak[2..]);
+    let headers = [
+        (header::CACHE_CONTROL, "public, max-age=300"),
+        (header::ETAG, &weak),
+    ];
+    if unchanged {
+        return (StatusCode::NOT_MODIFIED, headers).into_response();
+    }
+    (headers, [(header::CONTENT_TYPE, "application/json")], bytes)
+        .into_response()
+}
 fn tag(bytes: &[u8]) -> String {
     format!("W/\"0{}\"", md5_hex(bytes))
 }
@@ -523,23 +542,7 @@ async fn handle(
         Ok(v) => {
             let data = ApiResult::success(v);
             if etag {
-                let Ok(bytes) = serde_json::to_vec(&data) else {
-                    return StatusCode::INTERNAL_SERVER_ERROR.into_response();
-                };
-                let weak = tag(&bytes);
-                let unchanged = tags
-                    .split(',')
-                    .map(str::trim)
-                    .any(|t| t == "*" || t == weak || t == &weak[2..]);
-                let headers = [
-                    (header::CACHE_CONTROL, "public, max-age=300"),
-                    (header::ETAG, &weak),
-                ];
-                if unchanged {
-                    return (StatusCode::NOT_MODIFIED, headers).into_response();
-                }
-                return (headers, [(header::CONTENT_TYPE, "application/json")], bytes)
-                    .into_response();
+                return public_response(data, &tags);
             }
             if bond
                 || achievement

@@ -145,6 +145,13 @@ pub(crate) async fn filter(State(chain): State<Security>, mut req: Request, next
 
 // The consent exemption does not grant access through the remaining feature and beta gates.
 fn business_allowed(route: &str) -> bool {
+    if matches!(route, "/v1/inventory/current" | "/v1/inventory/item-summary" | "/v1/inventory/import"
+        | "/v1/inventory/reward-annotations/preview" | "/v1/inventory/reward-annotations"
+        | "/v1/inventory/records" | "/v1/inventory/records/{recordId}" | "/v1/inventory/records/{recordId}/restore"
+        | "/v1/inventory/records/{recordId}/entries/{entryId}" | "/v1/inventory/agent-favorites"
+        | "/v1/inventory/agent-favorites/{agentId}" | "/v1/inventory/acquired" | "/v1/inventory/acquired-summary"
+        | "/v1/inventory/export" | "/v1/inventory/draw-resources" | "/v1/inventory/catalog"
+        | "/v1/inventory/catalog/icons/{id}/{image}" | "/v1/admin/item-catalog" | "/v1/admin/item-catalog/{id}") { return true; }
     if crate::catalogs::registered(route) { return true; }
     matches!(route,
         "/demo" | "/demo/{id}" | "/v1/stronghold" | "/v1/year-review"
@@ -225,6 +232,8 @@ fn essential(method: &Method, route: &str) -> bool {
 
 fn limit(method: &Method, route: &str) -> Option<(bool, i64, u64)> {
     match (method.as_str(), route) {
+        ("DELETE", "/v1/inventory/records/{recordId}") | ("POST", "/v1/inventory/records/{recordId}/restore")
+        | ("PATCH" | "DELETE", "/v1/inventory/records/{recordId}/entries/{entryId}") => Some((false, 100, 60)),
         ("POST", "/hub/ledger/plan") | ("PUT" | "DELETE", "/hub/ledger/plan/{id}") | ("PUT", "/hub/ledger/purchases") => Some((false, 100, 60)),
         ("POST", "/user/login") => Some((true, 240, 60)),
         ("POST", "/user/share-revocation/verify") => Some((false, 16, 120)),
@@ -299,7 +308,7 @@ fn requires_beta(method: &Method, route: &str) -> bool {
             ["", "v1", "operator" | "star", "share", "view", code] if !code.is_empty()))
     { return false; }
     if method == Method::POST && matches!(route, "/v1/operator/share/view" | "/v1/star/share/view") { return false; }
-    if (method == Method::GET || method == Method::HEAD) && route == "/v1/inventory/catalog/icons/{id}/{revision}.png" {
+    if (method == Method::GET || method == Method::HEAD) && route == "/v1/inventory/catalog/icons/{id}/{image}" {
         return false;
     }
     (method == Method::POST && route == "/user/open-api/token")
