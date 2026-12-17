@@ -39,6 +39,9 @@ def mongo(directory, run, action, share="", auth=None):
                              "--file", HERE / "fixtures.js"], env=env, capture_output=True,
                             start_new_session=True, timeout=90)
     if result.returncode:
+        seed = re.search(rb"Error: seed ([a-z_]+) (\d+)", result.stderr)
+        if seed:
+            raise RuntimeError(f"Mongo {action} seed {seed[1].decode()} code {seed[2].decode()}")
         raise RuntimeError(f"Mongo {action} failed ({result.stderr.split(b':')[0][:50]!r})")
     return json.loads(result.stdout)
 
@@ -195,7 +198,7 @@ def documents(root):
 
 def launch(root, side, command, run, cache, secrets_env, port):
     work = root / side
-    work.mkdir()
+    work.mkdir(exist_ok=True)
     for name in ("media", "avatar", "portraits", "xinzhi"):
         file = work / "data" / name / "sample.png"
         file.parent.mkdir(parents=True)
@@ -213,6 +216,8 @@ def launch(root, side, command, run, cache, secrets_env, port):
         "share.media.cos.contribution-direct-upload": False, "share.scheduling.enabled": False,
         "share.battle-panel.enabled": False, "share.info.public-base-url": "http://localhost",
     }
+    if "YUANHUB_JAR" in secrets_env:
+        config["share.info.domain"] = "example.com"
     with (work / "startup.log").open("wb") as log:
         return subprocess.Popen([*command, *(f"--{k}={str(v).lower() if isinstance(v, bool) else v}"
                                               for k, v in config.items())],

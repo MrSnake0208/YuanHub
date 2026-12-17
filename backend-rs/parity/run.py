@@ -12,9 +12,10 @@ import uuid
 from pathlib import Path
 
 from isolation import Cache, HERE, HOST, TARGET, launch, mongo, prepare_jar, redis, select_empty, stop
-from replay import replay, send
+from replay import Confirmed, replay, send
 from auth import Auth
 from content import Content
+from account import Account
 
 
 def reserve():
@@ -86,11 +87,15 @@ def main(root, name):
     env = dict(SHARE_JWT_SECRET=secrets.token_hex(48), YUANHUB_CATALOG_READ_KEY=secrets.token_hex(32),
                YUANHUB_OPENAPI_STORAGE_KEY=base64.b64encode(secrets.token_bytes(32)).decode())
     summary, rows, caches, children = [], [], [], {}
-    auth = Auth(env["SHARE_JWT_SECRET"]) if name in ("auth", "content") else None
+    auth = Auth(env["SHARE_JWT_SECRET"]) if name != "public" else None
+    business = None
     if name == "content":
-        content = Content(auth, env, suite)
+        business = Content(auth, env, suite)
         summary.append("B3、T4。每次写后核对内容集合、索引、TTL 和预期变化。每条读路径按原写端分别计一对请求，"
                        "交叉读取与原端读取比较同一份 BSON。原始字节单列，JSON 按字段和数组顺序比较。")
+    elif name == "account":
+        business = Account(auth, env, suite, root)
+        summary.append("B2、T3、S3。按写端交换业务 BSON，逐方向比较同一份数据的 HTTP 回读。")
     elif auth:
         summary.append("登录与权限。按预期状态、业务码、关键头、正文、Redis 命令顺序及指定存储检查点计。"
                        "JWT 独立验签后归一，动态时间和随机 ID 按字段核对。")
@@ -127,8 +132,9 @@ def main(root, name):
                 delta.append("Redis")
             return delta
 
-        if name == "content":
-            cases = content.replay(ports, caches, lambda action: mongo(root, run, action))
+        if business:
+            cases = business.replay(ports, caches, lambda action: mongo(root, run, action,
+                                    auth=auth.fixture if action == "cascade" else None))
         elif auth:
             cases = auth.replay(suite, ports, caches, lambda: mongo(root, run, "auth"))
         else:
@@ -136,8 +142,8 @@ def main(root, name):
         for row in cases:
             rows.append(row)
             check_interrupt()
-        if name == "content":
-            summary.extend(content.summary(rows))
+        if business:
+            summary.extend(business.summary(rows))
         elif auth:
             summary.append(f"归一前 HTTP 严格一致 {auth.raw}/{len(rows)}，核签 {auth.pairs} 对令牌，"
                            f"BSON 与事务检查点 {auth.checkpoints} 个。")
@@ -173,7 +179,7 @@ def main(root, name):
         report(run, summary + errors, rows, complete, auth)
         if errors:
             raise RuntimeError(errors)
-    return int(any(row[-1] for row in rows))
+    return int(any(not isinstance(diff, Confirmed) for row in rows for diff in row[-1]))
 
 
 interrupted = False
@@ -194,7 +200,7 @@ if __name__ == "__main__":
     for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(sig, interrupt)
     parser = argparse.ArgumentParser()
-    parser.add_argument("suite", choices=["public", "auth", "content"], default="public", nargs="?")
+    parser.add_argument("suite", choices=["public", "auth", "content", "account"], default="public", nargs="?")
     args = parser.parse_args()
     TARGET.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=TARGET) as directory:

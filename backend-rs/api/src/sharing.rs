@@ -70,7 +70,15 @@ async fn public_view(State(app):State<App>,axum::extract::Path(path):axum::extra
     use axum::body::Body;
     use futures_util::StreamExt;
     let view=if route.as_str().starts_with("/v1/star/"){"star"}else{"operator"};
-    let lease=match app.enter_view(view).await{Ok(l)=>l,Err(e)=>return failure(e)};
+    let lease = match app.enter_view(view).await {
+        Ok(lease) => lease,
+        Err(e) => {
+            let mut response = failure(e);
+            // ShareWebConfiguration sets privacy headers before acquiring the read lock.
+            response.headers_mut().insert(header::CACHE_CONTROL, header::HeaderValue::from_static("private, no-store"));
+            return response;
+        }
+    };
     let response=async {
         let code=if req.method()==axum::http::Method::POST{
             if !crate::strict::json_media(req.headers(),false){return StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response()}

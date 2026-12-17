@@ -26,12 +26,16 @@ function seed(maa, hub) {
             createdAt: time, updatedAt: time});
         hub.admin_role_bindings.insertMany([author, "second"].map(_id => ({_id, roles: ["SUPER_ADMIN"],
             grantedAt: time, grantedBy: author, updatedAt: time, updatedBy: author, version: Long(0)})));
-        // Reject the audit insert after a role replacement to exercise transaction rollback.
-        hub.createCollection("admin_audit_logs", {validator: {action: {$ne: "ROLE_REPLACED"}}});
         hub.login_session.insertMany(auth.sessions.map(({_id, user, current, expires, previous}) => ({
             _id, user, start: Long(String(previous ?? current)), current: Long(String(current)), expires: new Date(expires),
             ...(previous ? {previous: Long(String(previous)), acknowledged: true} : {})
         })));
+        if (auth.account) {
+            seedAccounts(hub, auth, time);
+            return;
+        }
+        // Reject the audit insert after a role replacement to exercise transaction rollback.
+        hub.createCollection("admin_audit_logs", {validator: {action: {$ne: "ROLE_REPLACED"}}});
     }
     maa.demo.insertOne({_id: "sample", name: "sample", createdAt: time});
     hub.hub_post.insertOne({_id: "sample", userId: author, title: "示例", content: "正文", createdAt: time});
@@ -107,10 +111,74 @@ function seedContent(maa, hub, auth, time) {
     })));
 }
 
+const accountTables = ["sub_accounts", "retired_share_codes", "share_revocations",
+    "operator_match_connection", "open_api_token", "operator_current", "operator_organization"];
+// SubAccountService.delete, in repository order. Two sync children have only pairId.
+const cascade = [
+    "hub_ledger_plan", "hub_ledger_purchases", "mailbox_reserve_history", "mailbox_deliveries",
+    "inventory_current", "inventory_records", "inventory_deleted_records", "inventory_agent_favorites",
+    "operator_current", "operator_records", "operator_correction_records", "operator_v3_import_records",
+    "operator_scan_reviews", "operator_annotation", "operator_growth_target", "operator_heart_target",
+    "operator_upgrade_transaction", "operator_reset_transactions", "star_completion", "star_inventory_syncs",
+    "star_plan_inheritance_pending", "inventory_revision", "operator_training_workspace", "operator_reserve_workspaces",
+    "operator_training_receipts", "operator_stamina_schedule", "operator_daily_tasks", "operator_milestones",
+    "operator_relationships", "operator_planner_import", "stronghold_record", "operator_organization",
+    "star_loadout_current", "star_state_current", "star_recovery_points", "recruitment_archives",
+    "recruitment_events", "recruitment_batches", "recruitment_requests", "recruitment_sync_bases",
+    "recruitment_sync_results", "recruitment_sync_previews", "recruitment_sync_receipts", "recruitment_sync_batches",
+    "recruitment_sync_pairs", "activity_calendar_subscriptions", "activity_calendar_private_items",
+    "redeem_code_records", "achievement_archives", "bond_archives", "open_api_token", "sub_accounts"
+];
+function seedAccounts(hub, auth, time) {
+    const owner = {userId: "parity", accountId: "shared"};
+    const game = "如鸢";
+    hub.sub_accounts.insertMany(["parity", "second"].map(userId => ({
+        ...owner, userId, _id: "shared-" + userId, name: "双归属", game, createdAt: new Date(+time + 1),
+        updatedAt: time, recruitmentFence: Long(0), legacyMarker: "keep"
+    })));
+    hub.createCollection("retired_share_codes", {validator: {_id: {$ne: auth.blockedDigest}}});
+    // One synthetic member is enough to check projection, filtering and tag confirmation.
+    hub.operator_catalog.insertOne({_id: "unit", operatorId: "unit", name: "示例", rarity: 4, games: [game],
+        prof: [], subProf: [], discs: [], starStones: [], catalogVersion: "fixture", createdAt: time});
+    hub.operator_current.insertOne({...owner, _id: "box", game, updatedAt: time,
+        entries: {unit: {starLevel: 1, elite: 1, level: 10, discs: [], starStones: [], discLoadouts: []}}});
+    hub.operator_organization.insertOne({...owner, _id: "tags", revision: Long(7), updatedAt: time,
+        payloadJson: JSON.stringify({tags: [{id: "a", name: "甲", operator_ids: ["unit", "missing", "unit"]},
+            {id: "b", name: "A组", operator_ids: ["unit"]}, {id: "c", name: "隐藏", operator_ids: ["missing"]}]})});
+}
+function seedCascade(hub, auth) {
+    if (new Set(cascade).size !== 52) throw Error("cascade table count");
+    const owners = [["parity", "blocked"], ["parity", "remove"], ["second", "remove"], ["second", "blocked"]];
+    for (const name of cascade) {
+        const rows = owners.map(([userId, accountId], slot) => {
+            const _id = userId + "-" + accountId;
+            const time = new Date(Date.UTC(2025, 1, slot + 1));
+            const owner = {_id, userId, accountId};
+            if (name === "sub_accounts") return {...owner, name: accountId, game: "如鸢", createdAt: time,
+                updatedAt: time, recruitmentFence: Long(5), ...(userId === "parity" ? {shareToken: auth[accountId]} : {})};
+            if (name === "open_api_token") return {...owner, token: auth.legacy[slot], scope: [20001], createTime: time};
+            // Spring also indexes the embedded original record in a deleted-record backup.
+            if (name === "inventory_deleted_records") return {...owner, recordId: _id, deletedAt: time,
+                record: {userId, accountId, recordId: _id}};
+            if (name === "inventory_agent_favorites") return {...owner, agentId: _id, createdAt: time};
+            if (name === "recruitment_sync_pairs") return {...owner, slot, game: "如鸢", connectionId: _id,
+                archiveEpoch: _id, localArchiveId: _id, replicaId: _id, bindingEpoch: _id, requestId: _id, requestHash: _id};
+            if (["recruitment_sync_bases", "recruitment_sync_results"].includes(name)) return {_id, pairId: _id};
+            return {...owner, slot, previewId: _id, marker: {owner: _id, version: Long(2)}};
+        });
+        try {
+            hub.getCollection(name).insertMany(rows);
+        } catch (error) {
+            throw Error("seed " + name + " " + (error.code || 0));
+        }
+    }
+}
+
 // Capture the original documents before exchanging them. Leave indexes and validators
 // in place, never move identities or sessions. The next write consumes the other writer's rows.
-function contentState(exchange) {
-    const collections = ["demo", "hub_post", "hub_user_nav_preferences", "hub_user_today_preferences",
+function businessState(exchange, accounts = false, deletion = false) {
+    const collections = accounts ? [...new Set([...accountTables, ...(deletion ? cascade : [])])] :
+        ["demo", "hub_post", "hub_user_nav_preferences", "hub_user_today_preferences",
         "notifications", "hub_beta_campaign", "hub_beta_enrollments", "hub_beta_snapshot_entries",
         "changelog_entries", "help_articles", "help_article_revisions", "help_category_catalog",
         "hub_media", "admin_audit_logs"];
@@ -123,7 +191,8 @@ function contentState(exchange) {
         const pair = sides.map(dbs => dbs[index].getCollection(name));
         const rows = pair.map(c => c.find().toArray());
         for (const [i, c] of pair.entries()) {
-            const indexes = existing[i][index].has(name) ? c.getIndexes() : [];
+            const check = !accounts || ["sub_accounts", "share_revocations", "operator_match_connection", "open_api_token"].includes(name);
+            const indexes = check && existing[i][index].has(name) ? c.getIndexes() : [];
             states[i][name] = {rows: JSON.parse(canonical(rows[i])),
                 indexes: indexes.map(({key, ...options}) => ({...options, key: Object.entries(key)}))
                     .sort((a, b) => a.name.localeCompare(b.name))};
@@ -134,7 +203,7 @@ function contentState(exchange) {
             const incoming = rows[1-i];
             c.deleteMany({});
             if (incoming.length) c.insertMany(incoming);
-            if (canonical(c.find().toArray()) !== canonical(incoming)) throw Error("content exchange");
+            if (canonical(c.find().toArray()) !== canonical(incoming)) throw Error("business exchange");
         }
     }
     return states;
@@ -176,7 +245,28 @@ function main() {
         case "content":
         case "exchange":
             if (!own.every(owned)) throw Error("ownership");
-            return contentState(process.env.PARITY_ACTION === "exchange");
+            return businessState(process.env.PARITY_ACTION === "exchange");
+        case "account":
+        case "swapAccounts":
+        case "cascade":
+        case "swapCascade":
+        case "ambiguous": {
+            if (!own.every(owned)) throw Error("ownership");
+            const action = process.env.PARITY_ACTION;
+            for (const side of ["kt", "rs"]) {
+                const hub = db.getSiblingDB(names(side)[1]);
+                if (action === "cascade") seedCascade(hub, JSON.parse(process.env.PARITY_AUTH));
+                if (action === "ambiguous") {
+                    const hex = "1234567890abcdef12345678";
+                    const time = new Date("2025-03-01T00:00:00Z");
+                    hub.sub_accounts.insertMany(["parity", "second"].map(userId => ({
+                        _id: userId === "parity" ? hex : ObjectId(hex), userId, accountId: "ambiguous",
+                        name: "歧义", game: "如鸢", dailyZhuyuPreference: "zhuyu", createdAt: time, updatedAt: time
+                    })));
+                }
+            }
+            return businessState(action.startsWith("swap"), true, action === "cascade" || action === "swapCascade");
+        }
         case "compare":
             if (!own.every(owned)) throw Error("ownership");
             return names("kt").map((name, i) => {

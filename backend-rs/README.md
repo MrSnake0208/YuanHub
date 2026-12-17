@@ -75,11 +75,13 @@
 
 ## 本机双端比对
 
-仅在另行授权的隔离比对轮次使用。先在 backend/ 运行 `./gradlew bootJar`，再在 backend-rs/ 运行 `cargo build --release -p yuanhub-server` 和 `python3 -B parity/run.py`。需要 JDK 21、Python 3、mongosh、redis-cli 和本机 Mongo、Redis。报告在 `parity/reports/<runid>.md`，差异使进程以非零状态退出。详见[双端比对](MIGRATION.md#双端比对)。
+仅在另行授权的隔离比对轮次使用。先在 backend/ 运行 `./gradlew bootJar`，再在 backend-rs/ 运行 `cargo build --release -p yuanhub-server` 和 `python3 -B parity/run.py`。需要 JDK 21、Python 3、mongosh、redis-cli 和本机 Mongo、Redis。报告在 `parity/reports/<runid>.md`。仅剩工具精确核实的 b 类差异时仍列出差异并返回 0。其他差异、运行中断或清理失败均返回非零。详见[双端比对](MIGRATION.md#双端比对)。
 
 登录与权限比对使用 `python3 -B parity/run.py auth`，另需 htpasswd。运行时生成两个用户与签名材料，核对登录限流、会话、角色、选择和跨账号拒绝。只用本轮随机 Mongo 库和从 Redis DB 1–12 选出的两个空库。登录尝试超限时按 PTTL 向下取整到秒，至少返回 1 秒。
 
-内容写入使用 `python3 -B parity/run.py content`，沿用相同的隔离与登录工具。用四个合成用户、隔离内测活动和本地图片验证 demo、帖子、导航与首页偏好、通知、公告和帮助。每次写后比对规范 EJSON 和索引，再交换限定集合的文档，按同一写入结果逐方向比对 HTTP 回读。拒绝与回滚也检查存储。已确认的差异仍在报告中列出并返回非零。
+内容写入使用 `python3 -B parity/run.py content`，沿用相同的隔离与登录工具。用四个合成用户、隔离内测活动和本地图片验证 demo、帖子、导航与首页偏好、通知、公告和帮助。每次写后比对规范 EJSON 和索引，再交换限定集合的文档，按同一写入结果逐方向比对 HTTP 回读。拒绝与回滚也检查存储。
+
+账号写入使用 `python3 -B parity/run.py account`。需要支持 POSIX 记录锁。两名合成用户覆盖子账号、分享、撤销回执、开放授权、匹配和删除。只在本轮临时目录写入分享代次与锁文件。报告逐集合列出删除失败回滚、成功提交和重复删除的前后数量。分享读取遇独占锁时同样返回 `Cache-Control: private, no-store`。
 
 公开读取按媒体类型协商响应，普通 OPTIONS 返回允许的方法，预检和未授权响应不附加路由的 Allow。分享使用 private, no-store。静态错误按资源目录内的相对路径提示，账房保留同序条目的查询顺序。双斜杠路径返回 400，直接 GET /error 返回 500。库存和密探目录的 HEAD 与 GET 同样公开，关卡目录的重复布尔参数取首值。管理探针支持 Actuator JSON 与普通 JSON，启用探针时根健康响应列出 liveness 和 readiness 两组。
 

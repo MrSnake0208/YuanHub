@@ -13,7 +13,11 @@ x-xss-protection x-robots-tag content-security-policy referrer-policy content-di
 SETS = {"vary", "allow", "cache-control", "access-control-allow-methods", "access-control-allow-headers"}
 
 
-def send(port, method, path, headers, body=None):
+class Confirmed(str):
+    """Only an exact, independently checked difference may be non-blocking."""
+
+
+def send(port, method, path, headers, body=None, pause=None):
     conn = HTTPConnection(HOST, port, timeout=20)
     try:
         conn.putrequest(method, quote(path, safe="/?&=%:,+"))
@@ -22,7 +26,12 @@ def send(port, method, path, headers, body=None):
                 conn.putheader(name, part)
         if body is not None:
             conn.putheader("Content-Length", str(len(body)))
-        conn.endheaders(body)
+        if pause:
+            conn.endheaders(body[:-1])
+            pause()
+            conn.send(body[-1:])
+        else:
+            conn.endheaders(body)
         response = conn.getresponse()
         data = response.read()
         fields = {}

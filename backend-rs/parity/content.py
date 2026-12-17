@@ -8,7 +8,7 @@ from threading import Barrier
 
 from auth import compact, millis, trace
 from isolation import ICON
-from replay import compare, first_diff, send
+from replay import Confirmed, compare, first_diff, send
 
 HEX = "[a-f0-9]"
 UUID = f"{HEX}{{8}}-{HEX}{{4}}-4{HEX}{{3}}-[89ab]{HEX}{{3}}-{HEX}{{12}}"
@@ -225,6 +225,13 @@ class Content:
                 if indexes[0] or indexes[1]:
                     self.indexes[name] = [idx["name"] for idx in indexes[0]]
                 for field in ("rows", "indexes"):
+                    if (route, step["case"], name, field) == ("read", "legacy-field", "notifications", "rows"):
+                        # state() already checked both post-images against their own originals.
+                        for kt, rs in zip(*(s[name][field] for s in snapshots)):
+                            if (kt["_id"] == "seed_parity" and "legacyMarker" not in kt
+                                    and rs == dict(kt, legacyMarker="keep")):
+                                delta.append(Confirmed("b D09 BSON notifications.seed_parity.legacyMarker"))
+                                del rs["legacyMarker"]
                     diff = first_diff(*(s[name][field] for s in snapshots))
                     if diff:
                         delta.append(f"BSON {name}.{field}" + diff[1:])
