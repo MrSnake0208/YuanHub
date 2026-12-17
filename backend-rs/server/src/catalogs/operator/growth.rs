@@ -363,9 +363,14 @@ impl Catalogs {
             for member in &members {
                 records::path(member)?;
                 if all.contains_key(member) {
-                    let d = all.get_document(member).map_err(discard)?;
+                    let mut d = all.get_document(member).map_err(discard)?.clone();
+                    // Spring adds this type hint on a dynamic path update, but not
+                    // inside the typed undo snapshot. Keep every other BSON field.
+                    if matches!(d.get_str("_class"), Ok(records::ENTRY_CLASS)) {
+                        d.remove("_class");
+                    }
                     raw.insert(member, d.clone());
-                    entries[member] = read(d.clone())?;
+                    entries[member] = read(d)?;
                 }
             }
         }

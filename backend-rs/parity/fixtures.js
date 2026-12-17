@@ -18,6 +18,10 @@ function seed(maa, hub) {
     if (auth) {
         maa.maa_user.insertOne({_id: "second", userName: "second", email: ["second", "example.com"].join("@"),
             password: auth.hash, status: 1, pwdUpdateTime: time, followingCount: 2, fansCount: 3});
+        if (auth.operator) {
+            seedOperators(hub, auth, time, game, author);
+            return;
+        }
         if (auth.inventory) {
             seedInventory(hub, auth, time, game, author);
             return;
@@ -163,6 +167,55 @@ function seedInventory(hub, auth, time, game, userId) {
         revision: Long(3), updatedAt: time, inventory: [{instanceId: "sample", kind: "main", name: "测试",
             quality: "orange", level: 10}], planTargets: [{instanceId: "sample", targetLevel: 20}],
         experience: {orange: 1, purple: 0, white: 0}, bag: {}, loadoutFence: Long(0)});
+}
+
+const operatorTables = ["sub_accounts", "operator_current", "operator_records", "operator_organization",
+    "operator_correction_records", "operator_v3_import_records", "operator_scan_reviews", "operator_milestones",
+    "operator_upgrade_transaction", "operator_reset_transactions", "inventory_current", "inventory_records",
+    "inventory_revision", "open_api_upload_receipts", "star_state_current", "star_loadout_current",
+    "star_recovery_points", "star_completion", "star_inventory_syncs", "star_plan_inheritance_pending",
+    "operator_reserve_workspaces", "operator_training_receipts", "operator_panel_contribution",
+    "operator_panel_contribution_submission", "hub_media"];
+
+function seedOperators(hub, auth, time, game, userId) {
+    hub.admin_role_bindings.insertMany([userId, "second"].map(_id => ({_id,
+        roles: [_id === userId ? "SUPER_ADMIN" : "HELP_CENTER_EDITOR"],
+        grantedAt: time, grantedBy: userId, updatedAt: time, updatedBy: userId, version: Long(0)})));
+    const accounts = ["sample", "legacy", "upload", "train", "scan", "sync", "blocked", "bottles"];
+    hub.sub_accounts.insertMany(accounts.map(accountId => ({_id: accountId, userId, accountId, game,
+        name: accountId, createdAt: time, updatedAt: time, recruitmentFence: Long(0)})));
+    hub.open_api_token.insertMany(Object.entries(auth.grants).map(([accountId, token]) => ({
+        _id: accountId === "upload" ? "fixture" : accountId, userId, accountId, token,
+        scope: {upload: [20002], train: [20006], scan: [20004], sync: [30003]}[accountId], createTime: time
+    })));
+    hub.operator_catalog.insertOne({_id: "unit", operatorId: "unit", name: "合成", rarity: 4, games: [game],
+        prof: [], subProf: [], discs: [], starStones: [], createdAt: time, catalogVersion: "test"});
+    const items = JSON.parse(require("fs").readFileSync(process.env.PARITY_RESOURCES + "/inventory/items.json", "utf8"));
+    hub.entity_catalog.insertMany(items.map(({id, name, category}) => ({_id: id, entityType: "item",
+        entityId: id, name, category, catalogVersion: "test", createdAt: time})));
+    hub.operator_current.insertOne({_id: "legacy", userId, accountId: "legacy", game, updatedAt: time,
+        entries: {unit: {elite: 1, level: 5, starLevel: 1, discs: [], starStones: []}}});
+    hub.operator_reserve_workspaces.insertOne({_id: userId + ":train", userId, accountId: "train",
+        gameSnapshot: game, revision: Long(1), updatedAt: time,
+        payloadJson: JSON.stringify({plans: [{id: "first", name: "合成"}]})});
+    hub.inventory_current.insertMany(["sample", "bottles"].map(accountId => ({
+        _id: userId + ":" + accountId + ":item", userId, accountId, entityType: "item", updatedAt: time,
+        fullBaselineAt: time, entries: accountId === "sample" ? {bingshucanjuan: {count: Long(500)}} :
+            {jiezhuping: {count: Long(11)}}
+    })));
+    // Fail the receipt or final write after the other mutations in the same transaction.
+    for (const [name, validator] of Object.entries({
+        operator_organization: {accountId: {$ne: "blocked"}},
+        operator_records: {recordId: {$ne: "blocked"}},
+        operator_upgrade_transaction: {idempotencyKey: {$ne: "blocked"}},
+        operator_reset_transactions: {idempotencyKey: {$ne: "blocked"}},
+        operator_v3_import_records: {recordId: {$ne: "blocked"}},
+        star_completion: {operationId: {$ne: "blocked"}},
+        star_inventory_syncs: {scanId: {$ne: auth.blockedScan}},
+        operator_training_receipts: {_id: {$ne: auth.blockedTraining}},
+        operator_panel_contribution_submission: {$nor: [{status: "accepted", adoptedIds: "level-2"}]},
+        open_api_upload_receipts: {$nor: [{_id: auth.blocked, accepted: true}]}
+    })) hub.createCollection(name, {validator});
 }
 
 const ledgerTables = ["sub_accounts", "level_catalog", "level_catalog_revisions", "hub_ledger_plan",
@@ -392,6 +445,10 @@ function main() {
         case "auth":
             if (!own.every(owned)) throw Error("ownership");
             return ["kt", "rs"].map(authState);
+        case "operator":
+        case "swapOperator":
+            if (!own.every(owned)) throw Error("ownership");
+            return businessState(process.env.PARITY_ACTION === "swapOperator", false, false, operatorTables);
         case "inventory":
         case "swapInventory":
             if (!own.every(owned)) throw Error("ownership");

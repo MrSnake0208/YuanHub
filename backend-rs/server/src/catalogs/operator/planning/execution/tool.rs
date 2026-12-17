@@ -176,8 +176,7 @@ impl Catalogs {
                     w["game_snapshot"].as_str().ok_or_else(changed)?,
                     tx,
                 )
-                .await
-                .map_err(|e| if e.0 == 409 { changed() } else { e })?;
+                .await?;
                 v["open_batch"] = batch.clone();
                 v["updated_at"] = json!(now);
                 self.persist_run(c, &w, &v, tx).await?;

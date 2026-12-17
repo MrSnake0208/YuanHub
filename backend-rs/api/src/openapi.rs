@@ -44,7 +44,7 @@ fn failure(e: Error) -> Response {
         )
             .into_response(),
         Error::Recruitment(e) => crate::recruitment::failure(e),
-        Error::Operator(e) => crate::operator::failure(e, false),
+        Error::Operator(e) => operator_error(e),
         Error::Catalog(mut e) => {
             if e.1["code"] == "schema_validation_failed" {
                 e.1["code"] = json!("achievement_invalid");
@@ -54,6 +54,10 @@ fn failure(e: Error) -> Response {
         Error::Inventory(e) => crate::inventory::failure(e),
         Error::Storage => ApiError::Internal { share: false }.into_response(),
     }
+}
+fn operator_error(e: op::Error) -> Response {
+    let business = e.0 < 500 && !matches!(e.1["code"].as_str(), Some("conflict" | "duplicate"));
+    crate::operator::failure(e, business)
 }
 fn status_code(n: u16) -> StatusCode {
     StatusCode::from_u16(n).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR)
@@ -528,7 +532,7 @@ async fn data(State(a): State<App>, route: MatchedPath, req: Request) -> Respons
         };
         return match a.store.scan(c, &g.connection).await {
             Ok(v) => ok(v),
-            Err(e) => crate::operator::failure(e, false),
+            Err(e) => operator_error(e),
         };
     }
     if scopes == [20007] {

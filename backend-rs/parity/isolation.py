@@ -37,7 +37,7 @@ def mongo(directory, run, action, share="", auth=None):
                PARITY_RESOURCES=str(RESOURCES), PARITY_ICON=base64.b64encode(ICON).decode())
     if auth:
         env["PARITY_AUTH"] = json.dumps(auth)
-        if auth.get("inventory"):
+        if auth.get("inventory") or auth.get("operator"):
             env["PARITY_RESOURCES"] = str(directory / "BOOT-INF/classes")
     result = subprocess.run(["mongosh", "--quiet", "--norc",
                              f"mongodb://{HOST}:27017/admin?directConnection=true&serverSelectionTimeoutMS=4000",

@@ -89,6 +89,8 @@
 
 库存与邮箱使用 `python3 -B parity/run.py inventory`。仅隔离进程显式开启 dataSync。运行时从 bootJar 读取道具目录，使用合成账号和条目核对快照、奖励、储备、领取、消费联写及单向上传回执。每步交换八个业务集合，检查索引和双向回读。上传身份样本由 Spring 的 ObjectMapper 及 Rust 纯函数测试 `parity_inventory_upload_bytes` 分别核对，实际写入的摘要另与预期原文字节核对。
 
+密探、星石、训练、扫描与面板共建使用 `python3 -B parity/run.py operator`。仅隔离进程显式开启 dataSync、syncDownload、taskExecution。使用合成密探和本地 PNG，按检查点交换 25 个集合和临时媒体卷，核对回执、索引、双向读取及突破校准。成长预览绑定签发进程，互读后先换回再执行。单向上传原文由 Spring ObjectMapper 和 `parity_operator_upload_bytes` 分别核对。训练并发领取在事务冲突后重读回执。密探升级撤销兼容 Spring 写入的 OperatorEntry 类型标记。共建本地私图经授权后支持单段 Range。
+
 公开读取按媒体类型协商响应，普通 OPTIONS 返回允许的方法，预检和未授权响应不附加路由的 Allow。分享使用 private, no-store。静态错误按资源目录内的相对路径提示，账房保留同序条目的查询顺序。双斜杠路径返回 400，直接 GET /error 返回 500。库存和密探目录的 HEAD 与 GET 同样公开，关卡目录的重复布尔参数取首值。管理探针支持 Actuator JSON 与普通 JSON，启用探针时根健康响应列出 liveness 和 readiness 两组。
 
 ## 验证边界

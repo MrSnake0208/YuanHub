@@ -19,6 +19,7 @@ from account import Account
 from media import Media
 from ledger import Ledger
 from inventory import Inventory
+from operators import Operators
 
 
 def reserve():
@@ -92,7 +93,10 @@ def main(root, name):
     summary, rows, caches, children = [], [], [], {}
     auth = Auth(env["SHARE_JWT_SECRET"]) if name != "public" else None
     business = None
-    if name == "inventory":
+    if name == "operator":
+        business = Operators(auth, env, suite, root)
+        summary.append("B7、T7、S5、T8 密探、星石、训练、扫描与共建。交换业务 BSON 与本地私图。")
+    elif name == "inventory":
         business = Inventory(auth, env, suite, root)
         summary.append("B7、T7、S5 库存与邮箱。交换业务 BSON，核对原端及对端读取、库存基线和回执。")
     elif name == "ledger":
@@ -188,7 +192,7 @@ def main(root, name):
             summary.append("删除 " + ", ".join(mongo(root, run, "drop")))
         except Exception:
             errors.append("Mongo 清理失败")
-        if name in ("media", "account", "ledger", "inventory"):
+        if name in ("media", "account", "ledger", "inventory", "operator"):
             import shutil
             for side in ("kt", "rs"):
                 volume = root / side / "data"
@@ -222,7 +226,7 @@ if __name__ == "__main__":
     for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(sig, interrupt)
     parser = argparse.ArgumentParser()
-    parser.add_argument("suite", choices=["public", "auth", "content", "account", "media", "ledger", "inventory"], default="public", nargs="?")
+    parser.add_argument("suite", choices=["public", "auth", "content", "account", "media", "ledger", "inventory", "operator"], default="public", nargs="?")
     args = parser.parse_args()
     TARGET.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=TARGET) as directory:

@@ -182,7 +182,13 @@ impl Catalogs {
                 return Err(storage());
             }
             guards.push(records::check_revision(&path, rev));
-            set.insert(path, v.clone());
+            let mut entry = v.as_document().ok_or_else(storage)?.clone();
+            // Undo saves a typed OperatorCurrent. Only dynamic entry updates
+            // carry a Spring type hint on the individual map value.
+            if c.op != UpgradeUndo {
+                entry.insert("_class", records::ENTRY_CLASS);
+            }
+            set.insert(path, entry);
         }
         for id in before.keys().filter(|k| !after.contains_key(*k)) {
             if c.op != UpgradeUndo {

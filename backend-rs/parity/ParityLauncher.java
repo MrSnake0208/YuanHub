@@ -29,13 +29,15 @@ class ParityLauncher {
                 registry.removeBeanDefinition(TaskManagementConfigUtils.SCHEDULED_ANNOTATION_PROCESSOR_BEAN_NAME);
             }));
         var context = app.run(args);
-        if ("inventory".equals(System.getenv("PARITY_SUITE"))) {
+        var operators = "operator".equals(System.getenv("PARITY_SUITE"));
+        if (operators || "inventory".equals(System.getenv("PARITY_SUITE"))) {
             var mapper = context.getBean(com.fasterxml.jackson.databind.ObjectMapper.class);
             var input = mapper.readTree(new java.io.File("identities.json"));
             var bytes = new java.util.ArrayList<String>();
             for (var sample : input) {
-                var dto = mapper.treeToValue(sample.get("body"),
-                    com.lhs.share.hub.controller.inventory.request.InventoryImportRequest.class);
+                Class<?> type = operators ? com.lhs.share.hub.controller.operator.request.OperatorImportRequest.class :
+                    com.lhs.share.hub.controller.inventory.request.InventoryImportRequest.class;
+                var dto = mapper.treeToValue(sample.get("body"), type);
                 bytes.add(mapper.writeValueAsString(sample.get("key")));
                 bytes.add(mapper.writeValueAsString(dto));
             }

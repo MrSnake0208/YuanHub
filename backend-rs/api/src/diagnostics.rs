@@ -367,6 +367,7 @@ async fn contribution(
     State(app): State<App>,
     p: Authenticated,
     path: MatchedPath,
+    headers: HeaderMap,
     Path((id, index)): Path<(String, i32)>,
 ) -> std::result::Result<Response, ApiError> {
     let url = path.as_str().ends_with("/url");
@@ -394,16 +395,11 @@ async fn contribution(
             Json(ApiResult::success(json!({"url":null,"expires_at":null}))),
         )
             .into_response(),
-        Contribution::Local(Some(f)) => (
-            [
-                (header::CACHE_CONTROL, "no-store".into()),
-                (header::CONTENT_DISPOSITION, "inline".into()),
-                (header::CONTENT_TYPE, f.mime),
-                (header::CONTENT_LENGTH, f.bytes.len().to_string()),
-            ],
-            f.bytes,
-        )
-            .into_response(),
+        Contribution::Local(Some(f)) => {
+            let mut response = crate::report::private_file(f.bytes, f.mime, "inline".into(), &headers);
+            response.headers_mut().insert(header::CACHE_CONTROL, "no-store".parse().unwrap());
+            response
+        }
     })
 }
 

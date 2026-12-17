@@ -110,6 +110,11 @@ impl Catalogs {
                     "account_id record_id operator_id status document warnings blocking_errors updated_at",
                 );
                 row["document"] = serde_json::from_str(s(&v["document"])).map_err(discard)?;
+                for key in ["warnings", "blocking_errors"] {
+                    for issue in row[key].as_array_mut().ok_or_else(storage)? {
+                        *issue = fields(issue, "code message field");
+                    }
+                }
                 out.push(row)
             }
         }

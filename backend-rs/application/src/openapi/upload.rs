@@ -300,8 +300,16 @@ mod tests {
     use super::*;
     #[test]
     fn parity_inventory_upload_bytes() {
-        let fixture: Value =
-            serde_json::from_str(include_str!("../../../parity/inventory.json")).unwrap();
+        parity_upload(include_str!("../../../parity/inventory.json"), Scope::Inventory, 10002);
+    }
+
+    #[test]
+    fn parity_operator_upload_bytes() {
+        parity_upload(include_str!("../../../parity/operator.json"), Scope::Operator, 20002);
+    }
+
+    fn parity_upload(source: &str, scope: Scope, permission: i32) {
+        let fixture: Value = serde_json::from_str(source).unwrap();
         let grant = Grant {
             user: "parity".into(),
             account: "upload".into(),
@@ -331,12 +339,12 @@ mod tests {
                 }
             }
             omit_null(&mut input);
-            assert!(valid_dto(Scope::Inventory, &input));
-            let dto = canonical(Scope::Inventory, &input).unwrap();
+            assert!(valid_dto(scope, &input));
+            let dto = canonical(scope, &input).unwrap();
             assert_eq!(dto.to_string().as_bytes(), expected.to_string().as_bytes());
-            let claim = Claim::new(&grant, Scope::Inventory, key, &dto).unwrap();
+            let claim = Claim::new(&grant, scope, key, &dto).unwrap();
             let id = json!([
-                "parity", "upload", 1735689600000_i64, "如鸢", "fixture", 10002, key
+                "parity", "upload", 1735689600000_i64, "如鸢", "fixture", permission, key
             ]);
             assert_eq!(claim.id, format!("sha256:{}", digest::raw(&id.to_string())));
             assert_eq!(

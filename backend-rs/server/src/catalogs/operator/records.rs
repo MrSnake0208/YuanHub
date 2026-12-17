@@ -1,6 +1,9 @@
 use super::directory::RecordCatalog;
 use super::*;
 use serde_json::Map;
+
+pub(super) const ENTRY_CLASS: &str = "com.lhs.share.hub.repository.entity.OperatorEntry";
+
 pub(super) fn document(mut row: Document) -> Result<Value> {
     // Map keys are business identifiers, never camel-case property names.
     let mut entries = Map::new();
@@ -289,8 +292,7 @@ impl Catalogs {
         let mut entries = Document::new();
         for (k, entry) in changes.updates {
             let p = path(&k)?;
-            let mut d = encoded(&entry, "OperatorEntry")?;
-            d.remove("_class");
+            let d = encoded(&entry, "OperatorEntry")?;
             // A generic row is read-only. Its revision was checked against the snapshot,
             // but the materialized game row must still be absent at the time of writing.
             if specific.is_some_and(|m| m.get(&k).is_some()) {

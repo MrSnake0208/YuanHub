@@ -476,6 +476,10 @@ async fn dispatch(chain: &Security, route: &str, req: Request, next: Next) -> Re
         if let Restricted::Permission(permission) = rule
             && !chain.beta.authorization.has_permission(p.user_id(), permission).await?
         {
+            if subtree(route, "/v1/operator/training-run") {
+                return Ok(crate::operator::failure(yuanhub_application::operator::err(
+                    403, "feature_forbidden", "没有该功能的访问权限"), true));
+            }
             return Err(ApiError::Gate(StatusCode::FORBIDDEN, "feature_forbidden", "没有该功能的访问权限".into()));
         }
     }
