@@ -2,84 +2,117 @@
 pub mod wire;
 pub mod error;
 pub mod limits;
+pub mod security;
 pub mod system;
+mod user;
 
 use axum::{
     Router,
     extract::{MatchedPath, Request, State},
-    http::{Method, Uri},
+    http::{HeaderName, HeaderValue, Method, StatusCode, Uri, header},
     middleware::{self, Next},
     response::{IntoResponse, Response},
 };
 use error::ApiError;
 use limits::Limits;
-use regex::{RegexSet, escape};
-use std::{sync::Arc, time::{Duration, Instant}};
-use tower::ServiceBuilder;
+use regex::{Regex, RegexSet, escape};
+use std::{sync::Arc, time::Instant};
 use tower_http::{
     catch_panic::CatchPanicLayer,
     compression::{CompressionLayer, predicate::{DefaultPredicate, Predicate, SizeAbove}},
-    cors::{AllowHeaders, AllowOrigin, CorsLayer},
 };
-use yuanhub_application::system::System;
+use yuanhub_application::{auth::Auth, system::System};
 
 pub struct HttpOptions {
     pub local_ready: bool,
     pub compression: bool,
     pub origins: String,
     pub limits: Limits,
+    pub jwt_header: HeaderName,
+    pub internal_proxies: String,
 }
 
-fn cors(origins: &str) -> Result<CorsLayer, regex::Error> {
-    let patterns = RegexSet::new(origins.split(',').map(str::trim).filter(|s| !s.is_empty())
+pub fn router(app: Arc<System>, auth: Arc<Auth>, options: HttpOptions) -> Result<Router, regex::Error> {
+    let chain = security::Security {
+        auth: auth.clone(),
+        header: options.jwt_header,
+        local: options.local_ready,
+        consent: app.documents_sha256.is_some() || app.features.release.instance_profile == "controlled",
+        proxies: Regex::new(&format!("^(?:{})$", options.internal_proxies))?,
+    };
+    let origins = RegexSet::new(options.origins.split(',').map(str::trim).filter(|s| !s.is_empty())
         .map(|s| format!("^{}$", escape(s.trim_end_matches('/')).replace(r"\*", ".*"))))?;
-    Ok(CorsLayer::new()
-        .allow_origin(AllowOrigin::predicate(move |origin, _| {
-            origin.to_str().is_ok_and(|s| patterns.is_empty() || patterns.is_match(s.trim_end_matches('/')))
-        }))
-        .allow_credentials(true)
-        .allow_headers(AllowHeaders::mirror_request())
-        .allow_methods([Method::GET, Method::POST, Method::PUT, Method::DELETE, Method::PATCH, Method::OPTIONS])
-        .max_age(Duration::from_secs(7200)))
-}
-
-pub fn router(app: Arc<System>, options: HttpOptions) -> Result<Router, regex::Error> {
-    let limits = options.limits;
     let routes = system::routes(options.local_ready)
+        .merge(user::routes(auth))
         .method_not_allowed_fallback(|method: Method| async move {
             ApiError::WrongMethod(format!("Request method '{method}' is not supported"))
         })
         .route_layer(middleware::from_fn_with_state(app.clone(), count_version))
-        .fallback(|_: system::Authenticated, uri: Uri| async move {
+        .route_layer(middleware::from_fn_with_state(chain.clone(), security::intercept))
+        .fallback(|uri: Uri| async move {
             ApiError::MissingResource(uri.path().trim_start_matches('/').into())
         })
         .with_state(app)
-        .layer(middleware::from_fn_with_state(limits, limits::enforce))
-        .layer(middleware::from_fn(require_session))
+        .layer(middleware::from_fn_with_state(options.limits, limits::enforce))
+        .layer(middleware::from_fn_with_state(chain, security::filter))
         .layer(CatchPanicLayer::custom(|_| ApiError::Internal { share: false }.into_response()));
-    // Router::layer erases CompressionBody before the optional branch rejoins.
     let routes = if options.compression {
         routes.layer(CompressionLayer::new()
             .compress_when(DefaultPredicate::new().and(SizeAbove::new(2048))))
     } else {
         routes
     };
-    Ok(routes.layer(ServiceBuilder::new()
-        .layer(middleware::from_fn(log_request))
-        .layer(cors(&options.origins)?)))
+    Ok(routes.layer(middleware::from_fn_with_state(origins, cors))
+        .layer(middleware::from_fn(security_headers))
+        .layer(middleware::from_fn(log_request)))
 }
 
-async fn require_session(req: Request, next: Next) -> Response {
-    // Spring Security rejects protected requests before MVC interceptors run.
-    let public = match req.extensions().get::<MatchedPath>().map(|p| p.as_str()) {
-        Some("/" | "/version" | "/ready") => true,
-        Some("/v1/public/config") => req.method() == Method::GET,
-        _ => false,
+const METHODS: &str = "GET,POST,PUT,DELETE,PATCH,OPTIONS";
+
+async fn cors(State(origins): State<RegexSet>, req: Request, next: Next) -> Response {
+    let Some(origin) = req.headers().get(header::ORIGIN).cloned() else { return next.run(req).await };
+    let requested = req.headers().get(header::ACCESS_CONTROL_REQUEST_METHOD);
+    let preflight = req.method() == Method::OPTIONS && requested.is_some();
+    let method = if preflight {
+        requested.and_then(|m| m.to_str().ok()).unwrap_or_default()
+    } else {
+        req.method().as_str()
     };
-    if !public && req.extensions().get::<system::Authenticated>().is_none() {
-        return ApiError::Unauthorized.into_response();
+    let allowed = origin.to_str().is_ok_and(|s| origins.is_empty() || origins.is_match(s.trim_end_matches('/')));
+    if !allowed || !METHODS.split(',').any(|m| m == method) {
+        return (StatusCode::FORBIDDEN, "Invalid CORS request").into_response();
     }
-    next.run(req).await
+    let mut response = if preflight {
+        let mut response = StatusCode::OK.into_response();
+        let headers = response.headers_mut();
+        headers.insert(header::ACCESS_CONTROL_ALLOW_METHODS, HeaderValue::from_static(METHODS));
+        headers.insert(header::ACCESS_CONTROL_MAX_AGE, HeaderValue::from_static("7200"));
+        if let Some(value) = req.headers().get(header::ACCESS_CONTROL_REQUEST_HEADERS) {
+            headers.insert(header::ACCESS_CONTROL_ALLOW_HEADERS, value.clone());
+        }
+        response
+    } else {
+        next.run(req).await
+    };
+    let headers = response.headers_mut();
+    headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, origin);
+    headers.insert(header::ACCESS_CONTROL_ALLOW_CREDENTIALS, HeaderValue::from_static("true"));
+    response
+}
+
+async fn security_headers(req: Request, next: Next) -> Response {
+    let mut response = next.run(req).await;
+    let headers = response.headers_mut();
+    headers.append(header::VARY, HeaderValue::from_static("Origin, Access-Control-Request-Method, Access-Control-Request-Headers"));
+    headers.insert("x-frame-options", HeaderValue::from_static("DENY"));
+    headers.insert("x-content-type-options", HeaderValue::from_static("nosniff"));
+    headers.insert("x-xss-protection", HeaderValue::from_static("0"));
+    if !headers.contains_key(header::CACHE_CONTROL) {
+        headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache, no-store, max-age=0, must-revalidate"));
+        headers.insert(header::PRAGMA, HeaderValue::from_static("no-cache"));
+        headers.insert(header::EXPIRES, HeaderValue::from_static("0"));
+    }
+    response
 }
 
 async fn count_version(State(app): State<Arc<System>>, req: Request, next: Next) -> Response {

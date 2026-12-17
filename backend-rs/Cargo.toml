@@ -32,3 +32,7 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["json"] }
 utoipa = { version = "6", features = ["preserve_order"] }
 yaml_serde = "0.10"
+base64 = "0.22"
+bcrypt = "0.17"
+hmac = "0.13"
+uuid = { version = "1", features = ["v4"] }

@@ -12,3 +12,4 @@ chrono-tz.workspace = true
 indexmap.workspace = true
 serde.workspace = true
 subtle.workspace = true
+uuid.workspace = true

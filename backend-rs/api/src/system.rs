@@ -1,8 +1,8 @@
-use crate::{error::ApiError, wire::ApiResult};
+use crate::{security::Authenticated, wire::ApiResult};
 use axum::{
     Json, Router,
-    extract::{FromRequestParts, State},
-    http::{HeaderMap, header, request::Parts},
+    extract::State,
+    http::{HeaderMap, header},
     response::{IntoResponse, Response},
     routing::get,
 };
@@ -10,7 +10,7 @@ use serde::Serialize;
 use std::sync::Arc;
 use yuanhub_application::{
     features::ReleaseConfig,
-    system::{Info, ShareState, System},
+    system::{Git, Info, ShareState, System},
 };
 
 type App = Arc<System>;
@@ -27,22 +27,10 @@ pub fn routes(local: bool) -> Router<App> {
     routes
 }
 
-/// Insert only after server-side session verification. Never bind this from headers.
-#[derive(Clone)]
-pub struct Authenticated {
-    pub user_id: String,
-}
-
-impl<S: Send + Sync> FromRequestParts<S> for Authenticated {
-    type Rejection = ApiError;
-
-    async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, Self::Rejection> {
-        parts.extensions.get::<Self>().cloned().ok_or(ApiError::Unauthorized)
-    }
-}
-
 fn authorized(app: &System, headers: &HeaderMap) -> bool {
-    app.release_token.accepts(headers.get("x-release-metadata").map(|h| h.as_bytes()))
+    let mut values = headers.get_all("x-release-metadata").iter();
+    let credential = values.next();
+    values.next().is_none() && app.release_token.accepts(credential.map(|h| h.as_bytes()))
 }
 
 #[utoipa::path(get, path = "/", responses((status = 200, body = ApiResult<crate::wire::KotlinUnit>)))]
@@ -65,8 +53,16 @@ struct SystemInfo<'a> {
     title: &'a str,
     description: &'a str,
     version: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    git: Option<&'a Git>,
     product_version: &'a str,
     backend_version: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    backend_commit: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    branch: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    commit_time: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     feature_config: Option<&'a ReleaseConfig>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -81,6 +77,10 @@ impl<'a> From<&'a Info> for SystemInfo<'a> {
             title: &info.title,
             description: &info.description,
             version: &info.version,
+            git: None,
+            backend_commit: None,
+            branch: None,
+            commit_time: None,
             product_version: &info.product_version,
             backend_version: &info.version,
             feature_config: None,
@@ -94,6 +94,12 @@ impl<'a> From<&'a Info> for SystemInfo<'a> {
 async fn version(State(app): State<App>, headers: HeaderMap) -> Response {
     let mut info = SystemInfo::from(&app.info);
     if authorized(&app, &headers) {
+        if let Some(git) = &app.git {
+            info.git = Some(git);
+            info.backend_commit = Some(git.commit_id);
+            info.branch = Some(git.branch);
+            info.commit_time = Some(&git.commit_time);
+        }
         info.feature_config = Some(&app.features.release);
         info.share_state = app.snapshots.snapshot().await;
         info.documents_sha256 = app.documents_sha256.as_deref();

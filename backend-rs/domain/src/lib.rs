@@ -1,2 +1,3 @@
 //! Shared policy. No HTTP, database or process environment access.
 pub mod features;
+pub mod auth;

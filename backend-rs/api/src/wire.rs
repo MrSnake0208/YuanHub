@@ -23,7 +23,7 @@ impl<T> ApiResult<T> {
     }
 }
 
-/// Tentative Kotlin Unit representation pending a Jackson sample. Null success omits data.
+/// ApiResult.success() supplies a non-null Unit. Only an explicit null omits data.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct KotlinUnit {}
 

@@ -1,10 +1,21 @@
-use chrono::Utc;
+use chrono::{DateTime, SecondsFormat, Utc};
 use std::{collections::BTreeMap, env, future::IntoFuture, sync::Arc, time::Duration};
 use tokio::{net::TcpListener, signal, sync::oneshot, time};
 use yuanhub_application::{
-    clients::ClientStatistics, features::Settings, system::{ReleaseToken, ShareState, System},
+    auth::{Auth, Jwt}, clients::ClientStatistics, features::Settings, system::{Git, ReleaseToken, ShareState, System},
 };
-use yuanhub_server::{config::Properties, snapshots::StateStore, store::{ClientVersions, Stores}};
+use yuanhub_server::{auth::MongoIdentity, config::Properties, snapshots::StateStore, store::{ClientVersions, Stores}};
+
+fn build_git() -> Option<Git> {
+    let id = option_env!("YH_GIT_ID")?;
+    let time = DateTime::from_timestamp(option_env!("YH_GIT_TIME")?.parse().ok()?, 0)?;
+    Some(Git {
+        branch: option_env!("YH_GIT_BRANCH")?,
+        commit_id: id,
+        short_commit_id: id.get(..7)?,
+        commit_time: time.to_rfc3339_opts(SecondsFormat::Secs, true),
+    })
+}
 
 #[tokio::main]
 async fn main() -> Result<(), &'static str> {
@@ -35,10 +46,15 @@ async fn main() -> Result<(), &'static str> {
         StateStore::Local(ShareState::local(&features))
     };
     let options = config.http()?;
+    let jwt = Jwt::new(config.get("share.jwt.secret")).map_err(|_| "JWT signing key is required")?;
     let port = config.parse::<u16>("server.port")?;
     let grace = config.shutdown_timeout()?;
     let stores = Stores::connect(&config.databases()?).await?;
+    let identity = MongoIdentity::new(&stores).map_err(|_| "cannot initialize password verifier")?;
+    let auth = Arc::new(Auth::new(Arc::new(identity), jwt, config.parse("share.jwt.expire")?,
+        config.parse("share.jwt.refresh-expire")?).map_err(|_| "invalid JWT lifetime")?);
     let app = Arc::new(System {
+        git: build_git(),
         info: config.info(),
         features,
         snapshots: Arc::new(snapshots),
@@ -46,7 +62,7 @@ async fn main() -> Result<(), &'static str> {
         release_token: ReleaseToken::new(env.get("YUANHUB_RELEASE_METADATA_TOKEN").cloned().unwrap_or_default()),
         clients: ClientStatistics::new(Arc::new(ClientVersions(stores.redis.clone()))),
     });
-    let routes = yuanhub_api::router(app.clone(), options).map_err(|_| "invalid CORS configuration")?;
+    let routes = yuanhub_api::router(app.clone(), auth, options).map_err(|_| "invalid HTTP configuration")?;
     let listener = TcpListener::bind(("localhost", port)).await.map_err(|_| "cannot bind HTTP port")?;
     tracing::info!(port, "listening locally");
     let flush = tokio::spawn(async move {
@@ -57,7 +73,7 @@ async fn main() -> Result<(), &'static str> {
     });
 
     let (stop, stopped) = oneshot::channel::<()>();
-    let server = axum::serve(listener, routes).with_graceful_shutdown(async move {
+    let server = axum::serve(listener, routes.into_make_service_with_connect_info::<std::net::SocketAddr>()).with_graceful_shutdown(async move {
         let _ = stopped.await;
     }).into_future();
     tokio::pin!(server);

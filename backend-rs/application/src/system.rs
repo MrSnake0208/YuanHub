@@ -11,6 +11,14 @@ pub struct Info {
     pub product_version: String,
 }
 
+#[derive(Serialize)]
+pub struct Git {
+    pub branch: &'static str,
+    pub commit_id: &'static str,
+    pub short_commit_id: &'static str,
+    pub commit_time: String,
+}
+
 #[derive(Clone, Copy, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ShareState {
@@ -53,6 +61,7 @@ pub trait Snapshots: Send + Sync {
 }
 
 pub struct System {
+    pub git: Option<Git>,
     pub info: Info,
     pub features: Settings,
     pub snapshots: Arc<dyn Snapshots>,

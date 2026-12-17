@@ -175,6 +175,8 @@ impl Properties {
 
     pub fn http(&self) -> Result<HttpOptions> {
         Ok(HttpOptions {
+            jwt_header: self.parse("share.jwt.header")?,
+            internal_proxies: self.get("server.tomcat.remoteip.internal-proxies").into(),
             local_ready: self.active("local") && !self.active("prod"),
             compression: self.parse("server.compression.enabled")?,
             origins: self.get("share.cors.allowed-origin-patterns").into(),

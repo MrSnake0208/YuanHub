@@ -20,7 +20,10 @@ pub enum ApiError {
     WrongMethod(String),
     FeatureDisabled(Option<&'static str>),
     RateLimit { seconds: u64, message: String },
+    IpLimit,
     Unauthorized,
+    Forbidden,
+    InventoryDenied(bool),
     Disconnected,
     Internal { share: bool },
 }
@@ -77,6 +80,28 @@ impl IntoResponse for ApiError {
                 [(header::RETRY_AFTER, seconds.to_string())],
                 failure(429, message),
             ).into_response(),
+            Self::IpLimit => return (
+                StatusCode::TOO_MANY_REQUESTS,
+                [(header::RETRY_AFTER, "60"), (header::CONTENT_TYPE, "application/json;charset=UTF-8")],
+                failure(429, "请求过于频繁"),
+            ).into_response(),
+            Self::Forbidden => return (
+                StatusCode::FORBIDDEN,
+                [(header::CONTENT_TYPE, "application/json;charset=UTF-8")],
+                failure(403, "权限不足"),
+            ).into_response(),
+            Self::InventoryDenied(authenticated) => {
+                let (status, code, message) = if authenticated {
+                    (StatusCode::FORBIDDEN, "forbidden", "Permission denied")
+                } else {
+                    (StatusCode::UNAUTHORIZED, "unauthorized", "Authentication is required")
+                };
+                return (
+                    status,
+                    [(header::CONTENT_TYPE, "application/json;charset=UTF-8")],
+                    Json(serde_json::json!({"error": {"code": code, "message": message}})),
+                ).into_response();
+            }
             Self::Unauthorized => return (
                 StatusCode::UNAUTHORIZED,
                 [(header::CONTENT_TYPE, "application/json;charset=UTF-8")],
@@ -111,5 +136,19 @@ mod tests {
         let disabled = ApiError::FeatureDisabled(None).into_response();
         assert_eq!(disabled.status(), 404);
         assert_eq!(disabled.headers()[header::CACHE_CONTROL], "no-store");
+    }
+
+    #[test]
+    fn security_errors_have_transport_status_and_utf8_json() {
+        for (error, code) in [(ApiError::Unauthorized, 401), (ApiError::Forbidden, 403),
+                              (ApiError::InventoryDenied(false), 401), (ApiError::InventoryDenied(true), 403)] {
+            let response = error.into_response();
+            assert_eq!(response.status(), code);
+            assert_eq!(response.headers()[header::CONTENT_TYPE], "application/json;charset=UTF-8");
+        }
+        assert_eq!(serde_json::to_string(&failure(401, "未登录或登录已过期").0).unwrap(),
+                   r#"{"status_code":401,"message":"未登录或登录已过期"}"#);
+        assert_eq!(serde_json::to_string(&failure(403, "权限不足").0).unwrap(),
+                   r#"{"status_code":403,"message":"权限不足"}"#);
     }
 }
