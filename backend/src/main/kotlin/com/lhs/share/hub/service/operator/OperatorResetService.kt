@@ -33,8 +33,10 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Instant
 import java.time.temporal.ChronoUnit
+import java.util.Collections
 import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
+
+private const val MAX_RESET_PREVIEWS = 4_096
 
 @Service
 class OperatorResetService(
@@ -61,7 +63,7 @@ class OperatorResetService(
         val expiresAt: Instant,
         val undoId: String? = null,
     )
-    private val previews = ConcurrentHashMap<String, Binding>()
+    private val previews = Collections.synchronizedMap(LinkedHashMap<String, Binding>())
 
     fun preview(user: String, request: OperatorResetPreviewRequest): OperatorResetPreviewResponse {
         requireAccount(user, request.accountId, request.game)
@@ -100,8 +102,12 @@ class OperatorResetService(
         requireAccount(user, request.accountId, request.game)
         if (!Regex("[A-Za-z0-9._:-]{1,128}").matches(key) || !request.confirmedGamePreview) invalid("请先核对游戏内重置结果及返还清单")
         val identity = "${request.game}:${request.previewToken}"
-        retry(user, request.accountId, key, identity)?.let { return it }
+        retry(user, request.accountId, key, identity)?.let {
+            previews.remove(request.previewToken)
+            return it
+        }
         val binding = binding(user, request.accountId, request.game, request.previewToken, null)
+            ?: return retry(user, request.accountId, key, identity) ?: expiredPreview()
         val result = write({ retry(user, request.accountId, key, identity) }) {
             retry(user, request.accountId, key, identity)?.let { return@write it }
             fence(binding)
@@ -122,6 +128,7 @@ class OperatorResetService(
                 ),
             )
         }
+        previews.remove(request.previewToken)
         publish(result)
         return result
     }
@@ -155,9 +162,11 @@ class OperatorResetService(
 
     fun undo(user: String, id: String, request: OperatorResetUndoRequest): OperatorResetTransaction {
         requireAccount(user, request.accountId, request.game)
-        receipt(user, request.accountId, request.game, id).takeIf { it.undoneAt != null }?.let { return it }
+        fun undone() = receipt(user, request.accountId, request.game, id).takeIf { it.undoneAt != null }
+        undone()?.let { return it }
         val binding = binding(user, request.accountId, request.game, request.previewToken, id)
-        val result = write({ receipt(user, request.accountId, request.game, id).takeIf { it.undoneAt != null } }) {
+            ?: return undone() ?: expiredPreview()
+        val result = write(::undone) {
             val original = receipt(user, request.accountId, request.game, id)
             if (original.undoneAt != null) return@write original
             fence(binding)
@@ -169,6 +178,7 @@ class OperatorResetService(
             writeStock(binding, inventory, "$id:undo", binding.refunds, now)
             receipts.save(original.copy(undoneAt = now))
         }
+        previews.remove(request.previewToken)
         publish(result)
         return result
     }
@@ -209,16 +219,15 @@ class OperatorResetService(
             OperatorResetResource(id, count, balance, after)
         }
         val token = "reset_preview_${UUID.randomUUID()}"
-        previews.entries.removeIf { !it.value.expiresAt.isAfter(now) }
-        if (blockers.isEmpty()) {
-            previews[token] =
-                Binding(
-                    user, account, game, operator, before,
-                    refunds.filterValues {
-                        it != 0L
-                    },
+        synchronized(previews) {
+            previews.entries.removeIf { !it.value.expiresAt.isAfter(now) }
+            if (blockers.isEmpty()) {
+                if (previews.size >= MAX_RESET_PREVIEWS) previews.remove(previews.keys.first())
+                previews[token] = Binding(
+                    user, account, game, operator, before, refunds.filterValues { it != 0L },
                     inventoryRevision, baselines, now.plusSeconds(300), undoId,
                 )
+            }
         }
         return OperatorResetPreviewResponse(
             token,
@@ -232,8 +241,10 @@ class OperatorResetService(
         )
     }
 
-    private fun binding(user: String, account: String, game: String, token: String, undoId: String?): Binding {
-        val value = previews[token] ?: conflict("reset_preview_expired", "预览已失效，请重新核对")
+    private fun expiredPreview(): Nothing = conflict("reset_preview_expired", "预览已失效，请重新核对")
+
+    private fun binding(user: String, account: String, game: String, token: String, undoId: String?): Binding? {
+        val value = previews[token] ?: return null
         if (value.user != user || value.account != account || value.game != game || value.undoId != undoId ||
             !value.expiresAt.isAfter(Instant.now())
         ) {

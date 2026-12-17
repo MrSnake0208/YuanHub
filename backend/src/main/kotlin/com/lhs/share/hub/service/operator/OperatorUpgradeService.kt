@@ -35,8 +35,8 @@ import org.springframework.transaction.support.TransactionTemplate
 import java.time.Instant
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
+import java.util.Collections
 import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
 
 @Service
 class OperatorUpgradeService(
@@ -52,14 +52,18 @@ class OperatorUpgradeService(
     private val correctionRepository: OperatorCorrectionRecordRepository,
     private val milestoneRepository: OperatorMilestoneRepository,
 ) {
-    private val previews = ConcurrentHashMap<String, PreviewBinding>()
+    private val previews = Collections.synchronizedMap(LinkedHashMap<String, PreviewBinding>())
 
     fun preview(userId: String, request: OperatorUpgradeRequest): OperatorUpgradePreviewResponse {
         val calculation = calculate(userId, request, enforceExpectedOperatorRevision = true)
         val token = "upgrade_preview_${UUID.randomUUID().toString().replace("-", "")}"
-        val expiresAt = Instant.now().plus(PREVIEW_SECONDS, ChronoUnit.SECONDS)
-        previews.entries.removeIf { it.value.expiresAt.isBefore(Instant.now()) }
-        previews[token] = PreviewBinding(userId, request, calculation.inventoryRevision, expiresAt)
+        val now = Instant.now()
+        val expiresAt = now.plus(PREVIEW_SECONDS, ChronoUnit.SECONDS)
+        synchronized(previews) {
+            previews.entries.removeIf { !it.value.expiresAt.isAfter(now) }
+            if (previews.size >= MAX_PREVIEWS) previews.remove(previews.keys.first())
+            previews[token] = PreviewBinding(userId, request, calculation.inventoryRevision, expiresAt)
+        }
         return calculation.response(token, expiresAt)
     }
 
@@ -503,6 +507,7 @@ class OperatorUpgradeService(
 
     companion object {
         const val UPGRADE_EVENT_NAME = "operator-upgrade"
+        private const val MAX_PREVIEWS = 4_096
         private const val PREVIEW_SECONDS = 60L
         private const val LEVEL = "level"
         private const val ELITE = "elite"

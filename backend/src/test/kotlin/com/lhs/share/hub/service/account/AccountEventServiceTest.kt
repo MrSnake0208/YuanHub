@@ -18,6 +18,30 @@ class AccountEventServiceTest {
     private val service = AccountEventService(beta, recruitmentAccess)
 
     @Test
+    fun `denied registration completes without sending`() {
+        every { beta.requireAccess("u1") } throws IllegalStateException()
+        every { recruitmentAccess.canAccess("u1") } returns false
+        val denied = emitter()
+
+        service.register("u1", "acc1", denied)
+
+        verify(exactly = 1) { denied.complete() }
+        verify(exactly = 0) { denied.send(any<SseEmitter.SseEventBuilder>()) }
+    }
+
+    @Test
+    fun `failed initial send completes and removes the subscriber`() {
+        val failed = emitter()
+        every { failed.send(any<SseEmitter.SseEventBuilder>()) } throws IllegalStateException()
+
+        service.register("u1", "acc1", failed)
+        service.keepAlive()
+
+        verify(exactly = 1) { failed.complete() }
+        verify(exactly = 1) { failed.send(any<SseEmitter.SseEventBuilder>()) }
+    }
+
+    @Test
     fun `events are delivered only to the matching user and account`() {
         val matching = emitter()
         val otherAccount = emitter()

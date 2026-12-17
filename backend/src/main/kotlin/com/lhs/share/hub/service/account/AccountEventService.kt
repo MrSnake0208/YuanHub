@@ -22,15 +22,20 @@ class AccountEventService(
 
     internal fun register(userId: String, accountId: String, emitter: SseEmitter): SseEmitter {
         val key = SubscriberKey(userId, accountId)
-        if (!authorize(key)) return emitter
-        subscribers.computeIfAbsent(key) { CopyOnWriteArraySet() }.add(emitter)
+        if (!authorize(key)) {
+            runCatching { emitter.complete() }
+            return emitter
+        }
+        subscribers.compute(key) { _, emitters ->
+            (emitters ?: CopyOnWriteArraySet()).also { it.add(emitter) }
+        }
         emitter.onCompletion { remove(key, emitter) }
         emitter.onTimeout { remove(key, emitter) }
         emitter.onError { remove(key, emitter) }
         try {
             emitter.send(SseEmitter.event().reconnectTime(3_000).comment("connected"))
         } catch (_: Exception) {
-            remove(key, emitter)
+            disconnect(key, emitter)
         }
         return emitter
     }
@@ -43,7 +48,7 @@ class AccountEventService(
             try {
                 emitter.send(SseEmitter.event().id(eventId).name(eventName).data(data))
             } catch (_: Exception) {
-                remove(key, emitter)
+                disconnect(key, emitter)
             }
         }
     }
@@ -68,7 +73,7 @@ class AccountEventService(
                 try {
                     emitter.send(SseEmitter.event().comment("keepalive"))
                 } catch (_: Exception) {
-                    remove(key, emitter)
+                    disconnect(key, emitter)
                 }
             }
         }
@@ -84,6 +89,11 @@ class AccountEventService(
             subscribers.remove(key)?.forEach { emitter -> runCatching { emitter.complete() } }
             false
         }
+    }
+
+    private fun disconnect(key: SubscriberKey, emitter: SseEmitter) {
+        remove(key, emitter)
+        runCatching { emitter.complete() }
     }
 
     private fun remove(key: SubscriberKey, emitter: SseEmitter) {
