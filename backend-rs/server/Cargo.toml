@@ -27,3 +27,4 @@ lettre.workspace = true
 rand.workspace = true
 reqwest.workspace = true
 indexmap.workspace = true
+rustix = { version = "1", features = ["fs"] }

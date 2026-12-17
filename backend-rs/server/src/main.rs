@@ -89,7 +89,16 @@ async fn main() -> Result<(), &'static str> {
         auto, store.clone())?;
     let notifications = Arc::new(notification::Service { store, feedback: Arc::new(NoFeedback), events });
     let beta = Arc::new(beta::Service::new(Arc::new(Authorization::new(admin)), Arc::new(beta_store)));
-    let routes = yuanhub_api::router(app.clone(), service, beta, notifications, options)
+    let hub = Arc::new(yuanhub_server::account::Hub::new(&stores.hub, auto).await?);
+    let accounts = Arc::new(yuanhub_application::account::Service {
+        store: hub.clone(), today: hub, users: service.clone(), beta: beta.clone(), system: app.clone(),
+        events: Arc::default(), cascade: Arc::new(yuanhub_server::account::PendingCascade),
+        projection: Arc::new(yuanhub_server::sharing::PendingProjection),
+        versions: yuanhub_application::account::Versions::new(config.get("share.jwt.secret"),
+            [config.get("share.info.public-base-url").into(), config.get("share.info.domain").into()],
+            app.features.release.full_revision.clone()),
+    });
+    let routes = yuanhub_api::router(app.clone(), service, beta, notifications, accounts, options)
         .map_err(|_| "invalid HTTP configuration")?;
     let listener = TcpListener::bind(("localhost", port)).await.map_err(|_| "cannot bind HTTP port")?;
     tracing::info!(port, "listening locally");

@@ -19,7 +19,7 @@ pub struct Git {
     pub commit_time: String,
 }
 
-#[derive(Clone, Copy, Serialize, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ShareState {
     pub epoch: i64,
@@ -58,6 +58,7 @@ impl ShareState {
 #[async_trait]
 pub trait Snapshots: Send + Sync {
     async fn snapshot(&self) -> Option<ShareState>;
+    async fn enter(&self) -> Option<Box<dyn Send + Sync>>;
 }
 
 pub struct System {

@@ -6,3 +6,5 @@ pub mod consent;
 pub mod admin;
 pub mod beta;
 pub mod notification;
+
+pub mod account;

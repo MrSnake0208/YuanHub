@@ -158,6 +158,14 @@ fn business_allowed(route: &str) -> bool {
         | "/v1/beta/status" | "/v1/beta/me" | "/v1/beta/join" | "/v1/beta/waitlist" | "/v1/beta/test-reset"
         | "/v1/notifications" | "/v1/notifications/unread-count" | "/v1/notifications/events"
         | "/v1/notifications/{id}/read" | "/v1/notifications/read-all"
+        | "/v1/accounts" | "/v1/accounts/{accountId}" | "/v1/accounts/{accountId}/events"
+        | "/v1/accounts/{accountId}/game-check" | "/v1/accounts/{accountId}/game"
+        | "/v1/accounts/{accountId}/daily-zhuyu-preference" | "/v1/accounts/{accountId}/today-summary"
+        | "/v1/accounts/share" | "/v1/accounts/share/regenerate" | "/v1/accounts/share/v2"
+        | "/v1/accounts/share/v2/confirm-view" | "/v1/accounts/share/v2/preview-content"
+        | "/v1/accounts/share/v2/confirm-content" | "/v1/accounts/share/v2/regenerate"
+        | "/user/share-revocation/verify" | "/user/share-revocation/prepare"
+        | "/user/share-revocation/confirm" | "/user/share-revocation/receipt"
         | "/documents/S" | "/documents/P" | "/documents/S/versions/{id}" | "/documents/P/versions/{id}")
 }
 
@@ -182,6 +190,9 @@ fn essential(method: &Method, route: &str) -> bool {
 fn limit(method: &Method, route: &str) -> Option<(bool, i64, u64)> {
     match (method.as_str(), route) {
         ("POST", "/user/login") => Some((true, 240, 60)),
+        ("POST", "/user/share-revocation/verify") => Some((false, 16, 120)),
+        ("POST", "/user/share-revocation/prepare" | "/user/share-revocation/confirm"
+            | "/user/share-revocation/receipt") => Some((false, 30, 10)),
         ("POST", "/user/register" | "/user/sendRegistrationToken" | "/user/password/reset"
             | "/user/password/reset_request") => Some((true, 120, 60)),
         ("POST", "/user/registration/start") => Some((true, 20, 120)),
@@ -265,6 +276,13 @@ fn requires_beta(method: &Method, route: &str) -> bool {
 async fn dispatch(chain: &Security, route: &str, req: Request, next: Next) -> Result<Response, ApiError> {
     let principal = req.extensions().get::<Authenticated>();
     if !business_allowed(route) { return Err(denied(req.uri().path(), principal.is_some())); }
+    if matches!(route, "/v1/accounts/share" | "/v1/accounts/share/regenerate")
+        && matches!(req.method().as_str(), "PUT" | "PATCH" | "POST" | "DELETE")
+        && req.headers().contains_key(header::IF_MATCH)
+    {
+        return Ok(crate::sharing::failure(yuanhub_application::account::Error(
+            409, "share_refresh_required", "请重新打开分享设置")));
+    }
     if req.method() != Method::OPTIONS && let Some(rule) = restricted(route) {
         let p = principal.ok_or_else(|| ApiError::Gate(StatusCode::UNAUTHORIZED, "feature_unauthorized", "请先登录".into()))?;
         if let Restricted::Permission(permission) = rule
@@ -282,7 +300,13 @@ async fn dispatch(chain: &Security, route: &str, req: Request, next: Next) -> Re
             None => format!("ip:{}", client_address(&req, &chain.proxies).ok_or(ApiError::Internal { share: false })?),
         };
         let key = format!("access-limit:{identity}:{}:{}", req.method(), req.uri().path());
-        chain.service.auth.limit(&key, times, seconds).await.map_err(user::failure)?;
+        if let Err(e) = chain.service.auth.limit(&key, times, seconds).await {
+            if route.starts_with("/user/share-revocation/") && e == Failure::Storage {
+                return Ok((StatusCode::SERVICE_UNAVAILABLE, axum::Json(crate::wire::ApiResult::fail(
+                    503, Some("服务暂时不可用，请稍后重试".into())))).into_response());
+            }
+            return Err(user::failure(e));
+        }
     }
     if (req.method() == Method::PUT && subtree(route, "/v1/admin"))
         || (req.method() == Method::POST && route == "/v1/beta/test-reset")
@@ -303,7 +327,9 @@ pub(crate) async fn intercept(State(chain): State<Security>, mut req: Request, n
             .is_some_and(|s| s.split(';').next().unwrap_or("").trim().eq_ignore_ascii_case("application/json"))
     { return Err(ApiError::Internal { share: false }); }
     let private = form || matches!(route, "/user/register" | "/user/sendRegistrationToken");
-    let profiles = matches!(route, "/user/info" | "/user/search");
+    let profiles = matches!(route, "/user/info" | "/user/search"
+        | "/v1/accounts/{accountId}/game" | "/v1/accounts/{accountId}/game-check")
+        || subtree(route, "/v1/accounts/share") || subtree(route, "/user/share-revocation");
     // -120 precedes restricted permissions (-110), beta (-100) and the fixed-window counters.
     let checked = if private && req.uri().query().is_some() { Err(Error::Missing) }
         else { consent(&chain.service, route, &mut req).await };
@@ -314,7 +340,9 @@ pub(crate) async fn intercept(State(chain): State<Security>, mut req: Request, n
         Ok(()) => dispatch(&chain, route, req, next).await.unwrap_or_else(IntoResponse::into_response),
     };
     let headers = response.headers_mut();
-    if gated { headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store")); }
+    if gated && (route != "/v1/accounts/{accountId}/events" || !headers.contains_key(header::CACHE_CONTROL)) {
+        headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    }
     if private || profile_headers {
         headers.entry(header::CACHE_CONTROL).or_insert(HeaderValue::from_static("private, no-store"));
         headers.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
@@ -380,7 +408,8 @@ mod tests {
         assert!(essential(&Method::POST, "/user/refresh"));
         assert!(essential(&Method::POST, "/user/choices/decisions"));
         assert!(!essential(&Method::POST, "/user/update/password"));
-        assert!(!business_allowed("/v1/accounts"));
+        assert!(business_allowed("/v1/accounts"));
+        assert!(!business_allowed("/v1/accounts/other"));
         assert!(!business_allowed("/user/open-api/tokens"));
         assert_eq!(limit(&Method::POST, "/user/registration/start"), Some((true, 20, 120)));
         assert_eq!(limit(&Method::GET, "/user/choices"), Some((false, 60, 60)));

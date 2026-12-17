@@ -1,6 +1,6 @@
 # YuanHub Rust 后端
 
-本目录独立使用 Rust 2024 workspace 和 Cargo.lock。Kotlin 仍是线上实现。当前包含系统入口、用户、文档、账号选择、管理权限、内测和站内通知，状态及差异见 [迁移账本](MIGRATION.md)。尚不可用于部署。
+本目录独立使用 Rust 2024 workspace 和 Cargo.lock。Kotlin 仍是线上实现。当前包含系统入口、用户、文档、账号选择、管理权限、内测、站内通知、子账号与分享管理，状态及差异见 [迁移账本](MIGRATION.md)。尚不可用于部署。
 
 | crate | 职责 |
 |---|---|
@@ -41,6 +41,13 @@
 
 - 登录后使用 GET /v1/notifications 分页，参数为 page、pageSize、unreadOnly、side（manage 或 personal）。GET /v1/notifications/unread-count 查询未读数。PATCH /v1/notifications/{id}/read 和 PATCH /v1/notifications/read-all 标记已读。仅处理最近 180 天内的本人可见通知。反馈权限与用户卡片未接入，暂时隐藏反馈，计数和批量已读也排除反馈。
 - GET /v1/notifications/events 用登录请求头订阅本人事件。每 15 秒心跳，300 秒轮换。每用户最多 8 条、进程最多 4096 条连接，超限返回 HTTP 429。每用户缓存最近 64 个事件供现有连接消费。连接落后超过缓冲上限时关闭。事件只在本进程发送，重连通过列表补齐。
+
+## 子账号与分享
+
+- /v1/accounts 使用登录主体和 Beta 权限。支持列表、创建、改名、面板和记账偏好、今日统计。切换游戏先 POST game-check，再携带返回的版本作为 If-Match 请求 PATCH game。有分享时先撤销，再重新预判。整账号删除尚无完整级联，通过前置检查后固定返回 503，不执行写入。
+- GET /v1/accounts/{accountId}/events 只订阅本人当前档案，每 15 秒心跳，无历史重放。每人每档案 8 条连接，进程总计 4096 条，每个档案缓冲 64 帧，超限返回 429，落后时断开。
+- /v1/accounts/share/v2 使用 account_id 和带双引号的 If-Match。/user/share-revocation 下的 verify、prepare、confirm、receipt 可在选择受限或 Beta 关闭时凭当前会话撤销。公开视图和标签投影暂不可用。签名绑定 share.info.public-base-url、share.info.domain、签名配置和功能版本，整体替换前须与原站核对。
+- prod、受控实例或存在 YUANHUB_JAR 时，复用工作目录 shared/state 下的 share-content-epoch、share-content.sha256 和 share-content.lock。共享锁采用 POSIX 记录锁。状态失效、封锁或模式不符时禁止扩权。启动时建同游戏名称唯一索引，保留旧索引待单独核验。首次保存重验记录时建过期和会话绑定索引。
 
 ## 验证边界
 
