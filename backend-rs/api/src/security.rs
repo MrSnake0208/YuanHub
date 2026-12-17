@@ -1,13 +1,13 @@
 use crate::{error::ApiError, user};
 use axum::{
     extract::{ConnectInfo, FromRequestParts, MatchedPath, OptionalFromRequestParts, Request, State},
-    http::{HeaderName, Method, StatusCode, request::Parts},
+    http::{HeaderName, HeaderValue, Method, StatusCode, header, request::Parts},
     middleware::Next,
     response::{IntoResponse, Response},
 };
 use regex::Regex;
 use std::{convert::Infallible, net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr}, sync::Arc};
-use yuanhub_application::auth::{Auth, Failure, Principal};
+use yuanhub_application::{auth::{Failure, Principal}, consent::{Error, Service}};
 
 #[derive(Clone)]
 pub struct Authenticated(Principal);
@@ -40,10 +40,9 @@ impl<S: Send + Sync> OptionalFromRequestParts<S> for Authenticated {
 
 #[derive(Clone)]
 pub(crate) struct Security {
-    pub auth: Arc<Auth>,
+    pub service: Arc<Service>,
     pub header: HeaderName,
     pub local: bool,
-    pub consent: bool,
     pub proxies: Regex,
 }
 
@@ -125,7 +124,7 @@ pub(crate) async fn filter(State(chain): State<Security>, mut req: Request, next
     let token = req.headers().get(&chain.header).and_then(|v| v.to_str().ok())
         .and_then(|s| s.strip_prefix("Bearer "));
     let principal = if !local && !skip_jwt(req.method(), path) && let Some(token) = token {
-        match chain.auth.authenticate(token).await {
+        match chain.service.auth.authenticate(token).await {
             Ok(principal) => Some(Authenticated(principal)),
             Err(Failure::Storage) => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
             Err(_) => None,
@@ -142,16 +141,48 @@ pub(crate) async fn filter(State(chain): State<Security>, mut req: Request, next
     next.run(req).await
 }
 
-// Only reviewed handlers may bypass the as-yet unimplemented MVC checks.
-// Keep consent (-120), restricted features (-110) and beta (-100) before rate limits.
-fn business_allowed(method: &Method, route: &str, consent: bool, authenticated: bool) -> bool {
-    let essential = (method == Method::GET && matches!(route, "/version" | "/v1/public/config"))
-        || (method == Method::POST && matches!(route, "/user/refresh" | "/user/logout"));
-    if consent && authenticated && !essential && method != Method::OPTIONS {
-        return false;
-    }
+// The consent exemption does not grant access through the remaining feature and beta gates.
+fn business_allowed(route: &str) -> bool {
     matches!(route, "/" | "/ready" | "/version" | "/version/clients" | "/v1/public/config"
-        | "/user/login" | "/user/refresh" | "/user/logout")
+        | "/user/login" | "/user/refresh" | "/user/logout" | "/user/register" | "/user/sendRegistrationToken"
+        | "/user/password/reset" | "/user/password/reset_request" | "/user/update/password" | "/user/update/info"
+        | "/user/info" | "/user/search" | "/user/choices" | "/user/choices/decisions"
+        | "/user/notice/start" | "/user/notice/display" | "/user/registration/start"
+        | "/user/registration/display" | "/user/registration/result" | "/user/registration/cancel"
+        | "/v1/public/documents" | "/v1/public/documents/{kind}/versions/{id}"
+        | "/documents/S" | "/documents/P" | "/documents/S/versions/{id}" | "/documents/P/versions/{id}")
+}
+
+fn essential(method: &Method, route: &str) -> bool {
+    matches!((method.as_str(), route),
+        ("GET", "/version" | "/v1/public/config" | "/user/choices" | "/user/open-api/tokens"
+            | "/user/open-api/permissions" | "/user/operator-match/connections" | "/user/integration-tokens"
+            | "/user/integration-tokens/scopes" | "/v1/beta/me" | "/v1/beta/status"
+            | "/v1/operator/training-run/review-accounts" | "/v1/operator/training-run"
+            | "/v1/inventory/catalog" | "/v1/operator/catalog" | "/v1/recruitment/catalog" | "/v1/achievements/catalog")
+        | ("POST", "/user/refresh" | "/user/logout" | "/user/password/reset" | "/user/password/reset_request"
+            | "/user/notice/start" | "/user/notice/display" | "/user/choices/decisions"
+            | "/user/share-revocation/verify" | "/user/share-revocation/prepare"
+            | "/user/share-revocation/confirm" | "/user/share-revocation/receipt"
+            | "/v1/operator/training-run/batches/{execution_id}/resolve")
+        | ("DELETE", "/user/open-api/tokens/{tokenId}" | "/user/operator-match/connections/{id}"
+            | "/user/integration-tokens/{tokenId}" | "/v1/accounts/share" | "/v1/accounts/share/v2"
+            | "/v1/operator/share" | "/v1/operator/training-run")
+        | ("PATCH", "/user/open-api/tokens/{tokenId}/scopes"))
+}
+
+fn limit(method: &Method, route: &str) -> Option<(bool, i64, u64)> {
+    match (method.as_str(), route) {
+        ("POST", "/user/login") => Some((true, 240, 60)),
+        ("POST", "/user/register" | "/user/sendRegistrationToken" | "/user/password/reset"
+            | "/user/password/reset_request") => Some((true, 120, 60)),
+        ("POST", "/user/registration/start") => Some((true, 20, 120)),
+        ("POST", "/user/registration/display" | "/user/registration/cancel" | "/user/registration/result") => Some((true, 30, 10)),
+        ("POST", "/user/notice/start" | "/user/notice/display" | "/user/choices/decisions") => Some((false, 30, 10)),
+        ("GET" | "HEAD", "/user/choices") => Some((false, 60, 60)),
+        ("GET" | "HEAD", "/user/search") => Some((false, 120, 60)),
+        _ => None,
+    }
 }
 
 fn client_address(req: &Request, proxies: &Regex) -> Option<String> {
@@ -169,17 +200,66 @@ fn client_address(req: &Request, proxies: &Regex) -> Option<String> {
     Some(current.to_string())
 }
 
-pub(crate) async fn intercept(State(chain): State<Security>, req: Request, next: Next) -> Result<Response, ApiError> {
-    let route = req.extensions().get::<MatchedPath>().ok_or(ApiError::Forbidden)?.as_str();
-    let authenticated = req.extensions().get::<Authenticated>().is_some();
-    if !business_allowed(req.method(), route, chain.consent, authenticated) {
-        return Err(denied(req.uri().path(), authenticated));
+async fn consent(app: &Service, route: &str, req: &mut Request) -> Result<(), Error> {
+    if !app.policy.catalog.enabled() || essential(req.method(), route) || route.starts_with("/open-api/") {
+        return Ok(());
     }
-    if req.method() == Method::POST && route == "/user/login" {
-        let address = client_address(&req, &chain.proxies).ok_or(ApiError::Internal { share: false })?;
-        chain.auth.check_ip(&address).await.map_err(user::failure)?;
+    let Some(p) = req.extensions().get::<Authenticated>() else { return Ok(()); };
+    if matches!((req.method().as_str(), route),
+        ("GET", "/v1/operator/share/view/{shareCode}" | "/v1/star/share/view/{code}")
+        | ("POST", "/v1/operator/share/view" | "/v1/star/share/view"))
+    {
+        if app.status(p.user_id()).await?.restricted { req.extensions_mut().remove::<Authenticated>(); }
+        return Ok(());
+    }
+    let sharing = subtree(route, "/v1/accounts/share") || route.starts_with("/v1/operator/share");
+    app.require_account(p.user_id(), sharing.then_some("sharing")).await
+}
+
+async fn dispatch(chain: &Security, route: &str, req: Request, next: Next) -> Result<Response, ApiError> {
+    let principal = req.extensions().get::<Authenticated>();
+    if !business_allowed(route) { return Err(denied(req.uri().path(), principal.is_some())); }
+    if let Some((by_ip, times, seconds)) = limit(req.method(), route) {
+        let identity = match principal.filter(|_| !by_ip) {
+            Some(p) => format!("user:{}", p.user_id()),
+            None => format!("ip:{}", client_address(&req, &chain.proxies).ok_or(ApiError::Internal { share: false })?),
+        };
+        let key = format!("access-limit:{identity}:{}:{}", req.method(), req.uri().path());
+        chain.service.auth.limit(&key, times, seconds).await.map_err(user::failure)?;
     }
     Ok(next.run(req).await)
+}
+
+pub(crate) async fn intercept(State(chain): State<Security>, mut req: Request, next: Next) -> Result<Response, ApiError> {
+    let matched = req.extensions().get::<MatchedPath>().cloned().ok_or(ApiError::Forbidden)?;
+    let route = matched.as_str();
+    if req.method() == Method::OPTIONS { return dispatch(&chain, route, req, next).await; }
+    let form = route.starts_with("/user/registration/") || route.starts_with("/user/notice/")
+        || route.starts_with("/user/choices");
+    if form && req.method() == Method::POST && route != "/user/registration/start"
+        && !req.headers().get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok())
+            .is_some_and(|s| s.split(';').next().unwrap_or("").trim().eq_ignore_ascii_case("application/json"))
+    { return Err(ApiError::Internal { share: false }); }
+    let private = form || matches!(route, "/user/register" | "/user/sendRegistrationToken");
+    let profiles = matches!(route, "/user/info" | "/user/search");
+    // -120 runs before -110 (profile headers), -100 and the fixed-window counters.
+    let checked = if private && req.uri().query().is_some() { Err(Error::Missing) }
+        else { consent(&chain.service, route, &mut req).await };
+    let profile_headers = profiles && checked.is_ok();
+    let mut response = match checked {
+        Err(e) => ApiError::from(e).into_response(),
+        Ok(()) => dispatch(&chain, route, req, next).await.unwrap_or_else(IntoResponse::into_response),
+    };
+    let headers = response.headers_mut();
+    if private || profile_headers {
+        headers.entry(header::CACHE_CONTROL).or_insert(HeaderValue::from_static("private, no-store"));
+        headers.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
+    }
+    if profile_headers {
+        headers.insert("x-robots-tag", HeaderValue::from_static("noindex, nofollow, noarchive, nosnippet"));
+        headers.append(header::VARY, HeaderValue::from_static("Authorization"));
+    }
+    Ok(response)
 }
 
 #[cfg(test)]
@@ -196,9 +276,14 @@ mod tests {
         assert_eq!(policy(&Method::POST, "/user/login", false), Access::Anonymous);
         assert_eq!(policy(&Method::POST, "/user/logout", false), Access::Public);
         assert_eq!(policy(&Method::GET, "/v1/help/pages/a/b", false), Access::Required);
-        assert!(!business_allowed(&Method::GET, "/version/clients", true, true));
-        assert!(business_allowed(&Method::GET, "/version/clients", false, true));
-        assert!(business_allowed(&Method::POST, "/user/refresh", true, true));
-        assert!(!business_allowed(&Method::GET, "/v1/accounts", false, true));
+        assert!(!essential(&Method::GET, "/version/clients"));
+        assert!(business_allowed("/version/clients"));
+        assert!(essential(&Method::POST, "/user/refresh"));
+        assert!(essential(&Method::POST, "/user/choices/decisions"));
+        assert!(!essential(&Method::POST, "/user/update/password"));
+        assert!(!business_allowed("/v1/accounts"));
+        assert!(!business_allowed("/user/open-api/tokens"));
+        assert_eq!(limit(&Method::POST, "/user/registration/start"), Some((true, 20, 120)));
+        assert_eq!(limit(&Method::GET, "/user/choices"), Some((false, 60, 60)));
     }
 }

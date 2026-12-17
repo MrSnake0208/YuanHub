@@ -122,6 +122,13 @@ impl Properties {
             }
         }
         packaged.extend(files);
+        for (name, value) in env {
+            if let Some((index, field)) = name.strip_prefix("SHARE_MAILS_").and_then(|s| s.split_once('_'))
+                && index.parse::<usize>().is_ok()
+            {
+                packaged.insert(format!("share.mails.{index}.{}", field.to_ascii_lowercase()), value.clone());
+            }
+        }
         for (key, value) in &mut packaged {
             if let Some(replacement) = override_for(env, key) {
                 *value = replacement.to_owned();
@@ -141,6 +148,10 @@ impl Properties {
 
     pub fn get(&self, key: &str) -> &str {
         self.values.get(key).map(String::as_str).unwrap_or_default()
+    }
+
+    pub(crate) fn has_prefix(&self, prefix: &str) -> bool {
+        self.values.keys().any(|key| key.starts_with(prefix))
     }
 
     pub fn parse<T: FromStr>(&self, key: &'static str) -> Result<T> {

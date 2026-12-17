@@ -22,3 +22,7 @@ tracing-subscriber.workspace = true
 yaml_serde.workspace = true
 bcrypt.workspace = true
 uuid.workspace = true
+hmac.workspace = true
+lettre.workspace = true
+rand.workspace = true
+reqwest.workspace = true

@@ -20,7 +20,8 @@ pub enum ApiError {
     WrongMethod(String),
     FeatureDisabled(Option<&'static str>),
     RateLimit { seconds: u64, message: String },
-    IpLimit,
+    IpLimit(u64),
+    Consent(StatusCode, &'static str, &'static str),
     Unauthorized,
     Forbidden,
     InventoryDenied(bool),
@@ -80,9 +81,13 @@ impl IntoResponse for ApiError {
                 [(header::RETRY_AFTER, seconds.to_string())],
                 failure(429, message),
             ).into_response(),
-            Self::IpLimit => return (
+            Self::Consent(status, code, message) => return (
+                status, [(header::CACHE_CONTROL, "no-store")],
+                Json(serde_json::json!({"error": {"code": code, "message": message}})),
+            ).into_response(),
+            Self::IpLimit(seconds) => return (
                 StatusCode::TOO_MANY_REQUESTS,
-                [(header::RETRY_AFTER, "60"), (header::CONTENT_TYPE, "application/json;charset=UTF-8")],
+                [(header::RETRY_AFTER, seconds.to_string()), (header::CONTENT_TYPE, "application/json;charset=UTF-8".into())],
                 failure(429, "请求过于频繁"),
             ).into_response(),
             Self::Forbidden => return (

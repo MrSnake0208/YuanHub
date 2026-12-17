@@ -3,3 +3,6 @@ pub use yuanhub_domain::features;
 pub mod clients;
 pub mod system;
 pub mod auth;
+pub mod consent;
+pub mod user;
+pub use yuanhub_domain::documents;

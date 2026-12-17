@@ -13,10 +13,10 @@ use uuid::Uuid;
 use yuanhub_application::auth::{Failure, IdentityStore, Result, Session, User, WINDOW_MS};
 
 pub struct MongoIdentity {
-    users: Collection<Document>,
+    pub(crate) users: Collection<Document>,
     sessions: Collection<Document>,
     index: OnceCell<()>,
-    redis: ConnectionManager,
+    pub(crate) redis: ConnectionManager,
     missing_password: String,
 }
 
@@ -24,11 +24,11 @@ fn storage<E>(_: E) -> Failure {
     Failure::Storage
 }
 
-fn user_id(id: &str) -> Bson {
+pub(crate) fn user_id(id: &str) -> Bson {
     ObjectId::parse_str(id).map(Bson::ObjectId).unwrap_or_else(|_| Bson::String(id.into()))
 }
 
-fn account(row: &Document) -> Result<User> {
+pub(crate) fn account(row: &Document) -> Result<User> {
     let id = match row.get("_id") {
         Some(Bson::ObjectId(oid)) => oid.to_hex(),
         // Spring reads 24-hex @Id values as ObjectId. Never issue a session for
@@ -92,9 +92,9 @@ fn rotation(id: &str, owner: &str, issued: i64, now: i64, expires: i64) -> (Docu
     (filter, doc! { "$set": changes })
 }
 
-fn attempt_key(email: &str) -> String {
+pub(crate) fn attempt_key(action: &str, email: &str) -> String {
     let digest = Sha256::digest(email.trim().to_lowercase().as_bytes());
-    format!("auth-attempt:login:{}", hex::encode(digest))
+    format!("auth-attempt:{action}:{}", hex::encode(digest))
 }
 
 impl MongoIdentity {
@@ -126,16 +126,15 @@ impl MongoIdentity {
 
 #[async_trait]
 impl IdentityStore for MongoIdentity {
-    async fn check_ip(&self, address: &str) -> Result<()> {
-        let key = format!("access-limit:ip:{address}:POST:/user/login");
-        if self.increment(&key, 60).await? > 240 {
-            return Err(Failure::IpLimit);
+    async fn limit(&self, key: &str, times: i64, seconds: u64) -> Result<()> {
+        if self.increment(key, seconds).await? > times {
+            return Err(Failure::IpLimit(seconds));
         }
         Ok(())
     }
 
-    async fn check_attempts(&self, email: &str) -> Result<()> {
-        let key = attempt_key(email);
+    async fn check_attempts(&self, action: &str, email: &str) -> Result<()> {
+        let key = attempt_key(action, email);
         if self.increment(&key, 120).await? > 16 {
             let seconds = cmd("TTL").arg(key).query_async::<i64>(&mut self.redis.clone()).await.map_err(storage)?;
             return Err(Failure::MailLimit(seconds.max(1) as u64));
@@ -144,7 +143,7 @@ impl IdentityStore for MongoIdentity {
     }
 
     async fn clear_attempts(&self, email: &str) -> Result<()> {
-        cmd("DEL").arg(attempt_key(email)).query_async::<i64>(&mut self.redis.clone()).await.map_err(storage)?;
+        cmd("DEL").arg(attempt_key("login", email)).query_async::<i64>(&mut self.redis.clone()).await.map_err(storage)?;
         Ok(())
     }
 

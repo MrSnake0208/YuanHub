@@ -5,6 +5,7 @@ pub mod limits;
 pub mod security;
 pub mod system;
 mod user;
+mod consent;
 
 use axum::{
     Router,
@@ -21,7 +22,7 @@ use tower_http::{
     catch_panic::CatchPanicLayer,
     compression::{CompressionLayer, predicate::{DefaultPredicate, Predicate, SizeAbove}},
 };
-use yuanhub_application::{auth::Auth, system::System};
+use yuanhub_application::{consent::Service, system::System};
 
 pub struct HttpOptions {
     pub local_ready: bool,
@@ -32,18 +33,18 @@ pub struct HttpOptions {
     pub internal_proxies: String,
 }
 
-pub fn router(app: Arc<System>, auth: Arc<Auth>, options: HttpOptions) -> Result<Router, regex::Error> {
+pub fn router(app: Arc<System>, service: Arc<Service>, options: HttpOptions) -> Result<Router, regex::Error> {
     let chain = security::Security {
-        auth: auth.clone(),
+        service: service.clone(),
         header: options.jwt_header,
         local: options.local_ready,
-        consent: app.documents_sha256.is_some() || app.features.release.instance_profile == "controlled",
         proxies: Regex::new(&format!("^(?:{})$", options.internal_proxies))?,
     };
     let origins = RegexSet::new(options.origins.split(',').map(str::trim).filter(|s| !s.is_empty())
         .map(|s| format!("^{}$", escape(s.trim_end_matches('/')).replace(r"\*", ".*"))))?;
     let routes = system::routes(options.local_ready)
-        .merge(user::routes(auth))
+        .merge(user::routes(service.clone()))
+        .merge(consent::routes(service))
         .method_not_allowed_fallback(|method: Method| async move {
             ApiError::WrongMethod(format!("Request method '{method}' is not supported"))
         })

@@ -1,13 +1,13 @@
 # YuanHub Rust 后端
 
-本目录独立使用 Rust 2024 workspace 和 Cargo.lock。Kotlin 仍是线上实现。当前包含系统路由与登录、刷新、退出，状态及差异见 [迁移账本](MIGRATION.md)。尚不可用于部署。
+本目录独立使用 Rust 2024 workspace 和 Cargo.lock。Kotlin 仍是线上实现。当前包含系统入口、用户、文档和账号选择，状态及差异见 [迁移账本](MIGRATION.md)。尚不可用于部署。
 
 | crate | 职责 |
 |---|---|
-| yuanhub-domain | JWT 字节格式、会话代次、功能注册表、依赖策略和修订摘要 |
-| yuanhub-application | 登录、刷新、退出、主体复查、发布凭据、分享快照接口、客户端统计与存储端口 |
+| yuanhub-domain | JWT、会话代次、功能注册表、文档校验、选择签名与状态转换 |
+| yuanhub-application | 身份、注册、密码、资料、选择、事务端口、发布凭据、分享快照接口与客户端统计 |
 | yuanhub-api | axum 路由、鉴权和主体提取、响应封装、错误映射、请求限制、CORS、gzip、tracing、utoipa 描述 |
-| yuanhub-server | 构建元数据、配置、双 Mongo、BCrypt、异步 Redis、文件快照、定时任务和进程生命周期 |
+| yuanhub-server | 构建元数据、配置、双 Mongo、BCrypt、异步 Redis、SMTP、腾讯 SES、文件快照和进程生命周期 |
 
 依赖方向为 api → application → domain。server 依赖 api 和 application，负责装配。编译时复用同一工作树 backend/src/main/resources/ 的 yuanhub/feature-settings.tsv 与 redis-lua/ 四个脚本。只在本目录执行 [检查命令](AGENTS.md)。
 
@@ -23,7 +23,13 @@
 
 - 所有环境须通过 SHARE_JWT_SECRET 或外部 share.jwt.secret 提供非空签名密钥，local 无内置密钥。非 local 或 prod 同时检查长度、占位值和发信配置。share.jwt.header 默认 Authorization，share.jwt.expire 与 share.jwt.refresh-expire 分别为 21600 和 604800 秒。登录来源限流只从可信代理向前解析 X-Forwarded-For，默认仅本机，覆盖项为 server.tomcat.remoteip.internal-proxies。
 - POST /user/login 接收 email、password，仅匿名可用。POST /user/refresh 和 /user/logout 接收 refresh_token。主库读 maa_user，Hub 库写 login_session 并按需建 expires TTL 索引，Redis 执行固定窗口限流。路由用 Authenticated 或 Option<Authenticated> 读取已经验证的主体。高风险操作须额外调用 fresh_user。
-- server/build.rs 只读取本地 Git 的分支、提交和时间。GET /version 仅在 X-Release-Metadata 匹配 YUANHUB_RELEASE_METADATA_TOKEN 时输出构建信息。GET /version/clients 还要求登录。设置 YUANHUB_DOCUMENTS_SHA256 或使用 controlled 时，依赖选择状态的已登录请求会被拒绝，直到该模块迁完。
+- server/build.rs 只读取本地 Git 的分支、提交和时间。GET /version 仅在 X-Release-Metadata 匹配 YUANHUB_RELEASE_METADATA_TOKEN 时输出构建信息。GET /version/clients 还要求登录并通过账号选择检查。
+
+## 注册、文档和邮件
+
+- 设置 YUANHUB_DOCUMENTS_SHA256 后，启动时读取工作目录下的 `shared/documents/<摘要>.json`。受控实例必须设置。摘要、包结构或当前生效版本无效时拒绝启动。非受控实例省略该变量可使用旧注册流程。
+- 启用后，先通过 /user/registration/start 和 /display 获取回执，发送验证码和提交注册时携带 confirmation。注册与选择写入要求主库支持事务。默认建立 maa_user 的用户名索引和邮箱唯一索引，关闭自动建索引时仍要求已有完整邮箱唯一索引。/user/info 和 /user/search 受 crossUserVisibility 限制。
+- share.vcode.expire 默认 600 秒。debug.email.no-send 为 true 时仍签发验证码，跳过外部投递。启用投递后 SHARE_EMAIL_PROVIDER 默认 smtp，按 share.mails 顺序轮询，复用 Kotlin 的两份邮件模板。tencent-ses 使用 SHARE_SES_REGION、SHARE_SES_SECRET_ID、SHARE_SES_SECRET_KEY、SHARE_SES_FROM_ADDRESS、SHARE_SES_FROM_NAME、SHARE_SES_REGISTER_TEMPLATE_ID 和 SHARE_SES_RESET_PASSWORD_TEMPLATE_ID。两个模板编号必须为不同正数。异步投递失败不切换供应商，不记录地址、验证码和上游正文。
 
 ## 验证边界
 

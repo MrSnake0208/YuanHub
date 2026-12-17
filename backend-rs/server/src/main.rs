@@ -2,9 +2,11 @@ use chrono::{DateTime, SecondsFormat, Utc};
 use std::{collections::BTreeMap, env, future::IntoFuture, sync::Arc, time::Duration};
 use tokio::{net::TcpListener, signal, sync::oneshot, time};
 use yuanhub_application::{
-    auth::{Auth, Jwt}, clients::ClientStatistics, features::Settings, system::{Git, ReleaseToken, ShareState, System},
+    auth::{Auth, Jwt}, clients::ClientStatistics, consent::{Policy, Service},
+    features::{Settings, Value}, system::{Git, ReleaseToken, ShareState, System},
 };
 use yuanhub_server::{auth::MongoIdentity, config::Properties, snapshots::StateStore, store::{ClientVersions, Stores}};
+use yuanhub_server::{accounts::{MongoAccounts, load_catalog}, mail::Sender};
 
 fn build_git() -> Option<Git> {
     let id = option_env!("YH_GIT_ID")?;
@@ -49,10 +51,20 @@ async fn main() -> Result<(), &'static str> {
     let jwt = Jwt::new(config.get("share.jwt.secret")).map_err(|_| "JWT signing key is required")?;
     let port = config.parse::<u16>("server.port")?;
     let grace = config.shutdown_timeout()?;
+    let catalog = load_catalog(env.get("YUANHUB_DOCUMENTS_SHA256").map(String::as_str),
+        features.release.instance_profile == "controlled")?;
+    let policy = Policy::new(catalog, config.get("share.jwt.secret")).map_err(|_| "invalid choice key")?;
+    let sender = Sender::new(&config)?;
     let stores = Stores::connect(&config.databases()?).await?;
-    let identity = MongoIdentity::new(&stores).map_err(|_| "cannot initialize password verifier")?;
-    let auth = Arc::new(Auth::new(Arc::new(identity), jwt, config.parse("share.jwt.expire")?,
+    let identity = Arc::new(MongoIdentity::new(&stores).map_err(|_| "cannot initialize password verifier")?);
+    let accounts = MongoAccounts::new(identity.clone(), stores.maa.clone(), sender,
+        config.parse("share.vcode.expire")?, config.parse("spring.data.mongodb.auto-index-creation")?).await?;
+    let auth = Arc::new(Auth::new(identity, jwt, config.parse("share.jwt.expire")?,
         config.parse("share.jwt.refresh-expire")?).map_err(|_| "invalid JWT lifetime")?);
+    let service = Arc::new(Service {
+        auth, policy, store: Arc::new(accounts),
+        visible: matches!(features.public.features.get("crossUserVisibility"), Some(Value::Flag(true))),
+    });
     let app = Arc::new(System {
         git: build_git(),
         info: config.info(),
@@ -62,7 +74,7 @@ async fn main() -> Result<(), &'static str> {
         release_token: ReleaseToken::new(env.get("YUANHUB_RELEASE_METADATA_TOKEN").cloned().unwrap_or_default()),
         clients: ClientStatistics::new(Arc::new(ClientVersions(stores.redis.clone()))),
     });
-    let routes = yuanhub_api::router(app.clone(), auth, options).map_err(|_| "invalid HTTP configuration")?;
+    let routes = yuanhub_api::router(app.clone(), service, options).map_err(|_| "invalid HTTP configuration")?;
     let listener = TcpListener::bind(("localhost", port)).await.map_err(|_| "cannot bind HTTP port")?;
     tracing::info!(port, "listening locally");
     let flush = tokio::spawn(async move {

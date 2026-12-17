@@ -1,22 +1,31 @@
 use crate::{error::ApiError, security::Authenticated, wire::{ApiResult, KotlinUnit}};
 use axum::{
     Json, Router,
-    extract::{State, rejection::JsonRejection},
-    routing::post,
+    extract::{RawQuery, State, rejection::JsonRejection},
+    routing::{get, post},
 };
 use chrono::{DateTime, Utc};
 use regex::Regex;
 use serde::Serialize;
 use serde_json::Value;
 use std::sync::{Arc, LazyLock};
-use yuanhub_application::auth::{Auth, Failure, Login};
+use yuanhub_application::{auth::{Failure, Login, User}, consent::{Confirmation, Service}, user::{Registration, Purpose}};
+use crate::consent::bind;
 
-pub fn routes<S: Clone + Send + Sync + 'static>(auth: Arc<Auth>) -> Router<S> {
+pub fn routes<S: Clone + Send + Sync + 'static>(service: Arc<Service>) -> Router<S> {
     Router::new()
         .route("/user/login", post(login))
         .route("/user/refresh", post(refresh))
         .route("/user/logout", post(logout))
-        .with_state(auth)
+        .route("/user/register", post(register))
+        .route("/user/sendRegistrationToken", post(send))
+        .route("/user/password/reset", post(reset))
+        .route("/user/password/reset_request", post(request))
+        .route("/user/update/password", post(modify))
+        .route("/user/update/info", post(rename))
+        .route("/user/info", get(info))
+        .route("/user/search", get(search))
+        .with_state(service)
 }
 
 #[derive(Serialize)]
@@ -49,10 +58,7 @@ impl From<Login> for LoginResponse {
             refresh_token: login.refresh.value,
             refresh_token_valid_before: login.refresh.before,
             refresh_token_valid_after: login.refresh.after,
-            user_info: UserInfo {
-                id: user.id, user_name: user.name, activated: user.status > 0,
-                following_count: user.following, fans_count: user.fans,
-            },
+            user_info: user.into(),
         }
     }
 }
@@ -66,7 +72,7 @@ pub(crate) fn failure(error: Failure) -> ApiError {
         Failure::Disabled => "用户未启用",
         Failure::PasswordChanged => "invalid token",
         Failure::Missing => "No value present",
-        Failure::IpLimit => return ApiError::IpLimit,
+        Failure::IpLimit(seconds) => return ApiError::IpLimit(seconds),
         Failure::MailLimit(seconds) => return ApiError::RateLimit {
             seconds, message: format!("尝试次数较多，请在 {seconds} 秒后重试"),
         },
@@ -75,10 +81,10 @@ pub(crate) fn failure(error: Failure) -> ApiError {
     ApiError::Business(401, Some(message.into()))
 }
 
-type Body = Result<Json<Value>, JsonRejection>;
+pub(crate) type Body = Result<Json<Value>, JsonRejection>;
 type LoginResult = Result<Json<ApiResult<LoginResponse>>, ApiError>;
 
-fn field(body: &Value, name: &str) -> Result<String, ApiError> {
+pub(crate) fn field(body: &Value, name: &str) -> Result<String, ApiError> {
     // Jackson String binding accepts scalar numbers and booleans, never null or a container.
     match &body[name] {
         Value::String(s) => Ok(s.clone()),
@@ -87,7 +93,7 @@ fn field(body: &Value, name: &str) -> Result<String, ApiError> {
     }
 }
 
-fn parse(input: Body) -> Result<Value, ApiError> {
+pub(crate) fn parse(input: Body) -> Result<Value, ApiError> {
     input.map(|Json(value)| value).map_err(|_| ApiError::Internal { share: false })
 }
 
@@ -96,14 +102,14 @@ fn valid_email(email: &str) -> bool {
         r#"^(?:[^\s@.<>(),:;\\"\[\]]+|"[^"\r\n]+")(?:\.(?:[^\s@.<>(),:;\\"\[\]]+|"[^"\r\n]+"))*$"#
     ).unwrap());
     let Some((name, domain)) = email.rsplit_once('@') else { return false };
-    name.encode_utf16().count() <= 64 && LOCAL.is_match(name)
+    name.encode_utf16().count() <= 64 && !name.chars().any(char::is_control) && LOCAL.is_match(name)
         && domain.len() <= 255 && domain.split('.').all(|part| {
             !part.is_empty() && part.len() <= 63 && !part.starts_with('-') && !part.ends_with('-')
                 && part.chars().all(|c| c.is_alphanumeric() || c == '-')
         })
 }
 
-async fn login(State(auth): State<Arc<Auth>>, input: Body) -> LoginResult {
+async fn login(State(service): State<Arc<Service>>, input: Body) -> LoginResult {
     let body = parse(input)?;
     let email = field(&body, "email")?;
     let password = field(&body, "password")?;
@@ -113,22 +119,155 @@ async fn login(State(auth): State<Arc<Auth>>, input: Body) -> LoginResult {
     if password.trim().is_empty() {
         return Err(ApiError::Validation("请输入用户密码".into()));
     }
-    let result = auth.login(&email, password).await.map_err(failure)?;
+    let result = service.auth.login(&email, password).await.map_err(failure)?;
     Ok(Json(ApiResult::success(result.into())))
 }
 
-async fn refresh(State(auth): State<Arc<Auth>>, input: Body) -> LoginResult {
+async fn refresh(State(service): State<Arc<Service>>, input: Body) -> LoginResult {
     let token = field(&parse(input)?, "refresh_token")?;
-    let result = auth.refresh(&token).await.map_err(failure)?;
+    let result = service.auth.refresh(&token).await.map_err(failure)?;
     Ok(Json(ApiResult::success(result.into())))
 }
 
 async fn logout(
-    State(auth): State<Arc<Auth>>, _access: Option<Authenticated>, input: Body,
+    State(service): State<Arc<Service>>, _access: Option<Authenticated>, input: Body,
 ) -> Result<Json<ApiResult<KotlinUnit>>, ApiError> {
     let token = field(&parse(input)?, "refresh_token")?;
-    auth.logout(&token).await.map_err(failure)?;
+    service.auth.logout(&token).await.map_err(failure)?;
     Ok(Json(ApiResult::unit()))
+}
+
+type App = Arc<Service>;
+type Unit = Result<Json<ApiResult<KotlinUnit>>, ApiError>;
+
+impl From<User> for UserInfo {
+    fn from(user: User) -> Self {
+        Self { id: user.id, user_name: user.name, activated: user.status > 0,
+            following_count: user.following, fans_count: user.fans }
+    }
+}
+
+fn email(body: &Value) -> Result<String, ApiError> {
+    let s = field(body, "email")?;
+    if !valid_email(&s) { return Err(ApiError::Validation("邮箱格式错误".into())); }
+    Ok(s)
+}
+
+fn validate(s: &str, range: std::ops::RangeInclusive<usize>, message: &str) -> Result<(), ApiError> {
+    if s.trim().is_empty() || !range.contains(&s.encode_utf16().count()) {
+        return Err(ApiError::Validation(message.into()));
+    }
+    Ok(())
+}
+
+fn confirmation(body: &mut Value) -> Result<Option<Confirmation>, ApiError> {
+    if body.get("confirmation").is_none_or(Value::is_null) { return Ok(None); }
+    let mut value = body["confirmation"].take();
+    if let Some(Value::String(n)) = value.get("generation") && let Ok(n) = n.trim().parse::<i64>() {
+        value["generation"] = n.into();
+    }
+    bind(value).map(Some)
+}
+
+async fn register(State(app): State<App>, input: Body) -> Result<Json<ApiResult<UserInfo>>, ApiError> {
+    let mut body = parse(input)?;
+    let command = confirmation(&mut body)?;
+    let name = field(&body, "user_name")?;
+    let password = field(&body, "password")?;
+    let token = if body["registration_token"].is_null() { String::new() } else { field(&body, "registration_token")? };
+    let email = email(&body)?;
+    validate(&name, 4..=24, "用户名长度应在4-24位之间")?;
+    validate(&password, 8..=32, "密码长度必须在8-32位之间")?;
+    let user = app.register(Registration { email, name, password, token }, command).await?;
+    Ok(Json(ApiResult::success(user.into())))
+}
+
+async fn send(State(app): State<App>, input: Body) -> Unit {
+    let mut body = parse(input)?;
+    let command = confirmation(&mut body)?;
+    app.send_registration(email(&body)?, command).await?;
+    Ok(Json(ApiResult::unit()))
+}
+
+async fn request(State(app): State<App>, input: Body) -> Unit {
+    app.request_code(email(&parse(input)?)?, Purpose::Reset).await?;
+    Ok(Json(ApiResult::unit()))
+}
+
+async fn reset(State(app): State<App>, input: Body) -> Unit {
+    let body = parse(input)?;
+    let code = field(&body, "active_code")?;
+    let password = field(&body, "password")?;
+    let email = email(&body)?;
+    validate(&code, 1..=usize::MAX, "请输入验证码")?;
+    validate(&password, 1..=usize::MAX, "请输入用户密码")?;
+    app.reset(email, code, password).await?;
+    Ok(Json(ApiResult::unit()))
+}
+
+async fn modify(State(app): State<App>, p: Authenticated, input: Body) -> Unit {
+    let body = parse(input)?;
+    let original = field(&body, "original_password")?;
+    let new = field(&body, "new_password")?;
+    validate(&original, 1..=usize::MAX, "请输入原密码")?;
+    validate(&new, 8..=32, "密码长度必须在8-32位之间")?;
+    app.modify(p.user_id(), Some(original), new).await?;
+    Ok(Json(ApiResult::unit()))
+}
+
+async fn rename(State(app): State<App>, p: Authenticated, input: Body) -> Unit {
+    let name = field(&parse(input)?, "user_name")?;
+    validate(&name, 4..=24, "用户名长度应在4-24位之间")?;
+    app.rename(p.user_id(), &name).await?;
+    Ok(Json(ApiResult::unit()))
+}
+
+fn parameter(query: &RawQuery, key: &str) -> Option<String> {
+    let pairs = url::form_urlencoded::parse(query.0.as_deref()?.as_bytes());
+    let mut values = pairs.filter(|(k, _)| k == key).map(|(_, v)| v.into_owned());
+    let mut joined = values.next()?;
+    for v in values { joined.push(','); joined.push_str(&v); }
+    Some(joined)
+}
+
+fn number(query: &RawQuery, key: &str, fallback: i32) -> Result<i32, ApiError> {
+    let Some(v) = parameter(query, key) else { return Ok(fallback); };
+    if v.is_empty() { return Ok(fallback); }
+    v.split(',').next().unwrap_or_default().trim().parse()
+        .map_err(|_| ApiError::TypeMismatch(format!("Method parameter '{key}': Failed to convert value of type 'java.lang.String' to required type 'int'; For input string: \"{v}\"")))
+}
+
+fn visible(app: &Service) -> Result<(), ApiError> {
+    if !app.visible { return Err(ApiError::FeatureDisabled(Some("crossUserVisibility"))); }
+    Ok(())
+}
+
+async fn info(State(app): State<App>, p: Option<Authenticated>, query: RawQuery)
+    -> Result<Json<ApiResult<UserInfo>>, ApiError>
+{
+    let id = parameter(&query, "userId").ok_or_else(|| ApiError::MissingParameter("userId".into()))?;
+    visible(&app)?;
+    let user = match p.filter(|p| p.user_id() == id) {
+        Some(p) => p.principal().user().clone(),
+        None => app.store.profile(&id).await?.ok_or_else(|| ApiError::Business(404, Some(format!("用户不存在: {id}"))))?,
+    };
+    Ok(Json(ApiResult::success(user.into())))
+}
+
+async fn search(State(app): State<App>, _p: Authenticated, query: RawQuery)
+    -> Result<Json<ApiResult<Vec<UserInfo>>>, ApiError>
+{
+    let name = parameter(&query, "userName").ok_or_else(|| ApiError::MissingParameter("userName".into()))?;
+    let page = number(&query, "page", 1)?;
+    let size = number(&query, "size", 10)?;
+    if page < 1 || size < 1 {
+        let field = if page < 1 { "page" } else { "size" };
+        return Err(ApiError::InvalidArgument(Some(format!("searchUsers.{field}: 必须大于或等于1"))));
+    }
+    if size > 50 { return Err(ApiError::InvalidArgument(Some("searchUsers.size: 查询用户量不能超过50".into()))); }
+    visible(&app)?;
+    let users = app.search(&name, page, size).await?;
+    Ok(Json(ApiResult::success(users.into_iter().map(UserInfo::from).collect())))
 }
 
 #[cfg(test)]
@@ -156,10 +295,25 @@ mod tests {
         assert!(!valid_email(" "));
         assert!(!valid_email("invalid"));
         assert_eq!(failure(Failure::Credentials).into_response().status(), 200);
-        let ip = failure(Failure::IpLimit).into_response();
+        let ip = failure(Failure::IpLimit(60)).into_response();
         assert_eq!(ip.status(), 429);
         assert_eq!(ip.headers()["retry-after"], "60");
         let email = failure(Failure::MailLimit(12)).into_response();
         assert_eq!(email.headers()["retry-after"], "12");
+    }
+
+    #[test]
+    fn query_and_registration_constraints() {
+        let query = RawQuery(Some("userName=a%2Bb&userName=cc&page=&size=50".into()));
+        assert_eq!(parameter(&query, "userName").as_deref(), Some("a+b,cc"));
+        assert_eq!(number(&query, "page", 1).ok(), Some(1));
+        assert_eq!(number(&query, "size", 10).ok(), Some(50));
+        assert!(validate("😀😀", 4..=24, "name").is_ok());
+        assert!(validate("     ", 4..=24, "name").is_err());
+        let mut body = serde_json::json!({"confirmation": {
+            "flow": "flow", "generation": 1, "request_id": "test", "adult": 1,
+            "notice": {"terms": "S", "privacy": "P", "receipt": "test"}
+        }});
+        assert!(confirmation(&mut body).is_err());
     }
 }

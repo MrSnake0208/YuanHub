@@ -23,7 +23,7 @@ impl User {
 #[derive(Clone)]
 pub struct Principal {
     user: User,
-    access: Claims,
+    pub(crate) access: Claims,
 }
 
 impl Principal {
@@ -50,8 +50,8 @@ pub struct Login {
 
 #[async_trait]
 pub trait IdentityStore: Send + Sync {
-    async fn check_ip(&self, address: &str) -> Result<()>;
-    async fn check_attempts(&self, email: &str) -> Result<()>;
+    async fn limit(&self, key: &str, times: i64, seconds: u64) -> Result<()>;
+    async fn check_attempts(&self, action: &str, email: &str) -> Result<()>;
     async fn clear_attempts(&self, email: &str) -> Result<()>;
     async fn credentials(&self, email: &str, password: String) -> Result<User>;
     async fn user(&self, id: &str) -> Result<User>;
@@ -75,8 +75,8 @@ impl Auth {
         Ok(Self { store, jwt, access_ttl: ttl(access)?, refresh_ttl: ttl(refresh)? })
     }
 
-    pub async fn check_ip(&self, address: &str) -> Result<()> {
-        self.store.check_ip(address).await
+    pub async fn limit(&self, key: &str, times: i64, seconds: u64) -> Result<()> {
+        self.store.limit(key, times, seconds).await
     }
 
     fn pair(&self, user: User, id: String, issued: DateTime<Utc>) -> Result<Login> {
@@ -102,7 +102,7 @@ impl Auth {
     }
 
     pub async fn login(&self, email: &str, password: String) -> Result<Login> {
-        self.store.check_attempts(email).await?;
+        self.store.check_attempts("login", email).await?;
         let start = Utc::now().timestamp_millis();
         let user = self.store.credentials(email, password).await?;
         user.enabled()?;

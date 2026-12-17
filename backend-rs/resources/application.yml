@@ -132,7 +132,7 @@ share:
   email:
     provider: ${SHARE_EMAIL_PROVIDER:smtp}
     ses:
-      region: ${SHARE_SES_REGION:}
+      region: ${SHARE_SES_REGION:ap-guangzhou}
       secret-id: ${SHARE_SES_SECRET_ID:}
       secret-key: ${SHARE_SES_SECRET_KEY:}
       from-address: ${SHARE_SES_FROM_ADDRESS:}

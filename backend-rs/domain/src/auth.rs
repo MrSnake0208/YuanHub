@@ -15,7 +15,7 @@ pub enum Failure {
     Disabled,
     PasswordChanged,
     Missing,
-    IpLimit,
+    IpLimit(u64),
     MailLimit(u64),
     Storage,
 }

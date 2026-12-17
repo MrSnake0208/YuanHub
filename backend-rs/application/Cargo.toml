@@ -13,3 +13,5 @@ indexmap.workspace = true
 serde.workspace = true
 subtle.workspace = true
 uuid.workspace = true
+base64.workspace = true
+rand.workspace = true
