@@ -1,5 +1,5 @@
 use super::*;
-pub(super) fn disc<'a>(c: &'a Value, name: &Value) -> Option<&'a Value> {
+pub(in crate::operator) fn disc<'a>(c: &'a Value, name: &Value) -> Option<&'a Value> {
     let ds = array(&c["discs"]);
     ds.iter()
         .find(|d| d["ot_name"] == *name)

@@ -146,6 +146,8 @@ pub(crate) async fn filter(State(chain): State<Security>, mut req: Request, next
 // The consent exemption does not grant access through the remaining feature and beta gates.
 fn business_allowed(route: &str) -> bool {
     if matches!(route, "/v1/operator/catalog" | "/v1/operator/current" | "/v1/operator/current/{operatorId}"
+        | "/v1/operator/import" | "/v1/operator/import/preview" | "/v1/operator/scan-reviews"
+        | "/v1/operator/records" | "/v1/operator/records/{recordId}" | "/v1/operator/export"
         | "/v1/operator/annotations" | "/v1/operator/annotations/{operatorId}" | "/v1/operator/organization"
         | "/v1/operator/relationships" | "/v1/operator/relationships/catalog" | "/v1/operator/{operatorId}/milestones"
         | "/v1/admin/operator-catalog" | "/v1/admin/operator-catalog/{operatorId}" | "/v1/admin/operator-catalog/portrait/preview"

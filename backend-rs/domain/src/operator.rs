@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 pub mod catalog;
 pub mod current;
+pub mod exchange;
 pub mod profile;
 
 pub fn located(mut e: Error, id: Option<&str>, field: Option<&str>) -> Error {
@@ -108,7 +109,10 @@ mod tests {
         assert_eq!(result.correction["fields"], json!(["level"]));
         assert!(result.correction.get("star_level").is_none());
         body["combat_stats"] = json!({"observed_hp":1});
-        assert_eq!(patch(&body).err().unwrap().0, 503);
+        assert_eq!(
+            patch(&body).unwrap().entry["combat_stats"]["observed_status"],
+            "unverified"
+        );
         body["expected_revision"] = json!(2);
         assert_eq!(patch(&body).err().unwrap().0, 409);
     }

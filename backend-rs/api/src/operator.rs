@@ -51,6 +51,18 @@ pub fn routes<S: Clone + Send + Sync + 'static>(app: App) -> Router<S> {
             route!(post, Preview),
         )
         .route("/v1/operator/current", route!(get, Current))
+        .route("/v1/operator/import", route!(post, Import))
+        .route("/v1/operator/import/preview", route!(post, ImportPreview))
+        .route(
+            "/v1/operator/scan-reviews",
+            route!(get, Reviews).merge(route!(delete, CloseReview)),
+        )
+        .route("/v1/operator/records", route!(get, Records))
+        .route(
+            "/v1/operator/records/{recordId}",
+            route!(delete, DeleteRecord),
+        )
+        .route("/v1/operator/export", route!(get, Export))
         .route(
             "/v1/operator/current/{operatorId}",
             route!(patch, Patch).merge(route!(delete, Orphan)),
@@ -99,14 +111,14 @@ async fn handle(
         .get::<Authenticated>()
         .map(|p| p.user_id().to_owned())
         .unwrap_or_default();
-    let account = if op.admin() || matches!(op, Public | Rules) {
+    let account = if op.admin() || matches!(op, Public | Rules | Import | ImportPreview | Export) {
         String::new()
     } else {
         strict::parameter(&req, "account_id")?
     };
     let game = match op {
         Rules | Patch | Milestones | SaveMilestones => Some(strict::parameter(&req, "game")?),
-        Current => strict::parameter(&req, "game").ok(),
+        Current | Records => strict::parameter(&req, "game").ok(),
         _ => None,
     };
     let tags = req
@@ -122,10 +134,19 @@ async fn handle(
         user,
         account,
         game,
-        id: path.remove("operatorId").unwrap_or_default(),
+        id: path
+            .remove("operatorId")
+            .or_else(|| path.remove("recordId"))
+            .unwrap_or_default(),
+        user_agent: req
+            .headers()
+            .get(header::USER_AGENT)
+            .and_then(|v| v.to_str().ok())
+            .map(|v| v.chars().take(256).collect()),
         file: None,
         body: Value::Null,
     };
+    bind_query(&mut c, &req)?;
     if matches!(op, Image(_) | Preview) && req.method() != Method::DELETE {
         let parts = req
             .extensions()
@@ -143,6 +164,8 @@ async fn handle(
     } else if matches!(
         op,
         Create
+            | Import
+            | ImportPreview
             | Update
             | Patch
             | Annotate
@@ -150,7 +173,10 @@ async fn handle(
             | ChangeRelationships
             | SaveMilestones
     ) {
-        if !strict::json_media(req.headers(), op != Annotate) {
+        if !strict::json_media(
+            req.headers(),
+            !matches!(op, Annotate | Import | ImportPreview),
+        ) {
             return Ok(StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response());
         }
         let bytes = axum::body::to_bytes(req.into_body(), 32 * 1024 * 1024)
@@ -180,7 +206,15 @@ async fn handle(
             },
         );
     }
+    let warning = op == Export && c.body["version"] == 2;
     let data = match store.execute(c).await {
+        Ok(x) if op == Export => {
+            let mut response = Json(x).into_response();
+            if warning {
+                response.headers_mut().insert("x-operator-exchange-warning",header::HeaderValue::from_static("v2 cannot encode independent huaji or level breakthrough (including unknown); use operator v5"));
+            }
+            return Ok(response);
+        }
         Ok(x) => ApiResult::success(x),
         // OperatorExceptionHandler's assignableTypes excludes OperatorMilestoneController.
         Err(_) if matches!(op, Milestones | SaveMilestones) => {
@@ -199,4 +233,30 @@ async fn handle(
         no_store(&mut r)
     }
     Ok(r)
+}
+
+fn bind_query(c: &mut Command, req: &Request) -> std::result::Result<(), ApiError> {
+    let param = |name: &str| strict::parameter(req, name).ok();
+    let number = |name: &str, default: i32| {
+        param(name)
+            .filter(|v| !v.is_empty())
+            .map_or(Ok(default), |v| {
+                v.parse::<i32>()
+                    .map_err(|_| ApiError::TypeMismatch(name.into()))
+            })
+    };
+    match c.op {
+        Export => {
+            c.body = json!({"version":number("version",2)?,"scope":param("scope"),"account_id":param("account_id")})
+        }
+        Records => {
+            c.body = json!({"limit":number("limit",50)?,"from":param("from"),"to":param("to"),"cursor":param("cursor")})
+        }
+        CloseReview => {
+            c.id = strict::parameter(req, "operator_id")?;
+            c.body = json!({"record_id":strict::parameter(req,"record_id")?});
+        }
+        _ => {}
+    }
+    Ok(())
 }

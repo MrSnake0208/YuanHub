@@ -288,7 +288,7 @@ impl Catalogs {
                         .unwrap_or_default();
                     items.push(json!({"key":k,"date":saved["dates"][k],"observed_at":observed["created_at"]}));
                 }
-                json!({"account_id":a,"game":game,"operator_id":id,"revision":revision(&saved)?,"milestones":items,"first_recruitment":self.first_recruitment(owner,&game,id,tx).await?})
+                json!({"account_id":a,"game":game,"operator_id":id,"revision":revision(&saved)?,"milestones":items,"first_recruitment":self.first_recruitment(u,a,&game,id,tx).await?})
             }
             _ => return Err(storage()),
         };
@@ -331,7 +331,7 @@ impl Catalogs {
             )
         }
     }
-    async fn first_recruitment(
+    pub(super) async fn recruitment_projection(
         &self,
         mut owner: Document,
         game: &str,

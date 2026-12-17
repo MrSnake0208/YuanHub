@@ -20,3 +20,5 @@ chrono-tz.workspace = true
 url.workspace = true
 pulldown-cmark = { version = "0.13", default-features = false }
 unicode-normalization = "0.1"
+
+jsonschema = { version = "0.33", default-features = false }

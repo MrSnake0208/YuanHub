@@ -1,5 +1,7 @@
 use super::*;
-mod equipment;
+pub mod combat;
+pub(super) mod equipment;
+pub mod replay;
 fn problem(id: &str, field: &str, msg: impl AsRef<str>) -> Error {
     located(invalid(msg), Some(id), Some(field))
 }
@@ -82,7 +84,13 @@ fn facts(owned: bool, stage: Value, awakened: Value) -> Value {
 fn fail(code: &str) -> Error {
     located(err(422, code, code), None, Some("huaji"))
 }
-fn legacy(raw: i64, c: &Value, prior: &Value) -> Result<Value> {
+pub(super) fn legacy(raw: i64, c: &Value, prior: &Value) -> Result<Value> {
+    if !(0..=if c["sp_of"].is_null() { 31 } else { 5 }).contains(&raw) {
+        return Err(fail("invalid_star_level"));
+    }
+    if maximum(c) == 19 && raw > 19 {
+        return Ok(facts(true, Value::Null, Value::Null));
+    }
     let awake = prior["awakened"].clone();
     if raw == 0 {
         if awake == true {
@@ -126,7 +134,7 @@ fn display_facts(e: &Value, c: &Value) -> Value {
     }
     legacy(raw, c, &Value::Null).expect("no prior awakening")
 }
-fn patch_facts(node: &Value, c: &Value, prior: &Value) -> Result<Value> {
+pub(super) fn patch_facts(node: &Value, c: &Value, prior: &Value) -> Result<Value> {
     let bad = || fail("invalid_huaji");
     if !only(node, "owned stage awakened") || *node == json!({}) {
         return Err(bad());
@@ -384,6 +392,7 @@ pub struct Patch<'a> {
     pub now: Value,
 }
 pub struct Changes {
+    pub stale: bool,
     pub entry: Value,
     pub updates: Vec<(String, Value)>,
     pub correction: Value,
@@ -462,19 +471,12 @@ impl Patch<'_> {
         }
         stars(id, body, c, existed, &mut e)?;
         equipment::apply(id, body, c, &mut e)?;
-        if let Some(v) = body.get("combat_stats") {
-            if !v.is_null() {
-                return Err(storage());
-            }
-            e["combat_stats"] = Value::Null;
-        }
         let changed = before["level"] != e["level"]
             || before["elite"] != e["elite"]
             || stage(&before) != stage(&e)
             || display_facts(&before, c) != e["huaji"];
-        if changed || equipment::stones_changed(&before, &e) {
-            stale(&mut e)
-        }
+        let inputs_changed = changed || equipment::stones_changed(&before, &e);
+        let is_stale = combat::apply(id, body, c, &mut e, inputs_changed)?;
         let same = existed
             && !changed
             && ["disc_loadouts", "star_stones", "combat_stats"]
@@ -493,6 +495,7 @@ impl Patch<'_> {
         e["level_breakthrough_stage"] = stage(&e);
         if same {
             return Ok(Changes {
+                stale: is_stale,
                 entry: e,
                 updates: vec![],
                 correction: Value::Null,
@@ -558,6 +561,7 @@ impl Patch<'_> {
         }
         audit["fields"] = json!(keys);
         Ok(Changes {
+            stale: is_stale,
             entry: e,
             updates,
             correction: audit,

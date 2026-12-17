@@ -1,7 +1,7 @@
 use super::directory::RecordCatalog;
 use super::*;
 use serde_json::Map;
-fn document(mut row: Document) -> Result<Value> {
+pub(super) fn document(mut row: Document) -> Result<Value> {
     // Map keys are business identifiers, never camel-case property names.
     let mut entries = Map::new();
     match row.remove("entries") {
@@ -23,7 +23,7 @@ fn document(mut row: Document) -> Result<Value> {
     out["entries"] = Value::Object(entries);
     Ok(out)
 }
-fn select(mut rows: Vec<Value>, game: Option<&str>) -> Result<Vec<Value>> {
+pub(super) fn select(mut rows: Vec<Value>, game: Option<&str>) -> Result<Vec<Value>> {
     let Some(game) = game else { return Ok(rows) };
     let mut entries = Map::new();
     for g in ["*", "universal", game] {
@@ -42,7 +42,7 @@ fn select(mut rows: Vec<Value>, game: Option<&str>) -> Result<Vec<Value>> {
         Ok(vec![])
     }
 }
-fn encoded(v: &Value, class: &str) -> Result<Document> {
+pub(super) fn encoded(v: &Value, class: &str) -> Result<Document> {
     let mut copy = v.clone();
     let mut stats = copy
         .get_mut("combat_stats")
@@ -72,7 +72,7 @@ fn encoded(v: &Value, class: &str) -> Result<Document> {
     }
     Ok(d)
 }
-fn path(id: &str) -> Result<String> {
+pub(super) fn path(id: &str) -> Result<String> {
     if id.is_empty() || id.contains(['.', '$', '\0']) {
         return Err(invalid("Invalid operator id"));
     }
@@ -257,9 +257,6 @@ impl Catalogs {
                 Some(id),
                 None,
             ));
-        }
-        if !c.body["combat_stats"].is_null() {
-            return self.combat_patch(c, tx).await.map(|v| (v, true));
         }
         let members = cache.members(self, tx, id).await?;
         let catalog = &cache.entries[id];

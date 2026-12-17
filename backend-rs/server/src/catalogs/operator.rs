@@ -14,8 +14,16 @@ use uuid::Uuid;
 use yuanhub_application::operator::{Op::*, *};
 mod directory;
 mod files;
+mod history;
+#[path = "operator/exchange.rs"]
+mod imports;
 mod profiles;
 mod records;
+mod subjective;
+pub(super) const RECORDS: &str = "operator_records";
+pub(super) const IMPORTS: &str = "operator_v3_import_records";
+pub(super) const REVIEWS: &str = "operator_scan_reviews";
+pub(super) const TARGETS: &str = "operator_growth_target";
 const CATALOG: &str = "operator_catalog";
 pub(super) const CURRENT: &str = "operator_current";
 pub(super) const CORRECTIONS: &str = "operator_correction_records";
@@ -60,6 +68,57 @@ impl Catalogs {
     }
     pub(super) async fn operator_indexes(&self) -> Result<()> {
         for (table, name, keys, unique) in [
+            (
+                RECORDS,
+                "idx_op_user_account_record_unique",
+                doc! {"userId":1,"accountId":1,"recordId":1},
+                true,
+            ),
+            (
+                RECORDS,
+                "idx_op_user_account_effective",
+                doc! {"userId":1,"accountId":1,"effectiveAt":1},
+                false,
+            ),
+            (
+                RECORDS,
+                "idx_op_user_account_game_effective",
+                doc! {"userId":1,"accountId":1,"game":1,"effectiveAt":1},
+                false,
+            ),
+            (
+                RECORDS,
+                "idx_op_record_page",
+                doc! {"userId":1,"accountId":1,"effectiveAt":-1,"recordId":-1},
+                false,
+            ),
+            (
+                RECORDS,
+                "idx_op_game_record_page",
+                doc! {"userId":1,"accountId":1,"game":1,"effectiveAt":-1,"recordId":-1},
+                false,
+            ),
+            (
+                IMPORTS,
+                "idx_op_v3_import_user_account_record_unique",
+                doc! {"userId":1,"accountId":1,"recordId":1},
+                true,
+            ),
+            (
+                REVIEWS,
+                "idx_operator_scan_review_unique",
+                doc! {"userId":1,"accountId":1,"recordId":1,"operatorId":1},
+                true,
+            ),
+            (
+                TARGETS,
+                "idx_operator_growth_target_owner_unique",
+                doc! {"userId":1,"accountId":1,"operatorId":1},
+                true,
+            ),
+            (RECORDS, "userId", doc! {"userId":1}, false),
+            (IMPORTS, "userId", doc! {"userId":1}, false),
+            (TARGETS, "userId", doc! {"userId":1}, false),
             (
                 CATALOG,
                 "idx_op_catalog_id_unique",
@@ -131,6 +190,11 @@ impl Store for Catalogs {
             Public => Ok(self.public_operators().await?.as_ref().clone()),
             Admin | Create | Update | Delete | Image(_) => self.manage_operators(&c).await,
             Current | Patch | Orphan => self.operator_records(&c).await,
+            Records => self.record_page(&c).await,
+            DeleteRecord => self.delete_record(&c).await,
+            Reviews | CloseReview => self.reviews(&c).await,
+            Import | ImportPreview => self.import_operators(&c).await,
+            Export => self.export_operators(&c).await,
             Preview => Err(storage()),
             _ => self.operator_profiles(&c).await,
         }
@@ -142,8 +206,32 @@ impl Store for Catalogs {
 #[async_trait::async_trait]
 impl LinkedWrites for Catalogs {
     type Tx = Tx;
-    async fn combat_patch(&self, _: &Command, _: &mut Tx) -> Result<Value> {
-        Err(storage())
+    async fn first_recruitment(
+        &self,
+        user: &str,
+        account: &str,
+        game: &str,
+        id: &str,
+        tx: &mut Tx,
+    ) -> Result<Value> {
+        self.recruitment_projection(owner_filter(user, account), game, id, tx)
+            .await
+    }
+    async fn prune_star(&self, user: &str, account: &str, tx: &mut Tx) -> Result<()> {
+        for table in ["star_state_current", "star_loadout_current"] {
+            if self
+                .rows(table)
+                .find_one(owner_filter(user, account))
+                .projection(doc! {"_id":1})
+                .session(&mut *tx)
+                .await
+                .map_err(mongo)?
+                .is_some()
+            {
+                return Err(storage());
+            }
+        }
+        Ok(())
     }
     async fn upgrade(&self, _: &Command, _: &mut Tx) -> Result<Value> {
         Err(storage())

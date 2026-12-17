@@ -17,6 +17,13 @@ pub enum Op {
     Image(Image),
     Preview,
     Current,
+    Import,
+    ImportPreview,
+    Reviews,
+    CloseReview,
+    Records,
+    DeleteRecord,
+    Export,
     Patch,
     Orphan,
     Annotations,
@@ -35,7 +42,9 @@ impl Op {
         matches!(self, Admin | Create | Update | Delete | Image(_) | Preview)
     }
 }
+#[derive(Clone)]
 pub struct Command {
+    pub user_agent: Option<String>,
     pub op: Op,
     pub user: String,
     pub account: String,
@@ -53,7 +62,15 @@ pub trait Store: Send + Sync {
 #[async_trait::async_trait]
 pub trait LinkedWrites: Send + Sync {
     type Tx: Send;
-    async fn combat_patch(&self, c: &Command, tx: &mut Self::Tx) -> Result<Value>;
+    async fn first_recruitment(
+        &self,
+        user: &str,
+        account: &str,
+        game: &str,
+        id: &str,
+        tx: &mut Self::Tx,
+    ) -> Result<Value>;
+    async fn prune_star(&self, user: &str, account: &str, tx: &mut Self::Tx) -> Result<()>;
     async fn upgrade(&self, c: &Command, tx: &mut Self::Tx) -> Result<Value>;
     async fn reset(&self, c: &Command, tx: &mut Self::Tx) -> Result<Value>;
     async fn training(&self, c: &Command, tx: &mut Self::Tx) -> Result<Value>;
