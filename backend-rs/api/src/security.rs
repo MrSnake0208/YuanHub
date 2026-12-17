@@ -164,6 +164,8 @@ fn business_allowed(route: &str) -> bool {
         | "/open-api/star/inventory" | "/open-api/star/inventory/ops") { return true; }
     if matches!(route,
         "/v1/operator/share" | "/v1/operator/share/regenerate" | "/v1/operator/share/view" | "/v1/operator/share/view/{shareCode}"
+        | "/v1/operator/panel/battle/catalog" | "/v1/operator/panel/battle/preview"
+        | "/v1/operator/panel/battle/drafts" | "/v1/operator/panel/battle/drafts/{id}"
         | "/v1/operator/panel/preview" | "/v1/operator/panel/current" | "/v1/operator/panel/garrison-options"
         | "/v1/operator/panel-contribution" | "/v1/operator/panel-contribution/window" | "/v1/operator/panel-contribution/submissions"
         | "/v1/operator/panel-contribution/submissions/uploads" | "/v1/operator/panel-contribution/submissions/direct"
@@ -304,6 +306,8 @@ fn limit(method: &Method, route: &str) -> Option<(bool, i64, u64)> {
         ("POST", "/open-api/recruitment/sync/ack") => Some((false,60,60)),
         ("POST", "/open-api/recruitment/commands" | "/open-api/recruitment/import/preview" | "/open-api/recruitment/import/commit" | "/open-api/star/inventory/ops") => Some((false,100,60)),
         ("GET" | "HEAD", "/v1/operator/share/view/{shareCode}" | "/v1/star/share/view/{code}") | ("POST", "/v1/operator/share/view" | "/v1/star/share/view") => Some((true,30,60)),
+        ("GET"|"HEAD","/v1/operator/panel/battle/catalog")=>Some((false,60,60)),
+        ("POST","/v1/operator/panel/battle/preview")=>Some((false,120,60)),
         ("POST","/v1/operator/panel/preview" | "/open-api/operator/panel/preview")=>Some((false,60,60)),
         ("POST","/v1/operator/panel/current" | "/open-api/operator/panel/current")=>Some((false,20,60)),
         ("POST","/v1/operator/panel/garrison-options")=>Some((false,10,60)),

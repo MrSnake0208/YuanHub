@@ -1,3 +1,4 @@
+pub mod panel;
 use crate::{
     catalogs::journal::tree_bytes,
     inventory::{Error, Result, err, storage},
@@ -7,6 +8,7 @@ use serde_json::{Value, json};
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Draft,
+    Panel,
     Preset,
 }
 pub struct Content {
@@ -17,13 +19,13 @@ pub struct Content {
 impl Kind {
     pub fn limit(self) -> i32 {
         match self {
-            Self::Draft => 100,
+            Self::Draft | Self::Panel => 100,
             Self::Preset => 50,
         }
     }
     fn invalid(self, label: &str) -> Error {
         match self {
-            Self::Draft => err(
+            Self::Draft | Self::Panel => err(
                 400,
                 "battle_draft_invalid",
                 format!("草稿格式无效：{label}"),
@@ -43,7 +45,7 @@ impl Kind {
     }
     pub fn validate(self, body: &Value, game: &str) -> Result<Content> {
         let node = match self {
-            Self::Draft => &body["draft"],
+            Self::Draft | Self::Panel => &body["draft"],
             Self::Preset => body,
         };
         if !node.is_object() {
@@ -52,20 +54,26 @@ impl Kind {
         let bytes = tree_bytes(node);
         if bytes.len() > 1024 * 1024 {
             return Err(self.invalid(match self {
-                Self::Draft => "草稿不能超过 1 MB",
+                Self::Draft | Self::Panel => "草稿不能超过 1 MB",
                 Self::Preset => "方案不能超过 1 MB",
             }));
         }
         match self {
-            Self::Draft => {
+            Self::Draft | Self::Panel => {
                 if node["game"] != game {
                     return Err(self.invalid("游戏与当前账号不一致"));
                 }
                 let title = self.text(&node["title"], 120, "标题")?;
-                self.text(&node["note"], 2000, "说明")?;
-                self.array(&node["operators"], 5, 10, "阵容人数")?;
-                self.array(&node["targets"], 5, 5, "敌方目标")?;
-                self.array(&node["rounds"], 1, 50, "回合数")?;
+                if self == Self::Panel {
+                    if !panel::valid(node) {
+                        return Err(err(400, "battle_draft_invalid", "入战面板草稿格式无效"));
+                    }
+                } else {
+                    self.text(&node["note"], 2000, "说明")?;
+                    self.array(&node["operators"], 5, 10, "阵容人数")?;
+                    self.array(&node["targets"], 5, 5, "敌方目标")?;
+                    self.array(&node["rounds"], 1, 50, "回合数")?;
+                }
                 Ok(Content {
                     name: title.into(),
                     game: game.into(),

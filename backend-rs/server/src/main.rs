@@ -28,6 +28,10 @@ async fn main() -> Result<(), &'static str> {
     let env: BTreeMap<_, _> = env::vars().collect();
     let features = Settings::resolve(&env)?;
     let config = Properties::load(&env)?;
+    let battle_panel_enabled = config.get("share.battle-panel.enabled").eq_ignore_ascii_case("true");
+    let rules = config.get("share.battle-panel.rules");
+    let rules_present = !rules.trim().is_empty() && std::path::Path::new(rules).is_file();
+    tracing::info!(battle_panel_enabled, rules_present, "入战面板引擎未内置，忽略 share.battle-panel.engine，计算不可用");
     // No isolated database ownership adapter exists yet.
     if config.active("agent-test") || config.active("test") || config.get("share.agent-test.enabled") == "true" {
         return Err("test database isolation is not available");
@@ -132,6 +136,7 @@ async fn main() -> Result<(), &'static str> {
         operator: catalogs.clone(),
         demo: options.local_ready.then(|| Arc::new(yuanhub_server::demo::Demos(stores.maa.clone())) as Arc<dyn yuanhub_application::demo::Store>),
         stronghold: catalogs.clone(),
+        battle_panel_enabled,
         battle: catalogs.clone(),
         yearreview: catalogs.clone(),
         statistics: catalogs.clone(),

@@ -12,7 +12,10 @@ use yuanhub_application::{
     inventory::{schema, storage},
 };
 
-pub fn routes<S: Clone + Send + Sync + 'static>(store: Arc<dyn Store>) -> Router<S> {
+pub fn routes<S: Clone + Send + Sync + 'static>(
+    store: Arc<dyn Store>,
+    panel_enabled: bool,
+) -> Router<S> {
     let drafts = Router::new()
         .route("/v1/battle-drafts", get(handle).post(handle))
         .route(
@@ -24,7 +27,44 @@ pub fn routes<S: Clone + Send + Sync + 'static>(store: Arc<dyn Store>) -> Router
         .route("/v1/battle-presets", get(handle).post(handle))
         .route("/v1/battle-presets/{id}", put(handle).delete(handle))
         .layer(Extension(Kind::Preset));
-    drafts.merge(presets).with_state(store)
+    let mut routes = drafts.merge(presets);
+    if panel_enabled {
+        let panel_drafts = Router::new()
+            .route("/v1/operator/panel/battle/drafts", get(handle).post(handle))
+            .route(
+                "/v1/operator/panel/battle/drafts/{id}",
+                get(handle).put(handle).delete(handle),
+            )
+            .layer(Extension(Kind::Panel));
+        routes = routes
+            .merge(panel_drafts)
+            .route(
+                "/v1/operator/panel/battle/catalog",
+                get(|_: Authenticated| async {
+                    crate::operator::failure(panel::unavailable(), true)
+                }),
+            )
+            .route(
+                "/v1/operator/panel/battle/preview",
+                axum::routing::post(preview),
+            );
+    }
+    routes.with_state(store)
+}
+async fn preview(_: Authenticated, req: Request) -> Result<Response, ApiError> {
+    if !strict::json_media(req.headers(), false) {
+        return Ok(axum::http::StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response());
+    }
+    let bytes = axum::body::to_bytes(req.into_body(), 2 * 1024 * 1024)
+        .await
+        .map_err(|_| ApiError::UploadTooLarge)?;
+    Ok(match serde_json::from_slice(&bytes) {
+        Ok(body) => crate::operator::failure(panel::preview_error(&body), true),
+        Err(_) => crate::operator::failure(
+            yuanhub_application::operator::invalid("Invalid request"),
+            false,
+        ),
+    })
 }
 async fn handle(
     State(store): State<Arc<dyn Store>>,

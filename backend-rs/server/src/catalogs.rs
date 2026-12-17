@@ -51,6 +51,7 @@ const SETTINGS: &str = "hub_ledger_settings";
 const CODE: &str = "redeem_codes";
 const RECORD: &str = "redeem_code_records";
 pub struct Catalogs {
+    panel_index: tokio::sync::OnceCell<()>,
     tokens: openapi::Settings,
     contributions: PanelServices,
     operators: operator::State,
@@ -97,6 +98,7 @@ impl Catalogs {
         accounts: std::sync::Arc<yuanhub_application::account::Service>,
     ) -> std::result::Result<Self, &'static str> {
         let store = Self {
+            panel_index: tokio::sync::OnceCell::new(),
             tokens: openapi::Settings::new(config)?,
             operators: operator::State::new(config, ttl)?,
             contributions,

@@ -168,4 +168,11 @@
 
 `/v1/battle-drafts` 和 `/v1/battle-presets` 均需登录、内测准入和 `account_id`。GET 列表、POST 创建、PUT 或 DELETE `/{id}`，草稿另有 GET `/{id}`。每个游戏账号最多 100 份草稿和 50 个方案。更新传上次读取的 `revision`，版本冲突后重新读取。同一游戏下方案名称不可重复。
 
-Rust 限制原始请求为 2 MiB，草稿的 `draft` 和方案整份 JSON 压紧后各限 1 MiB。槽位及重名保护依赖 Hub 库唯一索引，关闭自动建索引时须事先核实索引。入战面板的条件路由与计算引擎尚未接入。
+Rust 限制原始请求为 2 MiB，草稿的 `draft` 和方案整份 JSON 压紧后各限 1 MiB。槽位及重名保护依赖 Hub 库唯一索引，关闭自动建索引时须事先核实索引。
+
+### 入战面板
+
+`share.battle-panel.enabled`（`SHARE_BATTLE_PANEL_ENABLED`）为 true 时注册 `/v1/operator/panel/battle` 下的 7 个方法。默认关闭，local 默认开启。均需登录、账号选择检查和内测准入。保留 `share.battle-panel.rules`、`share.battle-panel.engine` 及对应的 `SHARE_BATTLE_PANEL_RULES`、`SHARE_BATTLE_PANEL_ENGINE`。启动只记录开关和规则是否为普通文件，不记录路径。引擎未内置，忽略 engine 路径。
+
+- `GET /catalog` 与合法的 `POST /preview` 返回 503、`battle_rules_unavailable`。预览使用 application/json，成员结构错误先返回 422、`invalid_battle_panel`。每用户每分钟分别限 60、120 次。
+- `/drafts` 支持 GET、POST，`/drafts/{id}` 支持 GET、PUT、DELETE。必传 `account_id`，保存带 `revision`。草稿独立于计算，按代号鸢面板格式校验，每账号独立 100 份。首次创建前在 Hub 的 `battle_panel_drafts` 建唯一索引 `battle_panel_draft_slot`，需具备建索引权限。预览和草稿请求原文限 2 MiB，草稿内层限 1 MiB。
