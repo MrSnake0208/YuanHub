@@ -4,6 +4,7 @@ import argparse
 import json
 from http.client import HTTPException
 import secrets
+import shutil
 import signal
 import socket
 import tempfile
@@ -77,6 +78,7 @@ def report(run, summary, rows, complete, auth, signatures=False):
     failed = {r[0] for r in bad}
     byte_only = sum(delta == ["bytes"] for _, _, _, delta in bad)
     if signatures:
+        summary.append(f"按回放检查点计，一致 {len(rows)-len(bad)}/{len(rows)}，差异 {len(bad)}。")
         summary.append(f"回放{'结束' if complete else '中断'}。按上表逐项计数，下表只列差异。")
         summary += ["|检查组|场景|变体|差异|", "|---|---|---|---|"]
     else:
@@ -94,7 +96,7 @@ def report(run, summary, rows, complete, auth, signatures=False):
     print(*summary[:-2], sep="\n")
 
 
-def main(root, name, legacy=False, panel_off=False, missing=False):
+def main(root, name, legacy=False, panel_off=False, missing=False, skip_pending_catalog=False):
     suite = json.loads((HERE / f"{name}.json").read_text())
     if suite["fixture"] != name:
         raise ValueError("unknown fixture")
@@ -162,6 +164,9 @@ def main(root, name, legacy=False, panel_off=False, missing=False):
     elif auth:
         summary.append("登录与权限。按预期状态、业务码、关键头、正文、Redis 命令顺序及指定存储检查点计。"
                        "JWT 独立验签后归一，动态时间和随机 ID 按字段核对。")
+    elif skip_pending_catalog:
+        suite["routes"] = [r for r in suite["routes"] if r["id"] not in ("inventory", "operator")]
+        summary.append("跳过待同步的库存、密探目录两条路径及其全部变体。")
     else:
         summary.append("待 catalog 提交后复比。inventory.icon_link、operator.xinzhiLink 仅忽略 JSON 语义，"
                        "原始字节仍计。两目录忽略 ETag 值差异，If-None-Match 使用各端自己的标记并要求 304。")
@@ -241,7 +246,7 @@ def main(root, name, legacy=False, panel_off=False, missing=False):
                 errors.append("停止子进程失败")
         if name in managed:
             summary.extend(business.cleanup(errors))
-        elif name in ("rules","mail","openapi"):
+        else:
             summary.append(f"已回收 {sum(c.poll() is not None for c in children.values())}/{len(children)} 个服务子进程。")
         for cache in caches:
             try:
@@ -255,24 +260,22 @@ def main(root, name, legacy=False, panel_off=False, missing=False):
             summary.append("删除 " + ", ".join(mongo(root, run, "drop")))
         except Exception:
             errors.append("Mongo 清理失败")
-        if name in managed or name in ("media", "account", "ledger", "inventory", "operator", "recruitment", "drafts", "beta", "openapi", "edges", "signatures", "sse", "redis", "rules", "mail"):
-            import shutil
-            if name == "mail":
-                business.cleanup()
-            if name == "rules":
-                shutil.rmtree(business.folder, ignore_errors=True)
-                if business.folder.exists():
-                    errors.append("规则副本未清理")
-                else:
-                    summary.append("临时规则目录已复查不存在。")
-            for side in (business.sides if name in managed else ("kt", "rs")):
-                volume = root / side / "data"
-                if volume.exists():
-                    shutil.rmtree(volume, ignore_errors=True)
-                if volume.exists():
-                    errors.append(side + " 本地卷未清理")
-                else:
-                    summary.append(side + " 临时数据卷已复查不存在。")
+        if name == "mail":
+            business.cleanup()
+        if name == "rules":
+            shutil.rmtree(business.folder, ignore_errors=True)
+            if business.folder.exists():
+                errors.append("规则副本未清理")
+            else:
+                summary.append("临时规则目录已复查不存在。")
+        for side in (business.sides if name in managed else ("kt", "rs")):
+            volume = root / side / "data"
+            if volume.exists():
+                shutil.rmtree(volume, ignore_errors=True)
+            if volume.exists():
+                errors.append(side + " 本地卷未清理")
+            else:
+                summary.append(side + " 临时数据卷已复查不存在。")
         report(run, summary + errors, rows, complete, auth, name in managed or name in ("signatures", "sse", "redis", "rules", "mail"))
         if errors:
             raise RuntimeError(errors)
@@ -301,7 +304,10 @@ if __name__ == "__main__":
     parser.add_argument("--panel-off", action="store_true", help="关闭面板路由，drafts 另关闭自动索引")
     parser.add_argument("--legacy", action="store_true", help="recruitment 旧追加和撤销模式")
     parser.add_argument("--missing", action="store_true", help="rules 启动时缺少入战规则文件")
+    parser.add_argument("--skip-pending-catalog", action="store_true", help="public 排除待同步的库存和密探目录")
     args = parser.parse_args()
+    if args.skip_pending_catalog and args.suite != "public":
+        parser.error("--skip-pending-catalog requires public")
     if args.missing and args.suite != "rules":
         parser.error("--missing requires rules")
     if args.legacy and args.suite != "recruitment":
@@ -310,4 +316,5 @@ if __name__ == "__main__":
         parser.error("--panel-off requires drafts or matrix")
     TARGET.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=TARGET) as directory:
-        raise SystemExit(main(Path(directory), args.suite, args.legacy, args.panel_off, args.missing))
+        raise SystemExit(main(Path(directory), args.suite, args.legacy, args.panel_off, args.missing,
+                              args.skip_pending_catalog))

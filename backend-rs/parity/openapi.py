@@ -2,6 +2,7 @@
 import base64
 import json
 import re
+import time
 
 from account import digest, match_rejection
 from auth import compact, millis
@@ -68,6 +69,20 @@ class OpenApi(Transactions):
         def call(pause=None):
             return self.request(i,i,route,step,pause)
         if step.get("race"):
+            if i and upload_84(step, self.routes[route], second=True) == 204:
+                def timed():
+                    start = time.monotonic()
+                    reply = call()
+                    return reply, start, time.monotonic()
+                first, second = sorted(parallel(timed, timed), key=lambda item: item[0][0])
+                # Rust waits 10 + 30 + 60 ms for a pending reservation. The subsequent
+                # two-way retry must still return 204 once the winning transaction commits.
+                elapsed = second[2] - second[1]
+                self.pending = (first[0][0] == 204 and second[0][0] == 422
+                                and elapsed >= .1 and second[2] < first[2])
+                self.notes.append(f"{route} Rust 并发第二响应 {second[0][0]}，耗时 {elapsed*1000:.1f} ms，"
+                                  f"先于首笔成功响应 {second[2] < first[2]}。")
+                return [first[0], second[0]]
             return sorted(parallel(call,call),key=lambda r:r[0])
         if step.get("second") == "disable" or step["case"] == "rotate":
             stopped = []
@@ -173,6 +188,8 @@ class OpenApi(Transactions):
         route = step.get("second",step["route"]) if n else step["route"]
         if route in self.docs:
             expected = upload_84(step,self.routes[route],n) if i else None
+            if n and expected == 204 and self.pending:
+                expected = 422
             if reply[2] or (reply[0] not in (204,422) if n and not i else reply[0] != (expected or step["http"])):
                 delta.append("upload status/body")
         elif not n or step["case"]!="rebuild":

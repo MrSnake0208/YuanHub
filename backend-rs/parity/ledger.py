@@ -67,6 +67,17 @@ def rollback_78(step, route, pair):
     return [(r[0], result(r)) for r in pair] == [kt, rs]
 
 
+def redeem_replay_84(step, route, first, second):
+    if (route != ["PUT", "/v1/redeem-codes/test/redemption?account_id=$account"]
+            or step != dict(route="mark", case="first", race=True,
+                            change="redeem_code_records sub_accounts", read="codes")):
+        return False
+    conflict = dict(error=dict(code="redeem_code_conflict", message="记录正在被修改，请刷新后重试"))
+    success = dict(status_code=200, data=dict(code_id="test", redeemed=True))
+    return (second[0][0] == 409 and result(second[0]) == conflict and second[0][1] == second[1][1]
+            and second[1] == first[1] and all(r[0] == 200 and result(r) == success for r in first))
+
+
 def outcome(reply, step, delta):
     http = step.get("http", 200)
     if step.get("failure"):
@@ -309,18 +320,21 @@ class Ledger:
             for cache in caches:
                 cache.events.clear()
             successes = [1,1]
+            replayed = False
             if step.get("race"):
                 contenders = [sorted(self.race(p,i,route,step), key=status) for i,p in enumerate(ports)]
                 replies, other = zip(*contenders)
-                diff = []
-                self.compare(other, diff, self.ids)
+                race_diff = []
+                self.compare(other, race_diff, self.ids)
                 for i,r in enumerate(other):
                     if status(r) not in ([200,409] if route in ("buy","mark","importLevel") else [409]):
-                        diff.append(f"race {r[0]}/{status(r)}")
+                        race_diff.append(f"race {r[0]}/{status(r)}")
                     successes[i] += int(status(r) == 200)
+                replayed = redeem_replay_84(step, self.routes[route], replies, other)
+                if replayed:
+                    # A read after a write conflict returns the original result without a second fence.
+                    successes[1] = 1
                 self.notes.append(f"{label} 并发第二响应 " + " / ".join(response_label(r) for r in other))
-                print(label, "race", diff or "OK", flush=True)
-                yield route, "T6", case+"-second", diff
             else:
                 replies = [self.request(p,i,route,step) for i,p in enumerate(ports)]
             traces = []
@@ -364,6 +378,14 @@ class Ledger:
                 delta.append(Confirmed("b D78 " + ", ".join(http)))
             else:
                 delta.extend(http)
+            if step.get("race"):
+                if replayed and not delta:
+                    records = [s["redeem_code_records"]["rows"] for s in states]
+                    if all(len(rows) == 1 and rows[0]["userId"] == "parity" and rows[0]["accountId"] == "sample"
+                           and rows[0]["codeId"] == "test" and rows[0]["game"] == "如鸢" for rows in records):
+                        race_diff = [Confirmed("b D84 redeem_code_conflict 409/200, one record and fence")]
+                print(label, "race", race_diff or "OK", flush=True)
+                yield route, "T6", case+"-second", race_diff
             print(label, [status(r) for r in replies], delta or "OK", flush=True)
             yield route, "S4" if "doc" in step else "B5/B6/H5", case, list(dict.fromkeys(delta))
             before = states[::-1]

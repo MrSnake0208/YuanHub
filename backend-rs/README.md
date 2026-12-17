@@ -80,6 +80,8 @@
 
 仅在另行授权的隔离比对轮次使用。先在 backend/ 运行 `./gradlew bootJar`，再在 backend-rs/ 运行 `cargo build --release -p yuanhub-server` 和 `python3 -B parity/run.py`。需要 JDK 21、Python 3、mongosh、redis-cli 和本机 Mongo、Redis。报告在 `parity/reports/<runid>.md`。仅剩工具精确核实的 b 类差异时仍列出差异并返回 0。其他差异、运行中断或清理失败均返回非零。详见[双端比对](MIGRATION.md#双端比对)。
 
+公开读取使用 `python3 -B parity/run.py public`。目录图片字段待同步期间可加 `--skip-pending-catalog`，排除库存、密探两条站内目录及其变体，在报告中注明范围。默认保留全部样本。公开读取按 D71–D75 标注已登记差异，Beta 仅归一请求时间窗内的 `server_now`。
+
 登录与权限比对使用 `python3 -B parity/run.py auth`，另需 htpasswd。运行时生成两个用户与签名材料，核对登录限流、会话、角色、选择和跨账号拒绝。只用本轮随机 Mongo 库和从 Redis DB 1–12 选出的两个空库。登录尝试超限时按 PTTL 向下取整到秒，至少返回 1 秒。
 
 内容写入使用 `python3 -B parity/run.py content`，沿用相同的隔离与登录工具。用四个合成用户、隔离内测活动和本地图片验证 demo、帖子、导航与首页偏好、通知、公告和帮助。每次写后比对规范 EJSON 和索引，再交换限定集合的文档，按同一写入结果逐方向比对 HTTP 回读。拒绝与回滚也检查存储。

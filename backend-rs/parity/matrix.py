@@ -5,7 +5,7 @@ import uuid
 from auth import millis
 from isolation import TARGET, launch
 from ledger import result, status
-from replay import compare, send
+from replay import Confirmed, compare, send
 from runtime import Runtime
 from runtime_mongo import MongoRelay
 
@@ -171,10 +171,14 @@ class Matrix(Runtime):
                 if verb=="POST" and path in ("/v1/operator/share/view","/v1/star/share/view"):
                     self.notes.append(f"H1 {key} {variant} HTTP {codes}, business {[status(r) for r in pair]}, "
                                       f"private {[r[1]['cache-control']==['no-store','private'] for r in pair]}")
-                if codes[0]!=codes[1] and path.startswith("/open-api/operator-match/accounts"):
-                    self.notes.append(f"H1 {key} {variant} Kotlin business {status(pair[0])}, "
-                                      f"Rust unauthorized {result(pair[1]).get('error',{}).get('code')=='unauthorized'}")
-                yield key,"H1",variant,[] if codes[0]==codes[1] else [f"{verb} {codes[0]}/{codes[1]}"]
+                diff = [] if codes[0]==codes[1] else [f"{verb} {codes[0]}/{codes[1]}"]
+                if (variant=="anonymous" and verb=="GET" and path in (
+                        "/open-api/operator-match/accounts", "/open-api/operator-match/accounts/{}/roster")
+                        and codes==[200,401] and pair[0][1]==pair[1][1]
+                        and result(pair[0])==dict(status_code=500,message="服务暂时不可用，请稍后再试")
+                        and result(pair[1])==dict(error=dict(code="unauthorized",message="作业匹配连接码无效或已停止"))):
+                    diff = [Confirmed("b D76 GET 200(500)/401 unauthorized")]
+                yield key,"H1",variant,diff
 
     def periods(self):
         year = "/v1/year-review?account_id=sample&year="
