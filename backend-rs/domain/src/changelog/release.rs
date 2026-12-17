@@ -83,7 +83,6 @@ mod tests {
     struct Deny;
     impl Media for Deny {
         fn resolve(&self,_:&str,_:&str,_:bool,_:&str) -> Result<String> { Err(Error::Storage) }
-        fn publish(&self,_:&Revision) -> Result<()> { Err(Error::Storage) }
     }
     #[test]
     fn strict_body_and_review_cycle() {

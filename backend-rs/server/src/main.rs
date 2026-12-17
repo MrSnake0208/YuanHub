@@ -57,6 +57,7 @@ async fn main() -> Result<(), &'static str> {
         features.release.instance_profile == "controlled")?;
     let policy = Policy::new(catalog, config.get("share.jwt.secret")).map_err(|_| "invalid choice key")?;
     let sender = Sender::new(&config)?;
+    let media_config = yuanhub_server::media::Config::load(&config)?;
     let stores = Stores::connect(&config.databases()?).await?;
     let identity = Arc::new(MongoIdentity::new(&stores).map_err(|_| "cannot initialize password verifier")?);
     let accounts = MongoAccounts::new(identity.clone(), stores.maa.clone(), sender,
@@ -98,14 +99,25 @@ async fn main() -> Result<(), &'static str> {
             [config.get("share.info.public-base-url").into(), config.get("share.info.domain").into()],
             app.features.release.full_revision.clone()),
     });
+    let help = Arc::new(yuanhub_application::help::Service {
+        auth: beta.authorization.clone(),
+        store: Arc::new(yuanhub_server::help::Help::new(admin.clone(),auto).await?),
+    });
     let content = yuanhub_api::Content {
+        media: Arc::new(yuanhub_application::media::Service {
+            help: help.clone(),
+            store: Arc::new(yuanhub_server::media::Storage::new(admin.clone(),media_config,auto).await?),
+            public_upload: matches!(app.features.public.features.get("publicMediaUpload"), Some(Value::Flag(true))),
+            max: config.parse("share.media.max-size")?,
+            base: config.get("share.info.public-base-url").into(),
+        }),
+        help,
         preferences: Arc::new(yuanhub_server::preferences::Preferences(stores.hub.clone())),
         posts: Arc::new(yuanhub_application::post::Service::new(
             Arc::new(yuanhub_server::post::Posts::new(&stores, auto).await?), &app.features)),
         changelog: Arc::new(yuanhub_application::changelog::Service {
             store: Arc::new(yuanhub_server::changelog::Changelog::new(admin, auto).await?),
             auth: beta.authorization.clone(),
-            media: Arc::new(yuanhub_server::changelog::PendingMedia),
             token: env.get("YUANHUB_CHANGELOG_DRAFT_TOKEN").filter(|s| !s.trim().is_empty())
                 .cloned().map(ReleaseToken::new),
         }),

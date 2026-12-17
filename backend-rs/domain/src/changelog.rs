@@ -163,9 +163,6 @@ impl Entry {
                     w.review = false;
                     Some("CHANGELOG_REJECTED")
                 } else {
-                    if !w.revision.media.is_empty() || content::has_image(&w.revision.body) {
-                        media.publish(&w.revision)?;
-                    }
                     let mut w = self.working.take().ok_or(Error::Storage)?;
                     w.revision.date = Some(release);
                     self.published = Some(Published {

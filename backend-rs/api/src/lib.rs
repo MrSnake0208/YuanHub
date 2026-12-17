@@ -15,6 +15,8 @@ mod strict;
 mod preferences;
 mod changelog;
 mod post;
+mod help;
+mod media;
 
 use axum::{
     Router,
@@ -43,6 +45,8 @@ pub struct HttpOptions {
 }
 
 pub struct Content {
+    pub help: Arc<yuanhub_application::help::Service>,
+    pub media: Arc<yuanhub_application::media::Service>,
     pub preferences: Arc<dyn yuanhub_application::preferences::Store>,
     pub posts: Arc<yuanhub_application::post::Service>,
     pub changelog: Arc<yuanhub_application::changelog::Service>,
@@ -70,11 +74,14 @@ pub fn router(app: Arc<System>, service: Arc<Service>, beta: Arc<yuanhub_applica
         .merge(preferences::routes(content.preferences))
         .merge(post::routes(content.posts))
         .merge(changelog::routes(content.changelog))
+        .merge(help::routes(content.help))
+        .merge(media::upload_route(content.media.clone()))
         .method_not_allowed_fallback(|method: Method| async move {
             ApiError::WrongMethod(format!("Request method '{method}' is not supported"))
         })
         .route_layer(middleware::from_fn_with_state(app.clone(), count_version))
         .route_layer(middleware::from_fn_with_state(chain.clone(), security::intercept))
+        .merge(media::static_routes(content.media))
         .fallback(|uri: Uri| async move {
             ApiError::MissingResource(uri.path().trim_start_matches('/').into())
         })

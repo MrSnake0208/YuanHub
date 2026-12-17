@@ -19,3 +19,6 @@ url.workspace = true
 tokio.workspace = true
 futures-util.workspace = true
 mime = "0.3"
+mime_guess = "2"
+httpdate = "1"
+tokio-util = { version = "0.7", features = ["io"] }

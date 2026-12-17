@@ -1,13 +1,8 @@
-use super::{Result,Revision,invalid};
+use super::{Result,invalid};
 use serde_json::Value;
 
 pub trait Media: Send + Sync {
     fn resolve(&self, actor: &str, id: &str, retained: bool, field: &str) -> Result<String>;
-    fn publish(&self, revision: &Revision) -> Result<()>;
-}
-
-pub(super) fn has_image(node: &Value) -> bool {
-    node["type"] == "image" || node["content"].as_array().is_some_and(|a|a.iter().any(has_image))
 }
 
 struct Check<'a> {

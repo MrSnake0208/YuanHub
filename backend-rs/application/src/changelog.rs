@@ -21,11 +21,26 @@ pub trait Store: Send + Sync {
 pub enum Mutation { Create(Draft), Update(i64,Action) }
 pub struct Edit<'a> {
     actor: &'a str,
-    media: &'a dyn Media,
     mutation: Mutation,
 }
 
 impl Edit<'_> {
+    // Only draft mutations resolve references. Approval publishes the reviewed snapshot.
+    pub fn image_ids(&self) -> Vec<String> {
+        fn collect(v: &serde_json::Value, ids: &mut Vec<String>) {
+            if v["type"]=="image" && let Some(id) = v["attrs"]["media_id"].as_str() {
+                ids.push(id.into());
+            }
+            if let Some(children) = v["content"].as_array() {
+                for child in children { collect(child,ids); }
+            }
+        }
+        let mut ids = vec![];
+        if let Mutation::Create(d) | Mutation::Update(_,Action::Save(d)) = &self.mutation {
+            collect(&d.body,&mut ids);
+        }
+        ids
+    }
     pub fn actor(&self) -> &str { self.actor }
     pub fn authorize(&self, roles: &Names) -> Result<()> {
         let permission = match self.mutation {
@@ -35,14 +50,14 @@ impl Edit<'_> {
         permission.allowed(roles).then_some(()).ok_or_else(forbidden)
     }
     pub fn create(&self) -> bool { matches!(self.mutation,Mutation::Create(_)) }
-    pub fn apply(self, id: &str, existing: Option<Entry>, roles: &Names) -> Result<(Entry,Option<&'static str>)> {
+    pub fn apply(self, id: &str, existing: Option<Entry>, roles: &Names, media: &dyn Media) -> Result<(Entry,Option<&'static str>)> {
         self.authorize(roles)?;
         let now = Utc::now();
         match self.mutation {
-            Mutation::Create(draft) => Ok((Entry::create(id.into(),self.actor,now,draft,self.media)?,None)),
+            Mutation::Create(draft) => Ok((Entry::create(id.into(),self.actor,now,draft,media)?,None)),
             Mutation::Update(expected,action) => {
                 let mut entry = existing.ok_or_else(||error(404,"changelog_not_found","更新日志不存在"))?;
-                let audit = entry.change(self.actor,roles.contains(SUPER),expected,action,now,self.media)?;
+                let audit = entry.change(self.actor,roles.contains(SUPER),expected,action,now,media)?;
                 Ok((entry,audit))
             }
         }
@@ -51,7 +66,6 @@ impl Edit<'_> {
 
 pub struct Service {
     pub store: Arc<dyn Store>,
-    pub media: Arc<dyn Media>,
     pub auth: Arc<Authorization>,
     pub token: Option<ReleaseToken>,
 }
@@ -73,12 +87,12 @@ impl Service {
 
     pub async fn write(&self, actor: &str, id: Option<String>, mutation: Mutation) -> Result<Entry> {
         let id = id.unwrap_or_else(||format!("chg_{}",Uuid::new_v4().simple()));
-        self.store.write(&id,Edit { actor, media:self.media.as_ref(),mutation }).await
+        self.store.write(&id,Edit { actor, mutation }).await
     }
 
     pub async fn release(&self, credential: Option<&[u8]>, request: Release) -> Result<(String,Option<String>)> {
         self.authorize(credential)?;
-        let entry = request.draft(Utc::now(),self.media.as_ref())?;
+        let entry = request.draft(Utc::now(),&crate::media::Images::default())?;
         let label = entry.working.as_ref().ok_or(Error::Storage)?.revision.label.clone();
         let created = self.store.release(&entry,&label).await?;
         Ok((label,created.then_some(entry.id)))

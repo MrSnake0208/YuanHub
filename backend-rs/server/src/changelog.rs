@@ -6,11 +6,8 @@ use mongodb::{ClientSession,Collection,IndexModel,
     bson::{Bson,Document,doc,deserialize_from_document,serialize_to_document}};
 use yuanhub_application::changelog::*;
 
-pub struct PendingMedia;
-impl Media for PendingMedia {
-    fn resolve(&self,_:&str,_:&str,_:bool,field:&str) -> Result<String> { Err(invalid(field,"图片不可用")) }
-    fn publish(&self,_:&Revision) -> Result<()> { Err(invalid("body","图片不可用")) }
-}
+#[cfg(test)]
+use yuanhub_application::media::Images;
 
 fn storage<E>(_: E) -> Error { Error::Storage }
 fn string(d: &Document,k: &str) -> Result<String> { d.get_str(k).map(String::from).map_err(storage) }
@@ -151,7 +148,8 @@ impl Changelog {
             self.rows.find_one(doc!{"_id":id}).session(&mut *tx).await.map_err(storage)?.map(decode).transpose()?
         };
         let version = previous.as_ref().map(|e|e.version);
-        let (entry,action) = edit.apply(id,previous,&roles)?;
+        let images = crate::media::images(&self.admin,tx,edit.image_ids()).await.map_err(storage)?;
+        let (entry,action) = edit.apply(id,previous,&roles,&images)?;
         let row = encode(&entry)?;
         if let Some(expected) = version {
             let updated = self.rows.replace_one(doc!{"_id":id,"version":expected},row).session(&mut *tx).await
@@ -246,14 +244,14 @@ mod contract {
     fn release_body_round_trip_and_unavailable_media() {
         let request: Release = serde_json::from_value(json!({"versionLabel":"1.2.3",
             "sections":[{"label":"更新","items":[{"module":"示例","text":"说明"}]}]})).unwrap();
-        let entry = request.draft(Time::UNIX_EPOCH,&PendingMedia).unwrap();
+        let entry = request.draft(Time::UNIX_EPOCH,&Images::default()).unwrap();
         let row = encode(&entry).unwrap();
         assert_eq!(row.get_i64("version").unwrap(),0);
         let decoded = decode(row).unwrap();
         assert_eq!(decoded.working.unwrap().revision.body,entry.working.unwrap().revision.body);
         let draft = Draft { title:"t".into(),label:"v".into(),date:None,notify:None,
             body:json!({"type":"doc","content":[{"type":"image","attrs":{"src":"unused","media_id":"m"}}]}) };
-        assert!(matches!(Entry::create("id".into(),"a",Time::UNIX_EPOCH,draft,&PendingMedia),
+        assert!(matches!(Entry::create("id".into(),"a",Time::UNIX_EPOCH,draft,&Images::default()),
             Err(Error::Api(422,"schema_validation_failed",_,Some(path))) if path=="body.content[0].attrs.media_id"));
     }
 }

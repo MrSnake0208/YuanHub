@@ -10,3 +10,6 @@ pub mod notification;
 pub mod account;
 pub mod preferences;
 pub mod changelog;
+
+pub mod help;
+pub mod media;

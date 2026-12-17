@@ -18,3 +18,6 @@ pub mod sharing;
 pub mod preferences;
 pub mod changelog;
 pub mod post;
+
+pub mod help;
+pub mod media;
