@@ -68,6 +68,39 @@ def difference_79(step, route, pair):
     return [(r[0],result(r)) for r in pair] == [kt,rs]
 
 
+def difference_80(step, route, first, second):
+    targets = {
+        "import": ("/v1/operator/import", dict(account="sample", case="first", level=5,
+                   change="current records", extraFence="D48")),
+        "scan": ("/open-api/operator/scan-import/commit", dict(account="scan", case="first", item="accepted",
+                 change="current corrections audit", extraFence="D48")),
+        "upgrade": ("/v1/operator/upgrades/execute", dict(account="sample", case="execute", key="increase",
+                    change="current corrections stock upgrade", extraFence="D49")),
+    }
+    key = step["route"]
+    if key not in targets:
+        return False
+    path, fields = targets[key]
+    if route != ["POST", path] or step != dict(route=key, race=200, **fields):
+        return False
+    kt, rs = second
+    if kt[1] != rs[1] or rs[1] != first[1][1] or status(rs) != 200:
+        return False
+    data = result(rs).get("data")
+    if not isinstance(data,dict):
+        return False
+    if key == "upgrade":
+        return (re.fullmatch("upgrade_[0-9a-f]{32}", data.get("transaction_id",""))
+                and kt[0] == 409 and result(kt) == dict(error=dict(code="inventory_state_stale",
+                message="Inventory state has changed", record_id=None, entry_id=None, operator_id=None,
+                field_path=None)) and result(rs) == result(first[1]))
+    if key == "import" and [data.get(k) for k in ("accepted","duplicates","superseded")] != [0,1,0]:
+        return False
+    if key == "scan" and [item.get("status") for item in data.get("items",[])] != ["unchanged"]:
+        return False
+    return kt[0] == 200 and result(kt) == dict(status_code=500, message="服务暂时不可用，请稍后再试")
+
+
 def key_bytes(key):
     return compact(["parity", "upload", 1735689600000, "如鸢", "fixture", 20002, key])
 
@@ -445,6 +478,7 @@ class Operators:
         self.raw = self.auth.raw
         before = mongo("operator")
         concurrent = {}
+        pending = {}
         for spec in self.suite["steps"]:
             route, case = spec["route"], spec["case"]
             reads = next(keys.split() for routes,keys in GROUPS if route in routes.split())
@@ -472,6 +506,7 @@ class Operators:
                     self.capture(dict(step,**expected),1,other[1],check)
                     diff.extend(check)
                     self.notes.append(label+" Rust 并发重放 "+("不符" if check else str(expected)))
+                if route in ("import","scan","upgrade"):
                     concurrent[route] = other[1]
                 if route in ("claim","submit"):
                     for i,(a,b) in enumerate(zip(replies,other)):
@@ -494,7 +529,8 @@ class Operators:
                 self.capture(step,i,r,delta)
             if case=="replay" and route in concurrent:
                 # After the swap Kotlin reads the record that Rust committed.
-                if compare(replies[0],concurrent.pop(route),[]) not in ([],["bytes"]):
+                original = concurrent.pop(route)
+                if compare(replies[0],original,[]) not in ([],["bytes"]):
                     delta.append("Rust concurrent receipt differs from Kotlin replay")
             if trace(caches[0].events)!=trace(caches[1].events):
                 delta.append("Redis order")
@@ -516,8 +552,15 @@ class Operators:
             else:
                 delta.extend(http)
             if step.get("race"):
+                known = not delta and race_diff == ["race outcome"] and difference_80(step,self.routes[route],replies,other)
                 self.compare(other,race_diff,True)
+                if known:
+                    # Keep the failure blocking unless the next cross-store replay confirms the full result.
+                    pending[route] = race_diff
                 yield route,"T7/T8",case+"-second",race_diff
+            if case == "replay" and route in pending and not delta:
+                previous = pending.pop(route)
+                previous[:] = [Confirmed("b D80 " + ", ".join(previous))]
             if step.get("extraFence") and not delta:
                 delta.append(Confirmed("b "+step["extraFence"]+" recruitmentFence +0/+1"))
             codes = " / ".join(response_label(r) for r in replies)

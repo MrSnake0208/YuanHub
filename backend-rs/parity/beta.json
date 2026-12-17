@@ -1,0 +1,40 @@
+{
+  "fixture":"beta",
+  "users":["parity","second","third","fourth"],
+  "routes":{
+    "login":["POST","/user/login"],
+    "join":["POST","/v1/beta/join"],
+    "withdraw":["DELETE","/v1/beta/waitlist"],
+    "capacity":["PUT","/v1/admin/beta/capacity"],
+    "pause":["PUT","/v1/admin/beta/admissions"],
+    "reset":["PUT","/v1/admin/beta/local-reset"],
+    "self":["POST","/v1/beta/test-reset"],
+    "me":["GET","/v1/beta/me"],
+    "admin":["GET","/v1/admin/beta"],
+    "notifications":["GET","/v1/notifications"],
+    "audit":["GET","/v1/admin/audit-logs?size=100"]
+  },
+  "steps":[
+    {"route":"join","case":"terms","as":"second","body":{"accepted_terms":false},"http":400},
+    {"route":"join","case":"obsolete","as":"second","body":{"rules_version":"old"},"http":409},
+    {"route":"capacity","case":"denied","as":"second","body":{"capacity":101,"expected_config_version":0},"code":403},
+    {"route":"join","case":"last","race":["second","third"],"change":"campaign entries notices","queue":"100:A 101:W","revision":5},
+    {"route":"join","case":"replay","as":"winner","change":"campaign","revision":2},
+    {"route":"withdraw","case":"active","as":"winner","http":409},
+    {"route":"pause","case":"pause","body":{"paused":true,"expected_config_version":0},"change":"campaign audit","revision":2},
+    {"route":"join","case":"paused","as":"fourth","change":"campaign entries","queue":"100:A 101:W 102:W","revision":2},
+    {"route":"withdraw","case":"cancel","as":"waiter","change":"campaign entries","queue":"100:A 101:X 102:W","revision":1},
+    {"route":"withdraw","case":"repeat","as":"waiter","change":"campaign","revision":1},
+    {"route":"join","case":"tail","as":"waiter","change":"campaign entries","queue":"100:A 102:W 103:W","revision":2},
+    {"route":"capacity","case":"stale","body":{"capacity":101,"expected_config_version":0},"http":409},
+    {"route":"capacity","case":"shrink","body":{"capacity":99,"expected_config_version":1},"http":422},
+    {"route":"capacity","case":"expand-paused","body":{"capacity":101,"expected_config_version":1},"change":"campaign audit","revision":2},
+    {"route":"pause","case":"notification-rollback","body":{"paused":false,"expected_config_version":2},"reject":"rejectNotification","change":"campaign audit","revision":1,"http":503},
+    {"route":"join","case":"recover","as":"waiter","change":"campaign entries notices","queue":"100:A 102:A 103:W","revision":3},
+    {"route":"capacity","case":"grant-tail","body":{"capacity":102,"expected_config_version":3},"change":"campaign entries notices audit","queue":"100:A 102:A 103:A","revision":3},
+    {"route":"reset","case":"rollback","body":{"reason":"拒绝重置"},"http":503},
+    {"route":"reset","case":"commit","body":{"reason":"重新开放"},"change":"campaign entries notices snapshot audit","queue":"","revision":1},
+    {"route":"join","case":"reserved","as":"fourth","change":"campaign entries notices","queue":"1:A","revision":3},
+    {"route":"self","case":"commit","as":"fourth","change":"campaign entries notices audit","queue":"","revision":1}
+  ]
+}

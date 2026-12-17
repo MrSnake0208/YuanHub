@@ -18,7 +18,18 @@ class Confirmed(str):
 
 
 def send(port, method, path, headers, body=None, pause=None):
-    conn = HTTPConnection(HOST, port, timeout=20)
+    if pause and body is None:
+        # A bodyless POST may execute as soon as the headers end. Hold the final LF.
+        class PausedHeaders(HTTPConnection):
+            def send(self, data):
+                if not data.endswith(b"\r\n\r\n"):
+                    raise RuntimeError("expected a single header block")
+                super().send(data[:-1])
+                pause()
+                super().send(data[-1:])
+        conn = PausedHeaders(HOST, port, timeout=20)
+    else:
+        conn = HTTPConnection(HOST, port, timeout=20)
     try:
         conn.putrequest(method, quote(path, safe="/?&=%:,+"))
         for name, value in headers.items():
@@ -26,7 +37,7 @@ def send(port, method, path, headers, body=None, pause=None):
                 conn.putheader(name, part)
         if body is not None:
             conn.putheader("Content-Length", str(len(body)))
-        if pause:
+        if pause and body is not None:
             conn.endheaders(body[:-1])
             pause()
             conn.send(body[-1:])

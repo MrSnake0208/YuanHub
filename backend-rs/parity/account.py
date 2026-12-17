@@ -85,6 +85,9 @@ def match_rejection(route, step, actor, pair):
         ("connect", "reuse", "copy", "second"): missing,
         ("stop", "owner", "copy", None): missing,
         ("stop", "foreign", "stop", "second"): missing,
+        ("connect", "rebuild", "stop", "second"): missing,
+        ("connect", "rotate", "matched", None): (401, "unauthorized", "作业匹配连接码无效或已停止"),
+        ("connect", "rebuild", "matched", None): (401, "unauthorized", "作业匹配连接码无效或已停止"),
         ("stop", "owner", "matched", None): (401, "unauthorized", "作业匹配连接码无效或已停止"),
         ("delete", "commit", "roster", None): (404, "account_not_found", "子账号不存在"),
     }.get((step["route"], step["case"], route, actor))

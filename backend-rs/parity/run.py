@@ -22,6 +22,8 @@ from inventory import Inventory
 from operators import Operators
 from recruitment import Recruitment
 from drafts import Drafts
+from beta import Beta
+from openapi import OpenApi
 
 
 def reserve():
@@ -95,7 +97,13 @@ def main(root, name, legacy=False, panel_off=False):
     summary, rows, caches, children = [], [], [], {}
     auth = Auth(env["SHARE_JWT_SECRET"]) if name != "public" else None
     business = None
-    if name == "drafts":
+    if name == "openapi":
+        business = OpenApi(auth, env, suite, root)
+        summary.append("T9/H7 撤权、匹配重建、上传占位与重试、开放字段。")
+    elif name == "beta":
+        business = Beta(auth, env, suite)
+        summary.append("T2 内测末名额、排队重排、通知与重置回滚。")
+    elif name == "drafts":
         business = Drafts(auth, env, suite, panel_off)
         summary.append("B9、T10、H8 草稿与预设。面板与自动索引" + ("关闭。" if panel_off else "开启。"))
     elif name == "recruitment":
@@ -200,7 +208,7 @@ def main(root, name, legacy=False, panel_off=False):
             summary.append("删除 " + ", ".join(mongo(root, run, "drop")))
         except Exception:
             errors.append("Mongo 清理失败")
-        if name in ("media", "account", "ledger", "inventory", "operator", "recruitment", "drafts"):
+        if name in ("media", "account", "ledger", "inventory", "operator", "recruitment", "drafts", "beta", "openapi"):
             import shutil
             for side in ("kt", "rs"):
                 volume = root / side / "data"
@@ -234,7 +242,7 @@ if __name__ == "__main__":
     for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(sig, interrupt)
     parser = argparse.ArgumentParser()
-    parser.add_argument("suite", choices=["public", "auth", "content", "account", "media", "ledger", "inventory", "operator", "recruitment", "drafts"], default="public", nargs="?")
+    parser.add_argument("suite", choices=["public", "auth", "content", "account", "media", "ledger", "inventory", "operator", "recruitment", "drafts", "beta", "openapi"], default="public", nargs="?")
     parser.add_argument("--panel-off", action="store_true", help="drafts 关闭面板路由及自动索引")
     parser.add_argument("--legacy", action="store_true", help="recruitment 旧追加和撤销模式")
     args = parser.parse_args()

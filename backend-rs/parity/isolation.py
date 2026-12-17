@@ -244,6 +244,9 @@ def launch(root, side, command, run, cache, secrets_env, port):
         "share.media.cos.contribution-direct-upload": False, "share.scheduling.enabled": False,
         "share.battle-panel.enabled": False, "share.info.public-base-url": "http://localhost",
     }
+    if secrets_env.get("PARITY_SUITE") == "beta":
+        # Cross-reads must observe the exchanged BSON, including negative enrollment lookups.
+        config["share.perf.beta-cache-ttl-seconds"] = 0
     if secrets_env.get("PARITY_SUITE") == "drafts":
         enabled = not secrets_env.get("PARITY_PANEL_OFF")
         config["share.battle-panel.enabled"] = enabled

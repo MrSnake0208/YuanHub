@@ -97,6 +97,8 @@
 
 草稿与预设用 `python3 -B parity/run.py drafts`。以合成用户、档案和成员检查 TEAM、PANEL 和预设的索引、末槽、重名、版本、拒写及双向回读。只检查面板输入校验和引擎不可用响应。`python3 -B parity/run.py drafts --panel-off` 另查关闭面板与自动索引时的路由及存储。
 
+内测写入用 `python3 -B parity/run.py beta`。只在隔离进程启用本地活动并将 Beta 缓存时长设为零。核对末名额、取消重排、通知与重置回滚。开放授权用 `python3 -B parity/run.py openapi`，显式开启 dataSync、syncDownload，核对缩权、撤销、匹配重建、单向上传占位和跨端重试。两组均按写入检查点交换限定集合，回读后换回，发信与调度保持关闭。
+
 ## 验证边界
 
 单测覆盖 JWT、刷新重试窗口、BSON 类型、安全规则、配置覆盖顺序、能力策略、分享代次、版本格式和跨日、发布凭据、响应字节和错误状态。单测不启动服务，不访问 Mongo、Redis 或运行目录的状态文件。HTTP 联调、数据库互读和整体切换前比对须另行授权。

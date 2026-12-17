@@ -18,6 +18,22 @@ function seed(maa, hub) {
     if (auth) {
         maa.maa_user.insertOne({_id: "second", userName: "second", email: ["second", "example.com"].join("@"),
             password: auth.hash, status: 1, pwdUpdateTime: time, followingCount: 2, fansCount: 3});
+        if (auth.beta || auth.openapi) {
+            hub.admin_role_bindings.insertOne({_id: author, roles: ["SUPER_ADMIN"], grantedAt: time,
+                grantedBy: author, updatedAt: time, updatedBy: author, version: Long(0)});
+            if (auth.beta) {
+                for (const userName of ["third", "fourth"]) maa.maa_user.insertOne({_id: userName, userName,
+                    email: [userName, "example.com"].join("@"), password: auth.hash, status: 1, pwdUpdateTime: time});
+                // Keep both readiness hooks out of the allocation transactions.
+                hub.hub_beta_campaign.insertOne({_id: auth.beta, snapshotStatus: "EMPTY"});
+                hub.hub_beta_snapshot_entries.insertOne({_id: "sample", campaignId: auth.beta,
+                    snapshotId: "sample", userId: "fourth"});
+                hub.createCollection("admin_audit_logs", {validator: {"after.beta.reason": {$ne: "拒绝重置"}}});
+            } else {
+                seedOpenApi(hub, time, game, author);
+            }
+            return;
+        }
         if (auth.drafts) {
             // With automatic indexes disabled the identity store verifies this prerequisite at startup.
             if (auth.panelOff) maa.maa_user.createIndex({email:1}, {unique:true});
@@ -171,6 +187,33 @@ function seedRecruitment(hub, auth, time, game, userId) {
         prof: [], subProf: [], discs: [], starStones: [], createdAt: time, catalogVersion: "test"});
 }
 
+const openTables = ["sub_accounts","open_api_token","operator_match_connection","open_api_upload_receipts",
+    "inventory_current","inventory_records","inventory_revision","operator_current","operator_records",
+    "star_loadout_current","star_state_current"];
+function seedOpenApi(hub, time, game, userId) {
+    // Reach the ownership check even though there is no active campaign.
+    hub.admin_role_bindings.insertOne({_id:"second", roles:["HELP_CENTER_EDITOR"],
+        grantedAt:time, grantedBy:userId, updatedAt:time, updatedBy:userId, version:Long(0)});
+    hub.sub_accounts.insertMany(["upload","stale"].map((accountId,n) => ({
+        _id:accountId, userId, accountId, game, name:accountId, createdAt:new Date(+time+n),
+        updatedAt:time, recruitmentFence:Long(0)})));
+    hub.sub_accounts.insertOne({_id:"other",userId:"second",accountId:"upload",game,name:"other",createdAt:time,updatedAt:time});
+    hub.entity_catalog.insertOne({_id:"fixture_x",entityType:"item",entityId:"fixture_x",
+        name:"同名",category:"测试",catalogVersion:"test",createdAt:time});
+    hub.operator_catalog.insertOne({_id:"unit",operatorId:"unit",name:"合成",rarity:4,games:[game],
+        prof:[],subProf:[],discs:[],starStones:[],createdAt:time,catalogVersion:"test"});
+    hub.operator_current.insertOne({_id:"stale",userId,accountId:"stale",game,updatedAt:time,
+        entries:{unit:{elite:1,level:5,starLevel:1,discs:[],starStones:[]}}});
+    for (const accountId of ["upload","stale"]) {
+        const owner = {_id:userId+":"+accountId,userId,accountId,revision:Long(1),updatedAt:time};
+        hub.star_state_current.insertOne({...owner,generation:Long(1),planTargets:[],loadoutFence:Long(0),
+            inventory:[{instanceId:"private-star",kind:"main",name:"测试星",quality:"orange",level:10}],
+            experience:{orange:1,purple:0,white:0},bag:{}});
+        hub.star_loadout_current.insertOne({...owner,generation:Long(accountId === "stale" ? 0 : 1),
+            loadouts:[{operatorId:"unit",slots:{main1:"private-star"}}]});
+    }
+    hub.createCollection("open_api_upload_receipts");
+}
 function seedInventory(hub, auth, time, game, userId) {
     hub.admin_role_bindings.insertMany([userId, "second"].map(_id => ({_id, roles: ["SUPER_ADMIN"],
         grantedAt: time, grantedBy: userId, updatedAt: time, updatedBy: userId, version: Long(0)})));
@@ -502,6 +545,43 @@ function main() {
         case "auth":
             if (!own.every(owned)) throw Error("ownership");
             return ["kt", "rs"].map(authState);
+        case "openapi":
+        case "rejectUpload":
+        case "swapOpenapi": {
+            if (!own.every(owned)) throw Error("ownership");
+            const action = process.env.PARITY_ACTION;
+            for (const side of ["kt","rs"]) {
+                const hub = db.getSiblingDB(names(side)[1]);
+                const validator = action === "rejectUpload" ? {accepted:false} : {};
+                if (!hub.runCommand({collMod:"open_api_upload_receipts",validator}).ok) throw Error("upload validator");
+            }
+            return businessState(action === "swapOpenapi",false,false,openTables);
+        }
+        case "beta":
+        case "rejectNotification":
+        case "swapBeta": {
+            if (!own.every(owned)) throw Error("ownership");
+            const action = process.env.PARITY_ACTION;
+            for (const side of ["kt","rs"]) {
+                const hub = db.getSiblingDB(names(side)[1]);
+                if (action === "beta") {
+                    const at = new Date("2025-01-01T00:00:00Z");
+                    hub.hub_beta_campaign.updateOne({snapshotStatus: "EMPTY"}, {$set: {
+                        snapshotId:"sample", snapshotStatus:"READY", snapshotLockedAt:at, snapshotAt:at,
+                        snapshotCount:Long(1), startsAt:at, reservedUntil:new Date(+at + 72*3600000),
+                        accessMode:"BETA", admissionsPaused:false, initialCapacity:100, capacity:100,
+                        reservedInitial:25, reservedGrantedCount:25, reservedRemaining:0, releasedCount:0,
+                        releasedAt:at, grantedCount:99, nextQueueSequence:Long(99),
+                        allocationRevision:Long(0), configVersion:Long(0), updatedAt:at
+                    }});
+                } else if (hub.getCollectionNames().includes("notifications")) {
+                    const validator = action === "rejectNotification" ? {userId: {$ne:"fourth"}} : {};
+                    if (!hub.runCommand({collMod:"notifications", validator}).ok) throw Error("notification validator");
+                }
+            }
+            return businessState(action === "swapBeta", false, false, ["hub_beta_campaign",
+                "hub_beta_enrollments","hub_beta_snapshot_entries","notifications","admin_audit_logs"]);
+        }
         case "drafts":
         case "swapDrafts":
             if (!own.every(owned)) throw Error("ownership");
