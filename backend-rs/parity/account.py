@@ -78,6 +78,22 @@ def wait_lock(lock, available):
         time.sleep(.01)
 
 
+def match_rejection(route, step, actor, pair):
+    (ks, kh, kb), (rs, rh, rb) = pair
+    missing = (404, "connection_not_found", "连接不存在")
+    target = {
+        ("connect", "reuse", "copy", "second"): missing,
+        ("stop", "owner", "copy", None): missing,
+        ("stop", "foreign", "stop", "second"): missing,
+        ("stop", "owner", "matched", None): (401, "unauthorized", "作业匹配连接码无效或已停止"),
+        ("delete", "commit", "roster", None): (404, "account_not_found", "子账号不存在"),
+    }.get((step["route"], step["case"], route, actor))
+    if not target or ks != 200 or kh != rh or rs != target[0]:
+        return False
+    return (json.loads(kb) == dict(status_code=500, message="服务暂时不可用，请稍后再试")
+            and json.loads(rb) == dict(error=dict(code=target[1], message=target[2])))
+
+
 def differences(route, case, pair):
     delta = compare(*pair, [])
     if not delta or pair[0][1] != pair[1][1]:
@@ -91,9 +107,6 @@ def differences(route, case, pair):
     if (case == "ambiguous" and route in ("save", "preference") and codes == [200, 503] and rs == failure
             and kt == dict(status_code=200, data=dict(account_id="ambiguous", game="如鸢", preference="zhuyu"))):
         return [Confirmed("b D12 HTTP 200/503 ambiguous string ID")]
-    if (route in ("copy", "stop", "matched", "roster") and codes in ([200, 401], [200, 404])
-            and kt.get("status_code") == 500 and "error" in rs):
-        delta.insert(0, "c match rejection")
     return delta
 
 
@@ -412,7 +425,9 @@ class Account:
                 delta.append("Redis order")
             self.raw += not compare(*replies, [])
             status = step.get("http", 200)
-            data = [expected(reply, {"http": status[i] if isinstance(status, list) else status}, delta)
+            rejected = match_rejection(route, step, step.get("as"), replies)
+            data = [expected(reply, {"code": 500} if rejected and i == 0 else
+                             {"http": status[i] if isinstance(status, list) else status}, delta)
                     for i, reply in enumerate(replies)]
             # Capture the writer's read before the exchange (including failures).
             reads = list(self.reads_for(step))
@@ -430,7 +445,7 @@ class Account:
                 difference = first_diff(*(s[name] for s in snapshots))
                 if difference:
                     delta.append(f"BSON {name}" + difference[1:])
-            delta.extend(differences(route, case, normalized))
+            delta.extend([Confirmed("b D76 HTTP 200/404")] if rejected else differences(route, case, normalized))
             print(label, delta or "OK", flush=True)
             yield route, "B2/T3/S3", case, list(dict.fromkeys(delta))
             before = states[::-1]
@@ -443,7 +458,10 @@ class Account:
                     delta = differences(r, case, pair)
                     self.raw += not delta
                     status = 503 if case == "ambiguous" and not params.get("as") and i == 1 else http
-                    data = expected(pair[i], {"http": status}, delta)
+                    rejected = match_rejection(r, step, params.get("as"), pair)
+                    if rejected:
+                        delta = [Confirmed(f"b D76 HTTP 200/{pair[1][0]}")]
+                    data = expected(pair[i], {"code": 500} if rejected and i == 0 else {"http": status}, delta)
                     if http == 200:
                         self.check_read(1-i, step, r, data, delta)
                     self.passed[i] += not delta

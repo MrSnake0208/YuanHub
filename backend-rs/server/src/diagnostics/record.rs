@@ -210,8 +210,8 @@ impl Diagnostics {
             if let Some(script) = &m.client.ui_script {
                 inc.insert(format!("uiScriptCounts.{script}"), 1_i64);
             }
-            let update = doc! {"$setOnInsert":{"key":s.key,"reason":s.reason,"subjectKind":s.kind,"subject":s.subject,"firstSeenAt":date(now),
-            "_class":"com.lhs.share.hub.repository.entity.MaayuanDiagnosticIssue"},"$set":set,"$inc":inc};
+            let update = doc! {"$setOnInsert":{"key":s.key,"reason":s.reason,"subjectKind":s.kind,"subject":s.subject,
+            "firstSeenAt":date(now)},"$set":set,"$inc":inc};
             rows.update_one(filter, update)
                 .upsert(true)
                 .session(&mut *tx)

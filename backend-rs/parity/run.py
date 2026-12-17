@@ -16,6 +16,7 @@ from replay import Confirmed, replay, send
 from auth import Auth
 from content import Content
 from account import Account
+from media import Media
 
 
 def reserve():
@@ -89,7 +90,10 @@ def main(root, name):
     summary, rows, caches, children = [], [], [], {}
     auth = Auth(env["SHARE_JWT_SECRET"]) if name != "public" else None
     business = None
-    if name == "content":
+    if name == "media":
+        business = Media(auth, env, suite, root)
+        summary.append("B4、T5、X3 本地卷。逐检查点交换 BSON 和文件，原端与对端读取相同内容。")
+    elif name == "content":
         business = Content(auth, env, suite)
         summary.append("B3、T4。每次写后核对内容集合、索引、TTL 和预期变化。每条读路径按原写端分别计一对请求，"
                        "交叉读取与原端读取比较同一份 BSON。原始字节单列，JSON 按字段和数组顺序比较。")
@@ -176,6 +180,16 @@ def main(root, name):
             summary.append("删除 " + ", ".join(mongo(root, run, "drop")))
         except Exception:
             errors.append("Mongo 清理失败")
+        if name in ("media", "account"):
+            import shutil
+            for side in ("kt", "rs"):
+                volume = root / side / "data"
+                if volume.exists():
+                    shutil.rmtree(volume, ignore_errors=True)
+                if volume.exists():
+                    errors.append(side + " 本地卷未清理")
+                else:
+                    summary.append(side + " 临时数据卷已复查不存在。")
         report(run, summary + errors, rows, complete, auth)
         if errors:
             raise RuntimeError(errors)
@@ -200,7 +214,7 @@ if __name__ == "__main__":
     for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(sig, interrupt)
     parser = argparse.ArgumentParser()
-    parser.add_argument("suite", choices=["public", "auth", "content", "account"], default="public", nargs="?")
+    parser.add_argument("suite", choices=["public", "auth", "content", "account", "media"], default="public", nargs="?")
     args = parser.parse_args()
     TARGET.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=TARGET) as directory:

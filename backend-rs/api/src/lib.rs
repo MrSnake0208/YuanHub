@@ -182,6 +182,7 @@ async fn response_headers(State(compression): State<bool>, req: Request, next: N
     }
     if compression && !buffered && headers.get(header::CONTENT_TYPE).is_some_and(|ty| ty == "application/json")
         && !headers.contains_key(header::ETAG)
+        && !(headers.contains_key(header::CONTENT_DISPOSITION) && headers.contains_key(header::ACCEPT_RANGES))
         && !headers.get_all(header::VARY).iter().any(|v| v.as_bytes().eq_ignore_ascii_case(b"accept-encoding"))
     {
         headers.append(header::VARY, HeaderValue::from_static("Accept-Encoding"));

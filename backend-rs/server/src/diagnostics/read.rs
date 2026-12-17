@@ -138,6 +138,14 @@ fn decode_log(bytes: &[u8]) -> R<String> {
     }
     String::from_utf8(text).map_err(|_| invalid())
 }
+
+#[test]
+fn diagnostic_gzip_and_truncated_trailer() {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    let bytes = STANDARD.decode("H4sIAAAAAAAC/8tIzcnJBwCGphA2BQAAAA==").unwrap();
+    assert_eq!(decode_log(&bytes).unwrap(), "hello");
+    assert!(matches!(decode_log(&bytes[..bytes.len() - 4]), Err(Error::Business(404, _))));
+}
 impl Diagnostics {
     async fn retained(&self, id: &str) -> R<Document> {
         let e = self

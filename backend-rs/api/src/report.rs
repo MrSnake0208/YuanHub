@@ -233,20 +233,39 @@ fn disposition(original: &str) -> String {
     }
     format!("attachment; filename=\"=?UTF-8?Q?{quoted}?=\"; filename*=UTF-8''{encoded}")
 }
-async fn download(State(app): State<App>,p: Authenticated,Path((id,media)): Path<(String,String)>) -> Result<Response,ApiError> {
+async fn download(State(app): State<App>,p: Authenticated,Path((id,media)): Path<(String,String)>,h: HeaderMap) -> Result<Response,ApiError> {
     let file=match app.download(p.user_id(),&id,&media).await {
         Ok(v)=>v,
         Err(Error::Business(c,m))=>return Ok((StatusCode::from_u16(c as u16).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR),
             Json(ApiResult::fail(c,Some(m)))).into_response()),
         Err(e)=>return Err(e.into()),
     };
-    Ok(attachment(file))
+    Ok(attachment(file,&h))
 }
-pub(crate) fn attachment(file: yuanhub_application::report::Download) -> Response {
+pub(crate) fn attachment(file: yuanhub_application::report::Download,h: &HeaderMap) -> Response {
     let mime=file.mime.parse::<mime::Mime>().map(|v|v.to_string()).unwrap_or("application/octet-stream".into());
-    ([(header::CONTENT_TYPE,mime),(header::CONTENT_LENGTH,file.bytes.len().to_string()),
+    private_file(file.bytes,mime,disposition(&file.name),h)
+}
+pub(crate) fn private_file(bytes: Vec<u8>,mime: String,name: String,h: &HeaderMap) -> Response {
+    let len=bytes.len() as u64;
+    let mut data=axum::body::Bytes::from(bytes);
+    let mut status=StatusCode::OK;
+    let mut headers=HeaderMap::new();
+    if let Some(value)=h.get(header::RANGE).and_then(|v|v.to_str().ok()).filter(|v|!v.contains(',')) {
+        if let Some((first,last))=crate::media::range(value,len) {
+            status=StatusCode::PARTIAL_CONTENT;
+            data=data.slice(first as usize..=last as usize);
+            headers.insert(header::CONTENT_RANGE,format!("bytes {first}-{last}/{len}").parse().unwrap());
+        } else {
+            status=StatusCode::RANGE_NOT_SATISFIABLE;
+            data=axum::body::Bytes::new();
+            headers.insert(header::CONTENT_RANGE,format!("bytes */{len}").parse().unwrap());
+        }
+    }
+    (status,headers,[(header::CONTENT_TYPE,mime),(header::CONTENT_LENGTH,data.len().to_string()),
+        (header::ACCEPT_RANGES,"bytes".into()),
         (header::CACHE_CONTROL,"no-store, private".into()),(header::X_CONTENT_TYPE_OPTIONS,"nosniff".into()),
-        (header::CONTENT_DISPOSITION,disposition(&file.name))],file.bytes).into_response()
+        (header::CONTENT_DISPOSITION,name)],data).into_response()
 }
 
 #[cfg(test)]

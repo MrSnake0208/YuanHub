@@ -448,7 +448,7 @@ impl Diagnostics {
         let mut reserved = true;
         if total > 0 {
             let budget = self.rows(STORAGE);
-            budget.update_one(doc!{"_id":"images"},doc!{"$setOnInsert":{"bytes":0_i64,"_class":"com.lhs.share.openapi.diagnostics.DiagnosticStorageBudget"}})
+            budget.update_one(doc!{"_id":"images"},doc!{"$setOnInsert":{"bytes":0_i64}})
                 .upsert(true).session(&mut tx).await.map_err(unavailable)?;
             reserved = budget
                 .update_one(

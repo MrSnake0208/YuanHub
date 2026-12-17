@@ -1,6 +1,6 @@
 use crate::{error::ApiError,limits::Parts,security::Authenticated,wire::ApiResult};
 use axum::{Json,Router,Extension,body::Body,extract::{MatchedPath,Path,RawQuery,State},
-    http::{HeaderMap,Uri,StatusCode,header},response::{IntoResponse,Response},routing::{get,post}};
+    http::{HeaderMap,HeaderValue,Uri,StatusCode,header},response::{IntoResponse,Response},routing::{get,post}};
 use serde_json::json;
 use std::{sync::Arc,time::UNIX_EPOCH};
 use tokio_util::io::ReaderStream;
@@ -66,7 +66,16 @@ async fn resource(State(app): State<App>, route: MatchedPath, Path(path): Path<S
     let path = path.trim_end_matches('/');
     let missing = ||ApiError::MissingResource(uri.path().splitn(3, '/').nth(2)
         .unwrap_or_default().trim_end_matches('/').into());
-    let file = app.store.open(root,path).await.map_err(|_|missing())?;
+    let file = match app.store.open(root,path).await {
+        Ok(file) => file,
+        Err(_) if path.rsplit_once('.').is_some_and(|(_,ext)|ext.eq_ignore_ascii_case("log")) => {
+            // Spring protects JSON errors on download-like paths from reflected file downloads.
+            let mut response = missing().into_response();
+            response.headers_mut().insert(header::CONTENT_DISPOSITION, HeaderValue::from_static("inline;filename=f.txt"));
+            return Ok(response);
+        }
+        Err(_) => return Err(missing()),
+    };
     let meta = file.metadata().map_err(|_|missing())?;
     let mut headers = HeaderMap::new();
     headers.insert(header::CACHE_CONTROL,format!("max-age={seconds}").parse().unwrap());
@@ -97,7 +106,7 @@ async fn resource(State(app): State<App>, route: MatchedPath, Path(path): Path<S
     headers.insert(header::CONTENT_LENGTH,len.into());
     Ok((headers,Body::from_stream(ReaderStream::new(file))).into_response())
 }
-fn range(value: &str,len: u64) -> Option<(u64,u64)> {
+pub(crate) fn range(value: &str,len: u64) -> Option<(u64,u64)> {
     let (first,last) = value.strip_prefix("bytes=")?.trim().split_once('-')?;
     let max = len.checked_sub(1)?;
     let start = if first.is_empty() { len.saturating_sub(last.parse().ok()?) } else { first.parse().ok()? };

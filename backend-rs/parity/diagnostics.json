@@ -1,0 +1,35 @@
+{
+  "routes":{
+    "submit":["POST","/open-api/maayuan/diagnostics","upload"],
+    "intents":["POST","/open-api/maayuan/diagnostics/intents","upload"],
+    "issue":["GET","/v1/admin/maayuan-diagnostics/issues/$issue","parity"],
+    "issues":["GET","/v1/admin/maayuan-diagnostics/issues?status=ALL","parity"],
+    "update":["PATCH","/v1/admin/maayuan-diagnostics/issues/$issue","parity"],
+    "event":["GET","/v1/admin/maayuan-diagnostics/events/$event","parity"],
+    "evidence":["GET","/v1/admin/maayuan-diagnostics/events/$event/media/$asset","parity"],
+    "log":["GET","/v1/admin/maayuan-diagnostics/events/$event/log","parity"],
+    "limited":["GET","/open-api/maayuan-diagnostics/events/$event","integration"]
+  },
+  "manifest":{
+    "schema_version":1,"event_id":"$event","run_id":"$run","feature":"operator_info_collection",
+    "client":{"resource_version":"1","maafw_version":"1","resource":"base","resolution":"16x16"},
+    "catalog":{"version":"1","source":"builtin"},"occurred_at":"2026-01-01T00:00:00Z","outcome":"failed",
+    "issues":[{"code":"identity_unresolved","stage":"read","node":"sample"}],
+    "images":[{"index":0,"role":"last_frame","roi":[0,0,16,16],"trace_index":0,"node_roi":[0,0,8,8]}],
+    "trace":[{"kind":"reco","node":"sample","stage":"read","hit":true,"n":1,"t":2,"score":0.875}]
+  },
+  "steps":[
+    {"route":"submit","case":"anonymous","as":"public","http":401,"read":"issues"},
+    {"route":"intents","case":"disabled","body":{},"http":409,"result":"direct_upload_unavailable","read":"issues"},
+    {"route":"submit","case":"wrong-roi","http":422,"read":"issues"},
+    {"route":"submit","case":"receipt-rollback","http":503,"packet":true,"read":"issues"},
+    {"route":"submit","case":"accepted","packet":true,"result":"accepted","change":"hub_media maayuan_diagnostic_events maayuan_diagnostic_issues maayuan_diagnostic_receipts maayuan_diagnostic_storage","read":"issue event evidence:manifest evidence:image limited"},
+    {"route":"submit","case":"duplicate","result":"duplicate","read":"event evidence:image evidence:image:206"},
+    {"route":"update","case":"denied","as":"second","body":{"status":"FIXED"},"http":403,"read":"issue event"},
+    {"route":"update","case":"fixed","fixture":"decimalLog","body":{"status":"FIXED","note":"完成"},"change":"maayuan_diagnostic_issues","read":"issue event log::404 evidence:manifest limited"},
+    {"route":"submit","case":"budget","packet":true,"fixture":"fullBudget","result":"accepted_without_images","change":"hub_media maayuan_diagnostic_events maayuan_diagnostic_issues maayuan_diagnostic_receipts","read":"issue event evidence:manifest evidence:image:404"},
+    {"route":"submit","case":"minute-limit","http":429,"read":"issues event"},
+    {"route":"update","case":"ignore","body":{"status":"IGNORED"},"change":"maayuan_diagnostic_issues","read":"issue issues event"},
+    {"route":"update","case":"restore","body":{"status":"NEW"},"change":"maayuan_diagnostic_issues","read":"issue issues"}
+  ]
+}

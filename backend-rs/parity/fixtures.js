@@ -18,6 +18,24 @@ function seed(maa, hub) {
     if (auth) {
         maa.maa_user.insertOne({_id: "second", userName: "second", email: ["second", "example.com"].join("@"),
             password: auth.hash, status: 1, pwdUpdateTime: time, followingCount: 2, fansCount: 3});
+        if (auth.media) {
+            maa.maa_user.insertOne({_id: "agent", userName: "agent", email: "agent@example.com",
+                password: auth.hash, status: 1, pwdUpdateTime: time});
+            hub.admin_role_bindings.insertOne({_id: author, roles: ["SUPER_ADMIN"],
+                grantedAt: time, grantedBy: author, updatedAt: time, updatedBy: author, version: Long(0)});
+            hub.sub_accounts.insertOne({_id: "sample", userId: author, accountId: "sample",
+                name: "测试", game, createdAt: time, updatedAt: time});
+            hub.open_api_token.insertOne({_id: "sample", userId: author, accountId: "sample",
+                token: "sha256:" + auth.uploadHash, scope: [20001], createTime: time});
+            hub.integration_tokens.insertOne({_id: "analysis", ownerUserId: author, name: "测试",
+                tokenHash: auth.reviewHash, scopes: ["feedback:read", "feedback:analysis:write", "diagnostics:read"],
+                feedbackAreas: ["UI", "MAAYUAN"], enabled: true, createdAt: time});
+            hub.createCollection("admin_audit_logs", {validator: {action: {$ne: "HELP_IMAGE_UPLOADED"}}});
+            hub.createCollection("feedback_tickets", {validator: {title: {$ne: "rollback"}}});
+            hub.createCollection("feedback_workflow_events", {validator: {note: {$ne: "rollback"}}});
+            hub.createCollection("maayuan_diagnostic_receipts", {validator: {_id: {$ne: auth.blocked}}});
+            return;
+        }
         if (auth.content) {
             seedContent(maa, hub, auth, time);
             return;
@@ -176,12 +194,12 @@ function seedCascade(hub, auth) {
 
 // Capture the original documents before exchanging them. Leave indexes and validators
 // in place, never move identities or sessions. The next write consumes the other writer's rows.
-function businessState(exchange, accounts = false, deletion = false) {
-    const collections = accounts ? [...new Set([...accountTables, ...(deletion ? cascade : [])])] :
+function businessState(exchange, accounts = false, deletion = false, selected = null) {
+    const collections = selected ?? (accounts ? [...new Set([...accountTables, ...(deletion ? cascade : [])])] :
         ["demo", "hub_post", "hub_user_nav_preferences", "hub_user_today_preferences",
         "notifications", "hub_beta_campaign", "hub_beta_enrollments", "hub_beta_snapshot_entries",
         "changelog_entries", "help_articles", "help_article_revisions", "help_category_catalog",
-        "hub_media", "admin_audit_logs"];
+        "hub_media", "admin_audit_logs"]);
     const states = [{}, {}];
     const sides = ["kt", "rs"].map(side => names(side).map(name => db.getSiblingDB(name)));
     const existing = sides.map(pair => pair.map(database => new Set(database.getCollectionNames())));
@@ -242,6 +260,37 @@ function main() {
         case "auth":
             if (!own.every(owned)) throw Error("ownership");
             return ["kt", "rs"].map(authState);
+        case "media":
+        case "swapMedia":
+        case "decimalLog":
+        case "fullBudget": {
+            if (!own.every(owned)) throw Error("ownership");
+            const action = process.env.PARITY_ACTION;
+            for (const side of ["kt", "rs"]) {
+                const hub = db.getSiblingDB(names(side)[1]);
+                if (action === "decimalLog") {
+                    const event = hub.maayuan_diagnostic_events.findOne({});
+                    const assetId = "med_0000000000000001";
+                    const size = Long(25);
+                    hub.hub_media.insertOne({_id: assetId, originalName: "sample.log.gz", kind: "FILE",
+                        privateStorage: true, ownerUserId: event.userId, diagnosticEventId: event._id,
+                        createdAt: event.createdAt, diagnosticExpiresAt: new Date(+event.createdAt + 30 * 86400000),
+                        mime: "application/gzip", size, status: "ready", feedbackUpload: false,
+                        storagePath: "diagnostic-" + assetId + ".log.gz",
+                        _class: "com.lhs.share.hub.repository.entity.MediaAsset"});
+                    hub.maayuan_diagnostic_events.updateOne({_id: event._id}, {$set: {
+                        "trace.0.score": Decimal128.fromString("0.625"), log: {assetId, size, status: "ready"}
+                    }});
+                }
+                if (action === "fullBudget") {
+                    hub.maayuan_diagnostic_storage.updateOne({_id: "images"}, {$set: {bytes: Long("10737418240")}});
+                }
+            }
+            return businessState(action === "swapMedia", false, false, ["hub_media", "feedback_access_grants",
+                "feedback_tickets", "feedback_workflow_events", "feedback_agent_reviews", "notifications",
+                "admin_audit_logs", "maayuan_diagnostic_storage", "maayuan_diagnostic_events",
+                "maayuan_diagnostic_issues", "maayuan_diagnostic_receipts", "integration_tokens"]);
+        }
         case "content":
         case "exchange":
             if (!own.every(owned)) throw Error("ownership");

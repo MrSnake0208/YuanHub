@@ -203,6 +203,7 @@ async fn download(
         app.reports
             .attachment(authorize(&app, &h, Scope::Read).await?, &id, &media)
             .await?,
+        &h,
     ))
 }
 fn review(v: Review) -> Value {

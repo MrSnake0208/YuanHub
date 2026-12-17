@@ -15,7 +15,9 @@ impl DiagnosticImage for Jpeg {
             || !(1..=4096).contains(&width) || !(1..=4096).contains(&height) || width*height>4_194_304 {
             return Err(status(422,"Invalid JPEG dimensions or ROI"));
         }
-        let options = DecoderOptions::default().set_max_width(width).set_max_height(height)
+        // Read bounded dimensions before comparing against the requested ROI. No pixel
+        // allocation until both dimensions match the validated area above.
+        let options = DecoderOptions::default().set_max_width(4096).set_max_height(4096)
             .set_strict_mode(true).jpeg_set_out_colorspace(ColorSpace::RGB);
         let mut decoder = zune_jpeg::JpegDecoder::new_with_options(ZCursor::new(bytes),options);
         decoder.decode_headers().map_err(|_|bad())?;

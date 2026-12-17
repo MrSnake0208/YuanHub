@@ -371,7 +371,10 @@ mod feedback {
             let mut filter=doc!{"refType":"FEEDBACK","refId":ticket,"readAt":null};
             if let Some(i)=through { filter.insert("messageIndex",doc!{"$ne":null,"$lte":i}); }
             else { filter.insert("kind",doc!{"$nin":["FEEDBACK_REPLY","FEEDBACK_STATUS_UPDATED"]}); }
-            self.rows.update_many(filter,doc!{"$set":{"readAt":date(Utc::now())}}).session(tx).await.map_err(crate::report::mongo)?;
+            // Spring saves these cards as Notification entities, omitting null indices.
+            let fields=doc!{"readAt":date(Utc::now()),"_class":"com.lhs.share.hub.repository.entity.Notification",
+                "messageIndex":{"$ifNull":["$messageIndex","$$REMOVE"]}};
+            self.rows.update_many(filter,vec![doc!{"$set":fields}]).session(tx).await.map_err(crate::report::mongo)?;
             Ok(())
         }
         fn publish(&self,created: Created) { self.events.publish(created); }

@@ -83,6 +83,8 @@
 
 账号写入使用 `python3 -B parity/run.py account`。需要支持 POSIX 记录锁。两名合成用户覆盖子账号、分享、撤销回执、开放授权、匹配和删除。只在本轮临时目录写入分享代次与锁文件。报告逐集合列出删除失败回滚、成功提交和重复删除的前后数量。分享读取遇独占锁时同样返回 `Cache-Control: private, no-store`。
 
+媒体、反馈与诊断使用 `python3 -B parity/run.py media`。依次执行 media.json、feedback.json、diagnostics.json，共用三个合成用户。每个检查点交换指定集合与两侧临时媒体卷，核对路径、文件内容和跨端下载，拒绝和回滚时检查残留。代理只为本轮诊断主体放行已核对的双键额度脚本。COS、邮件和调度保持关闭。诊断日志要求 COS 绑定，本地仅验证拒绝路径和独立 gzip 解码。站内反馈、开放反馈与诊断附件均在授权后支持单段 Range，返回 `Accept-Ranges: bytes`。
+
 公开读取按媒体类型协商响应，普通 OPTIONS 返回允许的方法，预检和未授权响应不附加路由的 Allow。分享使用 private, no-store。静态错误按资源目录内的相对路径提示，账房保留同序条目的查询顺序。双斜杠路径返回 400，直接 GET /error 返回 500。库存和密探目录的 HEAD 与 GET 同样公开，关卡目录的重复布尔参数取首值。管理探针支持 Actuator JSON 与普通 JSON，启用探针时根健康响应列出 liveness 和 readiness 两组。
 
 ## 验证边界

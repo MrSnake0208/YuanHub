@@ -1,0 +1,22 @@
+{
+  "fixture":"media",
+  "users":["parity","second","agent"],
+  "routes":{
+    "login":["POST","/user/login"],
+    "upload":["POST","/v1/media/upload$query","parity"],
+    "static":["GET","/media/$file","public"],
+    "reports":["GET","/v1/reports","second"],
+    "audit":["GET","/v1/admin/audit-logs?size=100","parity"]
+  },
+  "steps":[
+    {"route":"upload","case":"anonymous","as":"public","file":"png","http":401,"read":"static"},
+    {"route":"upload","case":"signature","file":"bad","code":400,"read":"static"},
+    {"route":"upload","case":"gzip","file":"gzip","code":400,"read":"static"},
+    {"route":"upload","case":"help-denied","query":"?purpose=help","file":"png","as":"second","http":403,"read":"audit static"},
+    {"route":"upload","case":"audit-rollback","query":"?purpose=help","file":"png","code":500,"read":"audit static"},
+    {"route":"upload","case":"png","file":"png","save":"png","change":"hub_media","read":"static:png static:png:206"},
+    {"route":"upload","case":"jpeg","file":"jpg","save":"jpg","change":"hub_media","read":"static:jpg static:png"},
+    {"route":"upload","case":"private","file":"png","as":"second","query":"?feedback=true","save":"photo","change":"hub_media","read":"static:photo:404 reports"},
+    {"route":"upload","case":"log","file":"log","as":"second","query":"?feedback=true","save":"log","change":"hub_media","read":"static:log:404 reports"}
+  ]
+}

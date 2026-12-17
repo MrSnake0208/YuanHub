@@ -9,6 +9,7 @@ import socket
 import socketserver
 import subprocess
 import threading
+import time
 import zipfile
 
 HERE = Path(__file__).resolve().parent
@@ -20,6 +21,8 @@ if not HOST.startswith("127."):
     raise RuntimeError("localhost must resolve to loopback")
 SCRIPT = (RESOURCES / "redis-lua/accessLimitIncrementFixedWindow.lua").read_bytes()
 DIGEST = hashlib.sha1(SCRIPT).hexdigest().encode()
+QUOTA = (RESOURCES / "redis-lua/diagnosticQuota.lua").read_bytes()
+QUOTA_DIGEST = hashlib.sha1(QUOTA).hexdigest().encode()
 # Synthetic transparent PNG, used for both local files and the binary catalog field.
 ICON = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNgYAAAAAMAASsJTYQAAAAASUVORK5CYII=")
 
@@ -136,7 +139,30 @@ class Cache(socketserver.ThreadingTCPServer):
             command == b"CLIENT" and len(args) >= 2 and args[1].upper() in (b"SETINFO", b"SETNAME")
         ) or (command == b"SELECT" and args[1:] == [self.db]):
             return
-        if command == b"SCRIPT" and len(args) == 3 and args[1].upper() == b"LOAD" and args[2] == SCRIPT:
+        if command == b"SCRIPT" and len(args) == 3 and args[1].upper() == b"LOAD" and args[2] in (SCRIPT, QUOTA):
+            return
+        if (command in (b"EVAL", b"EVALSHA") and len(args) == 11 and args[2] == b"2"
+                and args[1] == (QUOTA if command == b"EVAL" else QUOTA_DIGEST)):
+            first, second = args[3:5]
+            now = int(time.time())
+            day = time.strftime("%Y-%m-%d", time.gmtime(now)).encode()
+            ttl = int(args[10])
+            if not 1 <= ttl <= 86400 or abs(ttl - (86400 - now % 86400)) > 2:
+                raise ValueError()
+            root = b"diag:account:parity:sample:" + day
+            if (first, second) == (b"diag:user:parity:minute", b"diag:user:parity:" + day):
+                if args[5:10] != [b"6", b"1", b"60", b"100", b"1"]:
+                    raise ValueError()
+            elif (first, second) == (root + b":packets", root + b":images"):
+                if (args[5:9] != [b"30", b"1", args[10], b"20971520"]
+                        or not args[9].isdigit() or int(args[9]) > 2 * 1024 * 1024):
+                    raise ValueError()
+            else:
+                raise ValueError()
+            self.events.append((command, first, args[9]))
+            for index in (3, 4):
+                self.keys.add(args[index])
+                args[index] = self.prefix + args[index]
             return
         # Sessions and JWT generations live in Mongo. Login uses the same one-key
         # window script for both counters, then TTL on overflow or DEL on success.

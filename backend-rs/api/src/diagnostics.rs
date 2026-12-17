@@ -303,19 +303,12 @@ async fn media(
     let actor = access(&app, &path, &h, p, true).await?;
     let f = app.center.media(&id, &asset, actor.as_deref()).await?;
     let name = f.name.replace(['\r', '\n', '"', '\\'], "_");
-    Ok((
-        [
-            (header::CACHE_CONTROL, "no-store, private".into()),
-            (header::CONTENT_TYPE, f.mime),
-            (header::CONTENT_LENGTH, f.bytes.len().to_string()),
-            (
-                header::CONTENT_DISPOSITION,
-                format!("attachment; filename=\"{name}\""),
-            ),
-        ],
+    Ok(crate::report::private_file(
         f.bytes,
-    )
-        .into_response())
+        f.mime,
+        format!("attachment; filename=\"{name}\""),
+        &h,
+    ))
 }
 async fn log(State(app): State<App>, p: Authenticated, Path(id): Path<String>) -> Reply {
     app.center.require_access(p.user_id()).await?;
