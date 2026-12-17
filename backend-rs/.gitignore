@@ -4,3 +4,6 @@
 /application*.yaml
 /application*.properties
 /logs/
+
+/parity/reports/
+/parity/__pycache__/

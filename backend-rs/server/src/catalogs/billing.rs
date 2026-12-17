@@ -63,9 +63,8 @@ impl Catalogs {
     pub(super) async fn catalog(&self, c: Command) -> Result<Value> {
         if matches!(c.op, Catalog | AdminCatalog) {
             let public = c.op == Catalog;
-            let mut packages = self
-                .list(PACKAGE, doc! {}, doc! {"sortId":1,"contentId":1})
-                .await?;
+            // Spring sorts the collection scan stably. Mongo sort can reorder ties across games.
+            let mut packages = self.list(PACKAGE, doc! {}, doc! {}).await?;
             for p in &mut packages {
                 ledger::fill(p, false);
                 *p = fields(
@@ -74,8 +73,10 @@ impl Catalogs {
                 )
             }
             packages.retain(|p| !public || p["enabled"] == true);
-            let mut campaigns = self.list(CAMPAIGN, doc! {}, doc! {"endsAt":1}).await?;
+            packages.sort_by_key(|p| (p["sort_id"].as_i64(), p["content_id"].as_i64()));
+            let mut campaigns = self.list(CAMPAIGN, doc! {}, doc! {}).await?;
             campaigns.retain(|p| !public || p["status"] == "published");
+            campaigns.sort_by_key(|c| instant(&c["ends_at"]).ok());
             for p in &mut campaigns {
                 ledger::fill(p, false);
                 *p = fields(

@@ -84,7 +84,7 @@ async fn public_view(State(app):State<App>,axum::extract::Path(path):axum::extra
         }
     }.await;
     let (mut parts,body)=response.into_parts();
-    parts.headers.insert(header::CACHE_CONTROL,header::HeaderValue::from_static("no-store"));
+    parts.headers.insert(header::CACHE_CONTROL,header::HeaderValue::from_static("private, no-store"));
     // Keep the read lease on the body through EOF or cancellation, including errors.
     let stream=body.into_data_stream().map(move|item|{let _guard=&lease;item});
     Response::from_parts(parts,Body::from_stream(stream))

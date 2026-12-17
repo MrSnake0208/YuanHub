@@ -90,7 +90,7 @@ fn policy(method: &Method, path: &str, local: bool) -> Access {
     if method == Method::GET && (matches!(path,
         "/v1/public/documents" | "/documents/S" | "/documents/P" | "/v1/public/config"
         | "/v1/redeem-codes" | "/hub/ledger/catalog" | "/v1/help/articles" | "/v1/help/search")
-        || subtree(path, "/hub/post")
+        || subtree(path, "/hub/post") || path == "/v1/help/articles/"
         || (!segments.contains(&"") && matches!(segments.as_slice(),
             ["v1", "public", "documents", _, "versions", _]
             | ["documents", "S" | "P", "versions", _]
@@ -134,13 +134,68 @@ pub(crate) async fn filter(State(chain): State<Security>, mut req: Request, next
     } else {
         None
     };
-    match (policy(req.method(), path, chain.local), principal) {
+    let access = policy(req.method(), path, chain.local);
+    let public = access == Access::Public;
+    match (access, principal) {
         (Access::Required, None) => return denied(path, false).into_response(),
         (Access::Anonymous, Some(_)) => return denied(path, true).into_response(),
         (_, Some(principal)) => { req.extensions_mut().insert(principal); }
         (_, None) => {}
     }
-    next.run(req).await
+    let route = req.extensions().get::<MatchedPath>().map(MatchedPath::as_str);
+    if public && let Some(route) = route && !acceptable(&req, route) {
+        let mut response = StatusCode::NOT_ACCEPTABLE.into_response();
+        // Controllers without a produces condition set these before conversion fails.
+        match route {
+            "/version" | "/v1/star/share/view" | "/v1/operator/share/view"
+            | "/v1/star/share/view/{code}" | "/v1/operator/share/view/{shareCode}" => {
+                response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("private, no-store"));
+            }
+            "/v1/public/config" => { response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store")); }
+            "/user/info" | "/hub/post" | "/hub/post/{id}" | "/hub/post/user/{userId}" => profile_headers(response.headers_mut()),
+            _ => {}
+        }
+        return response;
+    }
+    let missing_post = route.is_none() && subtree(req.uri().path(), "/hub/post");
+    let mut response = next.run(req).await;
+    if missing_post { profile_headers(response.headers_mut()); }
+    response
+}
+
+fn acceptable(req: &Request, route: &str) -> bool {
+    if !matches!(*req.method(), Method::GET | Method::HEAD | Method::POST)
+        || !req.headers().contains_key(header::ACCEPT) { return true; }
+    let mime = match route {
+        "/v1/inventory/catalog/icons/{id}/{image}" => "image/png",
+        path if path.starts_with("/documents/") => "text/html",
+        "/v1/operator/share/view" | "/v1/star/share/view" | "/user/registration/result"
+            if req.method() == Method::POST => "application/json",
+        _ if req.method() == Method::POST => return true,
+        "/" | "/version" | "/ready" | "/demo" | "/demo/{id}" | "/user/info" | "/user/open-api/permissions"
+        | "/v3/api-docs" | "/v1/beta/status" | "/v1/public/config" | "/v1/public/documents"
+        | "/v1/public/documents/{kind}/versions/{id}" | "/v1/inventory/catalog" | "/v1/operator/catalog"
+        | "/v1/recruitment/catalog" | "/v1/level/catalog" | "/v1/level/catalog/{levelKey}"
+        | "/v1/redeem-codes" | "/hub/ledger/catalog" | "/v1/changelog"
+        | "/open-api/operator/catalog" | "/open-api/achievements/catalog"
+        | "/v1/operator/share/view/{shareCode}" | "/v1/star/share/view/{code}"
+        | "/v1/help/articles" | "/v1/help/articles/{id}" | "/v1/help/pages/{key}" | "/v1/help/search"
+        | "/hub/post" | "/hub/post/{id}" | "/hub/post/user/{userId}" => "application/json",
+        _ => return true,
+    };
+    req.headers().get_all(header::ACCEPT).iter().filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(',')).any(|range| {
+            let ty = range.split(';').next().unwrap_or_default().trim();
+            ty == "*/*" || ty.eq_ignore_ascii_case(mime)
+                || ty.strip_suffix("/*").is_some_and(|prefix| mime.split('/').next().unwrap().eq_ignore_ascii_case(prefix))
+        })
+}
+
+fn profile_headers(headers: &mut axum::http::HeaderMap) {
+    headers.entry(header::CACHE_CONTROL).or_insert(HeaderValue::from_static("private, no-store"));
+    headers.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
+    headers.insert("x-robots-tag", HeaderValue::from_static("noindex, nofollow, noarchive, nosnippet"));
+    headers.append(header::VARY, HeaderValue::from_static("Authorization"));
 }
 
 // The consent exemption does not grant access through the remaining feature and beta gates.
@@ -455,7 +510,11 @@ async fn dispatch(chain: &Security, route: &str, req: Request, next: Next) -> Re
 pub(crate) async fn intercept(State(chain): State<Security>, mut req: Request, next: Next) -> Result<Response, ApiError> {
     let matched = req.extensions().get::<MatchedPath>().cloned().ok_or(ApiError::Forbidden)?;
     let route = matched.as_str();
-    if req.method() == Method::OPTIONS { return dispatch(&chain, route, req, next).await; }
+    if req.method() == Method::OPTIONS {
+        let mut response = dispatch(&chain, route, req, next).await?;
+        if route == "/user/info" { profile_headers(response.headers_mut()); }
+        return Ok(response);
+    }
     if route == "/v1/reports" && req.method()==Method::POST {
         let address = client_address(&req, &chain.proxies);
         req.extensions_mut().insert(crate::report::Address(address));
@@ -474,23 +533,30 @@ pub(crate) async fn intercept(State(chain): State<Security>, mut req: Request, n
     // -120 precedes restricted permissions (-110), beta (-100) and the fixed-window counters.
     let checked = if private && req.uri().query().is_some() { Err(Error::Missing) }
         else { consent(&chain.service, route, &mut req).await };
-    let profile_headers = profiles && checked.is_ok();
+    let add_profile = profiles && checked.is_ok();
     let gated = checked.is_ok() && (restricted(route).is_some() || requires_beta(req.method(), route));
+    let recruitment_head = route == "/v1/recruitment/catalog" && req.method() == Method::HEAD;
     let mut response = match checked {
         Err(e) => ApiError::from(e).into_response(),
         Ok(()) => dispatch(&chain, route, req, next).await.unwrap_or_else(IntoResponse::into_response),
     };
     let headers = response.headers_mut();
+    if recruitment_head {
+        headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
+    }
     if gated && (route != "/v1/accounts/{accountId}/events" || !headers.contains_key(header::CACHE_CONTROL)) {
         headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     }
-    if private || profile_headers {
-        headers.entry(header::CACHE_CONTROL).or_insert(HeaderValue::from_static("private, no-store"));
+    if private {
+        if route == "/user/registration/result" {
+            headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, no-store"));
+        } else {
+            headers.entry(header::CACHE_CONTROL).or_insert(HeaderValue::from_static("private, no-store"));
+        }
         headers.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
     }
-    if profile_headers {
-        headers.insert("x-robots-tag", HeaderValue::from_static("noindex, nofollow, noarchive, nosnippet"));
-        headers.append(header::VARY, HeaderValue::from_static("Authorization"));
+    if add_profile {
+        profile_headers(headers);
     }
     Ok(response)
 }

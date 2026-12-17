@@ -1,0 +1,176 @@
+import decimal
+from http.client import HTTPConnection
+import json
+from urllib.parse import quote
+
+from isolation import HOST
+
+HEADERS = """content-type content-encoding content-range accept-ranges etag last-modified
+cache-control pragma expires vary allow location www-authenticate retry-after
+access-control-allow-origin access-control-allow-credentials access-control-allow-methods
+access-control-allow-headers access-control-max-age x-content-type-options x-frame-options
+x-xss-protection x-robots-tag content-security-policy referrer-policy content-disposition""".split()
+SETS = {"vary", "allow", "cache-control", "access-control-allow-methods", "access-control-allow-headers"}
+
+
+def send(port, method, path, headers, body=None):
+    conn = HTTPConnection(HOST, port, timeout=20)
+    try:
+        conn.putrequest(method, quote(path, safe="/?&=%:,+"))
+        for name, value in headers.items():
+            for part in value if isinstance(value, list) else [value]:
+                conn.putheader(name, part)
+        if body is not None:
+            conn.putheader("Content-Length", str(len(body)))
+        conn.endheaders(body)
+        response = conn.getresponse()
+        data = response.read()
+        fields = {}
+        for name in HEADERS:
+            value = response.getheader(name, "")
+            if name in SETS:
+                value = sorted({part.strip().lower() for part in value.split(",") if part.strip()})
+            elif name == "content-type":
+                value = value.replace("; ", ";").lower()
+            elif name == "location":
+                value = value.removeprefix(f"http://{HOST}:{port}")
+            fields[name] = value
+        if response.getheader("Accept-Ranges") or response.status == 206:
+            fields["content-length"] = response.getheader("Content-Length", "")
+        return response.status, fields, data
+    finally:
+        conn.close()
+
+
+def variants(route, share, key):
+    path = route["path"].replace("$share", share)
+    query = route.get("query", "")
+    url = path + ("?" + query if query else "")
+    method = route.get("method", "POST" if "body" in route else "GET")
+    body = None
+    headers = dict(route.get("headers", {}))
+    if "body" in route:
+        headers["Content-Type"] = "application/json"
+        body = json.dumps(route["body"]).replace("$share", share).encode()
+    if route.get("key"):
+        headers["Authorization"] = "Bearer " + key
+    parent = path.rsplit("/", 1)[0] or "/"
+    missing = parent if route.get("param") else path
+    suffix = ".png" if route.get("file") else ""
+    absent = (parent.rstrip("/") if route.get("param") else path.rstrip("/")) + "/absent" + suffix
+    if "$share" in route["path"]:
+        absent = parent + "/00000000-0000-4000-8000-000000000000"
+    if "absent" in route:
+        absent = path + "?" + route["absent"]
+    invalid = path + "?" + route.get("invalid", "invalid=%20")
+    if route.get("param"):
+        invalid = parent.rstrip("/") + "/%20" + suffix
+    duplicate = query or "q=one"
+    yield "base", method, url, headers, body
+    if route.get("write"):
+        return
+    if missing == url and not body:
+        missing += "?"
+    yield "missing", method, missing, headers, b"{}" if body else None
+    invalid_body = json.dumps({k: [] for k in route["body"]}).encode() if body else None
+    yield "invalid", method, path if body else invalid, headers, invalid_body
+    if body:
+        absent = path
+        body_missing = body.replace(share.encode(), b"00000000-0000-4000-8000-000000000000").replace(b"sample", b"absent")
+    else:
+        body_missing = None
+    yield "missing-resource", method, absent, headers, body_missing
+    yield "duplicate", method, path + "?" + duplicate + "&" + duplicate.split("=")[0] + "=x", headers, body
+    yield "accept", method, url, dict(headers, Accept="application/xml"), body
+    yield "slash", method, path + "/" + url[len(path):], headers, body
+    yield "head", "HEAD", url, headers, None
+    yield "options", "OPTIONS", path, {}, None
+    yield "cors", "OPTIONS", path, {"Origin": "https://example.com",
+        "Access-Control-Request-Method": method, "Access-Control-Request-Headers": "Content-Type"}, None
+    if route.get("key"):
+        yield "no-key", method, url, {}, None
+    if route.get("file"):
+        for label, value in [("range", "0-7"), ("suffix", "-4"), ("invalid-range", "999999-"), ("multi-range", "0-1,4-5")]:
+            yield label, method, path, {"Range": "bytes=" + value}, None
+        yield "modified", method, path, {"If-Modified-Since": "Wed, 01 Jan 2025 00:00:00 GMT"}, None
+    if route.get("etag"):
+        yield "etag", method, url, headers.copy(), None
+        yield "duplicate-header", method, url, headers.copy(), None
+
+
+def first_diff(a, b, path="$"):
+    if type(a) is not type(b):
+        return path
+    if isinstance(a, dict):
+        for k in dict.fromkeys([*a, *b]):
+            name = k if k.isidentifier() and k.isascii() and len(k) <= 35 else "*"
+            location = path + "." + name
+            if k not in a or k not in b:
+                return location
+            delta = first_diff(a[k], b[k], location)
+            if delta:
+                return delta
+    elif isinstance(a, list):
+        if len(a) != len(b):
+            return path + ".length"
+        for i, (left, right) in enumerate(zip(a, b)):
+            delta = first_diff(left, right, path + f"[{i}]")
+            if delta:
+                return delta
+    elif a != b:
+        return path
+
+
+def compare(left, right, ignore):
+    (ls, lh, lb), (rs, rh, rb) = left, right
+    differences = []
+    if ls != rs:
+        differences.append(f"HTTP {ls}/{rs}")
+    for name in dict.fromkeys([*lh, *rh]):
+        if lh.get(name) != rh.get(name):
+            differences.append(name)
+    if lb != rb:
+        differences.append("bytes")
+        try:
+            values = [json.loads(b, parse_float=decimal.Decimal, parse_int=decimal.Decimal) for b in (lb, rb)]
+        except (ValueError, UnicodeError):
+            differences.append("non-JSON")
+        else:
+            for root in values:
+                for pointer in ignore:
+                    value = root
+                    parts = pointer.removeprefix("/").split("/")
+                    for part in parts[:-1]:
+                        value = value.get(part, {}) if isinstance(value, dict) else {}
+                    if isinstance(value, dict):
+                        value.pop(parts[-1], None)
+            delta = first_diff(*values)
+            if delta:
+                differences.append("JSON " + delta)
+    return differences
+
+
+def replay(suite, ports, share, key, after_write):
+    groups = {variant: group for group, variants in suite["scenarios"].items() for variant in variants}
+    for route in suite["routes"]:
+        etag = None
+        for label, method, path, headers, body in variants(route, share, key):
+            if label in ("etag", "duplicate-header"):
+                if not etag:
+                    raise RuntimeError("Kotlin catalog ETag missing")
+                headers["If-None-Match"] = etag if label == "etag" else ['"absent"', etag]
+            left, right = [send(port, method, path, headers, body) for port in ports]
+            if label == "base":
+                etag = left[1]["etag"]
+                def status(response):
+                    http, fields, data = response
+                    if data and fields["content-type"].startswith("application/json"):
+                        value = json.loads(data)
+                        if isinstance(value, dict) and isinstance(value.get("status_code"), int):
+                            return f"{http}/{value['status_code']}"
+                    return str(http)
+                print(route["id"], status(left), status(right), flush=True)
+            delta = compare(left, right, route.get("ignore", suite["ignore"]))
+            if route.get("write"):
+                delta.extend(after_write())
+            yield route["id"], groups[label], label, delta

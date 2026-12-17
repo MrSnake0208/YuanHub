@@ -140,7 +140,14 @@ pub fn documentation(info: &Info, options: &crate::HttpOptions) -> Router<App> {
     }
     if options.swagger_ui {
         routes = routes.merge(SwaggerUi::new("/swagger-ui").url("/v3/api-docs", doc))
-            .route("/swagger-ui.html", get(|| async { axum::response::Redirect::to("/swagger-ui/") }));
+            .route("/swagger-ui.html", get(|uri: axum::http::Uri| async move {
+                let mut location = String::from("/swagger-ui/index.html");
+                if let Some(query) = uri.query().filter(|s| !s.is_empty()) {
+                    location.push('?');
+                    location.push_str(query);
+                }
+                (axum::http::StatusCode::FOUND, [(header::LOCATION, location)])
+            }));
     } else {
         routes = routes.route("/v3/api-docs", get(move || async move { Json(doc) }));
     }

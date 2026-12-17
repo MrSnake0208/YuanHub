@@ -117,14 +117,24 @@ pub fn router(app: Arc<System>, service: Arc<Service>, beta: Arc<yuanhub_applica
         .merge(diagnostics::routes(content.diagnostics.clone()))
         .merge(media::upload_route(content.media.clone()))
         .method_not_allowed_fallback(|method: Method| async move {
-            ApiError::WrongMethod(format!("Request method '{method}' is not supported"))
+            if method == Method::OPTIONS {
+                return StatusCode::OK.into_response();
+            }
+            ApiError::WrongMethod(format!("Request method '{method}' is not supported")).into_response()
         })
         .route_layer(middleware::from_fn_with_state(app.clone(), count_version))
         .route_layer(middleware::from_fn_with_state(chain.clone(), security::intercept))
-        .merge(documentation)
-        .merge(media::static_routes(content.media))
+        .merge(documentation.merge(media::static_routes(content.media))
+            .method_not_allowed_fallback(|method: Method| async move {
+                if method == Method::OPTIONS { StatusCode::OK } else { StatusCode::METHOD_NOT_ALLOWED }
+            }))
         .fallback(|uri: Uri| async move {
-            ApiError::MissingResource(uri.path().trim_start_matches('/').into())
+            let path = uri.path().trim_matches('/');
+            let resource = match path {
+                "avatar" | "media" | "portraits" | "xinzhi" => "",
+                _ => path,
+            };
+            ApiError::MissingResource(resource.into())
         })
         .with_state(app)
         .layer(middleware::from_fn_with_state(options.limits, limits::enforce))
@@ -134,13 +144,43 @@ pub fn router(app: Arc<System>, service: Arc<Service>, beta: Arc<yuanhub_applica
         .layer(CatchPanicLayer::custom(|_| ApiError::Internal { share: false }.into_response()));
     let routes = if options.compression {
         routes.layer(CompressionLayer::new()
-            .compress_when(DefaultPredicate::new().and(SizeAbove::new(2048))))
+            .compress_when(DefaultPredicate::new().and(SizeAbove::new(2048)).and(
+                |_: StatusCode, _: axum::http::Version, headers: &axum::http::HeaderMap, _: &axum::http::Extensions|
+                    !headers.get(header::ETAG).is_some_and(|v| v.as_bytes().starts_with(b"\""))
+            )))
     } else {
         routes
     };
-    Ok(routes.layer(middleware::from_fn_with_state(origins, cors))
+    let routes = routes.layer(middleware::from_fn_with_state(origins, cors))
         .layer(middleware::from_fn(security_headers))
-        .layer(middleware::from_fn(log_request)))
+        .layer(middleware::from_fn(log_request));
+    // MethodRouter inserts Allow after route middleware, even on failed authentication.
+    Ok(Router::new().fallback_service(routes)
+        .layer(middleware::from_fn_with_state(options.compression, response_headers)))
+}
+
+async fn response_headers(State(compression): State<bool>, req: Request, next: Next) -> Response {
+    let options = req.method() == Method::OPTIONS && !req.headers().contains_key(header::ACCESS_CONTROL_REQUEST_METHOD);
+    let buffered = req.method() == Method::GET && matches!(req.uri().path(),
+        "/v1/operator/catalog" | "/v1/inventory/catalog" | "/v1/recruitment/catalog" | "/v1/level/catalog");
+    let mut response = next.run(req).await;
+    let status = response.status();
+    let headers = response.headers_mut();
+    if status != StatusCode::METHOD_NOT_ALLOWED && let Some(allow) = headers.remove(header::ALLOW)
+        && options && status.is_success()
+    {
+        let methods = format!("{},OPTIONS", allow.to_str().unwrap_or_default());
+        if let Ok(value) = methods.parse() {
+            headers.insert(header::ALLOW, value);
+        }
+    }
+    if compression && !buffered && headers.get(header::CONTENT_TYPE).is_some_and(|ty| ty == "application/json")
+        && !headers.contains_key(header::ETAG)
+        && !headers.get_all(header::VARY).iter().any(|v| v.as_bytes().eq_ignore_ascii_case(b"accept-encoding"))
+    {
+        headers.append(header::VARY, HeaderValue::from_static("Accept-Encoding"));
+    }
+    response
 }
 
 const METHODS: &str = "GET,POST,PUT,DELETE,PATCH,OPTIONS";
@@ -176,7 +216,7 @@ async fn cors(State(origins): State<RegexSet>, req: Request, next: Next) -> Resp
     response
 }
 
-async fn security_headers(req: Request, next: Next) -> Response {
+pub async fn security_headers(req: Request, next: Next) -> Response {
     let mut response = next.run(req).await;
     let headers = response.headers_mut();
     headers.append(header::VARY, HeaderValue::from_static("Origin, Access-Control-Request-Method, Access-Control-Request-Headers"));

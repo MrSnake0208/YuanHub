@@ -72,6 +72,12 @@
 - /v1/accounts/share/v2 使用 account_id 和带双引号的 If-Match。/user/share-revocation 下的 verify、prepare、confirm、receipt 可在选择受限或 Beta 关闭时凭当前会话撤销。密探公开视图、标签和星石公开视图已接。签名绑定 share.info.public-base-url、share.info.domain、签名配置和功能版本，整体替换前须与原站核对。
 - prod、受控实例或存在 YUANHUB_JAR 或 YUANHUB_BINARY 时，复用工作目录 shared/state 下的 share-content-epoch、share-content.sha256 和 share-content.lock。共享锁采用 POSIX 记录锁。状态失效、封锁或模式不符时禁止扩权。启动时建同游戏名称唯一索引，保留旧索引待单独核验。首次保存重验记录时建过期和会话绑定索引。
 
+## 本机双端比对
+
+仅在另行授权的隔离比对轮次使用。先在 backend/ 运行 `./gradlew bootJar`，再在 backend-rs/ 运行 `cargo build --release -p yuanhub-server` 和 `python3 -B parity/run.py`。需要 JDK 21、Python 3、mongosh、redis-cli 和本机 Mongo、Redis。报告在 `parity/reports/<runid>.md`，差异使进程以非零状态退出。详见[双端比对](MIGRATION.md#双端比对)。
+
+公开读取按媒体类型协商响应，普通 OPTIONS 返回允许的方法，预检和未授权响应不附加路由的 Allow。分享使用 private, no-store。静态错误按资源目录内的相对路径提示，账房保留同序条目的查询顺序。管理探针支持 Actuator JSON 与普通 JSON，健康检查仍只返回状态。
+
 ## 验证边界
 
 单测覆盖 JWT、刷新重试窗口、BSON 类型、安全规则、配置覆盖顺序、能力策略、分享代次、版本格式和跨日、发布凭据、响应字节和错误状态。单测不启动服务，不访问 Mongo、Redis 或运行目录的状态文件。HTTP 联调、数据库互读和整体切换前比对须另行授权。

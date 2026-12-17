@@ -85,10 +85,11 @@ async fn handle(
 ) -> Response {
     let tags = req
         .headers()
-        .get(header::IF_NONE_MATCH)
-        .and_then(|h| h.to_str().ok())
-        .unwrap_or_default()
-        .to_owned();
+        .get_all(header::IF_NONE_MATCH)
+        .iter()
+        .filter_map(|h| h.to_str().ok())
+        .collect::<Vec<_>>()
+        .join(",");
     let mut query = HashMap::<String, String>::new();
     for (k, v) in url::form_urlencoded::parse(req.uri().query().unwrap_or_default().as_bytes()) {
         query
@@ -147,6 +148,12 @@ async fn handle(
             Json(ApiResult::success(data)),
         )
             .into_response(),
-        Err(e) => failure(e),
+        Err(e) => {
+            let mut response = failure(e);
+            if op == Public {
+                response.headers_mut().remove(header::CACHE_CONTROL);
+            }
+            response
+        }
     }
 }

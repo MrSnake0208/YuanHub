@@ -63,8 +63,10 @@ async fn resource(State(app): State<App>, route: MatchedPath, Path(path): Path<S
         "/portraits/{*path}" => (Root::Portraits,300),
         _ => return Err(ApiError::Forbidden),
     };
-    let missing = ||ApiError::MissingResource(uri.path().trim_start_matches('/').into());
-    let file = app.store.open(root,&path).await.map_err(|_|missing())?;
+    let path = path.trim_end_matches('/');
+    let missing = ||ApiError::MissingResource(uri.path().splitn(3, '/').nth(2)
+        .unwrap_or_default().trim_end_matches('/').into());
+    let file = app.store.open(root,path).await.map_err(|_|missing())?;
     let meta = file.metadata().map_err(|_|missing())?;
     let mut headers = HeaderMap::new();
     headers.insert(header::CACHE_CONTROL,format!("max-age={seconds}").parse().unwrap());
@@ -76,7 +78,7 @@ async fn resource(State(app): State<App>, route: MatchedPath, Path(path): Path<S
             return Ok((StatusCode::NOT_MODIFIED,headers).into_response());
         }
     }
-    headers.insert(header::CONTENT_TYPE,mime_guess::from_path(&path).first_or_octet_stream().as_ref().parse().unwrap());
+    headers.insert(header::CONTENT_TYPE,mime_guess::from_path(path).first_or_octet_stream().as_ref().parse().unwrap());
     headers.insert(header::ACCEPT_RANGES,"bytes".parse().unwrap());
     let mut file = tokio::fs::File::from_std(file);
     let len = meta.len();

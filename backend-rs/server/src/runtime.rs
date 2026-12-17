@@ -1,5 +1,6 @@
 use crate::scheduler::Scheduler;
-use axum::{Json, Router, extract::State, http::StatusCode, routing::get};
+use axum::{Json, Router, extract::{Request, State}, http::{HeaderMap, StatusCode, header},
+    middleware::{self, Next}, response::{IntoResponse, Response}, routing::get};
 use mongodb::bson::doc;
 use std::{net::{Ipv4Addr, SocketAddr}, sync::Arc, time::Duration};
 use tokio::{net::TcpListener, sync::watch, task::JoinSet, time::timeout};
@@ -60,6 +61,32 @@ impl Probes {
     }
 }
 
+async fn probe_options(headers: HeaderMap) -> Response {
+    if headers.contains_key(header::ORIGIN) && headers.contains_key(header::ACCESS_CONTROL_REQUEST_METHOD) {
+        return (StatusCode::FORBIDDEN, axum::body::Body::from("Invalid CORS request")).into_response();
+    }
+    [(header::ALLOW, "GET,HEAD,OPTIONS")].into_response()
+}
+
+async fn probe_media(req: Request, next: Next) -> Response {
+    if req.method() == axum::http::Method::OPTIONS { return next.run(req).await; }
+    let vendor = "application/vnd.spring-boot.actuator.v3+json";
+    let accept = req.headers().get(header::ACCEPT).and_then(|h| h.to_str().ok()).unwrap_or("*/*");
+    let Some(mime) = accept.split(',').find_map(|part| {
+        match part.split(';').next()?.trim() {
+            "*/*" | "application/*" | "application/vnd.spring-boot.actuator.v3+json" => Some(vendor),
+            "application/json" => Some("application/json"),
+            "application/vnd.spring-boot.actuator.v2+json" => Some("application/vnd.spring-boot.actuator.v2+json"),
+            _ => None,
+        }
+    }) else { return StatusCode::NOT_ACCEPTABLE.into_response(); };
+    let mut response = next.run(req).await;
+    if response.headers().contains_key(header::CONTENT_TYPE) {
+        response.headers_mut().insert(header::CONTENT_TYPE, axum::http::HeaderValue::from_static(mime));
+    }
+    response
+}
+
 fn management(config: &Properties, stores: Stores, stopping: watch::Receiver<bool>) -> Result<Router> {
     if !config.get("management.endpoints.web.exposure.include").split(',').any(|v| matches!(v.trim(), "health" | "*")) {
         return Ok(Router::new());
@@ -74,13 +101,21 @@ fn management(config: &Properties, stores: Stores, stopping: watch::Receiver<boo
         path: config.get("management.health.diskspace.path").into(),
         threshold: config.size("management.health.diskspace.threshold")?,
     });
-    let mut routes = Router::new().route("/actuator/health",
-        get(|State(p): State<Arc<Probes>>| async move { p.check(false).await }));
-    if config.parse("management.endpoint.health.probes.enabled")? {
-        routes = routes.route("/actuator/health/liveness", get(|| async { status("UP") }))
-            .route("/actuator/health/readiness", get(|State(p): State<Arc<Probes>>| async move { p.check(true).await }));
-    }
-    Ok(routes.with_state(state))
+    let enabled = config.parse("management.endpoint.health.probes.enabled")?;
+    let health = get(move |State(p): State<Arc<Probes>>, uri: axum::http::Uri| async move {
+        match uri.path().trim_end_matches('/') {
+            "/actuator/health" => p.check(false).await.into_response(),
+            "/actuator/health/liveness" if enabled => status("UP").into_response(),
+            "/actuator/health/readiness" if enabled => p.check(true).await.into_response(),
+            _ => StatusCode::NOT_FOUND.into_response(),
+        }
+    }).options(probe_options);
+    Ok(Router::new().route("/actuator/health", health.clone())
+        .route("/actuator/health/", health.clone())
+        .route("/actuator/health/{*component}", health)
+        .layer(middleware::from_fn(probe_media))
+        .layer(middleware::from_fn(yuanhub_api::security_headers))
+        .with_state(state))
 }
 
 async fn bind(address: &str, port: u16) -> Result<TcpListener> {

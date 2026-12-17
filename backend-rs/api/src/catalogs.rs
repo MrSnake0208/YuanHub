@@ -345,6 +345,17 @@ async fn handle(
             .or_insert(v.into_owned());
     }
     query.remove("@origin");
+    if op == Levels {
+        for name in ["include_archived", "open_only"] {
+            if let Some(value) = query.get(name)
+                && level::boolean(Some(value), false).is_err()
+            {
+                return crate::error::ApiError::TypeMismatch(format!(
+                    "Method parameter '{name}': Failed to convert value of type 'java.lang.String' to required type 'boolean'; Invalid boolean value [{value}]"
+                )).into_response();
+            }
+        }
+    }
     query.remove("@source");
     query.remove("@editor");
     if let Some(source) = params.get("sourceId") {

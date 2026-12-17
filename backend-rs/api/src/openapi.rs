@@ -45,7 +45,10 @@ fn failure(e: Error) -> Response {
             .into_response(),
         Error::Recruitment(e) => crate::recruitment::failure(e),
         Error::Operator(e) => crate::operator::failure(e, false),
-        Error::Catalog(e) => {
+        Error::Catalog(mut e) => {
+            if e.1["code"] == "schema_validation_failed" {
+                e.1["code"] = json!("achievement_invalid");
+            }
             crate::catalogs::failure(yuanhub_application::catalogs::Op::AchievementCatalog, e)
         }
         Error::Inventory(e) => crate::inventory::failure(e),
@@ -718,7 +721,7 @@ async fn catalog(State(a): State<App>, h: HeaderMap) -> Response {
         (header::CACHE_CONTROL, "public, no-cache"),
     ];
     if same {
-        (StatusCode::NOT_MODIFIED, headers).into_response()
+        (StatusCode::NOT_MODIFIED, [(header::ETAG, etag.as_str()), (header::CACHE_CONTROL, "public, no-cache")]).into_response()
     } else {
         (headers, bytes).into_response()
     }
