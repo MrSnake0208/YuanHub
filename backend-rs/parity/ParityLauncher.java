@@ -8,7 +8,8 @@ import org.springframework.scheduling.config.TaskManagementConfigUtils;
 // Only the isolated bootJar process uses this initializer. @EnableScheduling is unconditional.
 class ParityLauncher {
     public static void main(String[] args) throws Exception {
-        if ("media".equals(System.getenv("PARITY_SUITE"))) {
+        var redis = "redis".equals(System.getenv("PARITY_SUITE"));
+        if (redis || "media".equals(System.getenv("PARITY_SUITE"))) {
             var image = new java.awt.image.BufferedImage(16, 16, java.awt.image.BufferedImage.TYPE_INT_RGB);
             javax.imageio.ImageIO.write(image, "jpeg", new java.io.File("fixture.jpg"));
             var gzip = java.nio.file.Files.readAllBytes(java.nio.file.Path.of("fixture.gz"));
@@ -23,7 +24,7 @@ class ParityLauncher {
             }
         }
         var app = new SpringApplication(ShareApplication.class);
-        if (!"sse".equals(System.getenv("PARITY_SUITE"))) {
+        if (!redis && !"sse".equals(System.getenv("PARITY_SUITE"))) {
             app.addInitializers((ApplicationContextInitializer<ConfigurableApplicationContext>) context ->
                 context.addBeanFactoryPostProcessor(factory -> {
                     var registry = (BeanDefinitionRegistry) factory;
@@ -43,6 +44,22 @@ class ParityLauncher {
                         }
                     }
                     java.nio.file.Files.writeString(java.nio.file.Path.of("choices.count"), Integer.toString(cases.size()));
+                }));
+        }
+        if (redis) {
+            app.addInitializers((ApplicationContextInitializer<ConfigurableApplicationContext>) ctx ->
+                ctx.getBeanFactory().registerSingleton("parityRedis", (org.springframework.boot.ApplicationRunner) ignored -> {
+                    var quota = ctx.getBean(com.lhs.share.openapi.diagnostics.MaayuanDiagnosticQuota.class);
+                    var actor = new com.lhs.share.openapi.OpenApiPrincipal("x1", "sample");
+                    quota.request(actor, java.time.Instant.parse("2026-01-01T23:59:59.999Z"));
+                    quota.request(actor, java.time.Instant.parse("2026-01-02T00:00:00Z"));
+                    var cache = ctx.getBean(com.lhs.share.repository.RedisCache.class);
+                    cache.setCache("x1:remove", "match", 60L);
+                    if (cache.removeKVIfEquals("x1:remove", "other")
+                            || !cache.removeKVIfEquals("x1:remove", "match")
+                            || cache.removeKVIfEquals("x1:remove", "match")) {
+                        throw new IllegalStateException("remove-if-equals");
+                    }
                 }));
         }
         var context = app.run(args);

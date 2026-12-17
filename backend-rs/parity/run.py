@@ -11,7 +11,7 @@ import time
 import uuid
 from pathlib import Path
 
-from isolation import Cache, HERE, HOST, TARGET, launch, mongo, prepare_jar, redis, select_empty, stop
+from isolation import Cache, RedisCache, HERE, HOST, TARGET, launch, mongo, prepare_jar, redis, select_empty, stop
 from replay import Confirmed, replay, send
 from auth import Auth
 from content import Content
@@ -27,6 +27,7 @@ from openapi import OpenApi
 from edges import Edges
 from signatures import Signatures
 from sse import Sse
+from redis import Redis
 
 
 def reserve():
@@ -104,7 +105,9 @@ def main(root, name, legacy=False, panel_off=False):
     summary, rows, caches, children = [], [], [], {}
     auth = Auth(env["SHARE_JWT_SECRET"]) if name != "public" else None
     business = None
-    if name == "sse":
+    if name == "redis":
+        business = Redis(auth, env, suite, root, check_interrupt)
+    elif name == "sse":
         business = Sse(auth, env, suite, run, check_interrupt)
     elif name == "signatures":
         business = Signatures(auth, env, suite, root, commands[0])
@@ -160,7 +163,7 @@ def main(root, name, legacy=False, panel_off=False):
         sockets = [reserve(), reserve()]
         ports = [s.getsockname()[1] for s in sockets]
         for number in numbers:
-            caches.append(Cache(run, number))
+            caches.append((RedisCache if name == "redis" else Cache)(run, number))
         if name == "signatures":
             business.vectors(env)
         if [redis(n, "DBSIZE") for n in numbers] != [0, 0]:
@@ -214,7 +217,7 @@ def main(root, name, legacy=False, panel_off=False):
         for cache in caches:
             try:
                 end = cache.cleanup()
-                summary.append(f"Redis DB {cache.number} 0 → {end}，记录 {len(cache.keys)} 个限流键。")
+                summary.append(f"Redis DB {cache.number} 0 → {end}，记录 {len(cache.keys)} 个业务键。")
                 if end:
                     errors.append(f"Redis DB {cache.number} 非空，保留未知键")
             except Exception:
@@ -223,7 +226,7 @@ def main(root, name, legacy=False, panel_off=False):
             summary.append("删除 " + ", ".join(mongo(root, run, "drop")))
         except Exception:
             errors.append("Mongo 清理失败")
-        if name in ("media", "account", "ledger", "inventory", "operator", "recruitment", "drafts", "beta", "openapi", "edges", "signatures", "sse"):
+        if name in ("media", "account", "ledger", "inventory", "operator", "recruitment", "drafts", "beta", "openapi", "edges", "signatures", "sse", "redis"):
             import shutil
             for side in ("kt", "rs"):
                 volume = root / side / "data"
@@ -233,7 +236,7 @@ def main(root, name, legacy=False, panel_off=False):
                     errors.append(side + " 本地卷未清理")
                 else:
                     summary.append(side + " 临时数据卷已复查不存在。")
-        report(run, summary + errors, rows, complete, auth, name in ("signatures", "sse"))
+        report(run, summary + errors, rows, complete, auth, name in ("signatures", "sse", "redis"))
         if errors:
             raise RuntimeError(errors)
     return int(any(not isinstance(diff, Confirmed) for row in rows for diff in row[-1]))
@@ -257,7 +260,7 @@ if __name__ == "__main__":
     for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(sig, interrupt)
     parser = argparse.ArgumentParser()
-    parser.add_argument("suite", choices=["public", "auth", "content", "account", "media", "ledger", "inventory", "operator", "recruitment", "drafts", "beta", "openapi", "edges", "signatures", "sse"], default="public", nargs="?")
+    parser.add_argument("suite", choices=["public", "auth", "content", "account", "media", "ledger", "inventory", "operator", "recruitment", "drafts", "beta", "openapi", "edges", "signatures", "sse", "redis"], default="public", nargs="?")
     parser.add_argument("--panel-off", action="store_true", help="drafts 关闭面板路由及自动索引")
     parser.add_argument("--legacy", action="store_true", help="recruitment 旧追加和撤销模式")
     args = parser.parse_args()

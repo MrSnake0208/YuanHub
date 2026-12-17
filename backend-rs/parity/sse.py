@@ -37,10 +37,11 @@ class Stream:
         self.headers = [(k.lower(), v) for k, v in self.res.getheaders() if k.lower() != "set-cookie"]
         self.pending = b""
         self.error = ""
+        self.body = None
         if self.status == 200:
             self.next_frame()
         else:
-            body = self.res.read()
+            body = self.body = self.res.read()
             if body:
                 self.error = "other"
                 if self.res.getheader("Content-Type","").startswith("application/json"):
@@ -139,8 +140,8 @@ class Sse:
             sleep(.05)
         return predicate()
 
-    def record(self, group, case, ok, note="", known=None, pending=None):
-        delta = [] if ok else [pending or "unexpected"]
+    def record(self, group, case, ok, note="", known=None):
+        delta = [] if ok else ["unexpected"]
         if ok and known:
             delta = [Confirmed(known)]
         self.rows.append((group, "SSE", case, delta))
@@ -178,14 +179,22 @@ class Sse:
                 stream.resume()
         ok = all(s.valid(self.cfg["cache"][kind]) if expect == 200 else s.status == expect for s in pair)
         statuses = [s.status for s in pair]
-        pending = None
+        known = None
         if expect in (403,404):
-            self.record("E3", name+"-headers", all(s.res.getheader("Cache-Control") == "no-store"
-                        and not s.res.getheader("X-Accel-Buffering") for s in pair))
-        if (name in ("foreign","revoked") and statuses == [500, expect] and not pair[0].error
-                and pair[1].error == ("account_not_found" if name == "foreign" else "beta_access_required")):
-            pending = f"c 500/{expect} {pair[1].error}"
-        self.record("E1" if kind == "notice" else "E2", name, ok, str(statuses), pending=pending)
+            headers = all(s.res.getheader("Cache-Control") == "no-store"
+                          and not s.res.getheader("X-Accel-Buffering") for s in pair)
+            self.record("E3", name+"-headers", headers)
+            expected = {
+                ("foreign","parity","backup",404): ("account_not_found","Account not found"),
+                ("revoked","second","sample",403): ("beta_access_required","请先报名本轮内测，名额已满时可登记候补。"),
+            }.get((name,actor,account,expect))
+            if (expected and headers and kind == "account" and not slow
+                    and self.routes[kind] == ["GET","/v1/accounts/{account}/events"]
+                    and statuses == [500,expect] and pair[0].body == b""
+                    and pair[1].res.getheader("Content-Type") == "application/json"
+                    and pair[1].body == compact(dict(error=dict(code=expected[0],message=expected[1])))):
+                ok, known = True, "D81 " + expected[0]
+        self.record("E1" if kind == "notice" else "E2", name, ok, str(statuses), known)
         return pair
 
     def close(self, name):

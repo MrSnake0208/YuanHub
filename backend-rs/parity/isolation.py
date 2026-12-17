@@ -1,4 +1,4 @@
-"""Local-only database and process isolation. No scan, key reads or global cleanup."""
+"""Local-only isolation. No enumeration, unowned key reads or global cleanup."""
 import base64
 import hashlib
 import json
@@ -123,10 +123,10 @@ class Cache(socketserver.ThreadingTCPServer):
     """Observe only keys supplied by our clients, never enumerate the selected DB."""
     daemon_threads = True
 
-    def __init__(self, run, number):
+    def __init__(self, run, number, handler=Relay):
         if not 1 <= number <= 12 or not re.fullmatch("[0-9a-f]{24}", run):
             raise ValueError("invalid isolated Redis target")
-        super().__init__((HOST, 0), Relay)
+        super().__init__((HOST, 0), handler)
         self.number = number
         self.db = str(number).encode()
         self.prefix = f"parity:{run}:".encode()
@@ -192,6 +192,181 @@ class Cache(socketserver.ThreadingTCPServer):
         return redis(self.number, "DBSIZE")
 
 
+# X1 uses a synchronous relay so a synthetic failure occupies exactly one reply
+# in a pipeline. Never flush the server's shared script cache.
+CONSUME = (RESOURCES / "redis-lua/consumeEmailCode.lua").read_bytes()
+REMOVE = (RESOURCES / "redis-lua/removeKVIfEquals.lua").read_bytes()
+LUA = {hashlib.sha1(s).hexdigest().encode(): s for s in (SCRIPT, QUOTA, CONSUME, REMOVE)}
+REMOVE_KEY = b"x1:remove"
+
+
+def response(stream):
+    """Read exactly one RESP2/3 reply, preserving the original wire type."""
+    line = stream.readline(65536)
+    if not line.endswith(b"\r\n"):
+        raise OSError("incomplete Redis response")
+    kind = line[:1]
+    if kind in (b"$", b"!", b"=") and int(line[1:]) >= 0:
+        return line + stream.read(int(line[1:]) + 2)
+    if kind in (b"*", b"%", b"~", b">"):
+        return line + b"".join(response(stream) for _ in range(int(line[1:]) * (2 if kind == b"%" else 1)))
+    return line
+
+
+class RedisRelay(socketserver.StreamRequestHandler):
+    def handle(self):
+        cache = self.server
+        cmd, args = b"SELECT", []
+        try:
+            with socket.create_connection((HOST, 6379), timeout=5) as upstream, upstream.makefile("rb") as source:
+                upstream.sendall(frame([b"SELECT", cache.db]))
+                if response(source) != b"+OK\r\n":
+                    raise ValueError()
+                while args := request(self.rfile):
+                    cmd = args[0].upper()
+                    script = args[1] if cmd == b"EVALSHA" else (
+                        hashlib.sha1(args[1] if cmd == b"EVAL" else args[2]).hexdigest().encode()
+                        if cmd in (b"EVAL", b"SCRIPT") else None)
+                    key = args[3] if cmd in (b"EVAL", b"EVALSHA") else args[1] if len(args)>1 else None
+                    cache.isolate(args)
+                    fault = cache.inject(cmd, key, script, args)
+                    if fault == "disconnect":
+                        return
+                    if fault == "timeout":
+                        time.sleep(1.5)
+                    if fault:
+                        reply = b"-NOSCRIPT missing\r\n" if fault == "miss" else b"-ERR isolated failure\r\n"
+                    else:
+                        upstream.sendall(frame(args))
+                        reply = response(source)
+                    if cmd in (b"EXPIRE", b"PEXPIRE") and reply == b":1\r\n":
+                        cache.expirations.append(time.monotonic())
+                    if key == b"diag:user:x1:minute" and reply == b":0\r\n":
+                        cache.created.setdefault(key, time.monotonic())
+                        cache.created[args[4].removeprefix(cache.prefix)] = time.monotonic()
+                    if script:
+                        if cmd == b"SCRIPT" and reply != b"$40\r\n" + script + b"\r\n":
+                            raise ValueError()
+                        cache.lua.append((script, cmd, reply.strip()))
+                    self.request.sendall(reply)
+        except (ValueError, IndexError):
+            cache.rejected = True
+            print("Redis rejected", cmd.decode("ascii","replace")[:16], len(args or ()), flush=True)
+        except OSError:
+            pass
+
+
+class RedisCache(Cache):
+    def __init__(self, run, number):
+        self.lua, self.injected, self.commands = [], [], set()
+        self.missing = set(LUA)
+        self.fault = None
+        self.fail_flush = True
+        self.created, self.expirations = {}, []
+        super().__init__(run, number, RedisRelay)
+
+    def inject(self, cmd, key, script, args):
+        self.commands.add(cmd)
+        if cmd == b"EVALSHA" and script in self.missing:
+            self.missing.remove(script)
+            return "miss"
+        if self.fail_flush and ((cmd == b"HINCRBY" and args[2] == b"2.0.0-beta.4")
+                                or cmd in (b"EXPIRE", b"PEXPIRE")):
+            self.injected.append(cmd)
+            return "error"
+        if self.fault and (cmd, key) == self.fault[:2]:
+            self.injected.append(cmd)
+            return self.fault[2]
+
+    def isolate(self, args):
+        cmd = args[0].upper()
+        if cmd == b"SCRIPT" and len(args) == 3 and args[1].upper() == b"LOAD" and args[2] in LUA.values():
+            return
+        if (cmd in (b"EVAL", b"EVALSHA") and len(args) == 11 and args[2:4] == [b"2", b"diag:user:x1:minute"]
+                and args[1] == (QUOTA if cmd == b"EVAL" else QUOTA_DIGEST)
+                and args[5:10] == [b"6", b"1", b"60", b"100", b"1"]
+                and (args[4],args[10]) in ((b"diag:user:x1:2026-01-01",b"1"), (b"diag:user:x1:2026-01-02",b"86400"))):
+            for index in (3,4):
+                self.keys.add(args[index])
+                args[index] = self.prefix + args[index]
+            return
+        if cmd in (b"EVAL", b"EVALSHA") and len(args) == 5 and args[2] == b"1":
+            script = args[1] if cmd == b"EVAL" else LUA.get(args[1])
+            if script == SCRIPT:
+                if re.fullmatch(rb"auth-attempt:code:[a-f0-9]{64}", args[3]) and args[4] == b"120":
+                    self.keys.add(args[3])
+                    self.events.append((cmd, args[3], args[4]))
+                    args[3] = self.prefix + args[3]
+                    return
+                return super().isolate(args)
+            index = 3
+            valid = (script == CONSUME and re.fullmatch(rb"email-code:RESET_PASSWORD:[a-f0-9]{64}", args[3])
+                     and re.fullmatch(rb"[A-Z0-9]{6}", args[4])) or (
+                     script == REMOVE and args[3] == REMOVE_KEY and args[4] in (b'"match"', b'"other"'))
+        elif cmd in (b"SET", b"SETEX", b"PSETEX"):
+            index = 1
+            key = args[1]
+            if cmd == b"SET":
+                value = args[2]
+                options = [a.upper() for a in args[3:]]
+                nx = b"NX" in options
+                if nx:
+                    options.remove(b"NX")
+            else:
+                _, _, ttl, value = args
+                options, nx = [cmd[:-5] + b"EX", ttl], False
+            if re.fullmatch(rb"auth-attempt:delivery:RESET_PASSWORD:[a-f0-9]{64}", key):
+                valid = nx and value == b"1" and options in ([b"EX",b"60"], [b"PX",b"60000"])
+            elif re.fullmatch(rb"email-code:RESET_PASSWORD:[a-f0-9]{64}", key):
+                valid = not nx and re.fullmatch(rb"5:[A-Z0-9]{6}", value) and options in (
+                    [b"EX",b"600"], [b"PX",b"600000"])
+            else:
+                valid = key == REMOVE_KEY and value == b'"match"' and options in ([b"EX",b"60"], [b"PX",b"60000"])
+        elif cmd in (b"PTTL", b"TTL") and len(args) == 2 and re.fullmatch(rb"auth-attempt:code:[a-f0-9]{64}",args[1]):
+            index, valid = 1, True
+        elif cmd in (b"HEXISTS", b"HLEN", b"HINCRBY", b"HGETALL", b"EXPIRE", b"PEXPIRE"):
+            index = 1
+            days = version_keys()
+            valid = (cmd == b"HGETALL" and len(args) == 2 and args[1] in days) or (
+                args[1] == days[-1] and (
+                    (cmd == b"HLEN" and len(args) == 2)
+                    or (cmd, args[2:]) in ((b"EXPIRE",[b"691200"]), (b"PEXPIRE",[b"691200000"]))
+                    or (cmd in (b"HEXISTS",b"HINCRBY") and re.fullmatch(rb"[a-zA-Z0-9.-]{1,48}",args[2])
+                        and (args[3:] == [] if cmd == b"HEXISTS" else len(args)==4 and args[3].isdigit()))))
+        else:
+            return super().isolate(args)
+        if not valid:
+            raise ValueError()
+        key = args[index]
+        self.keys.add(key)
+        self.events.append((cmd, key, None))
+        args[index] = self.prefix + key
+
+    def probe(self, key, command, *values):
+        """Fixture-only operations, never available to the application sockets."""
+        if key not in self.keys or not (
+            command in (b"GET", b"TYPE", b"PTTL", b"HGETALL") and not values
+            or command == b"PEXPIRE" and values == (b"100",)
+            or command == b"SET" and len(values) == 2 and values[0].isdigit() and values[1] == b"KEEPTTL"
+        ):
+            raise ValueError("unregistered Redis probe")
+        with socket.create_connection((HOST, 6379), timeout=5) as conn, conn.makefile("rb") as source:
+            conn.sendall(frame([b"SELECT", self.db]))
+            if response(source) != b"+OK\r\n":
+                raise RuntimeError("isolated SELECT failed")
+            conn.sendall(frame([command, self.prefix + key, *values]))
+            reply = response(source)
+            if reply.startswith(b"-"):
+                raise RuntimeError("Redis probe failed")
+            return reply
+
+
+def version_keys():
+    now = time.time() + 8 * 3600
+    return [b"yuanhub:client-version:" + time.strftime("%Y%m%d",time.gmtime(now-i*86400)).encode()
+            for i in reversed(range(7))]
+
+
 def prepare_jar(directory):
     jars = [p for p in (BACKEND / "build/libs").glob("*.jar") if not p.name.endswith("-plain.jar")]
     if len(jars) != 1:
@@ -246,7 +421,9 @@ def launch(root, side, command, run, cache, secrets_env, port):
         "share.media.cos.contribution-direct-upload": False, "share.scheduling.enabled": False,
         "share.battle-panel.enabled": False, "share.info.public-base-url": "http://localhost",
     }
-    if secrets_env.get("PARITY_SUITE") == "sse":
+    if secrets_env.get("PARITY_SUITE") == "redis":
+        config["spring.data.redis.timeout"] = "500ms"
+    if secrets_env.get("PARITY_SUITE") in ("sse", "redis"):
         config["share.scheduling.enabled"] = True
     if secrets_env.get("PARITY_SUITE") in ("beta", "sse"):
         # Cross-reads must observe the exchanged BSON, including negative enrollment lookups.

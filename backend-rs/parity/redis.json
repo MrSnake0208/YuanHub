@@ -1,0 +1,14 @@
+{
+  "fixture": "redis",
+  "routes": {
+    "login": ["POST", "/user/login"],
+    "issue": ["POST", "/user/password/reset_request"],
+    "reset": ["POST", "/user/password/reset"],
+    "share": ["POST", "/v1/operator/share/view"],
+    "record": ["GET", "/v1/public/config"],
+    "clients": ["GET", "/version/clients"]
+  },
+  "versions": ["1.2.3", " 1.2.3 ", "2.0.0-beta.4", "v1.2.3", "1.2.3-", "1.2.3-abcdefghijklmnopqrstuvwxyz123456789"],
+  "burst": 12,
+  "ttlToleranceMs": 2000
+}

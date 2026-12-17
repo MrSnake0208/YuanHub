@@ -503,8 +503,11 @@ async fn dispatch(chain: &Security, route: &str, req: Request, next: Next) -> Re
             else { format!("access-limit:{identity}:{}:{}", req.method(), req.uri().path()) };
         if let Err(e) = chain.service.auth.limit(&key, times, seconds).await {
             if (public_share || route.starts_with("/user/share-revocation/")) && e == Failure::Storage {
-                return Ok((StatusCode::SERVICE_UNAVAILABLE, axum::Json(crate::wire::ApiResult::fail(
-                    503, Some("服务暂时不可用，请稍后重试".into())))).into_response());
+                return Ok((
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    [(header::CONTENT_TYPE, "application/json;charset=UTF-8")],
+                    axum::Json(crate::wire::ApiResult::fail(503, Some("服务暂时不可用，请稍后重试".into()))),
+                ).into_response());
             }
             return Err(user::failure(e));
         }
