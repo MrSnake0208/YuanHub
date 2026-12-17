@@ -70,6 +70,59 @@ fn backfill(old: &Value, resource: &Value, version: &Value) -> Document {
     set
 }
 impl Catalogs {
+    pub(in crate::catalogs) async fn maa_catalog(&self) -> Result<Value> {
+        let mut tx = self.db.client().start_session().await.map_err(mongo)?;
+        let rows = self.directory(&mut tx, doc! {}).await?;
+        let version = rows
+            .iter()
+            .map(|c| s(&c["catalog_version"]))
+            .max()
+            .ok_or_else(storage)?;
+        let mut out = vec![];
+        for c in rows.iter().filter(|c| !array(&c["discs"]).is_empty()) {
+            let mut item = json!({"id":c["operator_id"],"name":c["name"],"name_en":c["name"],"alias":s(&c["alias"]),"alt_name":c["name"],"rarity":c["rarity"]});
+            for key in ["avatar", "xinzhi"] {
+                let hash = format!("{key}_sha256");
+                if let (Some(url), Some(h)) = (c[key].as_str(), c[&hash].as_str())
+                    && (key != "avatar" || !h.trim().is_empty())
+                {
+                    item[format!("{key}_url")] = json!(format!(
+                        "{url}?v={}",
+                        h.chars().take(16).collect::<String>()
+                    ));
+                    item[hash] = json!(h);
+                }
+            }
+            item["prof"] = c["prof"].clone();
+            item["subProf"] = c["sub_prof"].clone();
+            item["games"] = c["games"].clone();
+            let mut discs = Vec::new();
+            for d in array(&c["discs"]) {
+                let mut disc = json!({
+                    "ot_name":d["ot_name"],"abbreviation":s(&d["abbreviation"]),
+                    "color":s(&d["color"]),"desp":s(&d["desp"])
+                });
+                for k in ["aliases", "desp_aliases"] {
+                    if !array(&d[k]).is_empty() {
+                        disc[k] = d[k].clone()
+                    }
+                }
+                discs.push(disc);
+            }
+            item["discs"] = Value::Array(discs);
+            out.push(item)
+        }
+        let professions: Value = serde_json::from_str(include_str!(
+            "../../../../../backend/src/main/resources/operator/professions.json"
+        ))
+        .map_err(discard)?;
+        if array(&professions).is_empty() {
+            return Err(storage());
+        }
+        Ok(
+            json!({"OPERATORS":out,"PROFESSIONS":professions,"catalog_schema_version":1,"catalog_version":version}),
+        )
+    }
     pub(super) async fn directory(&self, tx: &mut Tx, filter: Document) -> Result<Vec<Value>> {
         let mut cursor = self
             .rows(CATALOG)

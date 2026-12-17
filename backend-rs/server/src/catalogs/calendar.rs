@@ -287,6 +287,67 @@ impl Catalogs {
             _ => self.personal(c).await,
         }
     }
+    pub(super) async fn open_calendar(
+        &self,
+        g: &yuanhub_application::openapi::upload::Grant,
+        events: bool,
+        mut query: std::collections::HashMap<String, String>,
+    ) -> Result<Value> {
+        let mut tx = self.begin().await?;
+        let game = self.account(&g.user, &g.account, Some(&mut tx)).await?;
+        if events {
+            let items = self
+                .events(Some(&game))
+                .await?
+                .into_iter()
+                .filter(|r| r["enabled"] == true)
+                .map(|r| r["item"].clone())
+                .collect::<Vec<_>>();
+            tx.commit_transaction().await.map_err(mongo)?;
+            return Ok(
+                json!({"account_id":g.account,"game":game,"generated_at":Utc::now(),"items":items}),
+            );
+        }
+        let include = match query
+            .get("include_completed")
+            .map(|s| s.trim().to_ascii_lowercase())
+            .as_deref()
+        {
+            None | Some("" | "false" | "off" | "no" | "0") => false,
+            Some("true" | "on" | "yes" | "1") => true,
+            _ => return Err(invalid("include_completed 不正确")),
+        };
+        let parse = |k: &str| {
+            query
+                .get(k)
+                .filter(|s| !s.is_empty())
+                .map(|s| date(s))
+                .transpose()
+        };
+        let from = parse("from")?.unwrap_or_else(today);
+        let to = parse("to")?.unwrap_or(from + Duration::days(30));
+        query.insert("from".into(), from.to_string());
+        query.insert("to".into(), to.to_string());
+        let c = Command {
+            op: Subscriptions,
+            actor: g.user.clone(),
+            id: String::new(),
+            query,
+            body: Value::Null,
+            file: None,
+        };
+        let (v, _) = self
+            .subscriptions(180, &c, owner_filter(&g.user, &g.account), &game, &mut tx)
+            .await?;
+        tx.commit_transaction().await.map_err(mongo)?;
+        let items=array(&v["items"]).iter().filter(|v|!v["item"].is_null()&&(include||v["completed"]!=true)).map(|v|{
+            let i=&v["item"];
+            json!({"event_id":v["event_id"],"title":i["title"],"category":i["category"],"game":i["game"],"start_date":i["start_date"],"end_date":i["end_date"],"start_time":i["start_time"],"end_time":i["end_time"],"time_zone":i["time_zone"],"subscribed":v["subscribed"],"completed":v["completed"]})
+        }).collect::<Vec<_>>();
+        Ok(
+            json!({"account_id":g.account,"generated_at":Utc::now(),"window":{"from":from,"to":to},"items":items}),
+        )
+    }
     async fn personal(&self, c: Command) -> Result<Value> {
         let private = matches!(
             c.op,
@@ -312,7 +373,7 @@ impl Catalogs {
         let (v, changed) = if private {
             self.private(&c, owner, &g, &mut tx).await?
         } else {
-            self.subscriptions(&c, owner, &g, &mut tx).await?
+            self.subscriptions(100, &c, owner, &g, &mut tx).await?
         };
         tx.commit_transaction().await.map_err(mongo)?;
         if changed {

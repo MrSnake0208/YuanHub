@@ -1,4 +1,5 @@
 use super::*;
+pub mod tool;
 use chrono::{DateTime, Duration};
 pub fn changed() -> Error {
     err(409, "run_changed", "刷取计划或批次已变化，请重新读取")
@@ -108,6 +109,11 @@ pub fn resolve(
     if actual > batch["runs"].as_i64().ok_or_else(storage)? {
         return Err(invalid("实际完成次数不能超过领取次数"));
     }
+    settle(run, id, actual, now, true)?;
+    Ok(true)
+}
+fn settle(run: &mut Value, id: &str, actual: i64, now: DateTime<Utc>, manual: bool) -> Result<()> {
+    let batch = &run["open_batch"];
     let mut entries = run["entries"].clone();
     let entry = entries
         .as_array_mut()
@@ -127,12 +133,18 @@ pub fn resolve(
     let done = array(&entries)
         .iter()
         .all(|x| x["planned_runs"] == x["completed_runs"]);
-    run["status"] = json!(if done { "completed" } else { "cancelled" });
+    run["status"] = json!(if done {
+        "completed"
+    } else if manual {
+        "cancelled"
+    } else {
+        "active"
+    });
     run["entries"] = entries;
     run["updated_at"] = json!(now);
     run["last_execution_id"] = json!(id);
     strip(run, "open_batch");
-    Ok(true)
+    Ok(())
 }
 pub fn visible(v: &Value, limited: bool) -> Value {
     if v.is_null() {

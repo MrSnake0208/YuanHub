@@ -24,7 +24,7 @@
 - /open-api/feedback 使用集成 Bearer 凭证。队列、详情、事件、附件和最新审阅需 feedback:read，写入审阅需 feedback:analysis:write 和 ticket_updated_at。自动化读取不推进团队已读。
 - POST /open-api/maayuan/diagnostics 使用已绑定子账号的 OpenAPI 连接码。要求 thirdPartyConnections、diagnosticsIntake、内测资格和账号选择。旧入口收 multipart，直传先发 /intents，再按签名头 PUT，最后向 /{eventId}/complete 发空 JSON 对象。直传未启用返回 HTTP 409 和 direct_upload_unavailable。配额按 UTC 切日。
 - /open-api/maayuan-diagnostics 要求集成令牌显式包含 MAAYUAN 与对应诊断权限。原清单和写分析另核板块处理权。/v1/admin/maayuan-diagnostics 要求登录及板块处理权，日志仅此处可读。证据文件保留 30 天，清单和事件 90 天。COS 生命周期差异与未验证项见[迁移账本](MIGRATION.md)。
-- /v1/operator/panel-contribution/submissions/{id}/images/{index} 及其 /url 只允许投稿人或有共建管理权限者读取，同时校验原投稿保留期。普通 OpenAPI 令牌管理与匹配连接未开放。
+- /v1/operator/panel-contribution/submissions/{id}/images/{index} 及其 /url 只允许投稿人或有共建管理权限者读取，同时校验原投稿保留期。
 
 ## 配置
 
@@ -59,7 +59,7 @@
 
 ## 子账号与分享
 
-- /v1/accounts 使用登录主体和 Beta 权限。支持列表、创建、改名、面板和记账偏好、今日统计。切换游戏先 POST game-check，再携带返回的版本作为 If-Match 请求 PATCH game。有分享时先撤销，再重新预判。整账号删除尚无完整级联，通过前置检查后固定返回 503，不执行写入。
+- /v1/accounts 使用登录主体和 Beta 权限。支持列表、创建、改名、面板和记账偏好、今日统计。切换游戏先 POST game-check，再携带返回的版本作为 If-Match 请求 PATCH game。有分享时先撤销，再重新预判。DELETE /v1/accounts/{accountId} 在同一 Hub 事务清档、撤销该档案的普通连接并退休旧分享码，提交成功后发布 account_deleted。用户级匹配连接保留。
 - GET /v1/accounts/{accountId}/events 只订阅本人当前档案，每 15 秒心跳，无历史重放。每人每档案 8 条连接，进程总计 4096 条，每个档案缓冲 64 帧，超限返回 429，落后时断开。
 - /v1/accounts/share/v2 使用 account_id 和带双引号的 If-Match。/user/share-revocation 下的 verify、prepare、confirm、receipt 可在选择受限或 Beta 关闭时凭当前会话撤销。密探公开视图、标签和星石公开视图已接。签名绑定 share.info.public-base-url、share.info.domain、签名配置和功能版本，整体替换前须与原站核对。
 - prod、受控实例或存在 YUANHUB_JAR 时，复用工作目录 shared/state 下的 share-content-epoch、share-content.sha256 和 share-content.lock。共享锁采用 POSIX 记录锁。状态失效、封锁或模式不符时禁止扩权。启动时建同游戏名称唯一索引，保留旧索引待单独核验。首次保存重验记录时建过期和会话绑定索引。
@@ -88,18 +88,18 @@
 - GET /v1/level/catalog 支持 game、cat_one、cat_two、q、include_archived 和 open_only。列表成功时返回弱 ETag，详情用 /{levelKey}。管理入口为 /v1/admin/level-catalog。
 - GET /hub/ledger/catalog 公开。登录后使用 /hub/ledger/plan 和 /hub/ledger/purchases。已购量按子账号、游戏、礼包和限购批次同步，空批次仅记录，已核实批次由页面计算剩余额度。管理入口为 /v1/admin/ledger。
 - GET /v1/redeem-codes 要求 game，可选 event_id。登录后传本人 account_id 可查已兑换状态。PUT 或 DELETE /v1/redeem-codes/{id}/redemption 使用 account_id 标记或取消。管理入口为 /v1/admin/redeem-codes。
-- 服务启动从同树编译资源补缺账房目录及计数器。目录缓存使用 share.perf.catalog-cache-ttl-seconds，方案上限使用 share.ledger.max-plans-per-user。账号删除仍返回 503。三组路由未做数据库或 HTTP 回放，切换阻断项见[迁移账本](MIGRATION.md)。
+- 服务启动从同树编译资源补缺账房目录及计数器。目录缓存使用 share.perf.catalog-cache-ttl-seconds，方案上限使用 share.ledger.max-plans-per-user。三组路由未做数据库或 HTTP 回放，切换阻断项见[迁移账本](MIGRATION.md)。
 
 ## 活动日历、成就和羁绊
 
 - 登录后通过 /v1/activity-calendar 查询活动。subscriptions、private-items 按本人 account_id 区分游戏账号。奖励编辑、日历维护和建议审核分别检查权限。日历管理入口为 /v1/admin/activity-calendar。
 - /v1/achievements 和 /v1/bonds 提供目录、档案、单条修改、批量修改、导出及导入。导入先请求 import/preview，确认时向 import/confirm 提交相同文件、策略、版本和预览令牌。每类档案每个账号只保留最近一次预览，10 分钟后失效，切换游戏会清除。预览仅存当前进程。
 - 管理目录入口为 /v1/admin/achievement-catalogs 和 /v1/admin/bonds/catalog。旧成就资料存在兼容问题时可用 scope=legacy 导出，先处理旧资料再改目录。羁绊没有补报入口。
-- 账号删除仍返回 503。开放日历接口依赖独立令牌权限，当前未开放。三组差异和未验证范围见[迁移账本](MIGRATION.md)第十二轮。
+- 开放日历按 calendar:read 和绑定账号读取。三组差异和未验证范围见[迁移账本](MIGRATION.md)第十二轮。
 
 ### 据点、年度回顾和本地示例
 
-- 本人可通过 GET、PUT /v1/stronghold?account_id=… 读取和按修订号替换据点记录。提交后发送 stronghold 事件。新增删除步骤尚未启用整账号删除，仍返回 503。
+- 本人可通过 GET、PUT /v1/stronghold?account_id=… 读取和按修订号替换据点记录。提交后发送 stronghold 事件。
 - GET /v1/year-review?account_id=…&year=… 只对通过内测检查的超级管理员开放，仅查询本人账号。按上海自然年统计，支持旅程、记录志、密探、白金币、盘点余额、心纸、出金和抽数。常驻池按批次创建日或单条获得日归年，单条未填日期按创建日归年。限时池按开池日归年。
 - 仅 local 且非 prod 注册匿名 GET、POST /demo 和 GET /demo/{id}，读写 MaaBackend.demo。示例创建和据点提交的 JSON 上限为 1 MiB。详见[迁移账本](MIGRATION.md)第十三轮。
 
@@ -109,13 +109,13 @@
 - POST /v1/recruitment/commands 传 account_id、expected_revision、request_id、operation 和 data。提交结果不明时保持原请求重试。已启用且可见的卡池可以提前记录。目录和旧授权分别由 /v1/admin/recruitment-catalog 与 /v1/admin/recruitment-access 管理。
 - POST /v1/recruitment/import/preview 和 /commit 支持完整备份与普通记录。预览只在当前进程保留 600 秒，最多 4096 份。确认时带回相同账号、文件、选项、预览令牌、文件摘要、目标版本和新的请求 ID。提交结果不明时原样重试。导出包含已删除记录，事件与批次各最多 20000 条，完整备份最多 5 MiB。导入请求体最多 16 MiB，普通记录展开的卡池快照累计最多 10 MiB。
 - GET /v1/recruitment/sync/batches 传 account_id、limit（默认 20，范围 1–50）。POST /v1/recruitment/sync/undo/preview 和 /commit 在 7 天内撤销符合条件的上传批次。撤销请求体最多 4096 字节，两个接口各限每人每分钟 30 次。
-- share.openapi.yuanassist-recruitment-sync-actions 默认 edit,delete,restore,progress,batch,order,conflict，设为 none 时使用旧版受限计划。同步预览、候选结果和回执沿用原有集合。招募及 V2 上传的开放适配尚未注册，账号删除仍返回 503。详见[迁移账本](MIGRATION.md)第二十三轮。
+- share.openapi.yuanassist-recruitment-sync-actions 默认 edit,delete,restore,progress,batch,order,conflict，设为 none 时使用旧版受限计划。同步预览、候选结果和回执沿用原有集合。站内撤销与开放同步共用批次和回执，详见[迁移账本](MIGRATION.md)第二十三、二十四轮。
 
 ## 站内库存
 
 - /v1/inventory 提供当前库存、流水、收藏、心纸修正、资源记账、奖励补记、时段统计和 V2 交换。普通查询直接读当前库存。导入按登录用户、子账号和记录号去重，导出默认生成绝对快照，include=current,rewards 追加历史奖励。
 - 公开目录和版本图标使用 /v1/inventory/catalog。管理端 /v1/admin/item-catalog 需要 operator_catalog:write。编译引用同一工作树的 inventory/items.json，首次使用只补缺失道具。密探目录与公开图鉴共用首次播种、回填和缓存，预览与资源只读查询不播种。
-- 库存 JSON 上限 32 MiB。密探升级、重置和星石完成复用库存版本，整账号删除仍拒绝。开放库存与单向上传只留端口。实际范围、差异和切换前待比对项见[第十四轮迁移账本](MIGRATION.md#第十四轮--inventory)。
+- 库存 JSON 上限 32 MiB。密探升级、重置和星石完成复用库存版本。开放库存导入由服务端写入连接来源。实际范围、差异和切换前待比对项见[第十四轮迁移账本](MIGRATION.md#第十四轮--inventory)。
 
 ## 游戏邮箱
 
@@ -132,7 +132,7 @@
 - GET /v1/operator/growth-targets 和 /heart-targets 按 account_id 读取本人养成目标和心纸目标。各自追加 /{operatorId} 后可 PUT 或 DELETE，写入带 expected_revision，删除通过查询参数传版本。养成目标支持部分修改和 targets=null 整组清除。心纸目标单独保存化极阶段及觉醒。
 - /v1/operator/upgrades 与 /v1/operator/resets 都先 POST /preview，再 POST /execute，执行时带 Idempotency-Key 和原 preview_token。两类预览各最多 4096 条，分别有效 60 秒和 300 秒，进程重启后失效。升级由服务端计算道具和心纸，五铢钱只展示，SP 化极返回 422。重置须核对游戏内返还并传 confirmed_game_preview=true。
 - 两类操作均可 POST /{id}/undo-preview 后 POST /{id}/undo。升级撤销传 account_id，重置撤销还需 game 和撤销预览返回的 preview_token。GET /v1/operator/resets 以 account_id、game、operator_id 和可选 cursor 查历史。库存和成长同事务写入。响应丢失时保留原请求与操作编号重试。
-- 导入和删除重放会在原事务内清理失效的星石穿戴。升级、重置及撤销需要联写时也使用原事务。失败回滚当次事务，V3–V5 先前已提交的记录保留。账号删除仍返回 503。密探开放扫描写入、工具领取和回写尚未开放。
+- 导入和删除重放会在原事务内清理失效的星石穿戴。升级、重置及撤销需要联写时也使用原事务。失败回滚当次事务，V3–V5 先前已提交的记录保留。开放扫描写入复核队列，提交后按条发布 operator_scan_import。
 
 ## 星石
 
@@ -156,3 +156,10 @@
 - GET/PUT /reserve-workspace 保存储备方案，切换游戏后旧方案只读。GET/PUT /custom-spend-templates 管理同一登录用户的共享模板，删除子账号不清理模板。
 - GET/PUT /training-plans/{planId}/daily-tasks 传 date，分别查看、采用当日日程。PUT 同路径下的 /reserve 替换补足任务，PUT /{entryId} 记录完成情况。写入限当前清单和北京时间 05:00 切分的当天。遇到版本冲突先重新读取。
 - /training-run 另需 operator_training_run:use。GET 查看，PUT 按储备方案版本新建或替换，DELETE 停止。新建还要开启 taskExecution 并通过工具用途检查。GET /training-run/review-accounts 列出待核对账号。批次状态为 uncertain 或领取满 30 分钟后，可 POST /training-run/batches/{execution_id}/resolve 提交 actual_runs。人工结算后剩余任务停止，奖励须另行导入。
+
+## OpenAPI 连接和工具
+
+- 启动时从 `share.openapi.storage-key`（默认环境变量 `YUANHUB_OPENAPI_STORAGE_KEY`）读取标准 Base64 编码的 32 字节密钥。与原服务保持相同，缺失或格式错误拒绝启动。不要在命令行或日志中输出密钥、连接码和票据。
+- `GET /user/open-api/permissions` 公开。登录后使用 `POST /user/open-api/token` 和 `GET /user/open-api/tokens`，每子账号最多五条。修改权限或撤销必须带列表中的完整 If-Match 版本。secret 和 first-sync 仅限本人，后者仅认绑定来源的已生效库存流水。
+- `share.openapi.yuanassist-recruitment-paused` 默认 true，`share.openapi.yuanassist-recruitment-sync-write` 默认 false。旧同步仅延续已有配对，写入另核同配对历史回执。V2 单向上传仅有库存和密探两个入口，要求显式开启 dataSync、对应写权限及 Idempotency-Key。失败占位保留，成功返回空 204。
+- 匹配连接在 `/user/operator-match/connections` 单独管理，停用时同时清除本人的历史重复项。成就目录使用独立的 `openapi.catalog-read-key`（环境变量 `YUANHUB_CATALOG_READ_KEY`）。开放方法和切换前比对范围见[迁移账本](MIGRATION.md)第二十四轮。

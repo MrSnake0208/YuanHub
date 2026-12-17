@@ -267,6 +267,46 @@ impl Projection for Panels {
     }
 }
 impl Catalogs {
+    pub(in crate::catalogs) async fn match_roster(&self, a: &Account) -> Result<(Value, Value)> {
+        let panels = &self.contributions.panels;
+        let rows = records::select(panels.current(&a.user, &a.account).await?, Some(&a.game))?;
+        let current = rows.first().cloned().unwrap_or_default();
+        let entries = current["entries"].as_object().cloned().unwrap_or_default();
+        let (state, equipped) = panels.stars(&a.user, &a.account, false).await?;
+        let ids: Vec<_> = entries.keys().cloned().collect();
+        let mut catalog = HashMap::new();
+        let rules = if ids.is_empty() {
+            None
+        } else {
+            self.ensure_operators().await?;
+            for c in panels.catalog(Some(&ids)).await? {
+                if array(&c["games"]).contains(&json!(a.game)) {
+                    catalog.insert(s(&c["operator_id"]).to_owned(), c);
+                }
+            }
+            panels.rules(&a.game).await?
+        };
+        let data = panel::Snapshot {
+            entries,
+            catalog,
+            rules,
+            state,
+            equipped,
+        };
+        let latest = [
+            &current["updated_at"],
+            &data.state["updated_at"],
+            if !data.state.is_null() && data.equipped["generation"] == data.state["generation"] {
+                &data.equipped["updated_at"]
+            } else {
+                &Value::Null
+            },
+        ]
+        .into_iter()
+        .filter_map(|v| v.as_str()?.parse::<chrono::DateTime<chrono::Utc>>().ok())
+        .max();
+        Ok((json!(latest), data.match_entries()))
+    }
     pub(super) async fn panel_request(&self, user: &str, mut r: panel::Request) -> Result<Value> {
         let game = self.account(user, &r.account, None).await?;
         r.after_owner()?;

@@ -26,6 +26,7 @@ pub enum Action {
     Adopt,
     Supplement,
     Complete,
+    OpenCompletion,
     Review,
     Run,
     Replace,
@@ -36,7 +37,7 @@ impl Action {
     pub fn daily(self) -> bool {
         matches!(
             self,
-            Self::Daily | Self::Adopt | Self::Supplement | Self::Complete
+            Self::Daily | Self::Adopt | Self::Supplement | Self::Complete | Self::OpenCompletion
         )
     }
     pub fn execution(self) -> bool {

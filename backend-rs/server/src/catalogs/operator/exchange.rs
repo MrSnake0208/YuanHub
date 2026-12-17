@@ -153,12 +153,26 @@ impl Catalogs {
         Ok(rows)
     }
     pub(super) async fn import_operators(&self, c: &Command) -> Result<Value> {
+        self.import_with_source(c, None).await
+    }
+    pub(in crate::catalogs) async fn import_with_source(
+        &self,
+        c: &Command,
+        connection: Option<&str>,
+    ) -> Result<Value> {
         let preview = c.op == ImportPreview;
         let doc = c.body.get("document").unwrap_or(&c.body);
-        if !preview && !matches!(doc["version"].as_i64(), Some(3..=5)) {
+        if connection.is_none() && !preview && !matches!(doc["version"].as_i64(), Some(3..=5)) {
             return self.import_v2(c).await;
         }
-        let plan = exchange::parse(&c.body, preview)?;
+        let wrapped;
+        let body = if connection.is_some() {
+            wrapped = exchange::scan_command(&c.body, &c.account, preview)?;
+            &wrapped
+        } else {
+            &c.body
+        };
+        let plan = exchange::parse(body, preview)?;
         let mut all = vec![];
         for r in array(&plan.document["records"]) {
             // A full annotation record can add resets for subjects omitted by the producer.
@@ -206,8 +220,12 @@ impl Catalogs {
                 .await
                 .map_err(mongo)?
             {
-                all.extend(prior_items(a, r, existing)?);
+                let items = prior_items(a, r, existing)?;
                 tx.commit_transaction().await.map_err(mongo)?;
+                if connection.is_some() && !preview {
+                    self.scan_events(&command, &items).await;
+                }
+                all.extend(items);
                 continue;
             }
             let entries = array(&r["entries"]);
@@ -225,20 +243,39 @@ impl Catalogs {
                     false,
                 )
             } else {
-                self.import_objective(&command, r, &mut cache, plan.confirm, &mut tx)
-                    .await?
+                self.import_objective(
+                    &command,
+                    r,
+                    &mut cache,
+                    plan.confirm,
+                    connection.is_some(),
+                    &mut tx,
+                )
+                .await?
             };
             let accepted = !items.iter().any(|x| x["status"] == "rejected");
             let full = r["snapshot_scope"] == "full";
             if !preview && accepted && (annotation || !items.is_empty() || full) {
+                let mut audit = audit_doc(&command, r, &items, &plan.document["producer"])?;
+                if let Some(id) = connection {
+                    audit.insert("channel", "openapi");
+                    audit.insert("connectionId", id);
+                }
                 self.rows(IMPORTS)
-                    .insert_one(audit_doc(&command, r, &items, &plan.document["producer"])?)
+                    .insert_one(audit)
                     .session(&mut tx)
                     .await
                     .map_err(mongo)?;
             }
+            if !preview && let Some(id) = connection {
+                self.queue_scan(&command, id, plan.document, r, &items, &mut tx)
+                    .await?;
+            }
             tx.commit_transaction().await.map_err(mongo)?;
-            if !preview && changed {
+            if !preview && connection.is_some() {
+                self.scan_events(&command, &items).await
+            }
+            if !preview && changed && (connection.is_none() || items.is_empty()) {
                 self.operator_event(&command, "operator_current_changed", json!({}))
                     .await
             }
@@ -267,6 +304,7 @@ impl Catalogs {
         r: &Value,
         cache: &mut RecordCatalog,
         confirm: bool,
+        scanning: bool,
         tx: &mut Tx,
     ) -> Result<(Vec<Value>, bool)> {
         let (u, a) = (&c.user, &c.account);
@@ -291,7 +329,11 @@ impl Catalogs {
             } else {
                 cache.members(self, tx, id).await?
             };
-            prepared.push(view.prepare(r, entry, &cache.entries[id], &members)?)
+            let mut item = view.prepare(r, entry, &cache.entries[id], &members)?;
+            if scanning {
+                item.restrict_scan(entry);
+            }
+            prepared.push(item)
         }
         objective::shared_conflicts(&mut prepared);
         if c.op == ImportPreview {
@@ -427,7 +469,24 @@ impl Catalogs {
             let rows = self.current_rows(u, a, None, &mut tx).await?;
             if version == 2 {
                 for row in rows {
-                    records.push(export::legacy(a, &prefix, &row)?)
+                    let mut record = export::legacy(a, &prefix, &row)?;
+                    if let Some(bound) = &c.game {
+                        if record["game"].is_null() || record["game"] == "universal" {
+                            let entries = record["entries"].as_array_mut().ok_or_else(storage)?;
+                            entries.retain(|e| {
+                                array(&catalog["operators"]).iter().any(|item| {
+                                    item["id"] == e["id"]
+                                        && array(&item["games"]).contains(&json!(bound))
+                                })
+                            });
+                            if entries.is_empty() {
+                                continue;
+                            }
+                        } else if record["game"] != *bound {
+                            continue;
+                        }
+                    }
+                    records.push(record)
                 }
                 continue;
             }

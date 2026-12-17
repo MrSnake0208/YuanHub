@@ -58,6 +58,121 @@ fn entry(v: &Value) -> Result<Value> {
     }
     Ok(x)
 }
+// DTO constraints run before claiming an idempotency key. Cross-field rules run after.
+pub fn valid_dto(scope: Scope, v: &Value) -> bool {
+    let string = |x: &Value| x.as_str().is_some();
+    let length = |x: &Value, max: usize| {
+        x.as_str()
+            .is_some_and(|s| (1..=max).contains(&s.encode_utf16().count()))
+    };
+    let int = |x: &Value| x.as_i64().is_some_and(|n| i32::try_from(n).is_ok());
+    let key = |x: &Value| {
+        x.as_str().is_some_and(|s| {
+            s.len() <= 64
+                && s.as_bytes().first().is_some_and(u8::is_ascii_alphanumeric)
+                && s.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+        })
+    };
+    let producer = &v["producer"];
+    if !key(&producer["platform"])
+        || producer["platform"]
+            .as_str()
+            .is_some_and(|s| s.bytes().any(|b| b.is_ascii_uppercase()))
+        || producer.get("version").is_some_and(|x| !length(x, 128))
+    {
+        return false;
+    }
+    let Some(records) = v["records"]
+        .as_array()
+        .filter(|a| (1..=1000).contains(&a.len()))
+    else {
+        return false;
+    };
+    if !string(&v["format"]) || !int(&v["version"]) || !string(&v["exported_at"]) {
+        return false;
+    }
+    if scope == Scope::Inventory {
+        if v["format"] != "myshare-inventory-exchange"
+            || v["version"].as_i64().is_none_or(|n| n < 2)
+            || v.get("user_id").is_some()
+            || v.get("catalog_version").is_some_and(|x| !length(x, 128))
+            || v.get("accounts").is_some_and(|x| {
+                x.as_array().is_none_or(|a| {
+                    !(1..=1000).contains(&a.len())
+                        || a.iter().any(|i| {
+                            !key(&i["id"]) || i.get("name").is_some_and(|n| !length(n, 64))
+                        })
+                })
+            })
+        {
+            return false;
+        }
+        if v["exported_at"]
+            .as_str()
+            .is_none_or(|text| text.trim().is_empty())
+        {
+            return false;
+        }
+    } else if !v["accounts"].is_null()
+        && v["accounts"]
+            .as_array()
+            .is_none_or(|a| a.iter().any(|i| !string(&i["id"])))
+    {
+        return false;
+    }
+    records.iter().all(|r| {
+        if !["account_id", "record_id", "record_type", "effective_at"]
+            .iter()
+            .all(|k| string(&r[*k]))
+        {
+            return false;
+        }
+        let Some(entries) = r["entries"].as_array() else {
+            return false;
+        };
+        if scope == Scope::Inventory {
+            let positive = |x: &Value| int(x) && x.as_i64().is_some_and(|n| n >= 0);
+            key(&r["account_id"])
+                && length(&r["record_id"], 128)
+                && r["record_id"]
+                    .as_str()
+                    .is_some_and(|id| !id.trim().is_empty())
+                && matches!(r["entity_type"].as_str(), Some("item" | "agent"))
+                && matches!(
+                    r["record_type"].as_str(),
+                    Some("stock_snapshot" | "reward_delta")
+                )
+                && r.get("snapshot_scope")
+                    .is_none_or(|x| x == "full" || x == "listed")
+                && r.get("acquisition_channel").is_none_or(|x| length(x, 64))
+                && r.get("stamina_cost").is_none_or(positive)
+                && entries.iter().all(|e| {
+                    length(&e["id"], 128)
+                        && e["id"].as_str().is_some_and(|id| !id.trim().is_empty())
+                        && positive(&e["count"])
+                        && e.get("name").is_none_or(|n| length(n, 256))
+                })
+        } else {
+            string(&r["snapshot_scope"])
+                && entries.iter().all(|e| {
+                    string(&e["id"])
+                        && int(&e["elite"])
+                        && int(&e["starLevel"])
+                        && int(&e["level"])
+                        && e.get("discs").is_none_or(|a| {
+                            a.as_array()
+                                .is_some_and(|a| a.iter().all(|d| string(&d["ot_name"])))
+                        })
+                        && e.get("starStones").is_none_or(|a| {
+                            a.as_array().is_some_and(|a| {
+                                a.iter().all(|d| string(&d["type"]) && int(&d["level"]))
+                            })
+                        })
+                })
+        }
+    })
+}
 pub fn canonical(scope: Scope, v: &Value) -> Result<Value> {
     let mut dto = fields(
         v,
@@ -147,7 +262,13 @@ pub fn single<'a>(scope: Scope, g: &Grant, dto: &'a Value) -> Result<&'a Value> 
                 && r["entries"].as_array().is_some_and(|a| a.len() == 1)
         }
     };
-    if valid { Ok(r) } else { Err(422) }
+    if !valid {
+        return Err(422);
+    }
+    if r["account_id"] != g.account {
+        return Err(if scope == Scope::Inventory { 403 } else { 422 });
+    }
+    Ok(r)
 }
 // The adapter must validate the DTO before calling accept. No default authorization or write.
 #[async_trait]
@@ -157,6 +278,7 @@ pub trait UploadWork<T: Send>: Send + Sync {
     -> Result<Outcome>;
 }
 pub struct Outcome {
+    pub mailbox: Vec<i64>,
     pub warnings: bool,
     pub superseded: i64,
     pub accepted: i64,
@@ -189,6 +311,11 @@ mod tests {
         let v = json!({"records":[{"account_id":"a","record_id":"r","entity_type":"item","record_type":"reward_delta","effective_at":"2026-01-01T08:00:00+08:00","entries":[{"count":1,"id":"i"}]}],"producer":{"platform":"test"},"version":2,"format":"myshare-inventory-exchange","exported_at":"2026-01-01T00:00:00Z"});
         let dto = canonical(Scope::Inventory, &v).unwrap();
         let claim = Claim::new(&g, Scope::Inventory, "k", &dto).unwrap();
+        assert!(valid_dto(Scope::Inventory, &v));
+        assert!(single(Scope::Inventory, &g, &dto).is_ok());
+        let mut outside = dto.clone();
+        outside["records"][0]["account_id"] = json!("another");
+        assert_eq!(single(Scope::Inventory, &g, &outside), Err(403));
         let expected = r#"{"format":"myshare-inventory-exchange","version":2,"exported_at":"2026-01-01T00:00:00Z","producer":{"platform":"test"},"catalog_version":null,"accounts":null,"records":[{"account_id":"a","record_id":"r","record_type":"reward_delta","entity_type":"item","acquisition_channel":null,"stamina_cost":null,"effective_at":"2026-01-01T08:00:00+08:00","snapshot_scope":null,"entries":[{"id":"i","name":null,"count":1}]}]}"#;
         assert_eq!(claim.hash, format!("sha256:{}", digest::raw(expected)));
         assert_eq!(

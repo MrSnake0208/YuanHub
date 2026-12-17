@@ -190,11 +190,28 @@ impl Catalogs {
             self.ensure_operators().await?
         }
         let mut tx = self.begin().await?;
+        let (result, changed) = self
+            .operator_batch(&c.user, &c.body, ordered, &mut tx)
+            .await?;
+        tx.commit_transaction().await.map_err(mongo)?;
+        for a in changed {
+            self.exchange_event(&c.user, &a, "operator_current_changed", json!({}))
+                .await
+        }
+        Ok(result)
+    }
+    pub(in crate::catalogs) async fn operator_batch(
+        &self,
+        user: &str,
+        body: &Value,
+        ordered: Vec<Value>,
+        tx: &mut Tx,
+    ) -> Result<(Value, Vec<String>)> {
         let mut accounts = HashMap::new();
         for row in &ordered {
             let a = s(&row["account_id"]);
             if !accounts.contains_key(a) {
-                let g = self.account(&c.user, a, Some(&mut tx)).await.map_err(|e| {
+                let g = self.account(user, a, Some(&mut *tx)).await.map_err(|e| {
                     if e.0 == 404 {
                         err(
                             422,
@@ -214,7 +231,7 @@ impl Catalogs {
             .map(|x| s(&x["id"]).to_owned())
             .collect::<HashSet<_>>();
         let directory = self
-            .history_directory(ids.into_iter().collect(), &mut tx)
+            .history_directory(ids.into_iter().collect(), &mut *tx)
             .await?;
         let mut warnings = vec![];
         for r in &ordered {
@@ -234,7 +251,7 @@ impl Catalogs {
                     return Err(v2::conflict(r));
                 }
             } else if let Some(old) = self
-                .in_tx(RECORDS, record_scope(&c.user, a, id), &mut tx)
+                .in_tx(RECORDS, record_scope(user, a, id), &mut *tx)
                 .await?
             {
                 if !v2::same_body(&old, r)? {
@@ -250,11 +267,11 @@ impl Catalogs {
         for group in pending.chunk_by(|x, y| x["account_id"] == y["account_id"]) {
             let a = s(&group[0]["account_id"]);
             let g = &accounts[a];
-            self.fence(&owner_filter(&c.user, a), g, &mut tx).await?;
+            self.fence(&owner_filter(user, a), g, &mut *tx).await?;
             let mut state = self
                 .rows(CURRENT)
-                .find_one(row_scope(&c.user, a, g))
-                .session(&mut tx)
+                .find_one(row_scope(user, a, g))
+                .session(&mut *tx)
                 .await
                 .map_err(mongo)?
                 .map(records::document)
@@ -269,17 +286,17 @@ impl Catalogs {
                     applied = true
                 }
                 self.rows(RECORDS)
-                    .insert_one(record_doc(&c.user, r, &c.body["producer"], effect)?)
-                    .session(&mut tx)
+                    .insert_one(record_doc(user, r, &body["producer"], effect)?)
+                    .session(&mut *tx)
                     .await
                     .map_err(mongo)?;
                 // The next snapshot sees BSON millisecond baselines.
                 if effect == "applied" {
-                    self.save_current(&c.user, a, g, &state, &mut tx).await?;
+                    self.save_current(user, a, g, &state, &mut *tx).await?;
                     state = self
                         .rows(CURRENT)
-                        .find_one(row_scope(&c.user, a, g))
-                        .session(&mut tx)
+                        .find_one(row_scope(user, a, g))
+                        .session(&mut *tx)
                         .await
                         .map_err(mongo)?
                         .map(records::document)
@@ -287,19 +304,15 @@ impl Catalogs {
                         .ok_or_else(storage)?;
                 }
             }
-            self.prune_star(&c.user, a, &mut tx).await?;
+            self.prune_star(user, a, &mut *tx).await?;
             if applied {
-                changed.push(a)
+                changed.push(a.to_owned())
             }
         }
-        tx.commit_transaction().await.map_err(mongo)?;
-        for a in changed {
-            self.exchange_event(&c.user, a, "operator_current_changed", json!({}))
-                .await
-        }
-        Ok(
+        Ok((
             json!({"accepted":accepted,"duplicates":ordered.len()-accepted,"superseded":superseded,"warnings":warnings}),
-        )
+            changed,
+        ))
     }
     pub(super) async fn delete_record(&self, c: &Command) -> Result<Value> {
         let (u, a) = (&c.user, &c.account);

@@ -61,7 +61,7 @@ pub fn routes<S: Clone + Send + Sync + 'static>(app: App) -> Router<S> {
         )
         .with_state(app)
 }
-fn failure(mut e: rec::Error) -> Response {
+pub(crate) fn failure(mut e: rec::Error) -> Response {
     if e.0 >= 500 || matches!(rec::s(&e.1["code"]), "conflict" | "duplicate") {
         e = rec::err(
             500,

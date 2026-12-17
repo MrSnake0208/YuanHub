@@ -6,6 +6,7 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+aes-gcm = "0.10"
 yuanhub-api.workspace = true
 yuanhub-application.workspace = true
 async-trait.workspace = true

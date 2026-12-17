@@ -14,6 +14,30 @@ pub struct Prepared {
     pub base: String,
     shared: Value,
 }
+impl Prepared {
+    pub fn restrict_scan(&mut self, entry: &Value) {
+        if ["manual_attack", "manual_hp", "display_mode"]
+            .iter()
+            .any(|k| entry["combat_stats"].get(*k).is_some())
+        {
+            self.patch = None;
+            self.shared = Value::Null;
+            let id = s(&entry["operator_id"]);
+            reject(
+                &mut self.response,
+                located(
+                    err(
+                        422,
+                        "scan_field_not_allowed",
+                        "OpenAPI scan import cannot change manual values or display_mode",
+                    ),
+                    Some(id),
+                    Some("combat_stats"),
+                ),
+            );
+        }
+    }
+}
 fn validate(e: &mut Value, c: &Value) -> Result<Vec<Value>> {
     let id = s(&e["operator_id"]).to_owned();
     let fail = |code, msg, k: &str| located(err(422, code, msg), Some(&id), Some(k));

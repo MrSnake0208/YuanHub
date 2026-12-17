@@ -22,12 +22,12 @@ struct Prepared<'a> {
     existing: bool,
     ignored: HashSet<String>,
 }
-pub(super) enum Change {
+pub(in crate::catalogs) enum Change {
     Inventory(String),
     Mailbox(String, i64),
 }
 impl Catalogs {
-    pub(super) async fn publish_changes(&self, u: &str, events: Vec<Change>) {
+    pub(in crate::catalogs) async fn publish_changes(&self, u: &str, events: Vec<Change>) {
         for event in events {
             match event {
                 Change::Inventory(a) => self.changed(u, &a, "inventory_changed").await,
@@ -45,7 +45,7 @@ impl Catalogs {
             }
         }
     }
-    pub(super) async fn inventory_exchange(
+    pub(in crate::catalogs) async fn inventory_exchange(
         &self,
         u: &str,
         batch: Exchange,
@@ -160,7 +160,7 @@ impl Catalogs {
         self.publish_changes(u, events).await;
         Ok(result)
     }
-    pub(super) async fn import_in_session(
+    pub(in crate::catalogs) async fn import_in_session(
         &self,
         u: &str,
         batch: &Exchange,
@@ -305,8 +305,12 @@ impl Catalogs {
             let mut s = self.load_stock(u, a, &r.entity_type, tx).await?;
             let received = now();
             let effect = s.apply(r, &p.ignored, mode != Mode::Import, received)?;
+            let mut row = record_doc(u, r, &batch.producer, effect, received);
+            if let Some(connection) = batch.source() {
+                row.insert("sourceConnectionId", connection);
+            }
             self.rows(LOG)
-                .insert_one(record_doc(u, r, &batch.producer, effect, received))
+                .insert_one(row)
                 .session(&mut *tx)
                 .await
                 .map_err(failure)?;
@@ -323,7 +327,7 @@ impl Catalogs {
         for a in changed {
             self.bump(u, a, None, tx).await?;
         }
-        for a in accepted {
+        for a in accepted.into_iter().filter(|_| batch.source().is_none()) {
             events.push(Change::Inventory(a.into()));
         }
         Ok(receipt(

@@ -156,6 +156,8 @@ struct Account {
 }
 #[derive(Debug, Deserialize)]
 pub struct Exchange {
+    #[serde(skip)]
+    source: Option<String>,
     format: String,
     version: i32,
     exported_at: String,
@@ -177,6 +179,24 @@ pub enum Mode {
     Annotate(i64),
 }
 impl Exchange {
+    pub fn source(&self) -> Option<&str> {
+        self.source.as_deref()
+    }
+    pub fn from_connection(body: Value, account: &str, connection: &str) -> Result<Self> {
+        let mut batch = Self::parse(body, Mode::Import)?;
+        if batch.records.iter().any(|r| r.account_id != account) {
+            return Err(err(
+                403,
+                "account_scope_mismatch",
+                "Inventory document contains records outside the API token's account",
+            ));
+        }
+        for r in &batch.records {
+            r.validate_auto(true, Mode::Import)?;
+        }
+        batch.source = Some(connection.into());
+        Ok(batch)
+    }
     pub fn parse(body: Value, mode: Mode) -> Result<Self> {
         if body.get("user_id").is_some() {
             return Err(invalid());
@@ -303,6 +323,10 @@ impl Record {
             || self.record_id.to_ascii_lowercase().starts_with("maayuan:")
             || (self.record_id.starts_with("myshare:")
                 && !self.record_id.starts_with("myshare:export:"));
+        self.validate_auto(auto, mode)
+    }
+    fn validate_auto(&self, auto: bool, mode: Mode) -> Result<()> {
+        let reward = self.record_type == REWARD;
         let mut ids = HashSet::new();
         for e in &self.entries {
             if !valid_text(&e.id, 128) || !length(&e.name, 256) || !(0..=MAX).contains(&e.count) {

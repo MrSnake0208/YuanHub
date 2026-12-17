@@ -91,6 +91,9 @@ impl Properties {
     fn build(env: &Map, read: impl Fn(&str) -> Result<Option<String>>) -> Result<Self> {
         let mut packaged = Map::new();
         yaml(&mut packaged, BASE)?;
+        for (key, default) in [("yuanassist-recruitment-paused","true"),("yuanassist-recruitment-sync-write","false")] {
+            packaged.entry(format!("share.openapi.{key}")).or_insert_with(|| default.into());
+        }
         let sync_key = "share.openapi.yuanassist-recruitment-sync-actions";
         packaged.entry(sync_key.to_owned()).or_insert_with(|| yuanhub_application::recruitment::sync::ACTIONS.to_owned());
         let mut files = Map::new();

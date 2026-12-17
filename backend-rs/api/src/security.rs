@@ -145,6 +145,7 @@ pub(crate) async fn filter(State(chain): State<Security>, mut req: Request, next
 
 // The consent exemption does not grant access through the remaining feature and beta gates.
 fn business_allowed(route: &str) -> bool {
+    if crate::openapi::registered(route) { return true; }
     if matches!(route, "/v1/recruitment/catalog" | "/v1/recruitment/export" | "/v1/recruitment/archive" | "/v1/recruitment/events"
         | "/v1/recruitment/batches" | "/v1/recruitment/commands" | "/v1/recruitment/access/me"
         | "/v1/recruitment/import/preview" | "/v1/recruitment/import/commit" | "/v1/recruitment/sync/batches"
@@ -294,10 +295,16 @@ fn essential(method: &Method, route: &str) -> bool {
 fn limit(method: &Method, route: &str) -> Option<(bool, i64, u64)> {
     match (method.as_str(), route) {
         ("POST", "/v1/recruitment/sync/undo/preview" | "/v1/recruitment/sync/undo/commit") => Some((false,30,60)),
-        ("POST", "/open-api/star/inventory/ops") => Some((false,100,60)),
+        ("GET"|"HEAD","/open-api/operator/catalog")=>Some((false,600,60)),
+        ("GET"|"HEAD","/open-api/achievements/catalog")=>Some((true,60,60)),
+        ("POST", "/open-api/recruitment/sync/pair") => Some((false,10,60)),
+        ("POST", "/open-api/recruitment/sync/preview" | "/open-api/recruitment/sync/commit") => Some((false,30,60)),
+        ("POST", "/open-api/recruitment/sync/preview/page") => Some((false,120,60)),
+        ("POST", "/open-api/recruitment/sync/ack") => Some((false,60,60)),
+        ("POST", "/open-api/recruitment/commands" | "/open-api/recruitment/import/preview" | "/open-api/recruitment/import/commit" | "/open-api/star/inventory/ops") => Some((false,100,60)),
         ("GET" | "HEAD", "/v1/operator/share/view/{shareCode}" | "/v1/star/share/view/{code}") | ("POST", "/v1/operator/share/view" | "/v1/star/share/view") => Some((true,30,60)),
-        ("POST","/v1/operator/panel/preview")=>Some((false,60,60)),
-        ("POST","/v1/operator/panel/current")=>Some((false,20,60)),
+        ("POST","/v1/operator/panel/preview" | "/open-api/operator/panel/preview")=>Some((false,60,60)),
+        ("POST","/v1/operator/panel/current" | "/open-api/operator/panel/current")=>Some((false,20,60)),
         ("POST","/v1/operator/panel/garrison-options")=>Some((false,10,60)),
         ("POST","/v1/operator/panel-contribution/submissions" | "/v1/operator/panel-contribution/submissions/uploads"
             | "/v1/operator/panel-contribution/submissions/direct" | "/v1/operator/panel-contribution/submissions/{id}/withdraw")=>Some((false,5,60)),
@@ -410,7 +417,7 @@ async fn dispatch(chain: &Security, route: &str, req: Request, next: Next) -> Re
         chain.beta.require_access(principal.ok_or(ApiError::Unauthorized)?.user_id()).await?;
     }
     if let Some((by_ip, times, seconds)) = limit(req.method(), route) {
-        let token = (route == "/open-api/star/inventory/ops").then(|| req.headers().get(header::AUTHORIZATION)
+        let token = (!by_ip&&route.starts_with("/open-api/")).then(|| req.headers().get(header::AUTHORIZATION)
             .and_then(|v|v.to_str().ok())?.split_once(' ')).flatten()
             .filter(|(prefix,t)|prefix.eq_ignore_ascii_case("Bearer")&&!t.trim().is_empty())
             .map(|(_,t)|yuanhub_application::account::digest(t.trim()));
@@ -510,8 +517,8 @@ mod tests {
         for path in ["/v1/recruitment/sync/undo/preview", "/v1/recruitment/sync/undo/commit"] {
             assert_eq!(limit(&Method::POST, path), Some((false, 30, 60)));
         }
-        assert!(!business_allowed("/open-api/recruitment/sync/commit"));
-        assert!(!business_allowed("/open-api/recruitment/commands"));
+        assert!(business_allowed("/open-api/recruitment/sync/commit"));
+        assert!(business_allowed("/open-api/recruitment/commands"));
     }
 
     #[test]
@@ -566,7 +573,8 @@ mod tests {
         assert!(!essential(&Method::POST, "/user/update/password"));
         assert!(business_allowed("/v1/accounts"));
         assert!(!business_allowed("/v1/accounts/other"));
-        assert!(!business_allowed("/user/open-api/tokens"));
+        assert!(business_allowed("/user/open-api/tokens"));
+        assert!(!business_allowed("/user/open-api/tokens/{tokenId}/unknown"));
         assert_eq!(limit(&Method::POST, "/user/registration/start"), Some((true, 20, 120)));
         assert_eq!(limit(&Method::GET, "/user/choices"), Some((false, 60, 60)));
     }

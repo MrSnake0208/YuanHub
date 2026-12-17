@@ -64,6 +64,37 @@ fn schema(version: i64) -> Result<&'static jsonschema::Validator> {
         .as_ref()
         .ok_or_else(storage)
 }
+pub fn scan_command(body: &Value, target: &str, preview: bool) -> Result<Value> {
+    if body.get("document").is_some() && !only(body, "document account_mapping confirm_review") {
+        return Err(invalid("Unsupported request field"));
+    }
+    let d = body.get("document").unwrap_or(body);
+    let plan = parse(d, preview)?;
+    if plan.mapping.len() != 1 {
+        return Err(err(
+            422,
+            "scan_scope_not_allowed",
+            "Scan import requires one source account",
+        ));
+    }
+    for r in array(&d["records"]) {
+        if r["record_type"] != "operator_snapshot"
+            || r["source_kind"] != "scan"
+            || r["snapshot_scope"] != "listed"
+        {
+            let message = if r["record_type"] == ANNOTATION {
+                "OpenAPI scan import cannot contain operator annotations"
+            } else {
+                "OpenAPI scan import requires source_kind=scan and snapshot_scope=listed"
+            };
+            return Err(record_error(err(422, "scan_scope_not_allowed", message), r));
+        }
+    }
+    let source = *plan.mapping.keys().next().ok_or_else(storage)?;
+    Ok(
+        json!({"document":d,"account_mapping":{(source):target},"confirm_review":body.get("document").is_some()&&body["confirm_review"]==true}),
+    )
+}
 pub fn parse(body: &Value, preview: bool) -> Result<Import<'_>> {
     let wrapped = body.get("document").is_some();
     if wrapped && !only(body, "document account_mapping confirm_review") {

@@ -24,6 +24,7 @@ mod help;
 mod media;
 mod report;
 mod integration;
+mod openapi;
 mod diagnostics;
 
 use axum::{
@@ -53,6 +54,7 @@ pub struct HttpOptions {
 }
 
 pub struct Content {
+    pub openapi: Arc<dyn yuanhub_application::openapi::Store>,
     pub operator: Arc<dyn yuanhub_application::operator::Store>,
     pub star: Arc<dyn yuanhub_application::star::Store>,
     pub recruitment: Arc<dyn yuanhub_application::recruitment::Store>,
@@ -90,8 +92,9 @@ pub fn router(app: Arc<System>, service: Arc<Service>, beta: Arc<yuanhub_applica
         .merge(user::routes(service.clone()))
         .merge(operator::training::routes((content.operator.clone(), service.clone(), app.clone())))
         .merge(consent::routes(service))
-        .merge(operator::routes((content.operator, beta.authorization.clone())))
+        .merge(operator::routes((content.operator.clone(), beta.authorization.clone())))
         .merge(star::routes((content.star, accounts.clone())))
+        .merge(openapi::routes(openapi::App {store:content.openapi,recruitment:content.recruitment.clone(),inventory:content.inventory.clone(),operators:content.operator,accounts:accounts.clone()}))
         .merge(recruitment::routes((content.recruitment, beta.authorization.clone())))
         .merge(inventory::routes((content.inventory, beta.authorization.clone())))
         .merge(catalogs::routes(content.catalogs, beta.authorization.clone()))

@@ -10,7 +10,7 @@ use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 use yuanhub_application::inventory::{Op::*, *};
 mod catalog;
-mod exchange;
+pub(super) mod exchange;
 mod history;
 mod mail;
 mod reports;

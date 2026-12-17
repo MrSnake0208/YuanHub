@@ -11,7 +11,7 @@ pub mod events;
 #[async_trait]
 pub trait Cascade: Send + Sync {
     // One Hub transaction owns the entire sequence, including share retirement.
-    async fn delete_all(&self, user: &str, account: &str) -> Result<()>;
+    async fn delete_all(&self, user: &str, account: &str) -> Result<Account>;
 }
 
 #[async_trait]
@@ -82,6 +82,12 @@ pub struct Patch {
 }
 
 impl Service {
+    pub async fn delete(&self, user:&str, account:&str) -> Result<()> {
+        let row = self.cascade.delete_all(user, account).await?;
+        self.publish_change(&row, "account_deleted", serde_json::json!({})).await;
+        Ok(())
+    }
+
     pub async fn create(&self, user: &str, name: String, requested: Option<String>) -> Result<Account> {
         let requested = requested.unwrap_or_else(|| DEFAULT_GAME.into());
         game(&requested)?;

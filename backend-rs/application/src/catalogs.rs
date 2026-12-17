@@ -21,6 +21,7 @@ pub trait Store: Send + Sync {
     async fn execute(&self, c: Command) -> Result<Value>;
 }
 /// All stages share the caller's account deletion transaction.
+#[derive(Clone, Copy)]
 pub enum CascadeStep {
     Mailbox,
     Inventory,
@@ -54,6 +55,7 @@ pub enum CascadeStep {
     Calendar,
     Achievement,
     Bond,
+    Connections,
 }
 #[async_trait::async_trait]
 pub trait OwnedRecords: Send + Sync {
@@ -64,7 +66,7 @@ pub trait OwnedRecords: Send + Sync {
         user: &str,
         account: &str,
         tx: &mut Self::Transaction,
-    ) -> Result<()>;
+    ) -> crate::account::Result<()>;
 }
 pub async fn execute(store: &dyn Store, auth: &Authorization, mut c: Command) -> Result<Value> {
     let rule = match c.op {

@@ -27,3 +27,5 @@ pub mod inventory;
 pub mod operator;
 pub mod star;
 pub mod recruitment;
+
+pub mod openapi;

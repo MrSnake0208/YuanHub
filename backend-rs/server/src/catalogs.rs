@@ -12,6 +12,7 @@ mod stronghold;
 mod star;
 mod recruitment;
 mod upload;
+mod openapi;
 mod inventory;
 mod operator;
 pub use operator::panels::Panels;
@@ -49,6 +50,7 @@ const SETTINGS: &str = "hub_ledger_settings";
 const CODE: &str = "redeem_codes";
 const RECORD: &str = "redeem_code_records";
 pub struct Catalogs {
+    tokens: openapi::Settings,
     contributions: PanelServices,
     operators: operator::State,
     items: inventory::Items,
@@ -94,6 +96,7 @@ impl Catalogs {
         accounts: std::sync::Arc<yuanhub_application::account::Service>,
     ) -> std::result::Result<Self, &'static str> {
         let store = Self {
+            tokens: openapi::Settings::new(config)?,
             operators: operator::State::new(config, ttl)?,
             contributions,
             items: inventory::Items::new(ttl),
@@ -107,6 +110,8 @@ impl Catalogs {
             public_ledger: crate::cache::Cache::new(ttl, 1),
         };
         for (table, name, keys, unique, conditional) in [
+            ("operator_match_connection","userId",doc!{"userId":1},false,true),
+            ("operator_match_connection","token",doc!{"token":1},true,true),
             ("recruitment_archives","idx_recruitment_owner",doc!{"userId":1,"accountId":1},true,true),
             ("recruitment_events","idx_recruitment_event_unique",doc!{"userId":1,"accountId":1,"eventId":1},true,true),
             ("recruitment_events","idx_recruitment_event_page",doc!{"userId":1,"accountId":1,"deletedAt":1,"sortOrder":-1,"eventId":-1},false,true),
@@ -513,7 +518,7 @@ impl Store for Catalogs {
     }
 }
 #[async_trait::async_trait]
-impl OwnedRecords for Catalogs {
+impl OwnedRecords for crate::account::Hub {
     type Transaction = ClientSession;
     async fn delete_owned(
         &self,
@@ -521,7 +526,7 @@ impl OwnedRecords for Catalogs {
         user: &str,
         account: &str,
         tx: &mut ClientSession,
-    ) -> Result<()> {
+    ) -> yuanhub_application::account::Result<()> {
         let tables: &[&str] = match step {
             CascadeStep::Mailbox => inventory::MAIL_OWNED,
             CascadeStep::Inventory => inventory::OWNED,
@@ -548,7 +553,7 @@ impl OwnedRecords for Catalogs {
             CascadeStep::StarWorkspace => &[star::WEAR, star::STATE, star::POINTS],
             CascadeStep::Recruitment => &["recruitment_archives","recruitment_events","recruitment_batches","recruitment_requests"],
             CascadeStep::RecruitmentSync => return crate::account::clear_recruitment_sync(
-                &self.db, tx, owner_filter(user, account)).await.map_err(|_| storage()),
+                &self.db, tx, owner_filter(user, account)).await,
             CascadeStep::InventoryRevision => &[inventory::REV],
             CascadeStep::Stronghold => &[STRONGHOLD],
             CascadeStep::Ledger => &[PLAN, PURCHASE],
@@ -556,13 +561,14 @@ impl OwnedRecords for Catalogs {
             CascadeStep::Calendar => &[SUB, PRIVATE],
             CascadeStep::Achievement => &[ACH],
             CascadeStep::Bond => &[BOND],
+            CascadeStep::Connections => &["open_api_token"],
         };
         for t in tables {
             self.rows(t)
                 .delete_many(owner_filter(user, account))
                 .session(&mut *tx)
                 .await
-                .map_err(mongo)?;
+                .map_err(crate::account::write)?;
             clear_previews(t, user, account);
         }
         Ok(())

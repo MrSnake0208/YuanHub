@@ -94,7 +94,7 @@ pub fn routes<S: Clone + Send + Sync + 'static>(app: App) -> Router<S> {
         .route("/v1/admin/item-catalog/{id}", endpoint!(put, Update))
         .with_state(app)
 }
-fn failure(e: Error) -> Response {
+pub(crate) fn failure(e: Error) -> Response {
     (
         StatusCode::from_u16(e.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR),
         Json(e.body()),

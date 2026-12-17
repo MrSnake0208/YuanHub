@@ -164,6 +164,68 @@ impl Snapshot {
             Action::Garrison => Ok(ctx.search(&r.body)),
         }
     }
+    pub fn match_entries(&self) -> Value {
+        let ctx = Context::new(self);
+        let mut out = json!({});
+        for (id, raw) in &self.entries {
+            let entry =
+                super::current::display(raw, self.catalog.get(id).unwrap_or(&Value::Null), true);
+            let h = &entry["huaji"];
+            let stars = h["stage"]
+                .as_i64()
+                .filter(|n| h["owned"] == true && (1..=25).contains(n))
+                .map(|n| (n - 1) / 6 + 1);
+            let level = entry["level"].as_i64().filter(|n| *n > 0);
+            let elite = entry["elite"]
+                .as_i64()
+                .filter(|n| *n >= 0 && level.is_some());
+            let p = ctx.saved(id, &ctx.slots(id));
+            let mut panel = json!({"status":p.status,"attack":p.attack.filter(|_|p.status=="calculated"),"hp":p.hp.filter(|_|p.status=="calculated"),"reason":p.reason});
+            if !p.assumed_fields.is_empty() {
+                panel["assumed_fields"] = json!(p.assumed_fields)
+            }
+            let loads = array(&entry["disc_loadouts"])
+                .iter()
+                .map(|l| {
+                    let names = array(&l["discs"])
+                        .iter()
+                        .map(|d| &d["ot_name"])
+                        .collect::<Vec<_>>();
+                    json!({"id":l["id"],"name":l["name"],"discs":names})
+                })
+                .collect::<Vec<_>>();
+            let mut slots = Value::Null;
+            let (mut main, mut assist) = (vec![], vec![]);
+            if ctx.generation_ok
+                && !self.state.is_null()
+                && let Some(e) = ctx.loadouts.get(id.as_str())
+            {
+                let mut valid = true;
+                for k in SLOTS {
+                    let name = e[k]
+                        .as_str()
+                        .and_then(|i| ctx.inventory.get(i))
+                        .and_then(|v| v["name"].as_str())
+                        .filter(|v| !v.trim().is_empty());
+                    if let Some(n) = name {
+                        if k.starts_with("main") {
+                            main.push(n)
+                        } else {
+                            assist.push(n)
+                        }
+                    } else if !e[k].is_null() {
+                        valid = false
+                    }
+                    slots[k] = json!(name)
+                }
+                if !valid {
+                    slots = Value::Null
+                }
+            }
+            out[id] = json!({"owned":h["owned"],"level":level,"elite":elite,"stars":stars,"panel":panel,"discs":loads.iter().map(|v|&v["discs"]).collect::<Vec<_>>(),"main_stars":main,"assist_stars":assist,"disc_loadouts":loads,"star_slots":slots});
+        }
+        out
+    }
     pub fn shared_panels(&self) -> Value {
         let ctx = Context::new(self);
         Value::Object(

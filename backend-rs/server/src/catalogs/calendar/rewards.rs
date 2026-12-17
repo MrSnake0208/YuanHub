@@ -231,6 +231,7 @@ impl Catalogs {
     }
     pub(super) async fn subscriptions(
         &self,
+        max_days: i64,
         c: &Command,
         mut q: Document,
         g: &str,
@@ -348,8 +349,8 @@ impl Catalogs {
                 .map(date)
                 .transpose()?
                 .unwrap_or(from + Duration::days(90));
-            if !(0..=100).contains(&(to - from).num_days()) {
-                return Err(invalid("日期范围须在100天以内"));
+            if !(0..=max_days).contains(&(to - from).num_days()) {
+                return Err(invalid(format!("日期范围须在{max_days}天以内")));
             }
             let cat = c.param("category");
             if cat.is_some_and(|x| !category(x)) {

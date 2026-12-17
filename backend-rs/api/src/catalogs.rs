@@ -269,7 +269,7 @@ pub fn registered(path: &str) -> bool {
         .iter()
         .any(|m| operation(path, m).is_some())
 }
-fn failure(op: Op, Error(status, e): Error) -> Response {
+pub(crate) fn failure(op: Op, Error(status, e): Error) -> Response {
     let http = StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
     let fail = Json(ApiResult::fail(
         status.into(),

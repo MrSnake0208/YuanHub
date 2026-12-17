@@ -94,8 +94,8 @@ async fn main() -> Result<(), &'static str> {
     let hub = Arc::new(yuanhub_server::account::Hub::new(&stores.hub, auto).await?);
     let panels = Arc::new(yuanhub_server::catalogs::Panels::new(stores.hub.clone()));
     let accounts = Arc::new(yuanhub_application::account::Service {
-        store: hub.clone(), today: hub, users: service.clone(), beta: beta.clone(), system: app.clone(),
-        events: Arc::default(), cascade: Arc::new(yuanhub_server::account::PendingCascade),
+        store: hub.clone(), today: hub.clone(), users: service.clone(), beta: beta.clone(), system: app.clone(),
+        events: Arc::default(), cascade: hub,
         projection: panels.clone(),
         versions: yuanhub_application::account::Versions::new(config.get("share.jwt.secret"),
             [config.get("share.info.public-base-url").into(), config.get("share.info.domain").into()],
@@ -125,6 +125,7 @@ async fn main() -> Result<(), &'static str> {
             }, accounts.clone(),
         ).await?);
     let content = yuanhub_api::Content {
+        openapi: catalogs.clone(),
         inventory: catalogs.clone(),
         star: catalogs.clone(),
         recruitment: catalogs.clone(),

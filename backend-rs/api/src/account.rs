@@ -60,7 +60,7 @@ fn failure(Error(status, code, message): Error) -> Response {
         Json(json!({"error":{"code":code,"message":message}}))).into_response()
 }
 
-fn account(row: Account) -> Value {
+pub(crate) fn account(row: Account) -> Value {
     json!({"id":row.account,"name":row.name,"game":row.game,"created_at":row.created,
         "updated_at":row.updated,"operator_panel_auto_fill":row.auto})
 }
@@ -133,7 +133,7 @@ async fn check(State(app): State<App>, p: Authenticated, Path(id): Path<String>,
 }
 
 async fn delete(State(app): State<App>, p: Authenticated, Path(id): Path<String>) -> Reply {
-    app.cascade.delete_all(p.user_id(), &id).await.map_err(failure)?;
+    app.delete(p.user_id(), &id).await.map_err(failure)?;
     Ok(success(true))
 }
 

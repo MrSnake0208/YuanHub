@@ -239,6 +239,7 @@ pub enum Change {
     Adopt(i64, i64),
     Supplement(i64, Vec<Task>),
     Complete(i64, bool, Value),
+    Open(i64, i64, bool),
 }
 impl Change {
     pub fn parse(action: Action, b: &Value, d: &str, today: &str) -> Result<Self> {
@@ -252,6 +253,22 @@ impl Change {
             Action::Supplement => {
                 check(b, "expected_version items")?;
                 Self::Supplement(expected()?, reserve_items(&b["items"])?)
+            }
+            Action::OpenCompletion => {
+                check(
+                    b,
+                    "date expected_version expected_schedule_revision completed",
+                )?;
+                if !b["date"].is_string() {
+                    return Err(invalid("date 不正确"));
+                }
+                Self::Open(
+                    expected()?,
+                    version(b, "expected_schedule_revision")?,
+                    b["completed"]
+                        .as_bool()
+                        .ok_or_else(|| invalid("completed 必须为布尔值"))?,
+                )
             }
             Action::Complete => {
                 let reserve = b.get("source").is_some();
@@ -363,6 +380,43 @@ impl Tasks {
                 }
                 self.reserve_tasks = next;
             }
+            Change::Open(expected, rev, completed) => {
+                if expected != 0 {
+                    return self.change(
+                        Change::Complete(expected, false, json!(completed)),
+                        src,
+                        id,
+                    );
+                }
+                if self.schedule_adopted {
+                    return Err(stale());
+                }
+                match src.status {
+                    "ready" => (),
+                    "needs_recalculation" | "daily_limit" => {
+                        return Err(conflict_task("今日规划已变化，请刷新后核对"));
+                    }
+                    "not_started" | "plan_paused" => {
+                        return Err(invalid("清单尚未开始或已暂停，无法加入待办"));
+                    }
+                    _ => return Err(invalid("今天没有可完成的刷取安排")),
+                }
+                if src.revision != rev {
+                    return Err(conflict_task("日程已变化，请刷新后重试"));
+                }
+                let mut next = self.clone();
+                next.tasks = src.items.clone();
+                next.stage624 = src.stage624.clone();
+                next.schedule_adopted = true;
+                next.version = 1;
+                next.change(Change::Complete(1, false, json!(completed)), src, id)?;
+                if exceeds(&next.tasks, &next.reserve_tasks) {
+                    return Err(conflict_task("同类历练每日最多 6 次，请先调整规划"));
+                }
+                next.version = self.version.checked_add(1).ok_or_else(storage)?;
+                *self = next;
+                return Ok(true);
+            }
             Change::Complete(expected, reserve, value) => {
                 if self.version == 0 {
                     return Err(conflict_task("请先加入今日待办"));
@@ -444,4 +498,23 @@ impl Tasks {
         }
         out
     }
+}
+
+pub fn open_response(account: &str, day: &str, plan: &Value, d: &Value) -> Value {
+    let tasks = |values: &Value| {
+        array(values).iter().map(|v|{
+        let name=match s(&v["group_id"]){"fh"=>Some("风火"),"ds"=>Some("地水"),"yy"=>Some("阴阳"),"experience"=>Some("经验"),_=>None};
+        json!({"id":v["id"],"group_id":v["group_id"],"group_name":name,"stage_level":v["stage_level"],"count":v["count"],"completed_count":v["completed_count"],"cost_per":v["cost_per"]})
+    }).collect::<Vec<_>>()
+    };
+    let src = &d["source"];
+    let ready = src["status"] == "ready";
+    let mut out = json!({"account_id":account,"plan_id":plan["id"],"plan_name":plan["name"],"date":day,"version":if d["schedule_adopted"]==true{d["version"].as_i64().unwrap_or(0)}else{0},"needs_update":d["needs_update"]==true,"source_status":src["status"].as_str().unwrap_or("no_schedule"),"tasks":tasks(&d["tasks"]),"schedule_revision":src["revision"].as_i64().unwrap_or(0),"planned_tasks":if ready{tasks(&src["items"])}else{vec![]}});
+    if !d["stage624"].is_null() {
+        out["stage624"] = d["stage624"].clone()
+    }
+    if ready && !src["stage624"].is_null() {
+        out["planned_stage624"] = src["stage624"].clone()
+    }
+    out
 }

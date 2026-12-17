@@ -43,15 +43,11 @@ impl Hub {
     pub(crate) fn rows(&self, name: &str) -> Collection<Document> { self.db.collection(name) }
 }
 
-pub struct PendingCascade;
-#[async_trait]
-impl Cascade for PendingCascade {
-    async fn delete_all(&self, _: &str, _: &str) -> Result<()> { Err(STORAGE) }
-}
+mod deletion;
 
 pub(crate) fn storage<E>(_: E) -> Error { STORAGE }
 
-fn write(e: MongoError) -> Error {
+pub(crate) fn write(e: MongoError) -> Error {
     let code = match e.kind.as_ref() {
         ErrorKind::Write(WriteFailure::WriteError(w)) => Some(w.code),
         ErrorKind::Command(c) => Some(c.code),
@@ -90,7 +86,7 @@ pub(crate) fn time(date: DateTime) -> Result<Time> {
     Time::from_timestamp_millis(date.timestamp_millis()).ok_or(STORAGE)
 }
 
-fn decode(document: Document) -> Result<Account> {
+pub(crate) fn decode(document: Document) -> Result<Account> {
     let row: Row = deserialize_from_document(document).map_err(storage)?;
     let id = match row.id {
         Bson::String(s) if ObjectId::parse_str(&s).is_err() => s,

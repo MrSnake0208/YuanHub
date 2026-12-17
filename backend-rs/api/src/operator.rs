@@ -120,7 +120,7 @@ pub fn routes<S: Clone + Send + Sync + 'static>(app: App) -> Router<S> {
         .route("/v1/operator/resets/{id}/undo", route!(post, ResetUndo))
         .with_state(app)
 }
-fn failure(Error(status, e): Error, cache: bool) -> Response {
+pub(crate) fn failure(Error(status, e): Error, cache: bool) -> Response {
     let mut r=(StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR),Json(json!({"error":operator::fields(&e,"code message record_id entry_id operator_id field_path")}))).into_response();
     if cache {
         no_store(&mut r)

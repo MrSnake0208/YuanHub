@@ -27,6 +27,7 @@ mod history;
 mod imports;
 mod profiles;
 mod records;
+mod scan;
 mod subjective;
 pub(super) const RECORDS: &str = "operator_records";
 pub(super) const IMPORTS: &str = "operator_v3_import_records";
