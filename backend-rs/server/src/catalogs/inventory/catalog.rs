@@ -99,7 +99,7 @@ impl Catalogs {
         }
         Ok(agents)
     }
-    pub(super) async fn ensure_items(&self) -> Result<&(String, IndexMap<String, String>)> {
+    pub(in crate::catalogs) async fn ensure_items(&self) -> Result<&(String, IndexMap<String, String>)> {
         self.items
             .seed
             .get_or_try_init(|| self.seed_items(None))

@@ -5,6 +5,12 @@ pub mod cost;
 pub mod reset;
 pub mod upgrade;
 pub type Amounts = IndexMap<String, i64>;
+pub(super) fn max_elite(level: i64) -> i64 {
+    [
+        1, 10, 15, 30, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100,
+    ]
+    .partition_point(|n| *n <= level) as i64
+}
 pub fn target_keys(body: &Value, heart: bool, delete: bool) -> Result<()> {
     let allowed = if heart {
         "target_stage awakening expected_revision"

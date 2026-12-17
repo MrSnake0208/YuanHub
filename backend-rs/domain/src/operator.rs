@@ -8,6 +8,7 @@ pub mod current;
 pub mod exchange;
 pub mod profile;
 pub mod growth;
+pub mod training;
 
 pub fn located(mut e: Error, id: Option<&str>, field: Option<&str>) -> Error {
     e.1["operator_id"] = json!(id);

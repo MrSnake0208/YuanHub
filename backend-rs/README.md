@@ -124,4 +124,13 @@
 - GET /v1/operator/growth-targets 和 /heart-targets 按 account_id 读取本人养成目标和心纸目标。各自追加 /{operatorId} 后可 PUT 或 DELETE，写入带 expected_revision，删除通过查询参数传版本。养成目标支持部分修改和 targets=null 整组清除。心纸目标单独保存化极阶段及觉醒。
 - /v1/operator/upgrades 与 /v1/operator/resets 都先 POST /preview，再 POST /execute，执行时带 Idempotency-Key 和原 preview_token。两类预览各最多 4096 条，分别有效 60 秒和 300 秒，进程重启后失效。升级由服务端计算道具和心纸，五铢钱只展示，SP 化极返回 422。重置须核对游戏内返还并传 confirmed_game_preview=true。
 - 两类操作均可 POST /{id}/undo-preview 后 POST /{id}/undo。升级撤销传 account_id，重置撤销还需 game 和撤销预览返回的 preview_token。GET /v1/operator/resets 以 account_id、game、operator_id 和可选 cursor 查历史。库存和成长同事务写入。响应丢失时保留原请求与操作编号重试。
-- 需要星石联写的导入和删除重放返回 503，当前事务不提交。V3–V5 先前已提交的记录保留。账号删除仍返回 503。开放扫描写入、训练、面板计算、共建写入和分享投影尚未开放。详见[迁移账本](MIGRATION.md)第十六至十八轮。
+- 需要星石联写的导入和删除重放返回 503，当前事务不提交。V3–V5 先前已提交的记录保留。账号删除仍返回 503。开放扫描写入、工具领取和回写、面板计算、共建写入和分享投影尚未开放。详见[迁移账本](MIGRATION.md)第十六至十九轮。
+
+## 密探训练计划与执行
+
+站内路径以 /v1/operator 为前缀，使用 JWT 和 Beta 校验，响应禁止缓存。除常用支出模板和待核对账号列表外，都要传 account_id。
+
+- GET/PUT /training-workspace 和 /training-plans/{planId}/stamina-schedule 分别管理清单和体力日程，保存时传 expected_revision。开始、暂停和恢复使用 POST /training-plans/{planId}/lifecycle，移除或同时毕业使用 POST /training-plans/{planId}/members/{operatorId}/remove。POST /training-workspace/import-local 以 migration_id 去重，重试要保留原正文。
+- GET/PUT /reserve-workspace 保存储备方案，切换游戏后旧方案只读。GET/PUT /custom-spend-templates 管理同一登录用户的共享模板，删除子账号不清理模板。
+- GET/PUT /training-plans/{planId}/daily-tasks 传 date，分别查看、采用当日日程。PUT 同路径下的 /reserve 替换补足任务，PUT /{entryId} 记录完成情况。写入限当前清单和北京时间 05:00 切分的当天。遇到版本冲突先重新读取。
+- /training-run 另需 operator_training_run:use。GET 查看，PUT 按储备方案版本新建或替换，DELETE 停止。新建还要开启 taskExecution 并通过工具用途检查。GET /training-run/review-accounts 列出待核对账号。批次状态为 uncertain 或领取满 30 分钟后，可 POST /training-run/batches/{execution_id}/resolve 提交 actual_runs。人工结算后剩余任务停止，奖励须另行导入。

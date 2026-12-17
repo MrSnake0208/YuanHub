@@ -13,6 +13,7 @@ use yuanhub_application::{
     operator::{self, Command, Error, Op::*, Store, invalid},
 };
 type App = (Arc<dyn Store>, Arc<Authorization>);
+pub(super) mod training;
 pub fn routes<S: Clone + Send + Sync + 'static>(app: App) -> Router<S> {
     use operator::Image::*;
     macro_rules! route {

@@ -84,6 +84,7 @@ pub fn router(app: Arc<System>, service: Arc<Service>, beta: Arc<yuanhub_applica
         .merge(stronghold::routes((content.stronghold, accounts.clone())))
         .merge(yearreview::routes((content.yearreview, content.statistics, beta.authorization.clone())))
         .merge(user::routes(service.clone()))
+        .merge(operator::training::routes((content.operator.clone(), service.clone(), app.clone())))
         .merge(consent::routes(service))
         .merge(operator::routes((content.operator, beta.authorization.clone())))
         .merge(inventory::routes((content.inventory, beta.authorization.clone())))

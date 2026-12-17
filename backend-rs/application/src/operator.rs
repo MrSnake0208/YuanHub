@@ -92,6 +92,7 @@ pub struct Command {
 }
 #[async_trait::async_trait]
 pub trait Store: Send + Sync {
+    async fn training(&self, c: Training) -> Result<Value>;
     async fn execute(&self, c: Command) -> Result<Value>;
     async fn preview(&self, file: Vec<u8>) -> Result<Vec<u8>>;
 }
@@ -119,7 +120,7 @@ pub trait LinkedWrites: Send + Sync {
     async fn prune_star(&self, user: &str, account: &str, tx: &mut Self::Tx) -> Result<()>;
     async fn upgrade(&self, c: &Command, tx: &mut Self::Tx) -> Result<GrowthResult>;
     async fn reset(&self, c: &Command, tx: &mut Self::Tx) -> Result<GrowthResult>;
-    async fn training(&self, c: &Command, tx: &mut Self::Tx) -> Result<Value>;
+    async fn panel(&self, c: &Command, tx: &mut Self::Tx) -> Result<Value>;
 }
 pub async fn authorize(auth: &Authorization, c: &Command) -> Result<()> {
     if c.op != Op::Public && c.user.is_empty() {
@@ -141,4 +142,24 @@ pub async fn authorize(auth: &Authorization, c: &Command) -> Result<()> {
         ));
     }
     Ok(())
+}
+
+pub struct Training {
+    pub action: training::Action,
+    pub user: String,
+    pub account: String,
+    pub plan: String,
+    pub date: String,
+    pub id: String,
+    pub body: Value,
+}
+#[async_trait::async_trait]
+pub trait TrainingConnection: Send + Sync {
+    type Tx: Send;
+    async fn bind_training(
+        &self,
+        request: &Training,
+        connection: &str,
+        tx: &mut Self::Tx,
+    ) -> Result<i64>;
 }

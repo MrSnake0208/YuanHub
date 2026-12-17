@@ -15,6 +15,7 @@ use yuanhub_application::operator::{Op::*, *};
 mod directory;
 mod files;
 mod growth;
+pub(super) mod planning;
 mod targets;
 pub(super) const HEARTS: &str = "operator_heart_target";
 pub(super) const UPGRADES: &str = "operator_upgrade_transaction";
@@ -75,6 +76,42 @@ impl Catalogs {
     }
     pub(super) async fn operator_indexes(&self) -> Result<()> {
         for (table, name, keys, unique) in [
+            (
+                planning::WORKSPACE,
+                "training_workspace_owner",
+                doc! {"userId":1,"accountId":1},
+                true,
+            ),
+            (
+                planning::RESERVE,
+                "reserve_workspace_owner",
+                doc! {"userId":1,"accountId":1},
+                true,
+            ),
+            (
+                planning::RECEIPTS,
+                "training_receipt_owner",
+                doc! {"userId":1,"accountId":1},
+                false,
+            ),
+            (
+                planning::SCHEDULE,
+                "stamina_schedule_owner",
+                doc! {"userId":1,"accountId":1,"planId":1},
+                true,
+            ),
+            (
+                planning::TASKS,
+                "operator_daily_tasks_owner",
+                doc! {"userId":1,"accountId":1,"planId":1,"date":1},
+                true,
+            ),
+            (
+                planning::MIGRATIONS,
+                "planner_import_owner",
+                doc! {"userId":1,"accountId":1,"migrationId":1},
+                true,
+            ),
             (
                 RECORDS,
                 "idx_op_user_account_record_unique",
@@ -218,6 +255,9 @@ impl Catalogs {
 }
 #[async_trait::async_trait]
 impl Store for Catalogs {
+    async fn training(&self, c: Training) -> Result<Value> {
+        self.training_request(&c).await
+    }
     async fn execute(&self, c: Command) -> Result<Value> {
         match c.op {
             Public => Ok(self.public_operators().await?.as_ref().clone()),
@@ -276,7 +316,7 @@ impl LinkedWrites for Catalogs {
     async fn reset(&self, c: &Command, tx: &mut Tx) -> Result<GrowthResult> {
         self.reset_in_session(c, tx).await
     }
-    async fn training(&self, _: &Command, _: &mut Tx) -> Result<Value> {
+    async fn panel(&self, _: &Command, _: &mut Tx) -> Result<Value> {
         Err(storage())
     }
 }

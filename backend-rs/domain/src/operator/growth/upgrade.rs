@@ -188,11 +188,7 @@ pub fn calculate(
             cost.level(from, to, base, broken)
         }
         "elite" => {
-            if level
-                < [
-                    1, 10, 15, 30, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100,
-                ][(to - 1) as usize]
-            {
+            if to > max_elite(level) {
                 return Err(target_error("elite target exceeds the current level limit"));
             }
             cost.elite(from, to, base)
