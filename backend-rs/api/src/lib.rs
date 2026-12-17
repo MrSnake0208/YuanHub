@@ -6,6 +6,8 @@ pub mod security;
 pub mod system;
 mod user;
 mod consent;
+mod admin;
+mod beta;
 
 use axum::{
     Router,
@@ -33,9 +35,11 @@ pub struct HttpOptions {
     pub internal_proxies: String,
 }
 
-pub fn router(app: Arc<System>, service: Arc<Service>, options: HttpOptions) -> Result<Router, regex::Error> {
+pub fn router(app: Arc<System>, service: Arc<Service>, beta: Arc<yuanhub_application::beta::Service>,
+    options: HttpOptions) -> Result<Router, regex::Error> {
     let chain = security::Security {
         service: service.clone(),
+        beta: beta.clone(),
         header: options.jwt_header,
         local: options.local_ready,
         proxies: Regex::new(&format!("^(?:{})$", options.internal_proxies))?,
@@ -45,6 +49,8 @@ pub fn router(app: Arc<System>, service: Arc<Service>, options: HttpOptions) -> 
     let routes = system::routes(options.local_ready)
         .merge(user::routes(service.clone()))
         .merge(consent::routes(service))
+        .merge(admin::routes(beta.authorization.clone()))
+        .merge(beta::routes(beta))
         .method_not_allowed_fallback(|method: Method| async move {
             ApiError::WrongMethod(format!("Request method '{method}' is not supported"))
         })

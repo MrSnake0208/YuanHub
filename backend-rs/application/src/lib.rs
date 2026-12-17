@@ -6,3 +6,5 @@ pub mod auth;
 pub mod consent;
 pub mod user;
 pub use yuanhub_domain::documents;
+pub mod admin;
+pub mod beta;

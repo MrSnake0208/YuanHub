@@ -230,7 +230,7 @@ fn parameter(query: &RawQuery, key: &str) -> Option<String> {
     Some(joined)
 }
 
-fn number(query: &RawQuery, key: &str, fallback: i32) -> Result<i32, ApiError> {
+pub(crate) fn number(query: &RawQuery, key: &str, fallback: i32) -> Result<i32, ApiError> {
     let Some(v) = parameter(query, key) else { return Ok(fallback); };
     if v.is_empty() { return Ok(fallback); }
     v.split(',').next().unwrap_or_default().trim().parse()

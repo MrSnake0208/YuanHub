@@ -7,6 +7,8 @@ use yuanhub_application::{
 };
 use yuanhub_server::{auth::MongoIdentity, config::Properties, snapshots::StateStore, store::{ClientVersions, Stores}};
 use yuanhub_server::{accounts::{MongoAccounts, load_catalog}, mail::Sender};
+use yuanhub_application::{admin::Authorization, beta};
+use yuanhub_server::{admin::MongoAdmin, beta::{MongoBeta, PendingNotifications}};
 
 fn build_git() -> Option<Git> {
     let id = option_env!("YH_GIT_ID")?;
@@ -74,7 +76,16 @@ async fn main() -> Result<(), &'static str> {
         release_token: ReleaseToken::new(env.get("YUANHUB_RELEASE_METADATA_TOKEN").cloned().unwrap_or_default()),
         clients: ClientStatistics::new(Arc::new(ClientVersions(stores.redis.clone()))),
     });
-    let routes = yuanhub_api::router(app.clone(), service, options).map_err(|_| "invalid HTTP configuration")?;
+    let admin = Arc::new(MongoAdmin::new(&stores, config.parse("share.perf.permission-cache-ttl-seconds")?));
+    let campaign = beta::Config {
+        id: config.get("share.beta.campaign-id").into(),
+        local: config.parse("share.beta.local-test-mode")?,
+        limit: config.parse("share.beta.capacity-hard-limit")?,
+    };
+    let beta_store = MongoBeta::new(admin.clone(), campaign, config.parse("share.perf.beta-cache-ttl-seconds")?,
+        config.parse("spring.data.mongodb.auto-index-creation")?, Arc::new(PendingNotifications))?;
+    let beta = Arc::new(beta::Service::new(Arc::new(Authorization::new(admin)), Arc::new(beta_store)));
+    let routes = yuanhub_api::router(app.clone(), service, beta, options).map_err(|_| "invalid HTTP configuration")?;
     let listener = TcpListener::bind(("localhost", port)).await.map_err(|_| "cannot bind HTTP port")?;
     tracing::info!(port, "listening locally");
     let flush = tokio::spawn(async move {

@@ -8,6 +8,7 @@ use axum::{
 use regex::Regex;
 use std::{convert::Infallible, net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr}, sync::Arc};
 use yuanhub_application::{auth::{Failure, Principal}, consent::{Error, Service}};
+use yuanhub_application::{admin::Permission, beta};
 
 #[derive(Clone)]
 pub struct Authenticated(Principal);
@@ -41,6 +42,7 @@ impl<S: Send + Sync> OptionalFromRequestParts<S> for Authenticated {
 #[derive(Clone)]
 pub(crate) struct Security {
     pub service: Arc<Service>,
+    pub beta: Arc<beta::Service>,
     pub header: HeaderName,
     pub local: bool,
     pub proxies: Regex,
@@ -150,6 +152,10 @@ fn business_allowed(route: &str) -> bool {
         | "/user/notice/start" | "/user/notice/display" | "/user/registration/start"
         | "/user/registration/display" | "/user/registration/result" | "/user/registration/cancel"
         | "/v1/public/documents" | "/v1/public/documents/{kind}/versions/{id}"
+        | "/v1/admin/access/me" | "/v1/admin/roles/users" | "/v1/admin/roles/users/{userId}" | "/v1/admin/audit-logs"
+        | "/v1/admin/beta" | "/v1/admin/beta/admissions" | "/v1/admin/beta/capacity"
+        | "/v1/admin/beta/mode" | "/v1/admin/beta/local-reset"
+        | "/v1/beta/status" | "/v1/beta/me" | "/v1/beta/join" | "/v1/beta/waitlist" | "/v1/beta/test-reset"
         | "/documents/S" | "/documents/P" | "/documents/S/versions/{id}" | "/documents/P/versions/{id}")
 }
 
@@ -181,6 +187,8 @@ fn limit(method: &Method, route: &str) -> Option<(bool, i64, u64)> {
         ("POST", "/user/notice/start" | "/user/notice/display" | "/user/choices/decisions") => Some((false, 30, 10)),
         ("GET" | "HEAD", "/user/choices") => Some((false, 60, 60)),
         ("GET" | "HEAD", "/user/search") => Some((false, 120, 60)),
+        ("GET" | "HEAD", "/v1/beta/me") => Some((false, 600, 60)),
+        ("POST", "/v1/beta/join" | "/v1/beta/test-reset") | ("DELETE", "/v1/beta/waitlist") => Some((false, 100, 10)),
         _ => None,
     }
 }
@@ -216,9 +224,56 @@ async fn consent(app: &Service, route: &str, req: &mut Request) -> Result<(), Er
     app.require_account(p.user_id(), sharing.then_some("sharing")).await
 }
 
+#[derive(Debug, PartialEq)]
+enum Restricted { Login, Permission(Permission) }
+
+fn restricted(route: &str) -> Option<Restricted> {
+    if ["/v1/achievements", "/v1/bonds", "/v1/operator/panel"].iter().any(|r| subtree(route, r))
+        || route == "/v1/operator/reserve-workspace"
+    { return Some(Restricted::Login); }
+    let required = if subtree(route, "/v1/admin/achievement-catalogs") || subtree(route, "/v1/admin/bonds") {
+        Permission::Archive
+    } else if subtree(route, "/v1/operator/relationships") {
+        Permission::Relationship
+    } else if subtree(route, "/v1/operator/training-run") {
+        Permission::Training
+    } else { return None; };
+    Some(Restricted::Permission(required))
+}
+
+fn requires_beta(method: &Method, route: &str) -> bool {
+    if method == Method::OPTIONS { return false; }
+    if method == Method::GET && (matches!(route, "/v1/inventory/catalog" | "/v1/operator/catalog"
+        | "/v1/recruitment/catalog" | "/v1/achievements/catalog" | "/v1/redeem-codes")
+        || matches!(route.split('/').collect::<Vec<_>>().as_slice(),
+            ["", "v1", "operator" | "star", "share", "view", code] if !code.is_empty()))
+    { return false; }
+    if method == Method::POST && matches!(route, "/v1/operator/share/view" | "/v1/star/share/view") { return false; }
+    if (method == Method::GET || method == Method::HEAD) && route == "/v1/inventory/catalog/icons/{id}/{revision}.png" {
+        return false;
+    }
+    (method == Method::POST && route == "/user/open-api/token")
+        || (method == Method::PATCH && route.starts_with("/user/open-api/tokens/") && route.ends_with("/scopes"))
+        || ["/v1/accounts", "/v1/year-review", "/v1/battle-drafts", "/v1/battle-presets", "/v1/activity-calendar",
+            "/v1/redeem-codes", "/v1/recruitment", "/v1/achievements", "/v1/bonds", "/v1/inventory", "/v1/operator",
+            "/v1/star-state", "/v1/star-loadout", "/v1/star-loadout-presets", "/v1/star/inventory-sync", "/v1/star/share",
+            "/hub/ledger/plan", "/hub/ledger/purchases"].iter().any(|r| subtree(route, r))
+}
+
 async fn dispatch(chain: &Security, route: &str, req: Request, next: Next) -> Result<Response, ApiError> {
     let principal = req.extensions().get::<Authenticated>();
     if !business_allowed(route) { return Err(denied(req.uri().path(), principal.is_some())); }
+    if req.method() != Method::OPTIONS && let Some(rule) = restricted(route) {
+        let p = principal.ok_or_else(|| ApiError::Gate(StatusCode::UNAUTHORIZED, "feature_unauthorized", "请先登录".into()))?;
+        if let Restricted::Permission(permission) = rule
+            && !chain.beta.authorization.has_permission(p.user_id(), permission).await?
+        {
+            return Err(ApiError::Gate(StatusCode::FORBIDDEN, "feature_forbidden", "没有该功能的访问权限".into()));
+        }
+    }
+    if requires_beta(req.method(), route) {
+        chain.beta.require_access(principal.ok_or(ApiError::Unauthorized)?.user_id()).await?;
+    }
     if let Some((by_ip, times, seconds)) = limit(req.method(), route) {
         let identity = match principal.filter(|_| !by_ip) {
             Some(p) => format!("user:{}", p.user_id()),
@@ -226,6 +281,11 @@ async fn dispatch(chain: &Security, route: &str, req: Request, next: Next) -> Re
         };
         let key = format!("access-limit:{identity}:{}:{}", req.method(), req.uri().path());
         chain.service.auth.limit(&key, times, seconds).await.map_err(user::failure)?;
+    }
+    if (req.method() == Method::PUT && subtree(route, "/v1/admin"))
+        || (req.method() == Method::POST && route == "/v1/beta/test-reset")
+    {
+        chain.service.auth.fresh_user(principal.ok_or(ApiError::Unauthorized)?.principal()).await.map_err(user::failure)?;
     }
     Ok(next.run(req).await)
 }
@@ -242,15 +302,17 @@ pub(crate) async fn intercept(State(chain): State<Security>, mut req: Request, n
     { return Err(ApiError::Internal { share: false }); }
     let private = form || matches!(route, "/user/register" | "/user/sendRegistrationToken");
     let profiles = matches!(route, "/user/info" | "/user/search");
-    // -120 runs before -110 (profile headers), -100 and the fixed-window counters.
+    // -120 precedes restricted permissions (-110), beta (-100) and the fixed-window counters.
     let checked = if private && req.uri().query().is_some() { Err(Error::Missing) }
         else { consent(&chain.service, route, &mut req).await };
     let profile_headers = profiles && checked.is_ok();
+    let gated = checked.is_ok() && (restricted(route).is_some() || requires_beta(req.method(), route));
     let mut response = match checked {
         Err(e) => ApiError::from(e).into_response(),
         Ok(()) => dispatch(&chain, route, req, next).await.unwrap_or_else(IntoResponse::into_response),
     };
     let headers = response.headers_mut();
+    if gated { headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store")); }
     if private || profile_headers {
         headers.entry(header::CACHE_CONTROL).or_insert(HeaderValue::from_static("private, no-store"));
         headers.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
@@ -265,6 +327,25 @@ pub(crate) async fn intercept(State(chain): State<Security>, mut req: Request, n
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gates_use_exact_templates_and_do_not_publish_private_routes() {
+        assert_eq!(restricted("/v1/operator/relationships/{id}"), Some(Restricted::Permission(Permission::Relationship)));
+        assert_eq!(restricted("/v1/admin/bonds"), Some(Restricted::Permission(Permission::Archive)));
+        assert_eq!(restricted("/v1/achievements/catalog"), Some(Restricted::Login));
+        assert_eq!(restricted("/v1/operator/panel-extra"), None);
+        assert!(!requires_beta(&Method::GET, "/v1/operator/share/view/{code}"));
+        assert!(requires_beta(&Method::HEAD, "/v1/operator/share/view/{code}"));
+        assert!(requires_beta(&Method::GET, "/v1/operator/share/view/{code}/more"));
+        assert!(requires_beta(&Method::PATCH, "/user/open-api/tokens/{id}/scopes"));
+        assert!(!requires_beta(&Method::GET, "/v1/admin/beta"));
+        assert!(!requires_beta(&Method::OPTIONS, "/v1/accounts"));
+        assert!(!business_allowed("/v1/admin/bonds"));
+        assert!(business_allowed("/v1/admin/beta/capacity"));
+        assert_eq!(policy(&Method::GET, "/v1/beta/status", false), Access::Public);
+        assert_eq!(policy(&Method::POST, "/v1/beta/join", false), Access::Required);
+        assert_eq!(limit(&Method::GET, "/v1/beta/me"), Some((false, 600, 60)));
+    }
 
     #[test]
     fn protected_by_default_and_anonymous_is_distinct() {

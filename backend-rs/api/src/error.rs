@@ -22,6 +22,7 @@ pub enum ApiError {
     RateLimit { seconds: u64, message: String },
     IpLimit(u64),
     Consent(StatusCode, &'static str, &'static str),
+    Gate(StatusCode, &'static str, String),
     Unauthorized,
     Forbidden,
     InventoryDenied(bool),
@@ -82,6 +83,10 @@ impl IntoResponse for ApiError {
                 failure(429, message),
             ).into_response(),
             Self::Consent(status, code, message) => return (
+                status, [(header::CACHE_CONTROL, "no-store")],
+                Json(serde_json::json!({"error": {"code": code, "message": message}})),
+            ).into_response(),
+            Self::Gate(status, code, message) => return (
                 status, [(header::CACHE_CONTROL, "no-store")],
                 Json(serde_json::json!({"error": {"code": code, "message": message}})),
             ).into_response(),

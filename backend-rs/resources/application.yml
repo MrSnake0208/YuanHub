@@ -101,7 +101,7 @@ share:
   cache:
     default-expire: 60
   beta:
-    campaign-id: ${YUANHUB_BETA_CAMPAIGN_ID:example}
+    campaign-id: ${YUANHUB_BETA_CAMPAIGN_ID:yuanhub-beta-202609}
     local-test-mode: ${YUANHUB_BETA_LOCAL_TEST:false}
     capacity-hard-limit: ${YUANHUB_BETA_CAPACITY_HARD_LIMIT:100000}
   vcode:

@@ -7,3 +7,7 @@ pub mod auth;
 pub mod accounts;
 pub mod mail;
 mod evidence;
+pub mod admin;
+pub mod beta;
+mod cache;
+mod beta_rows;

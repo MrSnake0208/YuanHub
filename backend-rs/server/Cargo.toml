@@ -26,3 +26,4 @@ hmac.workspace = true
 lettre.workspace = true
 rand.workspace = true
 reqwest.workspace = true
+indexmap.workspace = true

@@ -1,6 +1,6 @@
 # YuanHub Rust 后端
 
-本目录独立使用 Rust 2024 workspace 和 Cargo.lock。Kotlin 仍是线上实现。当前包含系统入口、用户、文档和账号选择，状态及差异见 [迁移账本](MIGRATION.md)。尚不可用于部署。
+本目录独立使用 Rust 2024 workspace 和 Cargo.lock。Kotlin 仍是线上实现。当前包含系统入口、用户、文档、账号选择、管理权限和内测，状态及差异见 [迁移账本](MIGRATION.md)。尚不可用于部署。
 
 | crate | 职责 |
 |---|---|
@@ -17,7 +17,7 @@
 - 同名环境变量高于 YAML。支持点转下划线、连字符移除或转下划线、全大写，支持文件中整值的 `${变量:默认值}` 和嵌套默认值。SPRING_APPLICATION_JSON 作为更高优先级覆盖。后端与产品版本分别使用 YUANHUB_BACKEND_VERSION、YUANHUB_PRODUCT_VERSION。功能预设、发布凭据和文档摘要直接读取进程环境。
 - 主连接 SPRING_DATA_MONGODB_URI 在 dev 下须显式提供。SHARE_MONGO_HUB_URI 为空时复用主客户端并选 HubBackend，等于主 URI 时保留 URI 的库名，其他 URI 建独立池。未指定库名分别回退 MaaBackend、HubBackend。SPRING_DATA_REDIS_URL 优先，否则绑定 HOST、PORT、DATABASE、USERNAME、PASSWORD 同前缀键。Redis 连接按需建立。
 - HTTP 当前仅绑定 localhost，端口默认 8080。前端表单 30 KiB，multipart 总量 50 MiB、单文件 12 MiB、最多 50 个 part。业务媒体另有 10 MiB 配置。日志只记录方法、路由模板、耗时和状态。收到停机信号后默认最多等待 30 秒。
-- 配置模型覆盖本仓库 YAML 使用的键和常用覆盖方式。未实现 Spring 全部配置源、CLI、复杂占位表达式和宽松类型转换。示例地址、活动标识和凭据均为安全占位或留空。管理端口、通用自动索引、缓存、日志滚动、Springdoc 及未迁模块的配置目前只加载。无隔离适配器时运行入口拒绝 test 和 agent-test。
+- 配置模型覆盖本仓库 YAML 使用的键和常用覆盖方式。未实现 Spring 全部配置源、CLI、复杂占位表达式和宽松类型转换。示例地址和凭据均为安全占位或留空。管理端口、通用自动索引、日志滚动、Springdoc 及未迁模块的配置目前只加载。无隔离适配器时运行入口拒绝 test 和 agent-test。
 
 ## 身份与版本
 
@@ -30,6 +30,12 @@
 - 设置 YUANHUB_DOCUMENTS_SHA256 后，启动时读取工作目录下的 `shared/documents/<摘要>.json`。受控实例必须设置。摘要、包结构或当前生效版本无效时拒绝启动。非受控实例省略该变量可使用旧注册流程。
 - 启用后，先通过 /user/registration/start 和 /display 获取回执，发送验证码和提交注册时携带 confirmation。注册与选择写入要求主库支持事务。默认建立 maa_user 的用户名索引和邮箱唯一索引，关闭自动建索引时仍要求已有完整邮箱唯一索引。/user/info 和 /user/search 受 crossUserVisibility 限制。
 - share.vcode.expire 默认 600 秒。debug.email.no-send 为 true 时仍签发验证码，跳过外部投递。启用投递后 SHARE_EMAIL_PROVIDER 默认 smtp，按 share.mails 顺序轮询，复用 Kotlin 的两份邮件模板。tencent-ses 使用 SHARE_SES_REGION、SHARE_SES_SECRET_ID、SHARE_SES_SECRET_KEY、SHARE_SES_FROM_ADDRESS、SHARE_SES_FROM_NAME、SHARE_SES_REGISTER_TEMPLATE_ID 和 SHARE_SES_RESET_PASSWORD_TEMPLATE_ID。两个模板编号必须为不同正数。异步投递失败不切换供应商，不记录地址、验证码和上游正文。
+
+## 管理权限与内测
+
+- GET /v1/admin/access/me 查询本人权限。管理接口复用 application::admin::Authorization 的 require_permission。角色替换和审计共用 Hub 事务。share.perf.permission-cache-ttl-seconds 默认 60，share.perf.beta-cache-ttl-seconds 默认 30，非正值禁用相应缓存。
+- GET /v1/beta/status 公开，GET /v1/beta/me 需登录。报名与候补属于当前活动。YUANHUB_BETA_CAMPAIGN_ID 默认 yuanhub-beta-202609，YUANHUB_BETA_CAPACITY_HARD_LIMIT 默认 100000。YUANHUB_BETA_LOCAL_TEST 默认关闭，启用时活动标识必须以 yuanhub-beta-local 开头。
+- 通知尚未接入。授予资格或清理本地活动通知时事务失败并回滚，先前已提交的报名或配置仍然保留。就绪检查及每 30 秒维护的入口未启动，整体切换前继续由 Kotlin 独占调度。
 
 ## 验证边界
 

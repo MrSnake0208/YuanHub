@@ -3351,6 +3351,7 @@ dependencies = [
  "chrono",
  "hex",
  "hmac",
+ "indexmap",
  "lettre",
  "mongodb",
  "rand 0.9.5",
