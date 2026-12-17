@@ -58,14 +58,95 @@ DRAIN_PID_FILE="$STATE_DIR/drain.pid"
 DRAIN_LOG_FILE="$STATE_DIR/drain.log"
 NGINX_ACTIVE_FILE="$BACKEND_ROOT/nginx/active.conf"
 
+report_slot_memory() {
+  local low="$1" units service current unexpected legacy="${LEGACY_SERVICE%.service}.service"
+  local active_service="yuanhub-backend@$active_slot.service"
+  if [ "$active_slot" = legacy ]; then active_service="$legacy"; fi
+  if ! units="$("$SYSTEMCTL" list-units --state=active --plain --full --no-legend --no-pager \
+      'yuanhub-backend@*.service' "$legacy")"; then
+    echo "Warning: could not list active backend services" >&2
+    return 0
+  fi
+  while read -r service _; do
+    case "$service" in
+      yuanhub-backend@*.service|"$legacy") ;;
+      *) continue ;;
+    esac
+    unexpected=0
+    if [ "$service" != "$active_service" ] && [ "$service" != "yuanhub-backend@$target_slot.service" ]; then
+      unexpected=1
+      echo "Warning: unexpected active service $service (active=$active_slot target=$target_slot)" >&2
+    fi
+    current="$("$SYSTEMCTL" show -p MemoryCurrent --value "$service" 2>/dev/null || true)"
+    if [ "$low" = 1 ] || [ "$unexpected" = 1 ]; then
+      echo "Warning: $service MemoryCurrent=${current:-unknown}" >&2
+    else
+      echo "$service MemoryCurrent=${current:-unknown}"
+    fi
+  done <<< "$units"
+}
+
+check_memory_admission() {
+  local available low=0
+  available="$(awk '$1 == "MemAvailable:" && $2 ~ /^[0-9]+$/ && $3 == "kB" {print int($2 / 1024); exit}' \
+    /proc/meminfo 2>/dev/null || true)"
+  if [ -z "$available" ]; then
+    echo "Warning: cannot read MemAvailable from /proc/meminfo; skipping memory admission" >&2
+  elif [ -n "$MEM_ADMISSION_MIN_MB" ] && [ "$available" -lt "$MEM_ADMISSION_MIN_MB" ]; then
+    low=1
+    echo "Warning: MemAvailable=${available} MiB below MEM_ADMISSION_MIN_MB=${MEM_ADMISSION_MIN_MB} MiB" >&2
+  elif [ "$1" = start ]; then
+    echo "MemAvailable=${available} MiB MEM_ADMISSION_MIN_MB=${MEM_ADMISSION_MIN_MB:-unset}"
+  fi
+  if [ "$1" = start ] || [ "$low" = 1 ]; then
+    report_slot_memory "$low"
+  fi
+  if [ "$low" = 1 ] && [ "$MEM_ADMISSION_ENFORCE" = 1 ]; then
+    echo "Memory admission refused before starting $target_slot (MEM_ADMISSION_ENFORCE=1)" >&2
+    exit 1
+  fi
+}
+
+record_drain_result() {
+  local tmp
+  tmp="$(mktemp "$STATE_DIR/.drain-result.XXXXXXXX")" &&
+    printf '%s slot=%s result=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$2" > "$tmp" &&
+    mv -f "$tmp" "$STATE_DIR/drain-result" && return 0
+  echo "Warning: could not record drain result for $1: $2" >&2
+}
+
 stop_old_slot() {
-  local old_service
+  local old_service state result=stop-failed deadline attempt stop_ok=1
   case "$1" in
     blue|green) old_service="yuanhub-backend@$1.service" ;;
     legacy) old_service="$LEGACY_SERVICE" ;;
     *) return 1 ;;
   esac
-  sudo -n "$SYSTEMCTL" stop "$old_service" || echo "Warning: could not stop $old_service" >&2
+  sudo -n "$SYSTEMCTL" stop "$old_service" || stop_ok=0
+  # is-active exits nonzero for both terminated units and probes that failed.
+  deadline=$((SECONDS + 70))
+  for ((attempt=0; attempt<=35; attempt++)); do
+    state="$("$SYSTEMCTL" is-active "$old_service" || true)"
+    case "$state" in
+      failed)
+        if [ "$stop_ok" = 0 ]; then echo "Warning: stop command failed for $old_service" >&2; fi
+        echo "$old_service exited with state=failed; check the unit journal"
+        result=stopped
+        break ;;
+      inactive)
+        if [ "$stop_ok" = 1 ]; then result=stopped; fi
+        break ;;
+      active|activating|reloading|deactivating|refreshing)
+        if [ "$stop_ok" = 0 ]; then break; fi
+        if (( SECONDS >= deadline || attempt == 35 )); then result=still-active; break; fi
+        sleep 2 ;;
+      *) break ;;
+    esac
+  done
+  if [ "$result" != stopped ]; then
+    echo "Warning: could not stop $old_service: $result (state=${state:-unknown})" >&2
+  fi
+  record_drain_result "$1" "$result"
 }
 
 cleanup_old_releases() {
@@ -140,6 +221,23 @@ if [ "$DEPLOY_PHASE" != prepare ]; then
     '') active_slot=legacy ;;
     *) echo "Invalid active slot: $active_slot" >&2; exit 1 ;;
   esac
+  # Legacy already occupies 8080, so like blue it stages green on 8081.
+  if [ "$active_slot" = green ]; then target_slot=blue; else target_slot=green; fi
+
+  # The transfer scripts do not forward these settings. Never source backend.env.
+  MEM_ADMISSION_MIN_MB="${MEM_ADMISSION_MIN_MB-$(sed -n 's/^MEM_ADMISSION_MIN_MB=//p' "$BACKEND_ROOT/shared/backend.env" | tail -n 1)}"
+  MEM_ADMISSION_ENFORCE="${MEM_ADMISSION_ENFORCE-$(sed -n 's/^MEM_ADMISSION_ENFORCE=//p' "$BACKEND_ROOT/shared/backend.env" | tail -n 1)}"
+  if [[ ! "$MEM_ADMISSION_MIN_MB" =~ ^[0-9]{0,18}$ ]]; then
+    echo "Warning: invalid MEM_ADMISSION_MIN_MB; skipping memory admission" >&2
+    MEM_ADMISSION_MIN_MB=""
+  fi
+  # Fail early for a new version. Same-version retries and config recovery may
+  # finish without starting a JVM, including unsealing an already verified slot.
+  if [ "$MEM_ADMISSION_ENFORCE" = 1 ] && [ -n "$MEM_ADMISSION_MIN_MB" ] &&
+     [ "$DEPLOY_PHASE" = release ] &&
+     ! grep -Fxq "YUANHUB_BACKEND_VERSION=$RELEASE_VERSION" "$SLOTS_DIR/$active_slot.env" 2>/dev/null; then
+    check_memory_admission preflight
+  fi
 
   slot_port() {
     case "$1" in
@@ -254,16 +352,6 @@ meta = jar.with_name("deploy-meta.json")
 if actual != sys.argv[2] or (meta.exists() and json.loads(meta.read_bytes()).get("jarSha256", actual) != actual):
     sys.exit("Active jar, release metadata and CI artifact must match")
 PY
-  fi
-
-  if [ "$active_slot" = "blue" ]; then
-    target_slot=green
-  else
-    target_slot=blue
-    if [ "$active_slot" = "legacy" ]; then
-      # The legacy service already occupies 8080; first migration always stages Green on 8081.
-      target_slot=green
-    fi
   fi
 
   target_port="$(slot_port "$target_slot")"
@@ -406,6 +494,33 @@ if [ "$DEPLOY_PHASE" = prepare ]; then
   exit 0
 fi
 
+if [ "$active_slot" = "legacy" ]; then
+  legacy_capture_dir="$BACKEND_ROOT/data/star-captures"
+  configured_capture_dir="$(sed -n 's/^SHARE_STAR_CAPTURE_DIR=//p' "$BACKEND_ROOT/shared/backend.env" | tail -n 1)"
+  if [ -n "$configured_capture_dir" ]; then
+    legacy_capture_dir="$configured_capture_dir"
+    legacy_capture_dir="${legacy_capture_dir#\"}"
+    legacy_capture_dir="${legacy_capture_dir%\"}"
+  fi
+
+  if [ -d "$legacy_capture_dir" ]; then
+    echo "First blue/green migration: waiting for legacy in-memory star captures to finish before cutover."
+    legacy_capture_deadline=$(( $(date +%s) + LEGACY_CAPTURE_DRAIN_SECONDS ))
+    while find "$legacy_capture_dir" -mindepth 1 -maxdepth 1 -type d -name 'capture-*' -print -quit | grep -q .; do
+      if [ "$(date +%s)" -ge "$legacy_capture_deadline" ]; then
+        echo "Legacy star-capture drain timed out after ${LEGACY_CAPTURE_DRAIN_SECONDS}s; keeping legacy online." >&2
+        echo "Retry the release after pending captures are consumed/expired, or inspect: $legacy_capture_dir" >&2
+        exit 1
+      fi
+      sleep 10
+    done
+    echo "Legacy star-capture directory is clear; first cutover can proceed without dropping pre-Redis pending captures."
+  fi
+fi
+
+# Re-sample after preparing the artifact, before disturbing a previous drain or either slot.
+check_memory_admission start
+
 # Serialize cancellation with the delayed stop, so it cannot outlive the next slot start.
 (
   flock -x 9
@@ -453,30 +568,6 @@ if [ -n "$expected_config" ]; then
   mv -f "$snapshot_tmp" "$SLOTS_DIR/$target_slot.features.env"
 fi
 mv -f "$slot_env_tmp" "$SLOTS_DIR/$target_slot.env"
-
-if [ "$active_slot" = "legacy" ]; then
-  legacy_capture_dir="$BACKEND_ROOT/data/star-captures"
-  configured_capture_dir="$(sed -n 's/^SHARE_STAR_CAPTURE_DIR=//p' "$BACKEND_ROOT/shared/backend.env" | tail -n 1)"
-  if [ -n "$configured_capture_dir" ]; then
-    legacy_capture_dir="$configured_capture_dir"
-    legacy_capture_dir="${legacy_capture_dir#\"}"
-    legacy_capture_dir="${legacy_capture_dir%\"}"
-  fi
-
-  if [ -d "$legacy_capture_dir" ]; then
-    echo "First blue/green migration: waiting for legacy in-memory star captures to finish before cutover."
-    legacy_capture_deadline=$(( $(date +%s) + LEGACY_CAPTURE_DRAIN_SECONDS ))
-    while find "$legacy_capture_dir" -mindepth 1 -maxdepth 1 -type d -name 'capture-*' -print -quit | grep -q .; do
-      if [ "$(date +%s)" -ge "$legacy_capture_deadline" ]; then
-        echo "Legacy star-capture drain timed out after ${LEGACY_CAPTURE_DRAIN_SECONDS}s; keeping legacy online." >&2
-        echo "Retry the release after pending captures are consumed/expired, or inspect: $legacy_capture_dir" >&2
-        exit 1
-      fi
-      sleep 10
-    done
-    echo "Legacy star-capture directory is clear; first cutover can proceed without dropping pre-Redis pending captures."
-  fi
-fi
 
 target_service="yuanhub-backend@$target_slot.service"
 echo "Starting $target_service"
@@ -609,6 +700,7 @@ if [ "$public_ready" -ne 1 ] || ! commit_cutover; then
     state_tmp="$(mktemp "$STATE_DIR/.active-slot.XXXXXXXX")"
     printf '%s\n' "$target_slot" > "$state_tmp"
     mv -f "$state_tmp" "$ACTIVE_SLOT_FILE"
+    record_drain_result "$active_slot" rollback-failed
     echo "CRITICAL: rollback reload failed; target slot was left running. Manual Nginx intervention is required." >&2
   fi
   exit 1
@@ -629,10 +721,11 @@ else
 fi
 
 echo "Traffic is now on $target_slot. Draining old slot for ${DRAIN_SECONDS}s."
+record_drain_result "$active_slot" draining
 if [ "$DRAIN_SECONDS" -eq 0 ]; then
   stop_old_slot "$active_slot" >> "$DRAIN_LOG_FILE" 2>&1
 else
-  export -f stop_old_slot
+  export -f stop_old_slot record_drain_result
   nohup setsid bash -c '
     set -euo pipefail
     DRAIN_SECONDS=$1 active_slot=$2 target_slot=$3 STATE_DIR=$4
@@ -646,6 +739,7 @@ else
       if [ "$current_slot" = "$target_slot" ]; then
         stop_old_slot "$active_slot"
       else
+        record_drain_result "$active_slot" abandoned
         echo "Drain abandoned: active slot changed from $target_slot to $current_slot"
       fi
       rm -f "$DRAIN_PID_FILE"

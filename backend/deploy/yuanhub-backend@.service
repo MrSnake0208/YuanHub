@@ -10,11 +10,13 @@ User=__RUN_USER__
 Group=__RUN_USER__
 WorkingDirectory=__BACKEND_PATH__
 Environment=YUANHUB_JAVA_MAX_RAM_PERCENTAGE=25
+Environment="YUANHUB_JAVA_OPTS=-Xms64m -Xmx768m -XX:G1PeriodicGCInterval=120000 -XX:MinHeapFreeRatio=20 -XX:MaxHeapFreeRatio=40"
+Environment=MALLOC_ARENA_MAX=2
 EnvironmentFile=__BACKEND_PATH__/shared/backend.env
 EnvironmentFile=__BACKEND_PATH__/slots/%i.env
 EnvironmentFile=-__BACKEND_PATH__/slots/%i.features.env
 ExecStartPre=/usr/bin/python3 -I __BACKEND_PATH__/shared/bin/feature-guard.py start __BACKEND_PATH__ %i
-ExecStart=/usr/bin/java -XX:MaxRAMPercentage=${YUANHUB_JAVA_MAX_RAM_PERCENTAGE} -Dfile.encoding=UTF-8 -jar ${YUANHUB_JAR}
+ExecStart=/usr/bin/java -XX:MaxRAMPercentage=${YUANHUB_JAVA_MAX_RAM_PERCENTAGE} $YUANHUB_JAVA_OPTS -Dfile.encoding=UTF-8 -jar ${YUANHUB_JAR}
 SuccessExitStatus=143
 Restart=on-failure
 RestartSec=5

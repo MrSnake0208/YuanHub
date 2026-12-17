@@ -1,3 +1,4 @@
+# 仅历史遗留，新机器不要安装，其 75% 堆比例不适用于同机蓝绿。
 # YuanHub Backend systemd 单元（参考模板）
 #
 # 首次部署时按实际服务器替换以下占位符，然后安装到 /etc/systemd/system/：
