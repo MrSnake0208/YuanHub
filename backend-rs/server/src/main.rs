@@ -92,10 +92,11 @@ async fn main() -> Result<(), &'static str> {
     let notifications = Arc::new(notification::Service { store: store.clone(), events });
     let beta = Arc::new(beta::Service::new(Arc::new(Authorization::new(admin.clone())), Arc::new(beta_store)));
     let hub = Arc::new(yuanhub_server::account::Hub::new(&stores.hub, auto).await?);
+    let panels = Arc::new(yuanhub_server::catalogs::Panels::new(stores.hub.clone()));
     let accounts = Arc::new(yuanhub_application::account::Service {
         store: hub.clone(), today: hub, users: service.clone(), beta: beta.clone(), system: app.clone(),
         events: Arc::default(), cascade: Arc::new(yuanhub_server::account::PendingCascade),
-        projection: Arc::new(yuanhub_server::sharing::PendingProjection),
+        projection: panels.clone(),
         versions: yuanhub_application::account::Versions::new(config.get("share.jwt.secret"),
             [config.get("share.info.public-base-url").into(), config.get("share.info.domain").into()],
             app.features.release.full_revision.clone()),
@@ -119,7 +120,9 @@ async fn main() -> Result<(), &'static str> {
         &stores, beta.authorization.clone(), reports.clone(), auto, config.parse("share.media.max-size")?).await?);
     let catalogs = Arc::new(yuanhub_server::catalogs::Catalogs::new(
             stores.hub.clone(), auto, config.parse("share.ledger.max-plans-per-user")?,
-            config.parse("share.perf.catalog-cache-ttl-seconds")?, &config, accounts.clone(),
+            config.parse("share.perf.catalog-cache-ttl-seconds")?, &config, yuanhub_server::catalogs::PanelServices {
+                panels, media:media.clone(),directory:reports.directory.clone(),max_size:config.parse("share.media.max-size")?,
+            }, accounts.clone(),
         ).await?);
     let content = yuanhub_api::Content {
         inventory: catalogs.clone(),
@@ -127,7 +130,7 @@ async fn main() -> Result<(), &'static str> {
         demo: options.local_ready.then(|| Arc::new(yuanhub_server::demo::Demos(stores.maa.clone())) as Arc<dyn yuanhub_application::demo::Store>),
         stronghold: catalogs.clone(),
         yearreview: catalogs.clone(),
-        statistics: Arc::new(yuanhub_server::catalogs::yearreview::PendingStatistics),
+        statistics: catalogs.clone(),
         diagnostics: Arc::new(yuanhub_application::diagnostics::Service {
             tokens: diagnostic_store.clone(), intake: diagnostic_store.clone(), center: diagnostic_store,
             jpeg: Arc::new(yuanhub_server::media::Jpeg), beta: beta.clone(), consent: service.clone(), integration,

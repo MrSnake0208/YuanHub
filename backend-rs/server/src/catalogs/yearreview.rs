@@ -5,14 +5,48 @@ use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use yuanhub_application::yearreview::*;
 
-pub struct PendingStatistics;
 #[async_trait::async_trait]
-impl Statistics for PendingStatistics {
-    async fn operators(&self, _: &Scope<'_>) -> Read<Value> {
-        Err(Unavailable)
+impl Statistics for Catalogs {
+    async fn operators(&self, s: &Scope<'_>) -> Read<Value> {
+        self.annual_operators(s.user, s.id, s.game)
+            .await
+            .map_err(unavailable)
     }
-    async fn hearts(&self, _: &Scope<'_>) -> Read<Value> {
-        Err(Unavailable)
+    async fn hearts(&self, s: &Scope<'_>) -> Read<Value> {
+        use yuanhub_application::inventory::{Command, Op};
+        let request = Command {
+            op: Op::ByDay,
+            user: s.user.into(),
+            id: String::new(),
+            entry: String::new(),
+            items: vec![],
+            body: Value::Null,
+            file: None,
+            query: HashMap::from([
+                ("entity_type".into(), "agent".into()),
+                ("from_date".into(), s.period.from.to_string()),
+                (
+                    "to_date".into(),
+                    s.period.through.succ_opt().ok_or(Unavailable)?.to_string(),
+                ),
+                ("timezone".into(), "Asia/Shanghai".into()),
+            ]),
+        };
+        let result = self.acquired(&request, s.id).await.map_err(unavailable)?;
+        let mut top = vec![];
+        for (id, item) in result["items"].as_object().ok_or(Unavailable)? {
+            top.push((id, safe(item["acquired"].as_i64().ok_or(Unavailable)?)?));
+        }
+        top.sort_by(|(a, n), (b, m)| {
+            m.cmp(n)
+                .then_with(|| a.encode_utf16().cmp(b.encode_utf16()))
+        });
+        Ok(Value::Array(
+            top.into_iter()
+                .take(3)
+                .map(|(id, n)| json!({"operator_id":id,"count":n}))
+                .collect(),
+        ))
     }
     async fn draws(&self, _: &Scope<'_>) -> Read<(Value, Value)> {
         Err(Unavailable)

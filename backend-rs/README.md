@@ -61,7 +61,7 @@
 
 - /v1/accounts 使用登录主体和 Beta 权限。支持列表、创建、改名、面板和记账偏好、今日统计。切换游戏先 POST game-check，再携带返回的版本作为 If-Match 请求 PATCH game。有分享时先撤销，再重新预判。整账号删除尚无完整级联，通过前置检查后固定返回 503，不执行写入。
 - GET /v1/accounts/{accountId}/events 只订阅本人当前档案，每 15 秒心跳，无历史重放。每人每档案 8 条连接，进程总计 4096 条，每个档案缓冲 64 帧，超限返回 429，落后时断开。
-- /v1/accounts/share/v2 使用 account_id 和带双引号的 If-Match。/user/share-revocation 下的 verify、prepare、confirm、receipt 可在选择受限或 Beta 关闭时凭当前会话撤销。公开视图和标签投影暂不可用。签名绑定 share.info.public-base-url、share.info.domain、签名配置和功能版本，整体替换前须与原站核对。
+- /v1/accounts/share/v2 使用 account_id 和带双引号的 If-Match。/user/share-revocation 下的 verify、prepare、confirm、receipt 可在选择受限或 Beta 关闭时凭当前会话撤销。密探公开视图和标签投影已接，星石公开视图待迁。签名绑定 share.info.public-base-url、share.info.domain、签名配置和功能版本，整体替换前须与原站核对。
 - prod、受控实例或存在 YUANHUB_JAR 时，复用工作目录 shared/state 下的 share-content-epoch、share-content.sha256 和 share-content.lock。共享锁采用 POSIX 记录锁。状态失效、封锁或模式不符时禁止扩权。启动时建同游戏名称唯一索引，保留旧索引待单独核验。首次保存重验记录时建过期和会话绑定索引。
 
 ## 验证边界
@@ -79,7 +79,7 @@
 
 - 登录后向 POST /v1/media/upload 提交 multipart 的 file，业务上限由 share.media.max-size 控制。普通上传受 publicMediaUpload 开关限制，更新日志编辑者可用。feedback=true 强制私有，purpose=help 优先，需帮助编辑权，只收图片，articleId 可省略。仅公开图片返回完整 URL。
 - SHARE_MEDIA_DIR、SHARE_AVATAR_DIR、SHARE_XINZHI_DIR 和 SHARE_PORTRAIT_DIR 分别映射 /media、/avatar、/xinzhi 和 /portraits。SHARE_PRIVATE_MEDIA_DIR 必须独立于上述所有目录。切换前须挂载原持久卷，默认相对目录随工作目录改变。临时文件和正式文件在同一卷，要求支持硬链接。
-- COS 默认关闭。启用时配置 SHARE_COS_ENABLED 及同前缀 REGION、BUCKET、SECRET_ID、SECRET_KEY。ENDPOINT 可省略，PUT_URL_TTL_SECONDS、GET_URL_TTL_SECONDS 默认 600、300。CONTRIBUTION_DIRECT_UPLOAD 默认开启，仅在 COS 启用时有效。具体权限和生命周期见 [私有图片配置](../backend/docs/cos-private-images.md)。普通上传不写 COS。已接诊断直传和授权下载。共建仅接私有截图读取和签名地址查询。
+- COS 默认关闭。启用时配置 SHARE_COS_ENABLED 及同前缀 REGION、BUCKET、SECRET_ID、SECRET_KEY。ENDPOINT 可省略，PUT_URL_TTL_SECONDS、GET_URL_TTL_SECONDS 默认 600、300。CONTRIBUTION_DIRECT_UPLOAD 默认开启，仅在 COS 启用时有效。具体权限和生命周期见 [私有图片配置](../backend/docs/cos-private-images.md)。普通上传不写 COS。已接诊断直传和授权下载。共建支持本地私图和 COS 直传，沿用图片不会延长原图保留期。过期直传清理未挂定时任务。
 - GET /v1/help/articles、/v1/help/articles/{id}、/v1/help/pages/{pageKey} 和 /v1/help/search?q= 仅返回未删除的公开版本。/v1/admin/help 下文章、历史、分类和选项都要求 help_center:write。修改文章传 expected_version，历史恢复只更新草稿。发布前检查 Markdown 图片网址、代码块和原始 HTML。
 - 诊断清理未注册调度。feedback_retention 是独立离线程序，仅供整体切换后单独授权使用。默认或 inspect 输出计数，apply 只处理指定动作和单个对象。必须显式指定 RETENTION_HUB_MONGO_URI、RETENTION_EXPECTED_DATABASE 和两个媒体绝对目录。写入额外核对 RETENTION_OBJECT_ID 及 RETENTION_CONFIRM 与库、动作和对象的一致性。HTTP 服务不执行该程序。
 
@@ -100,7 +100,7 @@
 ### 据点、年度回顾和本地示例
 
 - 本人可通过 GET、PUT /v1/stronghold?account_id=… 读取和按修订号替换据点记录。提交后发送 stronghold 事件。新增删除步骤尚未启用整账号删除，仍返回 503。
-- GET /v1/year-review?account_id=…&year=… 只对通过内测检查的超级管理员开放，仅查询本人账号。按上海自然年统计，当前支持旅程、记录志、白金币与盘点余额。密探、心纸、出金和抽数分区返回 unavailable。
+- GET /v1/year-review?account_id=…&year=… 只对通过内测检查的超级管理员开放，仅查询本人账号。按上海自然年统计，当前支持旅程、记录志、密探、白金币、盘点余额与心纸。出金和抽数分区返回 unavailable。
 - 仅 local 且非 prod 注册匿名 GET、POST /demo 和 GET /demo/{id}，读写 MaaBackend.demo。示例创建和据点提交的 JSON 上限为 1 MiB。详见[迁移账本](MIGRATION.md)第十三轮。
 
 ## 站内库存
@@ -124,7 +124,13 @@
 - GET /v1/operator/growth-targets 和 /heart-targets 按 account_id 读取本人养成目标和心纸目标。各自追加 /{operatorId} 后可 PUT 或 DELETE，写入带 expected_revision，删除通过查询参数传版本。养成目标支持部分修改和 targets=null 整组清除。心纸目标单独保存化极阶段及觉醒。
 - /v1/operator/upgrades 与 /v1/operator/resets 都先 POST /preview，再 POST /execute，执行时带 Idempotency-Key 和原 preview_token。两类预览各最多 4096 条，分别有效 60 秒和 300 秒，进程重启后失效。升级由服务端计算道具和心纸，五铢钱只展示，SP 化极返回 422。重置须核对游戏内返还并传 confirmed_game_preview=true。
 - 两类操作均可 POST /{id}/undo-preview 后 POST /{id}/undo。升级撤销传 account_id，重置撤销还需 game 和撤销预览返回的 preview_token。GET /v1/operator/resets 以 account_id、game、operator_id 和可选 cursor 查历史。库存和成长同事务写入。响应丢失时保留原请求与操作编号重试。
-- 需要星石联写的导入和删除重放返回 503，当前事务不提交。V3–V5 先前已提交的记录保留。账号删除仍返回 503。开放扫描写入、工具领取和回写、面板计算、共建写入和分享投影尚未开放。详见[迁移账本](MIGRATION.md)第十六至十九轮。
+- 需要星石联写的导入和删除重放返回 503，当前事务不提交。V3–V5 先前已提交的记录保留。账号删除仍返回 503。开放扫描写入、工具领取和回写尚未开放。详见[迁移账本](MIGRATION.md)第十六至二十轮。
+
+## 密探面板、共建和分享
+
+- POST /v1/operator/panel/{preview,current,garrison-options} 使用所属游戏的站务整理的成长数据。支持空槽和全橙星石。缺规则、资料不完整或穿戴代次失配时查看 status、reason、missing_fields。镇守按目标返回候选，保留前端的角色去重和条件匹配。
+- /v1/operator/panel-contribution 支持征集窗口、投稿、撤回、复用截图及站务审核。管理操作需 panel_contribution:manage。审核参考值不使用估算结果。
+- /v1/operator/share 旧接口只读、复用或关闭。启用和换码走账号分享设置。推荐 POST /v1/operator/share/view，正文仅含 code。匿名查看不提供自动计算值，标签须由本人预览确认。
 
 ## 密探训练计划与执行
 

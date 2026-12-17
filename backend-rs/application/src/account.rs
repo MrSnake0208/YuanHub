@@ -44,6 +44,11 @@ pub trait Work: Send {
     async fn check_archives(&mut self, row: &Account) -> Result<()>;
     async fn check_connections(&mut self, row: &Account) -> Result<()>;
     async fn update(&mut self, row: &Account, next: &Account) -> Result<()>;
+    /// After token revocation, before deleting the sub-account, in the same transaction.
+    async fn retire_for_deletion(&mut self, row:&Account)->Result<()> {
+        if row.grant.exists() { self.share(row,&row.grant.revoked()?).await?; }
+        Ok(())
+    }
     async fn share(&mut self, row: &Account, grant: &Grant) -> Result<Account>;
     async fn complete(&mut self, id: &str, owner: &str, confirmation: &str, target: &Target) -> Result<()>;
     async fn commit(self: Box<Self>) -> Result<()>;

@@ -90,8 +90,43 @@ pub struct Command {
     pub body: Value,
     pub file: Option<Vec<u8>>,
 }
+pub struct Screenshot {
+    pub name: String,
+    pub mime: String,
+    pub bytes: Vec<u8>,
+}
+pub struct Contribution {
+    pub action: contribution::Action,
+    pub user: String,
+    pub manager: bool,
+    pub id: String,
+    pub page: i32,
+    pub body: Value,
+    pub files: Vec<Screenshot>,
+}
+pub async fn contribute(
+    store: &dyn Store,
+    auth: &Authorization,
+    mut c: Contribution,
+) -> Result<Value> {
+    if c.user.is_empty() {
+        return Err(err(401, "unauthorized", "请先登录"));
+    }
+    if c.action.management() || c.action == contribution::Action::Overview {
+        c.manager = auth
+            .has_permission(&c.user, Permission::Contribution)
+            .await
+            .map_err(|_| storage())?;
+        if c.action.management() && !c.manager {
+            return Err(err(403, "forbidden", "没有面板共建站务权限"));
+        }
+    }
+    store.contribute(c).await
+}
 #[async_trait::async_trait]
 pub trait Store: Send + Sync {
+    async fn panel(&self, user: &str, request: panel::Request) -> Result<Value>;
+    async fn contribute(&self, c: Contribution) -> Result<Value>;
     async fn training(&self, c: Training) -> Result<Value>;
     async fn execute(&self, c: Command) -> Result<Value>;
     async fn preview(&self, file: Vec<u8>) -> Result<Vec<u8>>;
@@ -120,7 +155,7 @@ pub trait LinkedWrites: Send + Sync {
     async fn prune_star(&self, user: &str, account: &str, tx: &mut Self::Tx) -> Result<()>;
     async fn upgrade(&self, c: &Command, tx: &mut Self::Tx) -> Result<GrowthResult>;
     async fn reset(&self, c: &Command, tx: &mut Self::Tx) -> Result<GrowthResult>;
-    async fn panel(&self, c: &Command, tx: &mut Self::Tx) -> Result<Value>;
+    async fn battle_panel(&self, c: &Command, tx: &mut Self::Tx) -> Result<Value>;
 }
 pub async fn authorize(auth: &Authorization, c: &Command) -> Result<()> {
     if c.op != Op::Public && c.user.is_empty() {

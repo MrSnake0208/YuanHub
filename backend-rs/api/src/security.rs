@@ -145,7 +145,15 @@ pub(crate) async fn filter(State(chain): State<Security>, mut req: Request, next
 
 // The consent exemption does not grant access through the remaining feature and beta gates.
 fn business_allowed(route: &str) -> bool {
-    if matches!(route, "/v1/operator/catalog" | "/v1/operator/current" | "/v1/operator/current/{operatorId}"
+    if matches!(route,
+        "/v1/operator/share" | "/v1/operator/share/regenerate" | "/v1/operator/share/view" | "/v1/operator/share/view/{shareCode}"
+        | "/v1/operator/panel/preview" | "/v1/operator/panel/current" | "/v1/operator/panel/garrison-options"
+        | "/v1/operator/panel-contribution" | "/v1/operator/panel-contribution/window" | "/v1/operator/panel-contribution/submissions"
+        | "/v1/operator/panel-contribution/submissions/uploads" | "/v1/operator/panel-contribution/submissions/direct"
+        | "/v1/operator/panel-contribution/submissions/{id}/withdraw" | "/v1/operator/panel-contribution/admin/reviews"
+        | "/v1/operator/panel-contribution/admin/reviews/{id}" | "/v1/operator/panel-contribution/reviews/{id}/reference"
+        | "/v1/operator/panel-contribution/admin/config" | "/v1/operator/panel-contribution/admin/progress"
+        | "/v1/operator/catalog" | "/v1/operator/current" | "/v1/operator/current/{operatorId}"
         | "/v1/operator/import" | "/v1/operator/import/preview" | "/v1/operator/scan-reviews"
         | "/v1/operator/records" | "/v1/operator/records/{recordId}" | "/v1/operator/export"
         | "/v1/operator/growth-targets"
@@ -269,6 +277,12 @@ fn essential(method: &Method, route: &str) -> bool {
 
 fn limit(method: &Method, route: &str) -> Option<(bool, i64, u64)> {
     match (method.as_str(), route) {
+        ("GET" | "HEAD", "/v1/operator/share/view/{shareCode}") | ("POST", "/v1/operator/share/view") => Some((true,30,60)),
+        ("POST","/v1/operator/panel/preview")=>Some((false,60,60)),
+        ("POST","/v1/operator/panel/current")=>Some((false,20,60)),
+        ("POST","/v1/operator/panel/garrison-options")=>Some((false,10,60)),
+        ("POST","/v1/operator/panel-contribution/submissions" | "/v1/operator/panel-contribution/submissions/uploads"
+            | "/v1/operator/panel-contribution/submissions/direct" | "/v1/operator/panel-contribution/submissions/{id}/withdraw")=>Some((false,5,60)),
         ("DELETE", "/v1/inventory/records/{recordId}") | ("POST", "/v1/inventory/records/{recordId}/restore")
         | ("PATCH" | "DELETE", "/v1/inventory/records/{recordId}/entries/{entryId}") => Some((false, 100, 60)),
         ("POST", "/hub/ledger/plan") | ("PUT" | "DELETE", "/hub/ledger/plan/{id}") | ("PUT", "/hub/ledger/purchases") => Some((false, 100, 60)),
@@ -359,7 +373,7 @@ fn requires_beta(method: &Method, route: &str) -> bool {
 async fn dispatch(chain: &Security, route: &str, req: Request, next: Next) -> Result<Response, ApiError> {
     let principal = req.extensions().get::<Authenticated>();
     if !business_allowed(route) { return Err(denied(req.uri().path(), principal.is_some())); }
-    if matches!(route, "/v1/accounts/share" | "/v1/accounts/share/regenerate")
+    if matches!(route, "/v1/accounts/share" | "/v1/accounts/share/regenerate" | "/v1/operator/share" | "/v1/operator/share/regenerate")
         && matches!(req.method().as_str(), "PUT" | "PATCH" | "POST" | "DELETE")
         && req.headers().contains_key(header::IF_MATCH)
     {
@@ -382,9 +396,11 @@ async fn dispatch(chain: &Security, route: &str, req: Request, next: Next) -> Re
             Some(p) => format!("user:{}", p.user_id()),
             None => format!("ip:{}", client_address(&req, &chain.proxies).ok_or(ApiError::Internal { share: false })?),
         };
-        let key = format!("access-limit:{identity}:{}:{}", req.method(), req.uri().path());
+        let public_share = subtree(route, "/v1/operator/share/view");
+        let key = if public_share { format!("access-limit:{identity}:share-view:operator") }
+            else { format!("access-limit:{identity}:{}:{}", req.method(), req.uri().path()) };
         if let Err(e) = chain.service.auth.limit(&key, times, seconds).await {
-            if route.starts_with("/user/share-revocation/") && e == Failure::Storage {
+            if (public_share || route.starts_with("/user/share-revocation/")) && e == Failure::Storage {
                 return Ok((StatusCode::SERVICE_UNAVAILABLE, axum::Json(crate::wire::ApiResult::fail(
                     503, Some("服务暂时不可用，请稍后重试".into())))).into_response());
             }
@@ -416,7 +432,7 @@ pub(crate) async fn intercept(State(chain): State<Security>, mut req: Request, n
     let private = form || matches!(route, "/user/register" | "/user/sendRegistrationToken");
     let profiles = matches!(route, "/user/info" | "/user/search"
         | "/v1/accounts/{accountId}/game" | "/v1/accounts/{accountId}/game-check")
-        || subtree(route, "/v1/accounts/share") || subtree(route, "/user/share-revocation")
+        || subtree(route, "/v1/accounts/share") || subtree(route, "/v1/operator/share") || subtree(route, "/user/share-revocation")
         || subtree(route, "/hub/post");
     // -120 precedes restricted permissions (-110), beta (-100) and the fixed-window counters.
     let checked = if private && req.uri().query().is_some() { Err(Error::Missing) }

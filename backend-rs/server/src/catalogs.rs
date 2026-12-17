@@ -11,6 +11,13 @@ use yuanhub_application::catalogs::{Op::*, *};
 mod stronghold;
 mod inventory;
 mod operator;
+pub use operator::panels::Panels;
+pub struct PanelServices {
+    pub panels: std::sync::Arc<Panels>,
+    pub media: std::sync::Arc<crate::media::Storage>,
+    pub directory: std::sync::Arc<crate::report::Directory>,
+    pub max_size: usize,
+}
 pub mod yearreview;
 const STRONGHOLD: &str = "stronghold_record";
 mod archives;
@@ -39,6 +46,7 @@ const SETTINGS: &str = "hub_ledger_settings";
 const CODE: &str = "redeem_codes";
 const RECORD: &str = "redeem_code_records";
 pub struct Catalogs {
+    contributions: PanelServices,
     operators: operator::State,
     items: inventory::Items,
     accounts: std::sync::Arc<yuanhub_application::account::Service>,
@@ -76,10 +84,12 @@ impl Catalogs {
         max: i64,
         ttl: i64,
         config: &crate::config::Properties,
+        contributions: PanelServices,
         accounts: std::sync::Arc<yuanhub_application::account::Service>,
     ) -> std::result::Result<Self, &'static str> {
         let store = Self {
             operators: operator::State::new(config, ttl)?,
+            contributions,
             items: inventory::Items::new(ttl),
             accounts,
             db,

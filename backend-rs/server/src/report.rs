@@ -42,7 +42,7 @@ impl Directory {
         if auto { indexes(&admin).await.map_err(|_|"cannot initialize feedback indexes")?; }
         Ok(Self { admin, users:maa.collection("maa_user") })
     }
-    async fn names(&self,ids: Names) -> Result<Users> {
+    pub(crate) async fn names(&self,ids: Names) -> Result<Users> {
         let mut users=Users::new();
         if ids.is_empty() { return Ok(users); }
         let mut cursor=self.users.find(doc!{"_id":{"$in":ids.iter().map(|v|user_id(v)).collect::<Vec<_>>()}})

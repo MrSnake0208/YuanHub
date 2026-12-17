@@ -31,7 +31,7 @@ impl DiagnosticImage for Jpeg {
     }
 }
 fn limit(log: bool) -> i64 { if log {4*1024*1024} else {524288} }
-fn contribution(a: &Asset) -> bool {
+pub(super) fn contribution(a: &Asset) -> bool {
     let ext = match a.mime.as_str() { "image/jpeg"=>"jpg","image/png"=>"png","image/webp"=>"webp",_=>return false };
     a.backend.as_deref()==Some("cos") && a.private && a.contribution_key.is_some() && a.diagnostic.is_none()
         && !a.feedback && a.ticket.is_none() && a.deleted.is_none() && a.kind()=="IMAGE"
@@ -91,7 +91,7 @@ impl Storage {
     }
     pub async fn contribution_prefix(&self,a: &Asset,owner: &str) -> Result<Vec<u8>> {
         if !contribution(a) || a.owner!=owner || a.status!="pending" { return Err(missing()); }
-        self.cos()?.read(&a.path,8192,true).await
+        self.cos()?.read(&a.path,16.min(a.size as usize),true).await
     }
     pub async fn confirm_diagnostic(&self,a: &Asset) -> Result<&'static str> {
         if !a.diagnostic_path() || a.backend.is_none() || a.status!="pending" || a.deleted.is_some()

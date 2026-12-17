@@ -6,18 +6,8 @@ use mongodb::{
     options::{IndexOptions, ReturnDocument},
 };
 use serde::Deserialize;
-use serde_json::Value;
 use std::time::Duration;
 use yuanhub_application::{account::*, sharing::*};
-
-pub struct PendingProjection;
-
-#[async_trait]
-impl Projection for PendingProjection {
-    async fn tags(&self, _: &Account, _: Option<&Value>) -> Result<Option<Tags>> { Err(UNAVAILABLE) }
-    async fn operator(&self, _: &Account, _: bool, _: &[String]) -> Result<Value> { Err(UNAVAILABLE) }
-    async fn star(&self, _: &Account, _: &[String]) -> Result<Value> { Err(UNAVAILABLE) }
-}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]

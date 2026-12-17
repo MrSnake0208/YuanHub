@@ -1,5 +1,6 @@
 pub(crate) mod rows;
 mod cos;
+mod contribution;
 mod diagnostic;
 mod feedback;
 mod retention;

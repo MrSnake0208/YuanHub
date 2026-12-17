@@ -12,6 +12,10 @@ type App = Arc<Service>;
 
 pub fn routes() -> Router<App> {
     Router::new()
+        .route("/v1/operator/share",get(operator).put(operator).delete(operator))
+        .route("/v1/operator/share/regenerate",post(operator))
+        .route("/v1/operator/share/view/{shareCode}",get(public_view))
+        .route("/v1/operator/share/view",post(public_view))
         .route("/v1/accounts/share", get(manage).patch(manage).delete(manage))
         .route("/v1/accounts/share/regenerate", post(manage))
         .route("/v1/accounts/share/v2", get(manage).patch(manage).delete(manage))
@@ -49,6 +53,38 @@ async fn strict<T: DeserializeOwned>(req: Request, limit: usize, error: Error) -
     let bytes = to_bytes(req.into_body(), limit).await.map_err(|_| error)?;
     if !bytes.trim_ascii_start().starts_with(b"{") { return Err(error); }
     serde_json::from_slice(&bytes).map_err(|_| error)
+}
+
+async fn operator(State(app):State<App>,p:Authenticated,req:Request)->Response{
+    let id=match crate::strict::parameter(&req,"account_id"){Ok(id)=>id,Err(e)=>return e.into_response()};
+    app.legacy_operator(p.principal(),&id,req.method().as_str()).await.map_or_else(failure,success)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PublicCode{code:String}
+
+async fn public_view(State(app):State<App>,axum::extract::Path(path):axum::extract::Path<std::collections::HashMap<String,String>>,p:Option<Authenticated>,req:Request)->Response{
+    use axum::body::Body;
+    use futures_util::StreamExt;
+    let lease=match app.enter_view("operator").await{Ok(l)=>l,Err(e)=>return failure(e)};
+    let response=async {
+        let code=if req.method()==axum::http::Method::POST{
+            if !crate::strict::json_media(req.headers(),false){return StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response()}
+            if req.uri().query().is_some(){return failure(NOT_SHARED)}
+            match strict::<PublicCode>(req,2048,NOT_SHARED).await{Ok(v)=>v.code,Err(e)=>return failure(e)}
+        }else{path.get("shareCode").cloned().unwrap_or_default()};
+        match app.view(&code,&lease,p.as_ref().map(Authenticated::principal)).await{
+            Ok(data)=>success(data),
+            Err(e) if e==NOT_SHARED||e.1=="feature_disabled"=>failure(e),
+            Err(_)=>failure(UNAVAILABLE)
+        }
+    }.await;
+    let (mut parts,body)=response.into_parts();
+    parts.headers.insert(header::CACHE_CONTROL,header::HeaderValue::from_static("no-store"));
+    // Keep the read lease on the body through EOF or cancellation, including errors.
+    let stream=body.into_data_stream().map(move|item|{let _guard=&lease;item});
+    Response::from_parts(parts,Body::from_stream(stream))
 }
 
 async fn manage(State(app): State<App>, p: Authenticated, route: MatchedPath, req: Request) -> Response {

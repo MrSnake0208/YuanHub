@@ -23,9 +23,9 @@ pub trait Projection: Send + Sync {
 }
 
 // The HTTP adapter must hold this through response completion.
-pub struct LeasedView {
-    pub body: Value,
-    pub lease: Box<dyn Send + Sync>,
+pub struct ViewLease {
+    view: &'static str,
+    _guard: Box<dyn Send + Sync>,
 }
 
 pub enum Change {
@@ -115,9 +115,13 @@ impl Service {
         Ok((row, state, visible))
     }
 
-    pub async fn view(&self, code: &str, view: &str, viewer: Option<&Principal>) -> Result<LeasedView> {
+    pub async fn enter_view(&self, view: &'static str) -> Result<ViewLease> {
         self.require_view(view)?;
-        let lease = self.system.snapshots.enter().await.ok_or(UNAVAILABLE)?;
+        Ok(ViewLease { view, _guard: self.system.snapshots.enter().await.ok_or(UNAVAILABLE)? })
+    }
+
+    pub async fn view(&self, code: &str, lease: &ViewLease, viewer: Option<&Principal>) -> Result<Value> {
+        let view = lease.view;
         let (row, state, visible) = self.authorized(code, view).await?;
         let enhanced = if view == "operator" && let Some(p) = viewer {
             self.users.auth.fresh_user(p).await.is_ok()
@@ -132,10 +136,10 @@ impl Service {
             data
         } else { self.projection.star(&row, &visible).await? };
         let (current, after, _) = self.authorized(code, view).await?;
-        if state != after || !row.same_grant(&current) || row.auto != current.auto
+        if state != after || !row.same_grant(&current) || row.auto != current.auto || row.game_changed != current.game_changed
             || (enhanced && self.users.auth.fresh_user(viewer.ok_or(NOT_SHARED)?).await.is_err())
         { return Err(NOT_SHARED); }
-        Ok(LeasedView { body, lease })
+        Ok(body)
     }
 
     async fn owner(&self, p: &Principal) -> Result<()> {
@@ -188,6 +192,17 @@ impl Service {
             "scopes":saved,"available_views":visible,"requires_revocation":row.grant.exists(),"states":states,
             "closed_at":closures,"custom_confirmed":custom,"revision":row.grant.revision,
             "content_epoch":state.map(|s|s.epoch),"version":self.settings_version(row,state)}))
+    }
+
+    pub async fn legacy_operator(&self, p:&Principal, id:&str, method:&str)->Result<Value> {
+        let value=match method {
+            "DELETE"=>self.change(p,id,None,Change::Scope("operator".into(),false,false),true).await?,
+            "POST"=>{self.owned(p,id).await?;return Err(REFRESH)},
+            _=>self.settings_for(p,id,true).await?,
+        };
+        let active=value["scopes"].as_array().is_some_and(|scopes|scopes.iter().any(|v|v=="operator"));
+        if method=="PUT"&&!active{return Err(REFRESH)}
+        Ok(json!({"account_id":id,"active":active,"share_code":if active{&value["share_code"]}else{&Value::Null}}))
     }
 
     pub async fn settings_for(&self, p: &Principal, id: &str, legacy: bool) -> Result<Value> {

@@ -39,7 +39,7 @@ async fn negotiate(req: Request, next: Next) -> Response {
             ty == "*/*" || ty.eq_ignore_ascii_case(wildcard) || ty.eq_ignore_ascii_case(mime)
         })
     { return StatusCode::NOT_ACCEPTABLE.into_response(); }
-    let body = matches!(req.method().as_str(), "PATCH" | "PUT")
+    let body = (route != "/v1/operator/share" && matches!(req.method().as_str(), "PATCH" | "PUT"))
         || (req.method() == "POST" && !route.ends_with("/regenerate") && !route.ends_with("/preview-content"));
     if body && !headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok())
         .is_some_and(|s| s.split(';').next().unwrap_or_default().trim().eq_ignore_ascii_case("application/json"))

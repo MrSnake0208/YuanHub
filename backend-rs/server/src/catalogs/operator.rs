@@ -12,9 +12,11 @@ use std::{
 use tokio::sync::{Mutex, OnceCell};
 use uuid::Uuid;
 use yuanhub_application::operator::{Op::*, *};
+mod contribution;
 mod directory;
 mod files;
 mod growth;
+pub mod panels;
 pub(super) mod planning;
 mod targets;
 pub(super) const HEARTS: &str = "operator_heart_target";
@@ -76,6 +78,18 @@ impl Catalogs {
     }
     pub(super) async fn operator_indexes(&self) -> Result<()> {
         for (table, name, keys, unique) in [
+            (
+                contribution::SUBMISSIONS,
+                "owner_created",
+                doc! {"ownerUserId":1,"createdAt":-1,"_id":-1},
+                false,
+            ),
+            (
+                contribution::SUBMISSIONS,
+                "status_created",
+                doc! {"status":1,"createdAt":-1,"_id":-1},
+                false,
+            ),
             (
                 planning::WORKSPACE,
                 "training_workspace_owner",
@@ -255,6 +269,12 @@ impl Catalogs {
 }
 #[async_trait::async_trait]
 impl Store for Catalogs {
+    async fn panel(&self, user: &str, r: panel::Request) -> Result<Value> {
+        self.panel_request(user, r).await
+    }
+    async fn contribute(&self, c: Contribution) -> Result<Value> {
+        self.contribution_request(c).await
+    }
     async fn training(&self, c: Training) -> Result<Value> {
         self.training_request(&c).await
     }
@@ -316,7 +336,7 @@ impl LinkedWrites for Catalogs {
     async fn reset(&self, c: &Command, tx: &mut Tx) -> Result<GrowthResult> {
         self.reset_in_session(c, tx).await
     }
-    async fn panel(&self, _: &Command, _: &mut Tx) -> Result<Value> {
+    async fn battle_panel(&self, _: &Command, _: &mut Tx) -> Result<Value> {
         Err(storage())
     }
 }

@@ -3624,6 +3624,7 @@ dependencies = [
  "hmac",
  "indexmap",
  "jsonschema",
+ "md-5",
  "pulldown-cmark",
  "regex",
  "serde",

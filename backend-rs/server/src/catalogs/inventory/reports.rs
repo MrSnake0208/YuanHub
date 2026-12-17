@@ -246,7 +246,7 @@ impl Catalogs {
         }
         Ok(json!({"items":items,"next_cursor":next,"total":total}))
     }
-    pub(super) async fn acquired(&self, c: &Command, a: &str) -> Result<Value> {
+    pub(in crate::catalogs) async fn acquired(&self, c: &Command, a: &str) -> Result<Value> {
         let t = c
             .entity()?
             .ok_or_else(|| schema("Missing query parameter: entity_type"))?;
