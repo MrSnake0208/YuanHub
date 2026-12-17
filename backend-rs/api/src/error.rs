@@ -1,0 +1,115 @@
+use crate::wire::ApiResult;
+use axum::{
+    Json,
+    http::{StatusCode, header},
+    response::{IntoResponse, Response},
+};
+use serde::Serialize;
+
+pub enum ApiError {
+    Business(i32, Option<String>),
+    MissingParameter(String),
+    TypeMismatch(String),
+    Validation(String),
+    InvalidArgument(Option<String>),
+    ResponseStatus(i32, Option<String>),
+    MissingPart(String),
+    BadMultipart,
+    UploadTooLarge,
+    MissingResource(String),
+    WrongMethod(String),
+    FeatureDisabled(Option<&'static str>),
+    RateLimit { seconds: u64, message: String },
+    Unauthorized,
+    Disconnected,
+    Internal { share: bool },
+}
+
+#[derive(Serialize)]
+struct Disabled {
+    code: &'static str,
+    message: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    feature: Option<&'static str>,
+}
+
+#[derive(Serialize)]
+struct DisabledBody {
+    error: Disabled,
+}
+
+fn failure(code: i32, message: impl Into<String>) -> Json<ApiResult<()>> {
+    Json(ApiResult::fail(code, Some(message.into())))
+}
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        // Advice returning a plain ApiResult leaves the transport status at 200.
+        let body = match self {
+            Self::Business(code, message) | Self::ResponseStatus(code, message) => {
+                Json(ApiResult::fail(code, message))
+            }
+            Self::MissingParameter(name) => failure(400, format!("请求参数缺失:{name}")),
+            Self::TypeMismatch(detail) => failure(400, format!("参数类型不匹配:{detail}")),
+            Self::Validation(first) => failure(400, format!("参数校验错误: {first}")),
+            Self::InvalidArgument(message) => Json(ApiResult::fail(400, message)),
+            Self::MissingResource(path) if path.contains("/share/view") => failure(404, "分享不存在或已失效"),
+            Self::MissingResource(path) => failure(404, format!("请求资源 {path} 不存在")),
+            Self::WrongMethod(detail) => failure(405, format!("请求方法不正确:{detail}")),
+            Self::MissingPart(name) => return (
+                StatusCode::BAD_REQUEST, failure(400, format!("缺少文件字段: {name}")),
+            ).into_response(),
+            Self::BadMultipart => return (
+                StatusCode::BAD_REQUEST, failure(400, "multipart 请求格式错误"),
+            ).into_response(),
+            Self::UploadTooLarge => return (
+                StatusCode::PAYLOAD_TOO_LARGE, failure(413, "上传文件超过请求大小限制"),
+            ).into_response(),
+            Self::FeatureDisabled(feature) => return (
+                StatusCode::NOT_FOUND,
+                [(header::CACHE_CONTROL, "no-store")],
+                Json(DisabledBody { error: Disabled {
+                    code: "feature_disabled", message: "该功能在当前站点未开放", feature,
+                }}),
+            ).into_response(),
+            Self::RateLimit { seconds, message } => return (
+                StatusCode::TOO_MANY_REQUESTS,
+                [(header::RETRY_AFTER, seconds.to_string())],
+                failure(429, message),
+            ).into_response(),
+            Self::Unauthorized => return (
+                StatusCode::UNAUTHORIZED,
+                [(header::CONTENT_TYPE, "application/json;charset=UTF-8")],
+                failure(401, "未登录或登录已过期"),
+            ).into_response(),
+            Self::Disconnected => return StatusCode::NO_CONTENT.into_response(),
+            Self::Internal { share: true } => return (
+                StatusCode::SERVICE_UNAVAILABLE,
+                [(header::CACHE_CONTROL, "private, no-store")],
+                failure(503, "分享暂时不可用，请稍后再试"),
+            ).into_response(),
+            Self::Internal { share: false } => failure(500, "服务暂时不可用，请稍后再试"),
+        };
+        body.into_response()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn advice_distinguishes_transport_and_business_status() {
+        assert_eq!(ApiError::Business(403, None).into_response().status(), 200);
+        assert_eq!(ApiError::Internal { share: false }.into_response().status(), 200);
+        assert_eq!(ApiError::Internal { share: true }.into_response().status(), 503);
+        assert_eq!(ApiError::UploadTooLarge.into_response().status(), 413);
+        assert_eq!(ApiError::BadMultipart.into_response().status(), 400);
+        let limited = ApiError::RateLimit { seconds: 60, message: "稍后".into() }.into_response();
+        assert_eq!(limited.status(), 429);
+        assert_eq!(limited.headers()[header::RETRY_AFTER], "60");
+        let disabled = ApiError::FeatureDisabled(None).into_response();
+        assert_eq!(disabled.status(), 404);
+        assert_eq!(disabled.headers()[header::CACHE_CONTROL], "no-store");
+    }
+}

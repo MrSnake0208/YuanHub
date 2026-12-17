@@ -1,0 +1,97 @@
+use crate::config::Databases;
+use async_trait::async_trait;
+use mongodb::{Client, Database, options::{ClientOptions, Compressor}};
+use redis::{IntoConnectionInfo, RedisConnectionInfo, RedisResult, aio::ConnectionManager, cmd};
+use std::time::Duration;
+use yuanhub_application::clients::{MAX_VERSIONS, VersionStore};
+
+pub struct Stores {
+    pub maa: Database,
+    pub hub: Database,
+    pub redis: ConnectionManager,
+}
+
+async fn mongo(uri: &str) -> Result<Client, &'static str> {
+    let mut options = ClientOptions::parse(uri).await.map_err(|_| "invalid Mongo configuration")?;
+    let max = options.max_pool_size.filter(|&n| n > 0).unwrap_or(100);
+    options.min_pool_size.get_or_insert(max.min(5));
+    options.max_idle_time.get_or_insert(Duration::from_secs(300));
+    if options.compressors.as_ref().is_none_or(Vec::is_empty) {
+        options.compressors = Some(vec![Compressor::Zlib { level: None }]);
+    }
+    Client::with_options(options).map_err(|_| "cannot initialize Mongo client")
+}
+
+fn redis(config: &Databases) -> RedisResult<ConnectionManager> {
+    let info = if !config.redis_url.is_empty() {
+        config.redis_url.as_str().into_connection_info()?
+    } else {
+        let mut settings = RedisConnectionInfo::default().set_db(config.database);
+        if !config.username.is_empty() {
+            settings = settings.set_username(&config.username);
+        }
+        if !config.password.is_empty() {
+            settings = settings.set_password(&config.password);
+        }
+        (config.host.as_str(), config.port).into_connection_info()?.set_redis_settings(settings)
+    };
+    redis::Client::open(info)?.get_connection_manager_lazy(Default::default())
+}
+
+impl Stores {
+    pub async fn connect(config: &Databases) -> Result<Self, &'static str> {
+        let primary = mongo(&config.maa_uri).await?;
+        let maa = primary.default_database().unwrap_or_else(|| primary.database("MaaBackend"));
+        let hub = if config.hub_uri.trim().is_empty() {
+            primary.database("HubBackend")
+        } else {
+            // Exact same URI reuses both the client and its explicit database name.
+            let client = if config.hub_uri.trim() == config.maa_uri.trim() {
+                primary
+            } else {
+                mongo(&config.hub_uri).await?
+            };
+            client.default_database().unwrap_or_else(|| client.database("HubBackend"))
+        };
+        let redis = redis(config).map_err(|_| "invalid Redis configuration")?;
+        Ok(Self { maa, hub, redis })
+    }
+}
+
+pub struct ClientVersions(pub ConnectionManager);
+
+impl ClientVersions {
+    async fn write(&self, key: &str, version: &str, count: i64) -> RedisResult<()> {
+        let mut conn = self.0.clone();
+        if !cmd("HEXISTS").arg(key).arg(version).query_async::<bool>(&mut conn).await?
+            && cmd("HLEN").arg(key).query_async::<usize>(&mut conn).await? >= MAX_VERSIONS
+        {
+            tracing::info!("daily version limit reached");
+            return Ok(());
+        }
+        cmd("HINCRBY").arg(key).arg(version).arg(count).query_async::<i64>(&mut conn).await?;
+        if cmd("EXPIRE").arg(key).arg(8 * 86_400).query_async::<bool>(&mut conn).await.is_err() {
+            tracing::warn!("failed to expire client version counts");
+        }
+        Ok(())
+    }
+}
+
+#[async_trait]
+impl VersionStore for ClientVersions {
+    async fn entries(&self, date: &str) -> Vec<(String, String)> {
+        let key = format!("yuanhub:client-version:{date}");
+        cmd("HGETALL").arg(key).query_async(&mut self.0.clone()).await.unwrap_or_else(|_| {
+            tracing::warn!("failed to read client version counts");
+            Vec::new()
+        })
+    }
+
+    async fn increment(&self, date: &str, version: &str, count: i64) -> bool {
+        if self.write(&format!("yuanhub:client-version:{date}"), version, count).await.is_err() {
+            tracing::warn!("failed to increment client version count");
+            return false;
+        }
+        true
+    }
+}

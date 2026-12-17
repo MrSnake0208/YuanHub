@@ -1,0 +1,35 @@
+spring:
+  data:
+    mongodb:
+      uri: mongodb://localhost:27017/MaaBackend?replicaSet=rs0
+    redis:
+      host: localhost
+      port: 6379
+share:
+  battle-panel:
+    enabled: ${SHARE_BATTLE_PANEL_ENABLED:true}
+    rules: ${SHARE_BATTLE_PANEL_RULES:../.dev/battle-panel/rules.json}
+    engine: ${SHARE_BATTLE_PANEL_ENGINE:../.dev/battle-panel/engine.jar}
+  info:
+    public-base-url: http://localhost:8080
+  jwt:
+    secret: ${SHARE_JWT_SECRET:}
+  mongo:
+    hub-uri: mongodb://localhost:27017/HubBackend?replicaSet=rs0
+  avatar:
+    dir: ./data/avatar
+  portrait:
+    dir: ./data/portraits
+  xinzhi:
+    dir: ./data/xinzhi
+  media:
+    dir: ./data/media
+    private-dir: ./data/private-media
+debug:
+  email:
+    no-send: true
+springdoc:
+  swagger-ui:
+    enabled: true
+  api-docs:
+    enabled: true

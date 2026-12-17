@@ -1,0 +1,152 @@
+spring:
+  profiles:
+    active: dev
+  servlet:
+    multipart:
+      max-file-size: 12MB
+      max-request-size: 50MB
+  jackson:
+    property-naming-strategy: SNAKE_CASE
+    date-format: yyyy-MM-dd'T'HH:mm:ss'Z'
+    time-zone: UTC
+    deserialization:
+      FAIL_ON_UNKNOWN_PROPERTIES: false
+  data:
+    mongodb:
+      uri: ""
+      auto-index-creation: true
+    redis:
+      url: ""
+      host: localhost
+      port: 6379
+      database: 0
+      username: ""
+      password: ""
+  cache:
+    type: caffeine
+    caffeine:
+      spec: maximumSize=500,expireAfterWrite=300s
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+
+server:
+  port: 8080
+  shutdown: graceful
+  forward-headers-strategy: native
+  tomcat:
+    remoteip:
+      internal-proxies: localhost
+    max-http-form-post-size: 30KB
+    max-part-count: 50
+  compression:
+    enabled: true
+
+management:
+  server:
+    port: ${MANAGEMENT_SERVER_PORT:${server.port}}
+    address: ""
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,mongo,redis,diskSpace
+
+logging:
+  file:
+    name: ./logs/latest.log
+  logback:
+    rollingpolicy:
+      max-history: 30
+      clean-history-on-start: true
+
+openapi:
+  catalog-read-key: ${YUANHUB_CATALOG_READ_KEY:}
+
+share:
+  battle-panel:
+    enabled: ${SHARE_BATTLE_PANEL_ENABLED:false}
+    rules: ${SHARE_BATTLE_PANEL_RULES:}
+    engine: ${SHARE_BATTLE_PANEL_ENGINE:}
+  perf:
+    catalog-cache-ttl-seconds: 60
+    auth-cache-ttl-seconds: 30
+    permission-cache-ttl-seconds: 60
+    beta-cache-ttl-seconds: 30
+  openapi:
+    storage-key: ${YUANHUB_OPENAPI_STORAGE_KEY:}
+  cors:
+    allowed-origin-patterns: "${SHARE_CORS_ALLOWED_ORIGIN_PATTERNS:*}"
+  info:
+    title: Share Backend API
+    description: Share Backend API
+    version: ${YUANHUB_BACKEND_VERSION:v0.1.0}
+    product-version: ${YUANHUB_PRODUCT_VERSION:}
+    public-base-url: ${SHARE_PUBLIC_BASE_URL:https://example.com}
+    domain: ""
+    frontend-domain: ""
+  jwt:
+    header: Authorization
+    expire: 21600
+    refresh-expire: 604800
+    secret: ${SHARE_JWT_SECRET:}
+  mongo:
+    hub-uri: ""
+  cache:
+    default-expire: 60
+  beta:
+    campaign-id: ${YUANHUB_BETA_CAMPAIGN_ID:example}
+    local-test-mode: ${YUANHUB_BETA_LOCAL_TEST:false}
+    capacity-hard-limit: ${YUANHUB_BETA_CAPACITY_HARD_LIMIT:100000}
+  vcode:
+    expire: 600
+  ledger:
+    max-plans-per-user: 50
+  avatar:
+    dir: ${SHARE_AVATAR_DIR:./data/avatar}
+  portrait:
+    dir: ${SHARE_PORTRAIT_DIR:./data/portraits}
+    normalizer-dir: ${SHARE_PORTRAIT_NORMALIZER_DIR:../frontend/scripts/portraits}
+  xinzhi:
+    dir: ${SHARE_XINZHI_DIR:./data/xinzhi}
+  media:
+    dir: ${SHARE_MEDIA_DIR:./data/media}
+    private-dir: ${SHARE_PRIVATE_MEDIA_DIR:./data/private-media}
+    max-size: 10485760
+    cos:
+      enabled: ${SHARE_COS_ENABLED:false}
+      region: ${SHARE_COS_REGION:}
+      bucket: ${SHARE_COS_BUCKET:}
+      endpoint: ${SHARE_COS_ENDPOINT:}
+      secret-id: ${SHARE_COS_SECRET_ID:}
+      secret-key: ${SHARE_COS_SECRET_KEY:}
+      put-url-ttl-seconds: ${SHARE_COS_PUT_URL_TTL_SECONDS:600}
+      get-url-ttl-seconds: ${SHARE_COS_GET_URL_TTL_SECONDS:300}
+      contribution-direct-upload: ${SHARE_COS_CONTRIBUTION_DIRECT_UPLOAD:true}
+  email:
+    provider: ${SHARE_EMAIL_PROVIDER:smtp}
+    ses:
+      region: ${SHARE_SES_REGION:}
+      secret-id: ${SHARE_SES_SECRET_ID:}
+      secret-key: ${SHARE_SES_SECRET_KEY:}
+      from-address: ${SHARE_SES_FROM_ADDRESS:}
+      from-name: ${SHARE_SES_FROM_NAME:}
+      register-template-id: ${SHARE_SES_REGISTER_TEMPLATE_ID:0}
+      reset-password-template-id: ${SHARE_SES_RESET_PASSWORD_TEMPLATE_ID:0}
+  mails: []
+
+debug:
+  email:
+    no-send: false
+springdoc:
+  swagger-ui:
+    enabled: false
+  api-docs:
+    enabled: false
+  packages-to-scan: com.lhs.share
