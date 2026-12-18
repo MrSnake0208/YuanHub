@@ -113,7 +113,7 @@ export function buildDevServerConfig(mode, env = {}) {
   return config
 }
 
-// @ 别名配置：'@' -> src
+// @ 别名：'@' -> src
 export default defineConfig(({ mode, command }) => {
   const env = loadEnv(mode, process.cwd(), '')
   const { urls, revision } = resolveToolEntries(env, command === 'serve')
