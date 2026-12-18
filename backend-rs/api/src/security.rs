@@ -484,7 +484,7 @@ async fn dispatch(chain: &Security, route: &str, req: Request, next: Next) -> Re
         if let Restricted::Permission(permission) = rule
             && !chain.beta.authorization.has_permission(p.user_id(), permission).await?
         {
-            if subtree(route, "/v1/operator/training-run") {
+            if subtree(route, "/v1/operator/training-run") || subtree(route, "/v1/operator/relationships") {
                 return Ok(crate::operator::failure(yuanhub_application::operator::err(
                     403, "feature_forbidden", "没有该功能的访问权限"), true));
             }

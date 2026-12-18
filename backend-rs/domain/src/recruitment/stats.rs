@@ -165,7 +165,8 @@ impl Totals {
             "up_agent_counts": counts,
             "four_star_count": self.fours,
             "average_gold_pulls": ratio(self.pulls,self.golds,precision,precision),
-            "small_pity_win_rate": up.and_then(|_|ratio(self.wins,self.small,1000.,10.)),
+            // A pity sequence belongs to one pool. The account summary only aggregates UP counts.
+            "small_pity_win_rate": pool.and(up).and_then(|_|ratio(self.wins,self.small,1000.,10.)),
             "permanent_known_total_pulls": null,
             "most_obtained_gold_agents": null,
             "most_non_up_gold_agents": null,

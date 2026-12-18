@@ -409,7 +409,7 @@ impl Diagnostics {
             .media
             .contribution_bytes(&a)
             .await
-            .map_err(|_| missing())?;
+            .map_err(|_| err(404, "附件不存在"))?;
         Ok(Contribution::Local(Some(Download {
             bytes,
             mime: a.mime,

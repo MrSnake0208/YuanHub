@@ -141,8 +141,15 @@ async fn handle(
         query,
         body,
     };
-    match rec::execute(store.as_ref(), &auth, c).await {
+    let admin_read = matches!(op, List | Access | Users);
+    let result = if op == Users && !c.query.contains_key("q") {
+        Err(rec::binding())
+    } else {
+        rec::execute(store.as_ref(), &auth, c).await
+    };
+    match result {
         Ok(data) if op == Public => public_response(ApiResult::success(data), &tags),
+        Ok(data) if admin_read => Json(ApiResult::success(data)).into_response(),
         Ok(data) => (
             [(header::CACHE_CONTROL, "no-store")],
             Json(ApiResult::success(data)),
@@ -150,7 +157,7 @@ async fn handle(
             .into_response(),
         Err(e) => {
             let mut response = failure(e);
-            if op == Public {
+            if op == Public || admin_read {
                 response.headers_mut().remove(header::CACHE_CONTROL);
             }
             response

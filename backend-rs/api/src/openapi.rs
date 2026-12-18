@@ -786,6 +786,7 @@ async fn daily(
     let scopes: &[i32] = if write { &[20005] } else { &[20001, 20005] };
     let g = match a.store.authenticate(&h, scopes).await {
         Ok(p) => p.grant,
+        Err(Error::Denied(n, k, m)) => return crate::operator::failure(op::err(n, k, m), false),
         Err(e) => return failure(e),
     };
     let day = if write {
@@ -919,6 +920,7 @@ async fn training(
             };
             status.into_response()
         }
+        Err(Error::Denied(n, k, m)) => crate::operator::failure(op::err(n, k, m), false),
         Err(e) => failure(e),
     }
 }

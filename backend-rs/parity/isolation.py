@@ -404,7 +404,8 @@ def documents(root):
     return digest
 
 
-def launch(root, side, command, run, cache, secrets_env, port, smtp=None, *, runtime=None, management=None):
+def launch(root, side, command, run, cache, secrets_env, port, smtp=None, *, runtime=None, management=None,
+           replay_prefix=None):
     work = root / side
     work.mkdir(exist_ok=True)
     for name in ("media", "avatar", "portraits", "xinzhi"):
@@ -416,6 +417,11 @@ def launch(root, side, command, run, cache, secrets_env, port, smtp=None, *, run
     if "YUANHUB_DOCUMENTS_SHA256" not in env:
         env["YUANHUB_DOCUMENTS_SHA256"] = documents(work)
     uri = f"mongodb://{HOST}:27017/parity_{run}_{side}_"
+    if replay_prefix is not None:
+        if (not re.fullmatch(r"replay_[0-9a-f]{12}_", replay_prefix) or side not in ("kt", "rs")
+                or env.get("PARITY_SUITE") != "realdata" or runtime or smtp):
+            raise ValueError("invalid replay target")
+        uri = f"mongodb://{HOST}:27017/{replay_prefix}{side}_"
     config = {
         "server.address": HOST, "server.port": port, "management.server.port": port,
         "spring.profiles.active": "local", "spring.data.mongodb.uri": uri + "maa?directConnection=true",
@@ -481,6 +487,13 @@ def launch(root, side, command, run, cache, secrets_env, port, smtp=None, *, run
             config["share.openapi.yuanassist-recruitment-sync-actions"] = "none"
     if "YUANHUB_JAR" in secrets_env or "YUANHUB_BINARY" in secrets_env:
         config["share.info.domain"] = "example.com"
+    if replay_prefix is not None:
+        # Consume process diagnostics in memory. Never write application logs for real rows.
+        config["logging.file.name"] = ""
+        return subprocess.Popen([*command, *(f"--{k}={str(v).lower() if isinstance(v, bool) else v}"
+                                              for k, v in config.items())],
+                                cwd=work, env=env, start_new_session=True,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     with (work / "startup.log").open("wb") as log:
         return subprocess.Popen([*command, *(f"--{k}={str(v).lower() if isinstance(v, bool) else v}"
                                               for k, v in config.items())],

@@ -118,7 +118,7 @@ impl Catalogs {
             .await?
             .unwrap_or(json!({"groups":[],"text":""}));
         if c.op == Rewards {
-            return Ok(compact(fields(&old, "groups updated_at")));
+            return Ok(fields(&old, "groups updated_at"));
         }
         if c.op == CopyRewards {
             let id = c.param("@source").ok_or_else(missing)?;
@@ -158,6 +158,7 @@ impl Catalogs {
                 )
             });
             let mut v = fields(&old, "text version updated_at");
+            v["updated_by"] = Value::Null;
             if let Some(user) = old["updated_by"].as_str() {
                 v["updated_by"] = json!(
                     self.accounts
@@ -171,7 +172,7 @@ impl Catalogs {
             }
             v["event"] = event.clone();
             v["copy_sources"] = json!(sources);
-            return Ok(compact(v));
+            return Ok(fields(&v, "event text version updated_by updated_at copy_sources"));
         }
         only(&c.body, "text expected_version")?;
         let text = c.body["text"]

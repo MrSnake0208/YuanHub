@@ -330,6 +330,29 @@ def receipt_difference_80(step, route, first, second, receipts):
             and data.get("request_identity") == receipt["requestIdentity"])
 
 
+def recruitment_append_80(step, route, first, second):
+    """Only the append race. The caller must still verify persistence and cross-store replay."""
+    if (route != ["POST", "/v1/recruitment/import/commit"]
+            or step != dict(route="importCommit", case="append", account="backup", use="append",
+                            key=2, change="account archive events batches requests", revision=2, race=True)):
+        return False
+    kt, rs = second
+    if ((first[0][0], first[1][0], kt[0], rs[0]) != (200, 200, 409, 200)
+            or not first[0][1] == kt[1] == rs[1] or rs != first[1]):
+        return False
+    try:
+        conflict = json.loads(kt[2])
+        original = json.loads(rs[2])
+        if first_diff(json.loads(first[0][2]), original):
+            return False
+    except (ValueError, UnicodeError):
+        return False
+    return (isinstance(original, dict) and original.get("status_code") == 200
+            and isinstance(original.get("data"), dict)
+            and conflict == dict(error=dict(code="recruitment_revision_conflict",
+                                            message="档案已变化，请刷新后重新确认保存")))
+
+
 def boundary_84(phase, name, checks):
     """Match the entire response sequence, including independent replay checks on each side."""
     ok = "200 (200)"

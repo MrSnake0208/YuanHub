@@ -86,7 +86,7 @@ class ParityLauncher {
                     "matrixClock", java.time.Clock.class, MatrixClock::new, bean -> bean.setPrimary(true)));
         }
         var context = app.run(args);
-        if (matrix) {
+        if (matrix || "realdata".equals(System.getenv("PARITY_SUITE"))) {
             var mapping = context.getBean("requestMappingHandlerMapping",
                 org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping.class);
             var routes = new java.util.TreeSet<String>();

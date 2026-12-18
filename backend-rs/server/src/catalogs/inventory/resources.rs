@@ -45,7 +45,13 @@ impl Catalogs {
         if c.op == DrawContext {
             let a = c.account()?;
             let mut tx = self.begin().await.map_err(discard)?;
-            let game = self.game(u, a, Some(&mut tx)).await?;
+            let game = self.game(u, a, Some(&mut tx)).await.map_err(|e| {
+                if e.status == 404 {
+                    err(404, "account_not_found", "游戏账号不存在")
+                } else {
+                    e
+                }
+            })?;
             let (entity, ids) = if let Some(v) = c.param("agent_ids") {
                 let ids: Vec<_> = v.split(',').collect();
                 let mut seen = HashSet::new();

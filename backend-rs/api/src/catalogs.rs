@@ -279,6 +279,9 @@ pub(crate) fn failure(op: Op, Error(status, e): Error) -> Response {
         return fail.into_response();
     }
     match op {
+        EditRewards | CopyRewards if status == 403 && e["code"] == "forbidden" => {
+            Json(ApiResult::fail(403, Some("权限不足: activity_reward:write".into()))).into_response()
+        }
         Plans | Plan | CreatePlan | DeletePlan | UpdatePlan | Purchases | SetQuantity => {
             fail.into_response()
         }
@@ -350,6 +353,9 @@ async fn handle(
             .or_insert(v.into_owned());
     }
     query.remove("@origin");
+    if matches!(op, AchievementCatalogExport | BondCatalogExport) && !query.contains_key("scope") {
+        return failure(op, invalid("Missing query parameter: scope"));
+    }
     if op == Levels {
         for name in ["include_archived", "open_only"] {
             if let Some(value) = query.get(name)

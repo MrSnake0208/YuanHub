@@ -309,7 +309,7 @@ impl Catalogs {
             if let Some((id, t)) = normalize_entry(&mut e, "published", &mut issues) {
                 legacy[id] = json!(t)
             }
-            entries.push(e)
+            entries.push(manage::entry_response(&e))
         }
         if bond {
             let mut pubn = fields(
@@ -335,9 +335,10 @@ impl Catalogs {
                 battles()?
                     .into_iter()
                     .filter(|x| array(&x["games"]).contains(&json!(g)))
+                    .map(|x| fields(&x, "bond_id members type upstream_key display_name games"))
                     .collect::<Vec<_>>()
             );
-            return Ok(compact(pubn));
+            return Ok(pubn);
         }
         let mut cats = array(&content["categories"]).to_vec();
         cats.sort_by_key(|x| x["sort"].as_i64().unwrap_or(0));

@@ -106,8 +106,24 @@ fn conflict() -> Error {
         "目录版本冲突，未覆盖其他管理员的修改",
     )
 }
+// The stored documents omit nulls. Reconstruct the Jackson DTO only on output,
+// after compatibility inspection and without changing catalog writes or hashes.
+pub(super) fn entry_response(entry: &Value) -> Value {
+    fields(entry, "achievement_id game category_id name condition sort is_hidden rewards target linked_metric operator_ids")
+}
+fn content_response(content: &Value) -> Value {
+    let mut out = content.clone();
+    out["entries"] = Value::Array(array(&content["entries"]).iter().map(entry_response).collect());
+    out
+}
 fn view(v: &Value, issues: &[String]) -> Value {
-    json!({"revision":v["revision"],"published":v["published"],"draft":v["draft"],"history":v["history"],"compatibility_issues":issues,"reward_items":v["draft"]["reward_items"]})
+    let publication = |row: &Value| {
+        let mut out = fields(row, "version content published_at published_by restored_from");
+        out["content"] = content_response(&row["content"]);
+        out
+    };
+    let history: Vec<_> = array(&v["history"]).iter().map(publication).collect();
+    json!({"revision":v["revision"],"published":publication(&v["published"]),"draft":content_response(&v["draft"]),"history":history,"compatibility_issues":issues,"reward_items":v["draft"]["reward_items"]})
 }
 fn uid(prefix: &str) -> String {
     format!("{prefix}_{}", Uuid::new_v4().simple())
@@ -475,8 +491,16 @@ impl Catalogs {
         }
         let mut v = decode(raw, g, bond)?;
         let issues = if bond { vec![] } else { inspect(&mut v)? };
-        if matches!(c.op, AdminAchievement | AdminBond | ReviewOptions) {
-            return Ok(if bond { v } else { view(&v, &issues) });
+        if c.op == AdminBond {
+            fn publication(row: &Value) -> Value {
+                fields(row, "catalog_version game entries published_at published_by achievement_targets")
+            }
+            v["published"] = publication(&v["published"]);
+            v["history"] = Value::Array(array(&v["history"]).iter().map(publication).collect());
+            return Ok(v);
+        }
+        if matches!(c.op, AdminAchievement | ReviewOptions) {
+            return Ok(view(&v, &issues));
         }
         if matches!(c.op, BondCatalogExport | AchievementCatalogExport) {
             if !matches!(scope, "draft" | "published") {
@@ -498,7 +522,7 @@ impl Catalogs {
                 content["catalog_version"] = v["published"]["version"].clone()
             }
             return Ok(
-                json!({"format":"yuanhub-achievement-catalog","schema_version":1,"catalog":content}),
+                json!({"format":"yuanhub-achievement-catalog","schema_version":1,"catalog":content_response(&content)}),
             );
         }
         let b = &c.body;

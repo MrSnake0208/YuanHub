@@ -51,9 +51,7 @@ impl Catalogs {
             }
             return Ok(result);
         }
-        v.as_object_mut()
-            .ok_or_else(storage)?
-            .shift_remove("client_request_id");
+        v["original"] = fields(&v["original"], ORIGINAL);
         for k in ["start_date", "end_date"] {
             v["original"][k] = local_day(&v["original"][k])?
         }
@@ -65,7 +63,7 @@ impl Catalogs {
         {
             v["current_event"] = fields(&calendar::manual(&current)?, "item enabled")
         }
-        Ok(compact(v))
+        Ok(fields(&v, "id submitter_id created_at original submission_note status version reviewed_by reviewed_at review_note event_id accepted_snapshot current_event"))
     }
     pub(super) async fn suggestions(&self, c: Command) -> Result<Value> {
         let ach = matches!(

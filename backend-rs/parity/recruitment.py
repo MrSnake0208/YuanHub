@@ -11,7 +11,7 @@ from content import Content, UUID, substitute
 from inventory import hashed
 from ledger import outcome, response_label, result, status
 from operators import java_uuid
-from replay import compare, first_diff, send
+from replay import Confirmed, compare, first_diff, recruitment_append_80, send
 
 PROTOCOL = "yuanhub.recruitment.sync.v1"
 EPOCH = instant(0)
@@ -104,6 +104,7 @@ class Recruitment:
         self.passed, self.exact = [0,0], [0,0]
         self.values, self.ids = [{},{}], [{},{}]
         self.notes = []
+        self.append_payloads = [[], []]
 
     def body(self, step, side):
         route, v = step["route"], self.values[side]
@@ -173,6 +174,8 @@ class Recruitment:
             payload = compact({k:v for k,v in reversed(body.items()) if v is not None or k=="applied_local_revision"})
             if step.get("duplicate"):
                 payload = b'{"protocol":"duplicate",'+payload[1:]
+            if route == "importCommit" and step["case"] in ("append", "append-replay"):
+                self.append_payloads[side].append(digest(payload))
             headers["Content-Type"] = "application/json"
         return send(port,method,substitute(path,step),headers,payload)
 
@@ -404,11 +407,34 @@ class Recruitment:
                     delta.append("undo history")
         return reply, delta
 
+    def check_append(self, step, side, old, state, reply, delta):
+        body = self.body(step, side)
+        payloads = self.append_payloads[side]
+        if len(payloads) != 2 or payloads[0] != payloads[1]:
+            delta.append("different concurrent append requests")
+        for table, field, expected in (
+                ("requests", "requestId", body["request_id"]),
+                ("events", "eventId", body["document"]["events"][0]["event_id"]),
+                ("batches", "batchId", body["document"]["batches"][0]["batch_id"])):
+            previous, current = rows(old, table), rows(state, table)
+            matched = [r for r in current if r.get(field) == expected]
+            if (len(current) != len(previous)+1 or len(matched) != 1
+                    or any(r.get(field) == expected for r in previous)
+                    or matched[0].get("userId") != "parity" or matched[0].get("accountId") != "backup"):
+                delta.append("append single write " + table)
+        receipt = by_request(state, "requests", body)
+        data = result(reply).get("data") or {}
+        if (receipt.get("archiveRevision") != {"$numberLong":"2"}
+                or receipt.get("eventIds") != data.get("event_ids")
+                or any(receipt.get(k) is not None for k in ("agentId","poolId","batchId"))):
+            delta.append("append stored receipt")
+
     def replay(self, ports, caches, mongo):
         login = dict(routes=self.routes,steps=[dict(route="login",case=u,user=u,pair=u) for u in self.suite["users"]])
         yield from self.auth.replay(login,ports,caches,None)
         self.raw = self.auth.raw
         before = mongo("recruitment")
+        pending_append = None
         groups = ["pairing","legacy","reverse"] if self.legacy else ["imports","pairing","merge","reverse","download"]
         for group in groups:
             for spec in self.suite[group]:
@@ -453,7 +479,8 @@ class Recruitment:
                             diff.append("race outcome")
                     self.compare(other,diff,True)
                     self.notes.append(label+" 并发第二响应 "+" / ".join(response_label(r) for r in other))
-                    yield route,"T8",case+"-second",diff
+                    race_diff = diff
+                    yield route,"T8",case+"-second",race_diff
                 keys = ["archive","export"]
                 if group=="imports":
                     keys.extend(["events","batches"])
@@ -483,6 +510,9 @@ class Recruitment:
                     if diff:
                         delta.append("BSON "+k+diff[1:])
                 self.compare(replies,delta,True)
+                if route == "importCommit" and case == "append" and step.get("race"):
+                    for i, reply in enumerate(replies):
+                        self.check_append(step,i,before[i],states[i],reply,delta)
                 codes = " / ".join(response_label(r) for r in replies)
                 self.notes.append(label+" "+codes)
                 print(label,codes,list(dict.fromkeys(delta)) or "OK",flush=True)
@@ -490,6 +520,7 @@ class Recruitment:
                 before = states[::-1]
                 self.values.reverse()
                 self.ids.reverse()
+                cross_ok = True
                 for key, originals in local.items():
                     cross = [self.read(p,i,key,step,before[i]) for i,p in enumerate(ports)]
                     self.reads += 1
@@ -503,8 +534,26 @@ class Recruitment:
                             self.docs += not diff
                         self.passed[i] += not diff
                         if diff:
+                            cross_ok = False
                             print(label,key,i,diff,flush=True)
                         yield key,["Kotlin→Rust","Rust→Kotlin"][i],label,list(dict.fromkeys(diff))
+                # Keep the original blocking row until the next request replays the
+                # other store's exact document, with no changes to any collection.
+                if pending_append is not None:
+                    previous, original = pending_append
+                    pending_append = None
+                    if (step == dict(route="importCommit", case="append-replay", account="backup",
+                                     use="append", key=2) and not delta and cross_ok
+                            and all(len(a)==len(b)==3 and a[2]==b[0] for a,b in
+                                    zip(self.append_payloads, reversed(self.append_payloads)))
+                            and all(a[:2]==b[:2] and not first_diff(result(a),result(b))
+                                    for a,b in zip(replies,reversed(original)))):
+                        previous[:] = [Confirmed("b D80 recruitment_revision_conflict / committed receipt")]
+                if (step.get("race") and route == "importCommit" and not delta and cross_ok
+                        and race_diff == ["expected identical committed import receipt",
+                                          "HTTP 409/200", "bytes", "JSON $.error"]
+                        and recruitment_append_80(step,self.routes[route],replies,other)):
+                    pending_append = race_diff, replies
                 if ((route=="importPreview" and "save" in step)
                         or (route=="importCommit" and case in ("stale","rollback"))):
                     # Import previews live in the issuer's process.
