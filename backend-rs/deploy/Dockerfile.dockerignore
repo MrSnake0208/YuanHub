@@ -1,0 +1,9 @@
+**
+!backend-rs/Cargo.toml
+!backend-rs/Cargo.lock
+!backend-rs/resources/*.yml
+!backend-rs/*/Cargo.toml
+!backend-rs/server/build.rs
+!backend-rs/*/src/**
+!backend/src/main/resources/**
+backend/src/main/resources/application*.yml

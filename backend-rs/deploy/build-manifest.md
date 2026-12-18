@@ -2,7 +2,7 @@
 
 正式构建不得启用 `parity-clock` feature，禁止交付加速调度的比对二进制。按 D83，发布脚本在就绪轮询期限内遇到连接拒绝应视为未就绪并继续轮询，只接受 HTTP 200 且状态为 UP，超过总期限才判就绪超时。
 
-后续由受信 CI 在干净的完整仓库中从同一提交构建，保留 Cargo.lock。在 backend-rs 下使用 `cargo build --locked --release -p yuanhub-server --bin yuanhub-server`，从本次独立输出目录取件。交付目录根放置二进制、UTF-8 的 `build-manifest.json` 和 `feature-settings.tsv`。部署方从受信 CI 记录独立取得清单摘要，先验清单再验每个文件。服务器不重新构建。本轮未接入 CI。
+后续由受信 CI 在干净的完整仓库中从同一提交构建，保留 Cargo.lock。在 backend-rs 下使用 `cargo build --locked --release -p yuanhub-server --bin yuanhub-server`，从本次独立输出目录取件。交付目录根放置二进制、UTF-8 的 `build-manifest.json` 和 `feature-settings.tsv`。部署方从受信 CI 记录独立取得清单摘要，先验清单再验每个文件。服务器不重新构建。[独立 Rust CI](../../.github/workflows/backend-rs-ci.yml) 和 [Linux 复测镜像](Dockerfile) 仅验证编译与二进制，不生成正式交付清单。
 
 | 字段 | 值与校验 |
 |---|---|

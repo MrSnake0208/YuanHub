@@ -30,6 +30,8 @@ python3 -I "$BACKEND_ROOT/shared/bin/feature-guard.py" initialize "$BACKEND_ROOT
 
 ### 2. 封存前只读核对
 
+
+
 在受控搬迁机完成 capture、restore、verify、select。撤回装载写权，保持计划中的目标身份只有读取权限。使用同一批次、同一 PyMongo 环境，设置 `MIGRATION_PYTHON` 为该解释器绝对路径，从仓库根逐行执行。只读脚本锁定批次，复核 selected target、输入摘要、目标配置中的两库名称、集合和数量、快照版本前提、至多 100 个子账号的身份归属和附件摘要。将输出的目标配置摘要与新机独立审批值核对。它不输出账号和路径，不注入会话，不调用服务。完整 BSON、索引、集合选项和附件集合仍由搬迁工具核验。
 
 ```bash

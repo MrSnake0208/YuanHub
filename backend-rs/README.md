@@ -13,6 +13,22 @@
 
 新站按[搬迁即切换](deploy/cutover-checklist.md#搬迁即切换)离线安装两套单元。先只读核对暂存库，搬迁封存后首次启动 Rust，Kotlin 保留为新站备用。
 
+## Linux 构建与本机复测
+
+[独立 CI](../.github/workflows/backend-rs-ci.yml) 对 main 推送和 PR 只监听 `backend-rs/**` 及 `backend/src/main/resources/catalog-image-links.json`，缓存 Cargo 依赖，执行 Clippy 和 workspace 单测。手动触发或发版调用显式传入 `release: true` 时追加标准 release 构建。未接入现有发布流程，不上传交付包。
+
+在干净的完整仓库根目录构建[复测镜像](deploy/Dockerfile)。换成 `linux/amd64` 和另一个本地标签可检查目标平台的 ELF 和动态链接依赖。镜像只含服务及运行环境，离线交付另按[构建清单](deploy/build-manifest.md)办理。
+
+```bash
+docker buildx build --load --platform linux/arm64 --progress=plain \
+  --build-arg YH_GIT_ID="$(git rev-parse HEAD)" \
+  --build-arg YH_GIT_TIME="$(git show -s --format=%ct HEAD)" \
+  --build-arg YH_GIT_BRANCH="$(git symbolic-ref --short -q HEAD || git rev-parse HEAD)" \
+  -f backend-rs/deploy/Dockerfile -t yuanhub:bench-arm64 .
+```
+
+仅获本机隔离复测授权后，在 Apple Silicon 的 Docker Desktop 上准备同提交的干净 bootJar 和本地 `eclipse-temurin:21-jdk-jammy`。本机 Mongo 需支持事务，Redis DB 11、12 必须为空且独占。运行 `python3 -B backend-rs/parity/bench_steady.py compare --docker-image yuanhub:bench-arm64 --kotlin-jar <bootJar>`。短跑用 `debug` 替换 `compare`。容器通过 `host.docker.internal` 连接本机随机库和 Redis 隔离代理，HTTP 只发布到回环地址。三组各限 2 核、3700 MiB，每档 5 分钟，结果写入 `backend-rs/parity/reports/steady-docker-compare.json`。容器模式不测回落和长稳，详见[第 58 轮](MIGRATION.md#第-58-轮--linux-容器构建受限资源复测与-ci)。
+
 ## 站内反馈
 
 - 登录后用 GET /v1/reports/access 读取可选板块。POST /v1/reports 提交，GET 同路径查询本人列表，GET /v1/reports/{id} 查看对话。追加消息用 POST /{id}/messages，改状态用 PATCH /{id}/status，均以 /v1/reports 为前缀。双重身份须传 actor_mode。

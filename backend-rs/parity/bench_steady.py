@@ -1,15 +1,18 @@
-"""Authorized local macOS benchmarks. Pass --kotlin-jar even for soak (same seed resources)."""
+"""Local macOS benchmarks, optionally with Linux services on Docker Desktop."""
 import argparse
 import asyncio
 import base64
 from collections import Counter
+from contextlib import contextmanager
 from http.client import HTTPException
 import io
 import json
 import math
+import os
 from pathlib import Path
 import random
 import secrets
+import select
 import signal
 import statistics
 import subprocess
@@ -30,6 +33,45 @@ MIX = ["catalog"] * 10 + ["304"] * 15 + ["accounts", "stock", "operators"] * 8
 random.Random(55).shuffle(MIX)
 MIX.append("preferences")
 STREAMS = 4
+JDK = "eclipse-temurin:21-jdk-jammy"
+
+
+@contextmanager
+def sampler(child, container):
+    if not container:
+        yield lambda: process(child.pid)
+        return
+    # Keep one shell idle between samples. No docker exec or child processes per tick.
+    script = """
+    set -eu
+    cd /sys/fs/cgroup
+    read quota period < cpu.max
+    read limit < memory.max
+    test "$quota" -eq "$((2 * period))" && test "$limit" -eq "$((3700 * 1048576))" || exit 1
+    while read tick; do
+        while read key value; do
+            case $key in user_usec) user=$value;; system_usec) sys=$value;; esac
+        done < cpu.stat
+        read bytes < memory.current
+        while read key value; do
+            if [ "$key" = inactive_file ]; then inactive=$value; break; fi
+        done < memory.stat
+        while read key value unit; do
+            case $key in Threads:) threads=$value;; VmRSS:) rss=$value;; esac
+        done < /proc/1/status
+        echo "$user $sys $rss $threads $((bytes - inactive))"
+    done
+    """
+    with subprocess.Popen(["docker", "exec", "-i", container, "sh", "-c", script],
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as monitor:
+        def sample():
+            print("sample", file=monitor.stdin, flush=True)
+            if not select.select([monitor.stdout], [], [], 5)[0]:
+                raise TimeoutError("cgroup sampler")
+            user, system, memory, threads, working = map(int, monitor.stdout.readline().split())
+            return time.monotonic(), user / 1e6, system / 1e6, memory / 1024, threads, working / 2**20
+        sample()
+        yield sample
 
 
 def process(pid):
@@ -50,11 +92,16 @@ def resources(samples):
     start, end = samples[0], samples[-1]
     elapsed = end[0] - start[0]
     user, system = [(end[i] - start[i]) * 100 / elapsed for i in (1, 2)]
-    memory, threads = zip(*(row[3:] for row in samples))
+    memory, threads = zip(*(row[3:5] for row in samples))
+    extra = {}
+    if len(start) == 6:
+        working = [row[5] for row in samples]
+        extra.update(container_mib=round(statistics.median(working), 2),
+                     container_peak_mib=round(max(working), 2))
     return dict(seconds=round(elapsed, 3), cpu_pct=round(user + system, 3),
                 user_pct=round(user, 3), system_pct=round(system, 3),
                 rss_mib=round(statistics.median(memory), 2), peak_mib=round(max(memory), 2),
-                threads=statistics.median(threads), peak_threads=max(threads))
+                threads=statistics.median(threads), peak_threads=max(threads), **extra)
 
 
 def connections(pid, cache, root, run):
@@ -191,19 +238,19 @@ def save(report, path):
     tmp.replace(path)
 
 
-async def windows(client, child, qps, seconds, count, events, probe, rows, checkpoint):
+async def windows(client, sample, qps, seconds, count, events, probe, rows, checkpoint):
     # Each window has its own counters. Pending responses and probes never gate the next slot.
     async def measure(start, index):
         await until(start)
         samples, errors, before = [], Counter(), events.copy()
         async with asyncio.TaskGroup() as group:
             group.create_task(load(client, start, seconds, qps, samples, errors))
-            stats = [await asyncio.to_thread(process, child.pid)]
+            stats = [await asyncio.to_thread(sample)]
             for tick in range(1, seconds + 1):
                 await until(start + tick)
                 if tick == seconds:
                     changes = events - before
-                stats.append(await asyncio.to_thread(process, child.pid))
+                stats.append(await asyncio.to_thread(sample))
             extra = await asyncio.to_thread(probe) if probe else {}
         samples.sort()
         def percentile(p):
@@ -221,7 +268,7 @@ async def windows(client, child, qps, seconds, count, events, probe, rows, check
             group.create_task(measure(start + seconds * index, index))
 
 
-async def exercise(root, run, cache, child, port, token, mode, result, checkpoint):
+async def exercise(root, run, cache, child, port, token, mode, result, checkpoint, sample, container):
     client = Client(port, token)
     events = Counter()
     result.update(rows=[], warmup_failures={}, sse=events)
@@ -236,18 +283,20 @@ async def exercise(root, run, cache, child, port, token, mode, result, checkpoin
             for event in ready:
                 await event.wait()
             if soak:
-                await windows(client, child, 100, 300, 24, events, probe, result["rows"], checkpoint)
+                await windows(client, sample, 100, 300, 24, events, probe, result["rows"], checkpoint)
             else:
                 for qps in (0, 25, 100):
                     errors = Counter()
                     await load(client, time.monotonic(), 2 if debug else 30, qps, [], errors)
                     result["warmup_failures"][qps] = dict(errors)
-                    await windows(client, child, qps, 6 if debug else 270, 1, events,
-                                  probe if debug else None, result["rows"], checkpoint)
+                    await windows(client, sample, qps, 6 if debug else 270, 1, events,
+                                  probe if debug and not container else None, result["rows"], checkpoint)
             for task in tasks:
                 task.cancel()
     finally:
         client.close()
+    if container:
+        return
     if not soak:
         start = time.monotonic()
         tail = []
@@ -265,7 +314,7 @@ async def exercise(root, run, cache, child, port, token, mode, result, checkpoin
     checkpoint()
 
 
-def run_side(root, run, side, command, env, auth, mode, result, checkpoint):
+def run_side(root, run, side, command, env, auth, mode, result, checkpoint, container=None):
     number = 12 if side == "kt" else 11
     if redis(number, "DBSIZE"):
         raise RuntimeError("Redis DB occupied")
@@ -274,9 +323,10 @@ def run_side(root, run, side, command, env, auth, mode, result, checkpoint):
     cache = Cache(run, number)
     try:
         start = time.monotonic()
-        child = launch(root, side, command, run, cache, env, port)
+        child = launch(root, side, command, run, cache, env, port, docker_name=container)
         try:
-            print(side, child.pid, "ready ms", startup(child, port, start), flush=True)
+            result["ready_ms"] = startup(child, port, start)
+            print(side, child.pid, "ready ms", result["ready_ms"], flush=True)
             login = dict(route="login", user="parity", pair="bench", case="bench")
             delta = []
             index = int(side == "rs")
@@ -284,10 +334,20 @@ def run_side(root, run, side, command, env, auth, mode, result, checkpoint):
             if delta:
                 raise RuntimeError("fixture login failed")
             token = auth.tokens[index]["bench"]["token"]
-            asyncio.run(exercise(root, run, cache, child, port, token, mode, result, checkpoint))
+            with sampler(child, container) as sample:
+                asyncio.run(exercise(root, run, cache, child, port, token, mode, result, checkpoint,
+                                     sample, container))
         finally:
-            stop(child)
+            try:
+                if container and child.poll() is None:
+                    # Spring can spend 30 s draining SSE before finishing shutdown.
+                    subprocess.run(["docker", "stop", "-t", "60", container], timeout=70, check=True)
+                    child.wait(timeout=5)
+            finally:
+                stop(child)
             print(side, "stopped", child.poll(), flush=True)
+            if container:
+                result["exit_code"] = child.returncode
     finally:
         remaining = cache.cleanup()
         print("Redis", number, remaining, flush=True)
@@ -296,39 +356,69 @@ def run_side(root, run, side, command, env, auth, mode, result, checkpoint):
 
 
 def main(root, args):
-    run = secrets.token_hex(12)
-    mongo(root, run, "list")
+    image = args.docker_image
+    if image:
+        endpoint = subprocess.check_output(
+            ["docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}"], text=True).strip()
+        if (args.mode == "soak" or image.startswith("-") or os.getenv("DOCKER_HOST")
+                or not endpoint.startswith("unix:///")):
+            raise ValueError("container compare/debug requires a local Docker Desktop context")
+        platforms = subprocess.check_output(
+            ["docker", "image", "inspect", "--format", "{{.Os}}/{{.Architecture}}", JDK, image],
+            text=True).splitlines()
+        if platforms != ["linux/arm64", "linux/arm64"]:
+            raise ValueError("both benchmark images must be linux/arm64")
     if any(redis(n, "DBSIZE") for n in (12, 11)):
         raise RuntimeError("both isolated DBs must be empty")
     env = dict(SHARE_JWT_SECRET=secrets.token_hex(48), YUANHUB_CATALOG_READ_KEY=secrets.token_hex(32),
                YUANHUB_OPENAPI_STORAGE_KEY=base64.b64encode(secrets.token_bytes(32)).decode())
     auth = Auth(env["SHARE_JWT_SECRET"])
-    command = prepare_jar(root, args.kotlin_jar.resolve())
+    jar = args.kotlin_jar.resolve()
+    command = prepare_jar(root, jar)
     options, arena = production_options()
     command[1:1] = options
     Operators(auth, env, json.loads((HERE / "operator.json").read_text()), root)
     env["PARITY_SUITE"] = "sse"  # Both schedulers run the 15 s heartbeat.
-    path = HERE / "reports" / f"steady-{args.mode}.json"
+    groups = [["rs"]] if args.mode == "soak" else [["kt", "rs"]]
+    commands = {"kt": command, "rs": [TARGET / "release/yuanhub-server"]}
+    settings = {"kt": dict(env, MALLOC_ARENA_MAX=arena), "rs": env}
+    if image:
+        groups = [["kt"], ["kt-prod", "rs"]]
+        java = ["-v", f"{jar}:/app.jar:ro", JDK, "java"]
+        commands = {"kt": [*java, *options, "-jar", "/app.jar"],
+                    "kt-prod": [*java, "-XX:MaxRAMPercentage=25", "-jar", "/app.jar"],
+                    "rs": [image]}
+        settings["kt-prod"] = dict(env, MALLOC_ARENA_MAX="0")
+    path = HERE / "reports" / f"steady-{'docker-' if image else ''}{args.mode}.json"
     report = dict(mode=args.mode, mix_per_50=Counter(MIX), streams=STREAMS, results={}, complete=False)
     def checkpoint():
         save(report, path)
-    print(args.mode, run, options, arena, flush=True)
-    try:
-        created = mongo(root, run, "seed", str(uuid.uuid4()), auth.fixture)
-        if len(created) != 4 or any(mongo(root, run, "compare")):
-            raise RuntimeError("unequal initial fixtures")
-        for side in (["rs"] if args.mode == "soak" else ["kt", "rs"]):
-            check_interrupt()
-            result = report["results"][side] = {}
-            run_side(root, run, side, command if side == "kt" else [TARGET / "release/yuanhub-server"],
-                     dict(env, MALLOC_ARENA_MAX=arena) if side == "kt" else env,
-                     auth, args.mode, result, checkpoint)
-    finally:
-        print("removed", len(mongo(root, run, "drop")), "parity left",
-              mongo(root, run, "rehearsalList"), flush=True)
+    share = str(uuid.uuid4())
+    for group in groups:
+        run = secrets.token_hex(12)
+        mongo(root, run, "list")
+        work = root
+        if image:
+            work = root / run
+            work.mkdir()
+        print(args.mode, run, group, options, arena, flush=True)
+        try:
+            created = mongo(root, run, "seed", share, auth.fixture)
+            if len(created) != 4 or any(mongo(root, run, "compare")):
+                raise RuntimeError("unequal initial fixtures")
+            for key in group:
+                check_interrupt()
+                result = report["results"][key] = {}
+                side = "rs" if key == "rs" else "kt"
+                run_side(work, run, side, commands[key], settings[key], auth, args.mode, result,
+                         checkpoint, f"steady-{run}-{key}" if image else None)
+        finally:
+            print("removed", len(mongo(root, run, "drop")), "parity left",
+                  mongo(root, run, "rehearsalList"), flush=True)
     report["complete"] = True
     checkpoint()
     return int(any(any(row["errors"] for row in result["rows"]) or any(result["warmup_failures"].values())
+                   or result.get("exit_code", 0) not in (0, 143)
                    or result["sse"]["unexpected"] or result["sse"]["connect_failures"]
                    for result in report["results"].values()))
 
@@ -337,6 +427,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("mode", choices=["debug", "compare", "soak"])
     parser.add_argument("--kotlin-jar", required=True, type=Path)
+    parser.add_argument("--docker-image", help="Local Linux Rust image for debug/compare on Docker Desktop")
     for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(sig, interrupt)
     with tempfile.TemporaryDirectory(dir=TARGET) as directory:
