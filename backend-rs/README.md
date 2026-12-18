@@ -85,7 +85,7 @@
 
 仅在另行授权的隔离比对轮次使用。先在 backend/ 运行 `./gradlew bootJar`，再在 backend-rs/ 运行 `cargo build --release -p yuanhub-server` 和 `python3 -B parity/run.py`。需要 JDK 21、Python 3、mongosh、redis-cli 和本机 Mongo、Redis。报告在 `parity/reports/<runid>.md`。仅剩工具精确核实的 b 类差异时仍列出差异并返回 0。其他差异、运行中断或清理失败均返回非零。详见[双端比对](MIGRATION.md#双端比对)。
 
-存量回放须另获本机副本写入、恢复和销毁授权。准备两组相同的临时 Hub、Maa 库，名称为 `replay_<12 位小写十六进制>_` 加 `kt_hub`、`kt_maa`、`rs_hub` 或 `rs_maa`，仅使用本机 rs0。确认过期会话清理稳定、Redis DB 12 和 11 为空后，在本目录执行 `python3 -B parity/realdata.py snapshot --prefix <前缀>`。同一命令把 snapshot 换成 `run` 并追加 `--kotlin-jar <干净 bootJar>`。启动维护与合成登录会改动临时库，重跑前使用 `restore` 删除并重建四个工作库。最后使用 `cleanup` 删除四个工作库与四个快照库。只在终端输出结构和计数，范围与限制见 [第 53 轮](MIGRATION.md#第-53-轮--存量文档与只读回放)。
+存量回放须另获本机副本写入、恢复和销毁授权。准备两组相同的临时 Hub、Maa 库，名称为 `replay_<12 位小写十六进制>_` 加 `kt_hub`、`kt_maa`、`rs_hub` 或 `rs_maa`，仅使用本机 rs0。确认过期会话清理稳定、Redis DB 12 和 11 为空后，在本目录执行 `python3 -B parity/realdata.py snapshot --prefix <前缀>`。只读回放把 snapshot 换成 `run`，写入与换端回读换成 `write`，两者都追加 `--kotlin-jar <干净 bootJar>`。写入模式会改动存量档案、注入合成会话和诊断授权，并在停服后交换两端程序，保留对应数据库和本地媒体目录。启动维护与合成登录会改动临时库，重跑前使用 `restore` 删除并重建四个工作库。最后使用 `cleanup` 删除四个工作库与四个快照库。只在终端输出结构和计数，范围与限制见 [第 53 轮](MIGRATION.md#第-53-轮--存量文档与只读回放) 和 [第 56 轮](MIGRATION.md#第-56-轮--真实数据写入回放)。
 
 获基准授权后，使用 Python 3.11+ 运行 `python3 -B parity/bench.py --kotlin-jar <干净 bootJar>`。先构建标准 Rust release，确保本机 Redis DB 12、11 均为空。脚本读取部署示例 D 组参数，顺序运行 Kotlin、Rust，对照相同初始数据的两份合成夹具。每项默认预热 3 秒、采样 20 秒，可用 `--warmup` 和 `--seconds` 调整。输出就绪时间、进程 RSS、成功吞吐、延迟分位数和错误数，方法及前后对照见 MIGRATION.md 第 49、50 轮。
 

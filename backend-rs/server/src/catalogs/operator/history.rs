@@ -149,6 +149,18 @@ impl Catalogs {
         for (key, x) in state["entries"].as_object().ok_or_else(storage)? {
             records::path(key)?;
             let mut d = records::encoded(x, "OperatorEntry")?;
+            // Spring saves the whole map, including defaults on untouched legacy loadouts.
+            if let Some(loadouts) = d.get_mut("discLoadouts") {
+                for loadout in loadouts.as_array_mut().ok_or_else(storage)? {
+                    let row = loadout.as_document_mut().ok_or_else(storage)?;
+                    if !row.contains_key("status") {
+                        row.insert("status", "unmarked");
+                    }
+                    if !row.contains_key("targetDiscs") {
+                        row.insert("targetDiscs", Bson::Array(vec![]));
+                    }
+                }
+            }
             d.remove("_class");
             entries.insert(key, d);
         }

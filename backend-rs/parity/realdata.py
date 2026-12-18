@@ -7,6 +7,7 @@ import argparse
 import base64
 import hashlib
 from collections import Counter
+from contextlib import contextmanager
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from decimal import Decimal
@@ -36,24 +37,33 @@ class ReplayCache(Cache):
         if (len(args) == 5 and args[0].upper() in (b"EVAL", b"EVALSHA")
                 and args[3].startswith(b"access-limit:")):
             args[3] = b"access-limit:" + hashlib.sha256(self.prefix + args[3]).hexdigest().encode()
+        if len(args) == 11 and args[2] == b"2" and hasattr(self, "diagnostic"):
+            # Reuse the quota relay's exact limits, with only synthetic Redis keys.
+            user, account = self.diagnostic
+            for i in (3, 4):
+                for a, b in ((b"diag:user:"+user+b":", b"diag:user:parity:"),
+                             (b"diag:account:"+user+b":"+account+b":", b"diag:account:parity:sample:")):
+                    if args[i].startswith(a):
+                        args[i] = b + args[i][len(a):]
         super().isolate(args)
 
 
-def mongo(root, prefix, action):
-    env = dict(clean_env(root), REPLAY_PREFIX=prefix, REPLAY_ACTION=action)
+def mongo(root, prefix, action, digest=""):
+    env = dict(clean_env(root), REPLAY_PREFIX=prefix, REPLAY_ACTION=action, REPLAY_DIGEST=digest)
     result = subprocess.run(["mongosh", "--quiet", "--norc",
         f"mongodb://{HOST}:27017/admin?directConnection=true&serverSelectionTimeoutMS=4000",
         "--file", HERE / "realdata.js"], env=env, capture_output=True, timeout=1800)
     if result.returncode:
         lines = re.findall(rb"realdata.js:(\d+)", result.stderr)
-        print("Mongo", action, "failed", [int(n) for n in lines[:4]], flush=True)
+        missing = re.findall(rb"missing-stratum-([A-Za-z]+)", result.stderr)
+        print("Mongo", action, "failed", [int(n) for n in lines[:4]], missing[:1], flush=True)
         raise RuntimeError()
     return json.loads(result.stdout)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("snapshot", "restore", "run", "cleanup"))
+    parser.add_argument("action", choices=("snapshot", "restore", "run", "write", "cleanup"))
     parser.add_argument("--prefix", required=True)
     parser.add_argument("--kotlin-jar", type=Path)
     args = parser.parse_args()
@@ -61,11 +71,14 @@ def main():
         parser.error("expected a disposable replay prefix")
     with tempfile.TemporaryDirectory(dir=TARGET) as tmp:
         root = Path(tmp)
-        if args.action != "run":
+        if args.action not in ("run", "write"):
             print(mongo(root, args.prefix, args.action))
             return 0
         if not args.kotlin_jar or not args.kotlin_jar.is_file():
-            parser.error("run requires --kotlin-jar")
+            parser.error("run/write requires --kotlin-jar")
+        if args.action == "write":
+            from realwrites import exercise
+            return run(root, args.prefix, args.kotlin_jar, exercise)
         return run(root, args.prefix, args.kotlin_jar)
 
 
@@ -385,15 +398,10 @@ def wait_ready(child, port):
     raise RuntimeError()
 
 
-def run(root, prefix, jar):
-    if not mongo(root, prefix, "preflight"):
-        raise RuntimeError()
-    number = secrets.token_hex(12)
-    env = dict(PARITY_SUITE="realdata", SHARE_JWT_SECRET=secrets.token_hex(48),
-               YUANHUB_CATALOG_READ_KEY=secrets.token_hex(32),
-               YUANHUB_OPENAPI_STORAGE_KEY=base64.b64encode(secrets.token_bytes(32)).decode())
+@contextmanager
+def services(root, prefix, commands, env):
     children, caches, ports, monitors, logs = [], [], [], [], {}
-    commands = [prepare_jar(root, jar), [TARGET / "release/yuanhub-server"]]
+    number = secrets.token_hex(12)
     if any(redis(n,"DBSIZE") for n in (12,11)):
         raise RuntimeError()
     started = time.time()
@@ -415,11 +423,33 @@ def run(root, prefix, jar):
             if side == "kt":
                 ready_at = time.time()
             print("ready",side,logs[side],flush=True)
-        maintenance = mongo(root,prefix,"maintenance")
-        print("maintenance",maintenance,flush=True)
         print("startup diagnostics",logs,flush=True)
         if any(c["errors"] for c in logs.values()):
             raise RuntimeError()
+        yield ports, caches, (started, ready_at)
+    finally:
+        for child in children:
+            stop(child)
+        for monitor in monitors:
+            monitor.join()
+        sizes = [c.cleanup() for c in caches]
+        print("stopped",len(children),"Redis",sizes,"diagnostics",logs,flush=True)
+        if any(sizes) or any(c.rejected for c in caches):
+            raise RuntimeError()
+
+
+def run(root, prefix, jar, exercise=None):
+    if not mongo(root, prefix, "preflight"):
+        raise RuntimeError()
+    env = dict(PARITY_SUITE="realdata", SHARE_JWT_SECRET=secrets.token_hex(48),
+               YUANHUB_CATALOG_READ_KEY=secrets.token_hex(32),
+               YUANHUB_OPENAPI_STORAGE_KEY=base64.b64encode(secrets.token_bytes(32)).decode())
+    commands = [prepare_jar(root, jar), [TARGET / "release/yuanhub-server"]]
+    if exercise:
+        return exercise(root, prefix, commands, env, services, mongo, business)
+    with services(root, prefix, commands, env) as (ports, _, (started, ready_at)):
+        maintenance = mongo(root,prefix,"maintenance")
+        print("maintenance",maintenance,flush=True)
         routes = {r[4:] for r in (root/"kt/routes.spring").read_text().splitlines() if r.startswith("GET ")}
         if not STREAMS <= routes:
             raise ValueError()
@@ -431,15 +461,6 @@ def run(root, prefix, jar):
                 and set(beta[5]) == {"allocationRevision", "updatedAt"}):
             window = started, ready_at
         return replay(ports,routes,sample,env,window)
-    finally:
-        for child in children:
-            stop(child)
-        for monitor in monitors:
-            monitor.join()
-        sizes = [c.cleanup() for c in caches]
-        print("stopped",len(children),"Redis",sizes,"diagnostics",logs,flush=True)
-        if any(sizes) or any(c.rejected for c in caches):
-            raise RuntimeError()
 
 
 if __name__ == "__main__":

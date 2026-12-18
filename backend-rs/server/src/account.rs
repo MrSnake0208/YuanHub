@@ -220,7 +220,8 @@ impl Work for Session {
     }
 
     async fn fence(&mut self, row: &Account) -> Result<()> {
-        let result = self.rows(ROWS).update_one(scoped(row, &row.game), doc!{"$inc":{"recruitmentFence":1_i64}})
+        // Match SubAccountRepository's Int increment on missing and legacy Int32 fences.
+        let result = self.rows(ROWS).update_one(scoped(row, &row.game), doc!{"$inc":{"recruitmentFence":1}})
             .session(&mut self.session).await.map_err(write)?;
         if result.matched_count != 1 { return Err(CONFLICT); }
         Ok(())

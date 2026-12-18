@@ -151,7 +151,7 @@ function cleanup() {
     return {remaining:existing().length};
 }
 
-const actions = {snapshot, restore, preflight, maintenance, sample, cleanup};
+const actions = {snapshot, restore, preflight, maintenance, sample, writers, undoFixture, changes, fingerprints, cleanup};
 if (!Object.hasOwn(actions, action)) throw Error();
 print(JSON.stringify(actions[action]()));
 
@@ -240,4 +240,164 @@ function sample() {
     });
     if (stored[0].length!==sessions.length || !same(...stored)) throw Error();
     return {strata,rows,share:all.find(a=>a.shareToken)?.shareToken, level:level?.levelKey,article:id(article?._id)};
+}
+
+// Exclude only the independently checked startup maintenance. Ignore empty index shadows.
+function fingerprints() {
+    return names.map(name=>{
+        const d = database(name);
+        const hashes = d.runCommand({dbHash:1}).collections;
+        if (!hashes) throw Error();
+        return Object.fromEntries(Object.entries(hashes).filter(([k])=>
+            k!=="hub_beta_campaign" && d[k].estimatedDocumentCount()>0));
+    });
+}
+
+// Only the private Python pipe receives bindings and changed BSON. No body is logged.
+function writers() {
+    const h = database("kt_hub"), m = database("kt_maa"), crypto = require("crypto");
+    const active = new Set(h.hub_beta_enrollments.distinct("userId",{status:"ACTIVE"}));
+    const users = new Set(m.maa_user.find({status:1},{_id:1}).toArray().map(x=>String(x._id)));
+    const byUser = new Map(), selected = new Set(), rows = [], sessions = [];
+    const all = h.sub_accounts.find({}, {userId:1,accountId:1,game:1,shareToken:1,
+        operatorPanelAutoFill:1,recruitmentFence:1}).sort({_id:1}).toArray();
+    for (const a of all) {
+        if (!byUser.has(a.userId)) byUser.set(a.userId,[]);
+        byUser.get(a.userId).push(a);
+    }
+    const now = Date.now(), issued = Long(String(now));
+    function pick(group, candidates, limit=2, bind=()=>({})) {
+        let count = 0;
+        for (const c of candidates) {
+            const u = c.userId;
+            if (!users.has(u) || selected.has(u) || (group!=="admin" && !active.has(u))) continue;
+            const list = byUser.get(u)||[];
+            const a = list.find(x=>!c.accountId || x.accountId===c.accountId);
+            if (!a && group!=="admin") continue;
+            const extra = bind(c,a,list);
+            if (!extra) continue;
+            const sid = crypto.randomUUID();
+            selected.add(u);
+            sessions.push({_id:sid,user:u,start:issued,current:issued,expires:new Date(now+604800000)});
+            rows.push({group,user:u,sid,issued:now,account:a?.accountId,game:a?.game,...extra});
+            if (++count===limit) break;
+        }
+        if (!count) throw Error("missing-stratum-"+group);
+    }
+    const sorted = (name,query={},fields={})=>h[name].find(query,fields).sort({_id:1}).toArray();
+    const ranked = name=>h[name].aggregate([{$group:{_id:{userId:"$userId",accountId:"$accountId"},n:{$sum:1}}},
+        {$sort:{n:-1,_id:1}}]).toArray().map(r=>r._id);
+    pick("admin",sorted("admin_role_bindings",{roles:"SUPER_ADMIN"}).map(x=>({userId:String(x._id)})),1);
+    pick("preferences",sorted("hub_user_nav_preferences",{layoutMode:"desktop"}));
+    pick("ledger",sorted("hub_ledger_plan"),2,c=>({plan:String(c._id)}));
+    pick("draft",sorted("battle_drafts"),2,c=>({draft:String(c._id)}));
+    pick("notifications",sorted("notifications",{readAt:null},{userId:1}),2,c=>({notification:String(c._id)}));
+    pick("diagnostics",ranked("maayuan_diagnostic_events"),1);
+    pick("share",all.filter(x=>x.shareToken));
+    pick("shareNew",all.filter(x=>!x.shareToken));
+    pick("account",all.filter(x=>!("operatorPanelAutoFill" in x)),2,(_,a,list)=>list.length<8?{}:null);
+    pick("duplicate",all,2,(_,a,list)=>list.length===1?{}:null);
+    pick("redeem",all.filter(a=>a.game==="如鸢"));
+    pick("inventory",ranked("inventory_records"));
+    pick("mailbox",sorted("sub_accounts",{mailboxReserve:{$exists:true}},{userId:1,accountId:1}));
+    pick("star",sorted("star_state_current",{"inventory.0":{$exists:true},
+        "inventory.0.breakthroughStage":{$exists:false}},{userId:1,accountId:1}),2,
+        c=>h.star_plan_inheritance_pending.findOne({userId:c.userId,accountId:c.accountId,resolution:null})?null:{});
+    const agents = sorted("operator_catalog",{rarity:5,spOf:null},{operatorId:1,games:1});
+    pick("operator",sorted("operator_current",{}, {userId:1,accountId:1,game:1}),2,(c,a)=>{
+        if (a.game!==c.game) return null;
+        const entries = h.operator_current.findOne({_id:c._id}).entries;
+        const unit = agents.find(x=>x.games.includes(a.game) && entries[x.operatorId] &&
+            !("levelBreakthroughStage" in entries[x.operatorId]));
+        return unit ? {unit:unit.operatorId} : null;
+    });
+    pick("recruitment",ranked("recruitment_events"),2,(_,a)=>{
+        const pool = h.recruitment_catalog.findOne({game:a.game,enabled:true,hidden:{$ne:true}},{_id:1});
+        const unit = agents.find(x=>x.games.includes(a.game));
+        return pool && unit ? {pool:String(pool._id),unit:unit.operatorId} : null;
+    });
+    pick("undo",all,1,c=>{
+        const q = {userId:c.userId,accountId:c.accountId};
+        if (["recruitment_archives","recruitment_events","recruitment_batches","recruitment_sync_batches"]
+            .some(n=>h[n].findOne(q,{_id:1}))) return null;
+        return {batch:crypto.randomUUID(),event:crypto.randomUUID()};
+    });
+    const upload = crypto.randomBytes(24).toString("hex");
+    const diag = rows.find(r=>r.group==="diagnostics");
+    const grant = {_id:crypto.randomUUID(),userId:diag.user,accountId:diag.account,scope:[20001],
+        token:"sha256:"+crypto.createHash("sha256").update(upload).digest("hex"),createTime:new Date(now)};
+    for (const side of sides) {
+        const d = database(side+"_hub");
+        seedUndo(d,rows.find(r=>r.group==="undo"),new Date(now-60000));
+        d.login_session.insertMany(sessions);
+        d.open_api_token.insertOne(grant);
+        if (!same(d.open_api_token.findOne({_id:grant._id}),grant) ||
+            !same(d.login_session.find({_id:{$in:sessions.map(s=>s._id)}}).sort({_id:1}).toArray(),
+                sessions.sort((a,b)=>a._id<b._id?-1:1))) throw Error();
+    }
+    return {rows,upload};
+}
+
+function changes() {
+    const out = [];
+    const crypto = require("crypto");
+    for (const side of sides) {
+        const diff = {};
+        for (const kind of kinds) {
+            const before = database("snap_"+side+"_"+kind), after = database(side+"_"+kind);
+            const hashes = d=>d.runCommand({dbHash:1}).collections;
+            const a = hashes(before), b = hashes(after);
+            for (const name of new Set([...Object.keys(a),...Object.keys(b)])) {
+                if (a[name]===b[name]) continue;
+                const docs = [], old = new Map();
+                // Only retain fingerprints for unchanged documents in large collections.
+                const hash = doc=>crypto.createHash("sha256").update(canonical(doc)).digest("hex");
+                if (a[name]) before[name].find().forEach(d=>old.set(canonical(d._id),hash(d)));
+                if (b[name]) after[name].find().forEach(d=>{
+                    const id = canonical(d._id), previous = old.get(id);
+                    if (!previous || previous!==hash(d)) {
+                        const original = previous ? before[name].findOne({_id:d._id}) : null;
+                        docs.push([original, d]);
+                    }
+                    old.delete(id);
+                });
+                for (const id of old.keys()) docs.push([before[name].findOne({_id:EJSON.parse(id)}),null]);
+                if (docs.length) diff[kind+"."+name] = JSON.parse(canonical(docs));
+            }
+        }
+        out.push(diff);
+    }
+    return out;
+}
+
+// The backup predates sync history. Seed one legacy upload only on an unused archive.
+function seedUndo(d,row,at) {
+    const {user:userId,account:accountId,game,batch,event} = row;
+    const owner = {userId,accountId}, id = userId+":"+accountId;
+    const snapshot = {name:"回放",game,catalogPoolId:"fixture",upAgentIds:[],upStatus:"unknown",
+        upAgentNames:[],unmappedUpAgentNames:[],upAgents:[],allowCustomUp:false,allowCumulativeChoice:false};
+    d.recruitment_archives.insertOne({_id:id,...owner,gameSnapshot:game,archiveRevision:Long(1),
+        baseline:Long(0),pools:[{poolId:"fixture",snapshot,progress:Long(0),wishAgentIds:[],
+        cumulativeChoiceAgentIds:[]}],temporaryAgents:[],nextEventOrder:Long(2),updatedAt:at});
+    d.recruitment_events.insertOne({_id:id+":"+event,...owner,eventId:event,poolId:"fixture",
+        poolSnapshot:snapshot,agentSnapshot:{agentId:"fixture",name:"回放",temporary:false,rarity:5},
+        pullSpan:Long(8),sortOrder:Long(1),upStatus:"unknown",source:"external",createdAt:at,
+        updatedAt:at,importBatchId:batch,importedAt:at,batchCountDeducted:false});
+    d.recruitment_sync_batches.insertOne({_id:batch,...owner,game,syncBatchId:batch,connectionId:"fixture",
+        requestId:event,requestHash:"0".repeat(64),planHash:"0".repeat(64),committedAt:at,
+        undoExpiresAt:new Date(at.getTime()+604800000),beforeRevision:Long(0),afterRevision:Long(1),
+        beforeDigest:"0".repeat(64),afterDigest:"fixture",before:Long(0),after:Long(8),
+        changes:[{groupId:"fixture",poolId:"fixture",catalogPoolId:"fixture",createdPool:true,
+            progress:Long(0),eventIds:[event],selection:"apply",batchIds:[],actions:[]}]});
+}
+
+function undoFixture() {
+    const value = process.env.REPLAY_DIGEST;
+    if (!/^[a-f0-9]{64}$/.test(value)) throw Error();
+    for (const side of sides) {
+        const c = database(side+"_hub").recruitment_sync_batches;
+        const q = {connectionId:"fixture",afterDigest:"fixture",requestHash:"0".repeat(64)};
+        if (c.countDocuments(q)!==1 || c.updateOne(q,{$set:{afterDigest:value}}).modifiedCount!==1) throw Error();
+    }
+    return true;
 }
