@@ -21,8 +21,8 @@
           </div>
         </div>
       </section>
-      <footer v-if="site" class="today-info wrap">
-        <DocumentLinks />
+      <footer class="today-info wrap">
+        <DocumentLinks v-if="site" />
         <SiteFiling />
       </footer>
     </main>
