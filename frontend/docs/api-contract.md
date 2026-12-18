@@ -885,6 +885,8 @@ ZIP 的 `application/x-zip-compressed` 会归一化为 `application/zip`；TXT/L
 | `DELETE /v1/admin/operator-catalog/{operatorId}` | 无 | `true` |
 | `PUT /v1/admin/operator-catalog/{operatorId}/avatar` | multipart field `file` | 更新后的目录对象 |
 | `DELETE /v1/admin/operator-catalog/{operatorId}/avatar` | 无 | 更新后的目录对象 |
+| `PUT /v1/admin/operator-catalog/{operatorId}/xinzhi` | multipart field `file` | 更新后的目录对象 |
+| `DELETE /v1/admin/operator-catalog/{operatorId}/xinzhi` | 无 | 更新后的目录对象 |
 
 目录写对象主要字段：
 
