@@ -1,0 +1,76 @@
+.growth-mask { box-sizing: border-box; }
+.growth {
+  width: min(860px, 100%);
+  margin-top: min(4vh, 36px);
+  max-height: calc(var(--modal-viewport-height, 100dvh) - 72px);
+  color: var(--ink);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.55;
+}
+.growth .adm-dialog-body { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+.growth :deep(h3) { margin: 0; color: var(--ink); font-size: 16px; }
+.growth :deep(p) { margin: 0; color: var(--ink-60); font-size: 13px; overflow-wrap: anywhere; }
+.growth :deep(:is(input, select, summary, button):focus-visible) {
+  outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 2px;
+}
+.growth :deep(.adm-field) { gap: 4px; }
+.growth :deep(.adm-field :is(input, select)) {
+  min-width: 0; max-width: 100%; min-height: var(--control-h);
+  padding-inline-start: 9px; box-sizing: border-box; text-overflow: ellipsis;
+}
+.growth :deep(.check) { display: flex; align-items: center; gap: 6px; min-height: 36px; cursor: pointer; }
+.growth :deep(.check input) { accent-color: var(--tea); width: 16px; height: 16px; }
+.growth :deep(summary) { color: var(--ink); font-weight: 600; cursor: pointer; padding-block: 9px; }
+.growth :deep(details) { border-top: 1px solid var(--line); min-width: 0; }
+.growth :deep(details[open] > :not(summary)) { margin-bottom: 10px; }
+.target, .numbers, .workspace, .growth :deep(.settings), .growth :deep(.observed), .growth :deep(.export-fields) {
+  display: grid; gap: 10px; align-items: end; min-width: 0;
+}
+.target { grid-template-columns: minmax(0, 2.4fr) repeat(2, minmax(0, 1fr)); }
+.workspace {
+  align-items: start; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px;
+  border-block: 1px solid var(--line); padding-block: 16px;
+}
+.intake, .results, .growth :deep(form), .growth :deep(.prediction) {
+  min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px;
+}
+.numbers { grid-template-columns: minmax(72px, .8fr) repeat(2, minmax(0, 1fr)); }
+.growth .baseline, .result b { color: var(--ink); }
+.result { padding: 14px; border-radius: 10px; }
+.result:not(.adm-alert), .growth :deep(.panel-values) {
+  background: var(--theme-wash, color-mix(in srgb, var(--tea) 8%, transparent));
+}
+.result strong { font-size: 16px; }
+.result p { margin-top: 5px; }
+.samples { padding: 0; margin: 0; list-style: none; }
+.samples li {
+  display: flex; align-items: center; gap: 8px; justify-content: space-between;
+  border-top: 1px solid var(--line); padding-block: 4px;
+}
+.samples li button:first-child {
+  flex: 1; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px;
+  padding-block: 9px; font-size: 13px; color: var(--ink); background: none; border: 0; cursor: pointer;
+}
+.samples b { text-decoration: underline; text-underline-offset: 3px; }
+.growth :deep(.settings), .growth :deep(.export-fields) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.growth :deep(.settings .check) { grid-column: span 3; }
+.growth :deep(.panel-values), .growth :deep(.choices) { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 20px; }
+.growth :deep(.panel-values) { padding: 10px 14px; border-radius: 8px; }
+.growth :deep(.panel-values b) { font: 700 21px var(--font-d); }
+.growth :deep(.observed) { grid-template-columns: 1fr 1fr 2fr; align-items: center; }
+
+@media (max-width: 720px) {
+  .growth-mask { padding: env(safe-area-inset-top) 0 0; }
+  .growth {
+    margin: 0; height: 100%; max-height: 100%; border: none; border-radius: 0;
+  }
+  .growth .adm-dialog-body { padding: 14px 14px calc(20px + env(safe-area-inset-bottom)); }
+  .workspace { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .target, .growth :deep(.settings), .growth :deep(.observed) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .target > :first-child, .growth :deep(.observed p), .growth :deep(.settings > :nth-child(n+3)) { grid-column: 1 / -1; }
+  .growth :deep(.export-fields) { grid-template-columns: minmax(0, 1fr); }
+  .growth :deep(:is(.adm-field input, select, button, summary, .check)) { min-height: 42px; }
+  .growth :deep(.adm-field :is(input, select)) { font-size: 16px; }
+}
+.adm-mask-short .growth { max-height: 100%; margin-top: 0; overflow: auto; }

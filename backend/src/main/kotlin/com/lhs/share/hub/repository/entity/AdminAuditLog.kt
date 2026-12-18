@@ -39,6 +39,8 @@ enum class AdminAuditAction {
     HELP_CATEGORY_REORDERED,
     HELP_CATEGORY_DELETED,
     HELP_IMAGE_UPLOADED,
+    OPERATOR_GROWTH_QUERY,
+    OPERATOR_GROWTH_EXPORT,
 }
 
 data class AdminAuditSnapshot(

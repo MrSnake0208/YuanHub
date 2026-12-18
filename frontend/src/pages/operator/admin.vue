@@ -21,6 +21,8 @@
         <template v-else>
           <div class="adm-toolbar">
             <label class="adm-search"><Search :size="16" aria-hidden="true" /><input v-model.trim="search" type="search" aria-label="搜索密探图鉴" placeholder="搜索名称、别名、ID 或属性" /></label>
+            <GrowthInference v-if="auth.adminAccess?.superAdmin" :key="auth.userInfo?.id" :rows="rows"
+              :selected-id="selectedId" :disabled="loading || !!error || busy || checkingLeave" />
             <span class="adm-count" aria-live="polite">显示 <b>{{ loading || error ? '—' : filteredRows.length }}</b> / 共 {{ loading || error ? '—' : rows.length }}</span>
           </div>
 
@@ -80,6 +82,8 @@ import { useRouter } from 'vue-router'
 import { MousePointerClick, Plus, RefreshCw, Search, SearchX, TriangleAlert } from '@lucide/vue'
 import IslandSidebar from '../../components/IslandSidebar.vue'
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue'
+import GrowthInference from '@/components/operator/growth/GrowthInference.vue'
+import { auth } from '@/store/auth.js'
 import OperatorCatalogEditor from '../../components/operator/OperatorCatalogEditor.vue'
 import { listAdminOperatorCatalog } from '../../api/operator.js'
 import { avatarUrl } from '../../api/request.js'

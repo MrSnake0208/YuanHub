@@ -39,6 +39,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice
         OpenApiOperatorController::class,
         OpenApiOperatorPanelController::class,
         AdminOperatorCatalogController::class,
+        com.lhs.share.hub.controller.operator.AdminGrowthInferenceController::class,
         com.lhs.share.hub.controller.account.AccountShareController::class,
         com.lhs.share.hub.controller.star.StarShareController::class,
     ],

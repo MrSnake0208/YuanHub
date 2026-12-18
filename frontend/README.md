@@ -62,6 +62,7 @@ Git 统一在 Monorepo 根，仍可只发布本组件。从根执行 `./release.
 | `/co-creation` | 旧大饼中心链接，跳转 `/changelog` | — |
 | `/co-creation/admin` | 旧开发目标管理链接，跳转 `/manage`，由工作台检查登录及管理权限 | — |
 | `/manage` | 管理工作台：按权限进入反馈工作区、公共密探图鉴、关卡管理、更新日志、角色管理、反馈授权和审计记录；各管理详情页提供返回工作台入口 | — |
+| `/operator/admin` | 公共密探图鉴。列表中的[成长反推](src/components/operator/growth/README.md)由服务端匹配实测值、推荐下一等级和预览面板 | 图鉴需要 `operator_catalog:write`，反推仅限超级管理员，导出另行授权 |
 | `/level/admin` | 公共关卡管理：真实 API 列表/筛选、新建编辑、归档恢复、目录树、revision 冲突提示、批量导入预览/提交与 JSON 导出；需要 `level_catalog:write` | — |
 | `/admin/changelog` | 更新日志管理：所见即所得编辑、图片上传、提交审核、发布/退回/撤回；需要 `changelog:write` 或 `changelog:review` | — |
 | `/demo` | 养成规划演示：示例存档、养成目标、资源缺口、收集速度和密探档案；支持 `?view=overview|targets|materials|operator` 直接打开截图视图 | — |

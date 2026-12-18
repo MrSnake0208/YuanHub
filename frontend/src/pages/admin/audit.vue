@@ -112,7 +112,9 @@ const ACTION_LABELS = {
   HELP_ARTICLE_HISTORY_RESTORED: '恢复帮助历史版本', HELP_ARTICLE_CATEGORY_REMOVED: '帮助文章移到未分类',
   HELP_CATEGORY_CREATED: '新建帮助分类', HELP_CATEGORY_RENAMED: '重命名帮助分类',
   HELP_CATEGORY_REORDERED: '调整帮助分类顺序', HELP_CATEGORY_DELETED: '删除帮助分类',
-  HELP_IMAGE_UPLOADED: '上传帮助截图'
+  HELP_IMAGE_UPLOADED: '上传帮助截图',
+  OPERATOR_GROWTH_QUERY: '查询成长预测',
+  OPERATOR_GROWTH_EXPORT: '导出成长规则'
 }
 const router = useRouter()
 const logs = ref([])
