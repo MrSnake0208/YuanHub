@@ -76,6 +76,8 @@ openapi:
   catalog-read-key: ${YUANHUB_CATALOG_READ_KEY:}
 
 share:
+  catalog:
+    image-hosts: patchwiki.biligame.com
   scheduling:
     enabled: true
   agent-test:

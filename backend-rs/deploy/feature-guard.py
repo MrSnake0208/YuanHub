@@ -11,6 +11,7 @@ import shutil
 import socket
 import sys
 import tempfile
+from urllib.parse import parse_qs, urlsplit
 
 PREFIX = "YUANHUB_FEATURE_"
 PROFILE = "YUANHUB_INSTANCE_PROFILE"
@@ -347,6 +348,55 @@ def version(info, env, commit):
     return actual
 
 
+def standby(root):
+    # Separate from capture: no Kotlin process is started to obtain a version response.
+    backend = root / "shared/backend.env"
+    require(sha(backend) == os.environ["TARGET_PROFILE_SHA256"], "目标配置摘要不符")
+    settings = read_env(backend, "backend")
+    require(settings.get("SPRING_PROFILES_ACTIVE") == "prod" and settings.get("SHARE_JWT_SECRET")
+            and settings.get("YUANHUB_RELEASE_METADATA_TOKEN") and "SPRING_APPLICATION_JSON" not in settings,
+            "须使用独立的生产配置")
+    require("SHARE_MONGO_HUBURI" not in settings and not settings.get("SPRING_DATA_REDIS_URL")
+            and settings.get("SPRING_DATA_REDIS_HOST") and 0 < int(settings["SPRING_DATA_REDIS_PORT"]) <= 65535
+            and int(settings["SPRING_DATA_REDIS_DATABASE"]) > 0,
+            "请使用明确的目标库和独立 Redis 主机、端口与非零库号，禁止别名覆盖")
+    names = set()
+    for key in ("SPRING_DATA_MONGODB_URI", "SHARE_MONGO_HUB_URI"):
+        uri = urlsplit(settings[key])
+        require(uri.scheme == "mongodb" and uri.hostname and re.fullmatch(r"/yuanhub_stage_[A-Za-z0-9_]+", uri.path)
+                and len(uri.path) <= 64 and (not uri.username or parse_qs(uri.query).get("authSource")),
+                "须显式配置搬迁目标库与认证来源")
+        names.add(uri.path.lower())
+    require(len(names) == 2 and Path(settings["SHARE_PRIVATE_MEDIA_DIR"]).is_absolute(),
+            "身份库与业务库须分离并指定私有卷")
+    version = os.environ["RELEASE_VERSION"]
+    product = os.environ["PRODUCT_VERSION"]
+    require(re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9.]+)?", version)
+            and re.fullmatch(r"[a-zA-Z0-9._+-]+", product), "候选版本无效")
+    directory = root / "releases" / version
+    jar = directory / "app.jar"
+    meta = json.loads((directory / "deploy-meta.json").read_bytes(), object_pairs_hook=unique)
+    require(jar.resolve() == jar and sha(jar) == meta["jarSha256"] == os.environ["KOTLIN_JAR_SHA256"]
+            and meta["commit"] == os.environ["RELEASE_COMMIT"] and meta["version"] == version,
+            "备用 JAR 与批准记录不符")
+    return dict(SERVER_ADDRESS=loopback(), SERVER_PORT="8080", MANAGEMENT_SERVER_ADDRESS=loopback(),
+                MANAGEMENT_SERVER_PORT="18080", YUANHUB_JAR=str(jar), YUANHUB_BACKEND_VERSION=version,
+                YUANHUB_PRODUCT_VERSION=product, SHARE_PORTRAIT_NORMALIZER_DIR=str(directory / "portrait-normalizer"),
+                SHARE_SCHEDULING_ENABLED="true", LOGGING_FILE_NAME=str(root / "logs/blue.log"))
+
+
+def provision(root):
+    files = ("slots/blue.env", "state/active-slot", "state/rust-selected", "state/rust-kotlin.json",
+             "state/features-managed", "shared/features.env", "nginx/active.conf")
+    require(not any(os.path.lexists(root / path) for path in files)
+            and not any((root / "history").iterdir()) and not any((root / "shared/state").iterdir()),
+            "禁止覆盖既有部署或重置分享历史")
+    env = standby(root)
+    atomic_write(root / "slots/blue.env", "".join(f"{k}={v}\n" for k, v in env.items()).encode())
+    atomic_write(root / "nginx/active.conf", f"server {loopback()}:8080 down;\n".encode())
+    atomic_write(root / "state/active-slot", b"blue\n")
+
+
 def kotlin(root, slot, action, inputs, info):
     require((root / "state/active-slot").read_text().strip() == slot, "Kotlin 活动槽已改变")
     base = root / f"slots/{slot}.env"
@@ -359,13 +409,24 @@ def kotlin(root, slot, action, inputs, info):
     require(meta["version"] == env["YUANHUB_BACKEND_VERSION"] and meta["jarSha256"] == sha(jar)
             and re.fullmatch("[0-9a-f]{40}", meta["commit"]), "Kotlin 包与历史交付记录不符")
     record = dict(slot=slot, jar=meta["jarSha256"], env=sha(base), backend=sha(root / "shared/backend.env"), **info)
-    if action == "capture":
+    if action == "accept-handoff":
+        require(slot == "blue" and env == standby(root)
+                and (fingerprint(inputs) or "empty") == os.environ["APPROVED_FINGERPRINT"]
+                and not os.path.lexists(root / "state/rust-selected")
+                and not os.path.lexists(root / "state/rust-kotlin.json"), "首次交接条件不符")
+        record["commit"] = meta["commit"]
+        atomic_write(root / "state/rust-kotlin.json", json.dumps(record, sort_keys=True).encode())
+    elif action == "capture":
         record["commit"] = version(info, env, meta["commit"])
         print(json.dumps(record, sort_keys=True))
     else:
         frozen = json.loads((root / "state/rust-kotlin.json").read_bytes())
         commit = frozen.pop("commit")
         require(frozen == record and commit == meta["commit"], "回退包、环境或批准状态已变更")
+        if action == "start-kotlin":
+            require((root / "state/rust-selected").read_text().strip() == f"kotlin-{slot}"
+                    and all(os.environ.get(k) == v for k, v in env.items()),
+                    "备用槽尚未选中或环境不符")
         if action == "verify-kotlin":
             version(info, env, commit)
 
@@ -373,6 +434,8 @@ def kotlin(root, slot, action, inputs, info):
 def main(action, path, *args):
     root = Path(path)
     require(root == root.resolve() and root.is_absolute(), "部署根目录无效")
+    if action == "provision":
+        return provision(root)
     inputs, info, registry = approved(root)
     if action == "check-install":
         print(loopback())
@@ -384,11 +447,14 @@ def main(action, path, *args):
         return
     slot, = args
     require(slot in SLOTS, "未知槽位")
-    if action in ("capture", "check-kotlin", "verify-kotlin"):
+    if action in ("capture", "accept-handoff", "start-kotlin", "check-kotlin", "verify-kotlin"):
         return kotlin(root, slot, action, inputs, info)
     base = root / f"rust-slots/{slot}.env"
     snapshot = root / f"rust-slots/{slot}.features.env"
     if action == "stage":
+        if (root / "state/rust-selected").read_text().strip() == "standby-blue":
+            require(slot == "green" and standby(root) == read_env(root / "slots/blue.env", "slot"),
+                    "首次启动须与备用包使用同一冻结批次")
         digest = os.environ["EXPECTED_MANIFEST_SHA256"]
         doc = release(root, Path(os.environ["PREBUILT_DIR"]), digest, registry, install=True)
         env = slot_env(root, slot, doc, digest)

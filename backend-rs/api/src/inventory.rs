@@ -91,6 +91,7 @@ pub fn routes<S: Clone + Send + Sync + 'static>(app: App) -> Router<S> {
             "/v1/admin/item-catalog",
             endpoint!(get, Admin).merge(endpoint!(post, Create)),
         )
+        .route("/v1/admin/item-catalog/image-hosts", endpoint!(get, ImageHosts))
         .route("/v1/admin/item-catalog/{id}", endpoint!(put, Update))
         .with_state(app)
 }

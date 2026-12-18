@@ -301,6 +301,9 @@ pub(crate) fn public_response(data: ApiResult<Value>, tags: &str) -> Response {
     let Ok(bytes) = serde_json::to_vec(&data) else {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     };
+    public_bytes(bytes, tags)
+}
+pub(crate) fn public_bytes(bytes: Vec<u8>, tags: &str) -> Response {
     let weak = tag(&bytes);
     let unchanged = tags
         .split(',')

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 已有 Kotlin 蓝绿实例的离线切换。外部维护页在整个流程中保持生效。
+# 既有实例或新站的离线切换。外部维护页在整个流程中保持生效。
 set -euo pipefail
 umask 027
 die() { echo "$*" >&2; exit 1; }
@@ -9,8 +9,13 @@ cd "$BACKEND_ROOT"
 exec 7<state/feature-deploy.lock
 flock -nx 7 || die "已有发布操作"
 guard() { /usr/bin/python3 -I shared/bin/rust-feature-guard.py "$1" "$BACKEND_ROOT" "${@:2}"; }
-host="$(guard check-install)"
 phase="${1:-}"
+if [[ $phase == provision ]]; then
+  guard provision
+  echo "已写入离线备用槽。下一步须初始化分享保护，未启动服务。"
+  exit 0
+fi
+host="$(guard check-install)"
 selected=state/rust-selected
 upstream=nginx/active.conf
 [[ -f $upstream && ! -L $upstream && ! -s state/drain.pid ]] || die "检查代理配置和旧排空任务"
@@ -26,7 +31,8 @@ if [[ $phase == prepare || $phase == release ]]; then
     exit 0
   fi
 fi
-[[ $phase == quiesce || $phase == release || $phase == rollback-kotlin ]] || die "使用 prepare、quiesce、release 或 rollback-kotlin"
+[[ $phase == quiesce || $phase == release || $phase == rollback-kotlin || $phase == accept-handoff ]] ||
+  die "使用 provision、prepare、accept-handoff、quiesce、release 或 rollback-kotlin"
 [[ ${TRAFFIC_FROZEN:-} == yes ]] || die "须先摘流、停写、停领任务并排空在途请求"
 : "${BACKEND_URL:?}"
 [[ $BACKEND_URL == https://* ]] || die "外部探测须使用受信 HTTPS 入口"
@@ -122,6 +128,16 @@ wait_ready() {
   die "就绪超时，维持停写"
 }
 
+if [[ $phase == accept-handoff ]]; then
+  [[ ${MIGRATION_SEALED:-} == yes && ${STAGE_READ_CHECKED:-} == yes ]] ||
+    die "必须先核对暂存库，只在确认 sealed target 后交接"
+  exclusive ""
+  guard accept-handoff "$kotlin"
+  select_slot "standby-$kotlin"
+  echo "新站已交接，两个后端均未启动。"
+  exit 0
+fi
+
 current="kotlin-$kotlin"
 if [[ -f $selected ]]; then read -r current _ < "$selected"; fi
 slot="${current#*-}"
@@ -145,7 +161,7 @@ case "$current" in
       exit 0
     fi
     ;;
-  stopped-*) [[ $phase != quiesce ]] || die "已停机";;
+  standby-*|stopped-*) [[ $phase != quiesce ]] || die "已停机";;
   *) die "上次排空或交接未完成，维持停写并核账";;
 esac
 

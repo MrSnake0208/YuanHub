@@ -1,4 +1,19 @@
 use super::*;
+use crate::catalogs::images::{self, ImageLinks};
+
+const LINKS: [(&str, &str); 3] = [
+    ("xinzhiLink", "xinzhi_link"),
+    ("portraitLink", "portrait_link"),
+    ("avatarLink", "avatar_link"),
+];
+
+pub fn response_bytes(data: &impl serde::Serialize) -> serde_json::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    let format = crate::jackson::Jackson { byte_generator: true };
+    data.serialize(&mut serde_json::Serializer::with_formatter(&mut bytes, format))?;
+    Ok(bytes)
+}
+
 use unicode_normalization::UnicodeNormalization;
 
 pub fn response(c: &Value, admin: bool) -> Result<Value> {
@@ -37,6 +52,31 @@ pub fn response(c: &Value, admin: bool) -> Result<Value> {
         _ => c["portrait"].clone(),
     };
     out["portraitSha256"] = c["portrait_sha256"].clone();
+    for (key, field) in LINKS {
+        out[key] = json!(c[field].as_str().filter(|v| !v.trim().is_empty()));
+        if key == "portraitLink" {
+            let mut crop = c["portrait_crop"].clone();
+            if let Some(map) = crop.as_object_mut() {
+                for (from, to) in [("clip_top", "clipTop"), ("clip_bottom", "clipBottom")] {
+                    if let Some(value) = map.shift_remove(from) {
+                        map.insert(to.into(), value);
+                    }
+                }
+            }
+            out["portraitCrop"] = crop;
+        }
+    }
+    out["avatarCrop"] = c["avatar_crop"].clone();
+    Ok(out)
+}
+
+pub fn public_response(c: &Value, images: &ImageLinks) -> Result<Value> {
+    let mut out = response(c, false)?;
+    for (key, _) in LINKS {
+        if out[key].as_str().is_some_and(|link| !images.allowed(link)) {
+            out[key] = Value::Null;
+        }
+    }
     Ok(out)
 }
 fn key(value: &str, desc: bool) -> String {
@@ -191,10 +231,29 @@ pub fn validate_request(v: &Value) -> Result<()> {
     }
     Ok(())
 }
-pub fn edit(body: &Value, old: &Value, all: &[Value]) -> Result<Value> {
+pub fn edit(body: &Value, old: &Value, all: &[Value], images: &ImageLinks) -> Result<Value> {
     validate_request(body)?;
     let id = s(&body["id"]);
     let ds = discs(body, old)?;
+    let mut v = fields(body, "name alias rarity prof games");
+    for (key, field) in LINKS {
+        match &body[key] {
+            Value::Null => (),
+            Value::String(raw) => {
+                let link = raw.trim();
+                if !link.is_empty() && !images.allowed(link) {
+                    return Err(err(422, "invalid_image_link", images::INVALID_LINK));
+                }
+                v[field] = json!(link);
+            }
+            _ => return Err(invalid("Invalid request")),
+        }
+    }
+    for (key, field) in [("portraitCrop", "portrait_crop"), ("avatarCrop", "avatar_crop")] {
+        if !body[key].is_null() {
+            v[field] = images::crop(&body[key], key == "portraitCrop")?;
+        }
+    }
     let games = array(&body["games"]);
     if games.iter().any(|x| !game_ok(s(x))) {
         return Err(err(422, "invalid_game", "Unsupported game"));
@@ -252,7 +311,6 @@ pub fn edit(body: &Value, old: &Value, all: &[Value]) -> Result<Value> {
         None if old.is_null() => return Err(invalid("special_oddity_name is required")),
         None => old["special_oddity_name"].clone(),
     };
-    let mut v = fields(body, "name alias rarity prof games");
     v["operator_id"] = json!(id);
     v["special_oddity_name"] = special;
     v["sub_prof"] = json!(array(&body["subProf"]));

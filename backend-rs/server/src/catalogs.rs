@@ -65,6 +65,7 @@ pub struct Catalogs {
     tokens: openapi::Settings,
     contributions: PanelServices,
     operators: operator::State,
+    images: images::ImageLinks,
     items: inventory::Items,
     accounts: std::sync::Arc<yuanhub_application::account::Service>,
     db: Database,
@@ -112,6 +113,8 @@ impl Catalogs {
             tokens: openapi::Settings::new(config)?,
             operators: operator::State::new(config, ttl)?,
             contributions,
+            images: images::ImageLinks::new(config.get("share.catalog.image-hosts"))
+                .map_err(|_| "invalid catalog image defaults")?,
             items: inventory::Items::new(ttl),
             accounts,
             db,

@@ -11,6 +11,8 @@
 
 依赖方向为 api → application → domain。server 依赖 api 和 application，负责装配。编译时复用同一工作树 backend/src/main/resources/ 的 yuanhub/feature-settings.tsv、redis-lua/ 四个脚本和 ledger/catalog-v1.json。只在本目录执行 [检查命令](AGENTS.md)。
 
+新站按[搬迁即切换](deploy/cutover-checklist.md#搬迁即切换)离线安装两套单元。先只读核对暂存库，搬迁封存后首次启动 Rust，Kotlin 保留为新站备用。
+
 ## 站内反馈
 
 - 登录后用 GET /v1/reports/access 读取可选板块。POST /v1/reports 提交，GET 同路径查询本人列表，GET /v1/reports/{id} 查看对话。追加消息用 POST /{id}/messages，改状态用 PATCH /{id}/status，均以 /v1/reports 为前缀。双重身份须传 actor_mode。
@@ -87,7 +89,7 @@
 
 获基准授权后，使用 Python 3.11+ 运行 `python3 -B parity/bench.py --kotlin-jar <干净 bootJar>`。先构建标准 Rust release，确保本机 Redis DB 12、11 均为空。脚本读取部署示例 D 组参数，顺序运行 Kotlin、Rust，对照相同初始数据的两份合成夹具。每项默认预热 3 秒、采样 20 秒，可用 `--warmup` 和 `--seconds` 调整。输出就绪时间、进程 RSS、成功吞吐、延迟分位数和错误数，方法及前后对照见 MIGRATION.md 第 49、50 轮。
 
-公开读取使用 `python3 -B parity/run.py public`。默认从 backend/build/libs 选唯一 bootJar，也可用 `--kotlin-jar <路径>` 指定干净副本的 bootJar。库存和密探目录严格比较正文、重算弱 ETag，并交换标签检查单值及重复条件头的 304。目录图片字段待同步期间可加 `--skip-pending-catalog` 排除这两条路径及其变体。公开读取按 D71–D75 和 D85 标注已登记差异，Beta 仅归一请求时间窗内的 `server_now`。
+公开读取使用 `python3 -B parity/run.py public`。默认从 backend/build/libs 选唯一 bootJar，也可用 `--kotlin-jar <路径>` 指定干净副本的 bootJar。库存和密探目录严格比较正文、重算弱 ETag，并交换标签检查单值及重复条件头的 304。inventory 和 operator 套件另核管理写入、非法输入、BSON 和公开目录缓存失效。公开读取按 D71–D75 和 D85 标注已登记差异，Beta 仅归一请求时间窗内的 `server_now`。
 
 本机反代比对使用 `python3 -B parity/run.py proxy --proxy-part streams --kotlin-jar <bootJar>`，另两组将 `streams` 换为 `http` 和 `growth`。需要 Docker Desktop 和已拉取的官方 `nginx:alpine`。仅发布回环随机端口，应用和管理分口，按本次名称及容器 ID 回收。三组分别核对真实心跳与 300 秒轮换、媒体与请求大小、合成成长模型与审计。配置见 [proxy.conf](parity/proxy.conf)，生产侧待核对项见[切换清单](deploy/cutover-checklist.md)。
 
@@ -196,7 +198,7 @@ SSE 用 `python3 -B parity/run.py sse`。在两端隔离进程开启原生调度
 自动建索引开启时，`inventory_deleted_records` 同时建立外层记录号唯一索引和内嵌 `record.*` 索引。切换前需核对历史备份的内嵌归属和记录号唯一性，旧数据若有冲突会导致建索引失败。
 
 - /v1/inventory 提供当前库存、流水、收藏、心纸修正、资源记账、奖励补记、时段统计和 V2 交换。普通查询直接读当前库存。导入按登录用户、子账号和记录号去重，导出默认生成绝对快照，include=current,rewards 追加历史奖励。
-- 公开目录和版本图标使用 /v1/inventory/catalog。管理端 /v1/admin/item-catalog 需要 operator_catalog:write。编译引用同一工作树的 inventory/items.json，首次使用只补缺失道具。密探目录与公开图鉴共用首次播种、回填和缓存，预览与资源只读查询不播种。
+- 公开目录和版本图标使用 /v1/inventory/catalog。管理端 /v1/admin/item-catalog 需要 operator_catalog:write。编译引用同一工作树的 inventory/items.json，首次使用补缺失道具及未维护的图标链接。密探目录与公开图鉴共用首次播种、回填和缓存，预览与资源只读查询不播种。
 - 库存 JSON 上限 32 MiB。密探升级、重置和星石完成复用库存版本。开放库存导入由服务端写入连接来源。实际范围、差异和切换前待比对项见[第十四轮迁移账本](MIGRATION.md#第十四轮--inventory)。
 
 ## 游戏邮箱
@@ -211,11 +213,17 @@ SSE 用 `python3 -B parity/run.py sse`。在两端隔离进程开启原生调度
 
 沿用 `share.mongo.hub-uri` 指定的私有 Hub。维护者独立安装版本，服务端每次读取 `operator_growth_model_states` 中的 `active`，按 version 读取 `operator_growth_models`，核对 payload 原文 SHA-256 后在进程内缓存一个版本。没有文件回退、安装或切换接口。模型缺失或摘要无效返回 503，旧会话返回 409，须重新获取 context。请求使用 snake_case，最多 110 条不同等级及突破阶段组合，业务输入无效返回 422。
 
+## 图鉴图片
+
+- 编译时引用同树的 `backend/src/main/resources/catalog-image-links.json`。`share.catalog.image-hosts`（`SHARE_CATALOG_IMAGE_HOSTS`）为逗号分隔主机名，默认 `patchwiki.biligame.com`。只允许 HTTPS、无用户信息且主机精确匹配的链接。管理端可用 `GET /v1/admin/item-catalog/image-hosts` 读取，须有 `operator_catalog:write`。
+- 道具管理 multipart 的 item JSON 和响应使用 `icon_link`。密探管理 JSON 和响应使用 `xinzhiLink`、`portraitLink`、`portraitCrop`、`avatarLink`、`avatarCrop`。普通编辑省略或传 null 保留旧值，空白链接表示清除且不自动补回。已上传图片独立保留。公开目录按当前主机配置过滤直链。
+- 两种裁切均使用有限的 x、y 和正的 w、h，可越界。立绘 feather 默认 0.18，范围 0–0.5。left、right 和 clipTop、clipBottom 各对均非负且和小于 1。头像 mask 支持 228x366（默认）或 192x192，custom 默认 false。非法输入返回 422，道具为 invalid_item_catalog_entry，密探为 invalid_image_link 或 invalid_image_crop。
+
 ## 密探目录和基础档案
 
 同一进程内，密探 V2 按用户串行导入整批，V3–V5 和开放扫描按目标账号与记录号排队。同号同文按已有记录返回，V2 计入 duplicates，扫描按条返回 unchanged 或 review。异文沿用 V2 的 409 和扫描的 rejected。升级、重置、星石完成与同步也按各自操作标识排队。进程间仍依靠 Mongo 的事务、唯一约束和持久化回执。
 
-- GET /v1/operator/catalog 公开读取图鉴，支持弱 ETag。首次使用时引用同一工作树的 operator/operators.json，空库播种，旧库仅补缺失的形态、奇闻资料和本地图片关联。管理端 /v1/admin/operator-catalog 需要 operator_catalog:write。头像、心纸和立绘沿用 share.avatar.dir、share.xinzhi.dir、share.portrait.dir。立绘预览依赖 share.portrait.normalizer-dir 下的现有运行环境和处理程序。
+- GET /v1/operator/catalog 公开读取图鉴，支持弱 ETag。首次使用时引用同一工作树的 operator/operators.json，空库播种，旧库仅补缺失的形态、奇闻资料、默认直链与裁切和本地图片关联。管理端 /v1/admin/operator-catalog 需要 operator_catalog:write。头像、心纸和立绘沿用 share.avatar.dir、share.xinzhi.dir、share.portrait.dir。立绘预览依赖 share.portrait.normalizer-dir 下的现有运行环境和处理程序。
 - /v1/operator 下 current、annotations、organization、relationships 和 {operatorId}/milestones 读取或修改本人档案。个人接口使用登录态、Beta 和 account_id，关系规则目录使用 game，关系功能另查权限。当前校正需要 game、expected_revision 和 reason。combat_stats 支持部分更新、清空和观测签名，成长、奇闻或星石变化会使旧观测失效。
 - POST /v1/operator/import 支持 V2 整批提交和 V3–V5 逐记录提交。V2 并发冲突后只回查，整批归属与记录正文匹配才返回重复成功。POST /v1/operator/import/preview 仅支持 V3–V5，只读已持久化目录，单次最多 4096 项，含完整标注快照生成的重置项。JSON 正文上限 32 MiB。带 document 的请求需提供 account_mapping，目标账号必须属于本人。
 - GET /v1/operator/scan-reviews 按 account_id 列待复核项，DELETE 同路径另传 record_id 和 operator_id。GET /v1/operator/records 分页查看 V2 记录，DELETE /v1/operator/records/{recordId} 按接收顺序重放该游戏的剩余记录与校正。GET /v1/operator/export 传 account_id 或 scope=all，直接返回交换文档。默认 V2，保留独立化极和等级突破请选 version=5。

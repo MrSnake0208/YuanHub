@@ -319,8 +319,13 @@ async fn handle(
         }
         Err(e) => return Ok(failure(e, true)),
     };
-    if etag {
-        return Ok(crate::catalogs::public_response(data, &tags));
+    if op == Public || op.admin() {
+        let bytes = operator::catalog::response_bytes(&data)
+            .map_err(|_| ApiError::Internal { share: false })?;
+        if etag {
+            return Ok(crate::catalogs::public_bytes(bytes, &tags));
+        }
+        return Ok(([(header::CONTENT_TYPE, "application/json")], bytes).into_response());
     }
     let mut r = Json(data).into_response();
     if op.reset()

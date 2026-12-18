@@ -4,6 +4,7 @@ import re
 import secrets
 import time
 
+from catalog_images import replay_images
 from account import digest, instant
 from auth import compact, millis, trace
 from content import Content, UUID, substitute
@@ -380,6 +381,8 @@ class Inventory:
                     if diff:
                         print(label, key, i, diff, flush=True)
                     yield key, ["Kotlin→Rust","Rust→Kotlin"][i], label, list(dict.fromkeys(diff))
+
+        yield from replay_images(self, ports, mongo, operator=False)
 
     def summary(self, rows):
         return [f"登录 2，核签 {self.auth.pairs} 对令牌。检查点 {self.points}，原始 HTTP 一致 {self.raw}/{len(rows)}，"

@@ -1,6 +1,63 @@
 # Rust 离线蓝绿切换清单
 
-**当前禁止上线。** 2026-12-18 用户已确认 D71–D84。61 个本地提交暂不推送。目录先按 main 已提交的 Kotlin 比对，目录图片改动待用户提交后追平。第 48 轮已做本机代理比对，第 51 轮已用随机测试库和本机服务桩完成两次切换、一次回退及两个失败分支。实际部署、代理变更及 COS 操作另行授权。
+**当前禁止上线。** 2026-12-18 用户已确认 D71–D84。61 个本地提交暂不推送。第 54 轮已追平目录图片改动。第 48 轮已做本机代理比对，第 51 轮已用随机测试库和本机服务桩完成两次切换、一次回退及两个失败分支。实际部署、代理变更及 COS 操作另行授权。
+
+## 搬迁即切换
+
+新机首次启动 Rust 绿槽，Kotlin 蓝槽仅作备用。全程外部维护。停写范围包括外发、自动清理、TTL、任务领取和在途提交。先办完账号独立，按[独立站停写搬迁](../../backend/deploy/offline-migration.md)交接两个独立库和私有附件。以下命令分机、分步执行，任何失败都要保持维护。新机路径尚未实机演练。
+
+### 1. 新机离线安装
+
+1. 按[安装与预检](#安装与预检)准备系统用户、权限和运行环境，设定 `BACKEND_ROOT`、`DEPLOY_USER`、`RUN_USER`、`RUN_GROUP`。另备 Java 21、GNU 工具和同一冻结提交的 Kotlin 部署目录 `KOTLIN_DEPLOY_DIR`。管理员预建空的部署根，导出上述变量，执行 `./bootstrap-blue-green.sh new-site`。只安装两套模板、守卫和目录，不启用服务或更改 sudo 权限。预先保护部署根，禁止运行用户写槽位或历史。新机 Kotlin 模板额外检查选中标记和封存的备用包。
+2. 部署账号按[构建清单](build-manifest.md)准备 Rust 交付物和离线图像环境。另在 `releases/$RELEASE_VERSION/` 放同提交的 `app.jar`、`deploy-meta.json` 和带匹配环境的 `portrait-normalizer/`。元数据沿用 Kotlin 的 version、commit、jarSha256。独立取得并导出 `KOTLIN_JAR_SHA256`，两端版本、产品版本、完整提交一致。不要在新机启动 Kotlin 采集版本。
+3. 本路径约定搬迁计划的目标 profile 为已审核的环境文件。把完全相同的字节放入 `shared/backend.env`，从独立审批记录导出 `TARGET_PROFILE_SHA256`。配置仅部署账号和运行组可读，初期不授运行身份写入或外发权限。按下表核对，排除额外的配置文件、命令行和变量别名覆盖。禁止把导出或装载凭据给应用。
+4. 准备批准的文档包、`shared/features.env.next`、`APPROVED_FINGERPRINT` 和经核验的 `SHARE_HANDOFF` 文件路径。按[实例配置手册](../../backend/deploy/instance-features.md)从停机的原站交接分享记录，核对历史摘要，禁止重置代次。旧系统无保护记录时，改用该手册认可的历史证据。部署账号逐行执行下方命令。首次初始化中断保留现场，禁止覆盖重建。
+5. 将目标 nginx upstream 接入部署根下的 `nginx/active.conf`，保持维护和受控探测。初始上游标为 down。按下文检查代理、模型、内存、Mongo 快照前提及独立管理端口。确认新机所有旧进程和自动拉起入口均已停用。
+
+```bash
+./blue-green-deploy.sh provision
+python3 -I "$BACKEND_ROOT/shared/bin/feature-guard.py" initialize "$BACKEND_ROOT" "$APPROVED_FINGERPRINT" "$SHARE_HANDOFF"
+./blue-green-deploy.sh prepare
+```
+
+| 配置 | 必查条件 |
+|---|---|
+| `SPRING_PROFILES_ACTIVE=prod`、`SPRING_DATA_MONGODB_URI`、`SHARE_MONGO_HUB_URI` | 顺序对应身份库和业务库。两条 URI 均显式写入本批各自的 `yuanhub_stage_` 库名，带身份时注明 authSource。逐项核对目标集群、角色和权限，禁止默认库和共享身份。 |
+| `SHARE_PRIVATE_MEDIA_DIR` | 指向迁入的私有目录，核对路径映射、所有权和硬链接。另行核对 `SHARE_MEDIA_DIR`、`SHARE_AVATAR_DIR`、`SHARE_XINZHI_DIR`、`SHARE_PORTRAIT_DIR` 和外部对象存储。迁移脚本只复制一个私有目录。 |
+| `SPRING_DATA_REDIS_HOST`、`SPRING_DATA_REDIS_PORT`、`SPRING_DATA_REDIS_DATABASE` | 使用独立实例和非零库号，此路径不混用 URL。清点限流、缓存、验证码与任务，保留必要的幂等回执。 |
+| `SHARE_JWT_SECRET`、`YUANHUB_RELEASE_METADATA_TOKEN`、`YUANHUB_OPENAPI_STORAGE_KEY` | 新站使用独立签名和发布凭据，旧会话失效。需延续的连接密文须有对应解密配置。另核目录读凭据、邮件提供方及模板，禁止复制整套旧环境。 |
+| `SHARE_PUBLIC_BASE_URL`、`SHARE_INFO_DOMAIN`、`SHARE_CORS_ALLOWED_ORIGIN_PATTERNS`、`YUANHUB_INSTANCE_PROFILE`、`YUANHUB_DOCUMENTS_SHA256` | 核对站点、来源、功能预设、工具权限、文档和分享历史。功能变量只放受管快照。 |
+
+### 2. 封存前只读核对
+
+在受控搬迁机完成 capture、restore、verify、select。撤回装载写权，保持计划中的目标身份只有读取权限。使用同一批次、同一 PyMongo 环境，设置 `MIGRATION_PYTHON` 为该解释器绝对路径，从仓库根逐行执行。只读脚本锁定批次，复核 selected target、输入摘要、目标配置中的两库名称、集合和数量、快照版本前提、至多 100 个子账号的身份归属和附件摘要。将输出的目标配置摘要与新机独立审批值核对。它不输出账号和路径，不注入会话，不调用服务。完整 BSON、索引、集合选项和附件集合仍由搬迁工具核验。
+
+```bash
+./migration.sh status "$B"
+./migration.sh profile "$B"
+"$MIGRATION_PYTHON" -I backend-rs/deploy/stage-smoke.py "$B"
+```
+
+此时禁止启动任一应用。启动建索引、维护、首次目录 GET 都可能写入。需要 HTTP 回放时只在另行授权的隔离副本进行，禁止把 parity 直接指向搬迁批次。发现差异或写入归属不明立即保留现场。仅持续证明无目标写入、无外发、无未决事务且批次允许时，可按搬迁手册执行 `./migration.sh rollback "$B" --confirm no-writes` 返回已独立的源侧。blocked 不得继续。
+
+### 3. 封存、首次就绪和开放
+
+1. 核实源站隔离、人员批准和恢复点。在授予目标运行写权或外发能力前，在搬迁机执行 `./migration.sh seal "$B" --confirm before-first-write`。再查 status 和 profile，必须为 `sealed target` 且配置与审批一致。此后永久禁止本批源侧回退。
+2. 新机部署账号保留本批导出变量，另设受控的 `BACKEND_URL`，执行下面第一条。确认项为人工交接记录，脚本无法证明跨机封存。核查 `standby-blue`、两套进程均停、源侧仍隔离后，单独授权目标运行，核对队列和切换当日存储策略，再执行第二条。
+3. release 只启动 Rust 绿槽，沿用下文 120 秒就绪、受保护版本、Beta、代理和独占检查。保持维护，核 `/v1/public/config`、`/v1/public/documents`、两份目录、旧分享与已关闭入口、私有附件、原账号重新登录和双向权限隔离。记录启动维护、唯一调度、受控首写和回执，复核连接及失败重试。全项通过并获批准后才开放。
+
+```bash
+TRAFFIC_FROZEN=yes MIGRATION_SEALED=yes STAGE_READ_CHECKED=yes ./blue-green-deploy.sh accept-handoff
+TRAFFIC_FROZEN=yes RESTORE_POINT_VERIFIED=yes KOTLIN_QUEUE_CHECKED=yes COS_POLICY_CHECKED=yes ./blue-green-deploy.sh release
+```
+
+### 4. 新站改起 Kotlin
+
+已封存后只允许在同一目标库、相同附件和批准配置上恢复服务。排空并核清启动维护、队列和首写结果，确认 Kotlin 能回读已有写入。处于 standby、正常运行的 Rust 或经证明已停的 stopped 状态时，执行下面命令。仍在 stopping、异常退出或有未决提交时禁止强行切换。复查蓝槽就绪、受保护版本、代理及上述开放清单。
+
+```bash
+TRAFFIC_FROZEN=yes ROLLBACK_RECONCILED=yes ./blue-green-deploy.sh rollback-kotlin
+```
 
 ## 安装与预检
 

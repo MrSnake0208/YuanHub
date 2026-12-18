@@ -73,17 +73,18 @@ mod tests {
     fn catalog_preserves_renamed_aliases_and_rejects_sp_chains() {
         let old = json!({"operator_id":"char_a","discs":[{"ot_name":"A","aliases":[" Ｂ ","B"]}]});
         let mut body = json!({"id":"char_a","name":"A","rarity":5,"prof":["test"],"games":["如鸢"],"discs":[{"ot_name":"C"}]});
-        let next = catalog::edit(&body, &old, &[]).unwrap();
+        let images = crate::catalogs::images::ImageLinks::new("").unwrap();
+        let next = catalog::edit(&body, &old, &[], &images).unwrap();
         assert_eq!(next["discs"][0]["aliases"], json!(["Ｂ"]));
         body["discs"][0]["aliases"] = json!([]);
         assert_eq!(
-            catalog::edit(&body, &old, &[]).unwrap()["discs"][0]["aliases"],
+            catalog::edit(&body, &old, &[], &images).unwrap()["discs"][0]["aliases"],
             json!([])
         );
         body["spOf"] = json!("char_b");
         let base = json!({"operator_id":"char_b","games":["如鸢"],"sp_of":"char_c"});
         assert_eq!(
-            catalog::edit(&body, &old, &[base]).unwrap_err().1["code"],
+            catalog::edit(&body, &old, &[base], &images).unwrap_err().1["code"],
             "invalid_sp_relation"
         );
     }

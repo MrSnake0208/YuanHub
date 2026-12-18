@@ -6,6 +6,7 @@ import secrets
 import time
 import uuid
 
+from catalog_images import replay_images
 from account import digest, instant
 from auth import compact, millis, trace
 from content import Content, UUID, substitute
@@ -117,8 +118,7 @@ def normalize(value, ids, start, key=""):
             offset = 1800000 if key == "expiresAt" else 0
             if start <= int(value["$date"]["$numberLong"]) - offset <= time.time_ns() // 1000000:
                 return {"$date":{"$numberLong":"now+" + str(offset)}}
-        return {k:normalize(v, ids, start, k) for k,v in value.items()
-                if k not in ("xinzhiLink", "portraitLink", "xinzhi_link", "portrait_link")}
+        return {k:normalize(v, ids, start, k) for k,v in value.items()}
     if isinstance(value, str):
         if key in TIMES and value.endswith("Z"):
             offset = 60000 if key == "expires_at" else 0
@@ -568,11 +568,13 @@ class Operators:
                 self.compare(other,race_diff,True)
                 if known:
                     # Keep the failure blocking unless the next cross-store replay confirms the full result.
-                    pending[route] = race_diff
+                    pending[route] = (race_diff, "D88 待用户确认" if route == "consume" and
+                                      result(other[0])["error"]["code"] == "star_completion_concurrent_change"
+                                      else "D80")
                 yield route,"T7/T8",case+"-second",race_diff
             if case == "replay" and route in pending and not delta:
-                previous = pending.pop(route)
-                previous[:] = [Confirmed("b D80 " + ", ".join(previous))]
+                previous, decision = pending.pop(route)
+                previous[:] = [Confirmed("b " + decision + " " + ", ".join(previous))]
             if step.get("extraFence") and not delta:
                 delta.append(Confirmed("b "+step["extraFence"]+" recruitmentFence +0/+1"))
             codes = " / ".join(response_label(r) for r in replies)
@@ -606,6 +608,8 @@ class Operators:
                 self.exchange()
                 self.ids.reverse()
                 self.values.reverse()
+
+        yield from replay_images(self, ports, mongo, operator=True)
 
     def summary(self, rows):
         return [f"登录 2，核签 {self.auth.pairs} 对令牌。检查点 {self.points}，原始 HTTP 一致 {self.raw}/{len(rows)}，"

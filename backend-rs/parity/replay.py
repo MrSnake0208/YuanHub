@@ -298,7 +298,9 @@ def receipt_difference_80(step, route, first, second, receipts):
                     dict(account="bottles", case="debit", balance=1, change="stock stars fence receipt"),
                     # StarCompletionService re-reads star and stock revisions in order after rollback.
                     [dict(code="star_state_revision_conflict", message="Star revision changed"),
-                     dict(code="inventory_state_stale", message="Inventory revision changed")]),
+                     dict(code="inventory_state_stale", message="Inventory revision changed"),
+                     dict(code="star_completion_concurrent_change",
+                          message="Concurrent account, loadout, or inventory mutation; reload and confirm again")]),
     }
     key = step["route"]
     if key not in targets or len(receipts) != 1:

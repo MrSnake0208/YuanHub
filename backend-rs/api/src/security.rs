@@ -275,7 +275,7 @@ fn business_allowed(route: &str) -> bool {
         | "/v1/inventory/mailbox-reserve" | "/v1/inventory/mailbox-reserve/history"
         | "/v1/inventory/mailbox-reserve/sync" | "/v1/inventory/mailbox-reserve/daily-status"
         | "/v1/inventory/mailbox-reserve/claim"
-        | "/v1/inventory/catalog/icons/{id}/{image}" | "/v1/admin/item-catalog" | "/v1/admin/item-catalog/{id}") { return true; }
+        | "/v1/inventory/catalog/icons/{id}/{image}" | "/v1/admin/item-catalog" | "/v1/admin/item-catalog/image-hosts" | "/v1/admin/item-catalog/{id}") { return true; }
     if crate::catalogs::registered(route) { return true; }
     matches!(route,
         "/demo" | "/demo/{id}" | "/v1/stronghold" | "/v1/year-review"

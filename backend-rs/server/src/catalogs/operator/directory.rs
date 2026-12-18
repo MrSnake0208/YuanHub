@@ -172,6 +172,22 @@ impl Catalogs {
                         .get(id)
                         .map(|v| backfill(&row, v, &version))
                         .unwrap_or_default();
+                    // Reads and field-level updates share the same Mongo snapshot. A competing
+                    // edit aborts the transaction. An explicit empty link must stay cleared.
+                    for group in ["xinzhi", "portrait", "avatar"] {
+                        if group == "xinzhi" && !resources.contains_key(id) {
+                            continue;
+                        }
+                        if row[format!("{group}_link")].is_null()
+                            && let Some(link) = self.images.initial(group, id)
+                        {
+                            set.insert(format!("{group}Link"), link);
+                            if group != "xinzhi" && row[format!("{group}_crop")].is_null() {
+                                let crop = self.images.initial_crop(group, id).map_err(discard)?;
+                                set.insert(format!("{group}Crop"), mongodb::bson::serialize_to_document(&crop).map_err(discard)?);
+                            }
+                        }
+                    }
                     for i in IMAGES {
                         if let Some(hash) = self.operators.files.backfill(i, id).await? {
                             let k = field(i);
@@ -202,7 +218,7 @@ impl Catalogs {
             let version = self.operators.last_version.read().map_err(discard)?.clone()
                 .or_else(|| rows.iter().map(|x|s(&x["catalog_version"])).max().map(str::to_owned))
                 .unwrap_or_else(||chrono::Local::now().date_naive().to_string());
-            let values = rows.iter().map(|v|catalog::response(v,false)).collect::<Result<Vec<_>>>()?;
+            let values = rows.iter().map(|v|catalog::public_response(v,&self.images)).collect::<Result<Vec<_>>>()?;
             tx.commit_transaction().await.map_err(mongo)?;
             Ok(Arc::new(json!({"format":"myshare-operator-catalog","version":1,"catalog_version":version,"operators":values})))
         }).await
@@ -241,7 +257,7 @@ impl Catalogs {
                 if c.op == Update && old.is_none() {
                     return Err(missing());
                 }
-                let mut v = catalog::edit(&c.body, old.unwrap_or(&Value::Null), &all)?;
+                let mut v = catalog::edit(&c.body, old.unwrap_or(&Value::Null), &all, &self.images)?;
                 v["catalog_version"] = version.clone();
                 let row = if c.op == Create {
                     v["created_at"] = timestamp();

@@ -23,6 +23,7 @@ pub enum Op {
     Undo,
     Catalog,
     Admin,
+    ImageHosts,
     Create,
     Update,
     DrawContext,
@@ -82,7 +83,7 @@ pub async fn execute(store: &dyn Store, auth: &Authorization, c: Command) -> Res
     if c.op != Catalog && c.user.is_empty() {
         return Err(err(401, "unauthorized", "请先登录"));
     }
-    if matches!(c.op, Admin | Create | Update)
+    if matches!(c.op, Admin | ImageHosts | Create | Update)
         && !auth
             .has_permission(&c.user, Permission::Operator)
             .await

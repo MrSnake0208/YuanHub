@@ -1,4 +1,5 @@
 use super::*;
+use yuanhub_application::catalogs::images::{ImageLinks, INVALID_LINK};
 use indexmap::{IndexMap, IndexSet};
 use mongodb::{
     bson::{Binary, spec::BinarySubtype},
@@ -153,10 +154,14 @@ impl Catalogs {
             if let Some(cat) = category {
                 d.insert("category", cat);
             }
+            if let Some(link) = self.images.initial("items", id) {
+                d.insert("iconLink", link);
+            }
             rows.push(d);
         }
         for d in rows {
-            let q = doc! {"entityType":"item","entityId":text(&d,"entityId")?};
+            let mut q = doc! {"entityType":"item","entityId":text(&d,"entityId")?};
+            let initial = d.get("iconLink").cloned();
             let items = self.rows(ITEMS);
             let update = items
                 .update_one(q.clone(), doc! {"$setOnInsert":d})
@@ -168,12 +173,21 @@ impl Catalogs {
                 if e.code != "duplicate"
                     || self
                         .rows(ITEMS)
-                        .find_one(q)
+                        .find_one(q.clone())
                         .await
                         .map_err(failure)?
                         .is_none()
                 {
                     return Err(e);
+                }
+            }
+            if let Some(link) = initial {
+                q.insert("iconLink", Bson::Null);
+                let fill = items.update_one(q, doc! {"$set":{"iconLink":link}});
+                if let Some(session) = tx.as_deref_mut() {
+                    fill.session(session).await.map_err(failure)?;
+                } else {
+                    fill.await.map_err(failure)?;
                 }
             }
         }
@@ -206,7 +220,7 @@ impl Catalogs {
             if let Some(t) = opt(&d, "updatedAt", time)? {
                 latest = latest.max(stamp(t))
             }
-            entities.push(item(&d, seed, false)?);
+            entities.push(item(&d, seed, false, &self.images)?);
         }
         entities.extend(agents);
         Ok(
@@ -228,7 +242,7 @@ impl Catalogs {
         categories.insert("未分类".to_owned());
         if c.op == Admin {
             return Ok(
-                json!({"categories":categories,"items":rows.iter().map(|d|item(d,seed,true)).collect::<Result<Vec<_>>>()?}),
+                json!({"categories":categories,"items":rows.iter().map(|d|item(d,seed,true,&self.images)).collect::<Result<Vec<_>>>()?}),
             );
         }
         let id = c.body["id"].as_str().ok_or_else(invalid)?;
@@ -245,6 +259,14 @@ impl Catalogs {
         }
         if id.len() > 64 || !id_ok(id) {
             return Err(bad("道具 ID 只能包含小写字母、数字和下划线，最多 64 字符"));
+        }
+        let link = match &c.body["icon_link"] {
+            Value::Null => None,
+            Value::String(value) => Some(value.trim()),
+            _ => return Err(invalid()),
+        };
+        if link.is_some_and(|s| !s.is_empty() && !self.images.allowed(s)) {
+            return Err(bad(INVALID_LINK));
         }
         if !valid_text(name, 80) || name.chars().any(char::is_control) {
             return Err(bad("道具名称须为 1–80 个字符"));
@@ -270,6 +292,9 @@ impl Catalogs {
             );
         }
         let mut fields = doc! {"name":name,"category":category,"catalogVersion":stamp(at),"updatedBy":&c.user,"updatedAt":date(at)};
+        if let Some(value) = link {
+            fields.insert("iconLink", value);
+        }
         if let Some(file) = &c.file {
             fields.insert(
                 "iconBytes",
@@ -314,10 +339,10 @@ impl Catalogs {
             fields
         };
         self.items.cache.invalidate(None);
-        item(&row, seed, true)
+        item(&row, seed, true, &self.images)
     }
 }
-fn item(d: &Document, seed: &IndexMap<String, String>, admin: bool) -> Result<Value> {
+fn item(d: &Document, seed: &IndexMap<String, String>, admin: bool, images: &ImageLinks) -> Result<Value> {
     let id = text(d, "entityId")?;
     let name = text(d, "name")?;
     let cat = string(d, "category")?
@@ -331,9 +356,10 @@ fn item(d: &Document, seed: &IndexMap<String, String>, admin: bool) -> Result<Va
     aliases.retain(|n| n != name);
     let icon =
         string(d, "iconRevision")?.map(|r| format!("/v1/inventory/catalog/icons/{id}/{r}.png"));
+    let link = string(d, "iconLink")?.filter(|link| images.allowed(link));
     if admin {
         return Ok(
-            json!({"id":id,"name":name,"category":cat,"aliases":aliases,"icon_url":icon,"updated_by":string(d,"updatedBy")?,"updated_at":opt(d,"updatedAt",time)?}),
+            json!({"id":id,"name":name,"category":cat,"aliases":aliases,"icon_url":icon,"updated_by":string(d,"updatedBy")?,"updated_at":opt(d,"updatedAt",time)?,"icon_link":link}),
         );
     }
     let mut v = json!({"entity_type":"item","id":id,"name":name,"category":cat});
@@ -342,6 +368,9 @@ fn item(d: &Document, seed: &IndexMap<String, String>, admin: bool) -> Result<Va
     }
     if icon.is_some() {
         v["icon_url"] = json!(icon)
+    }
+    if let Some(link) = link {
+        v["icon_link"] = json!(link);
     }
     Ok(v)
 }

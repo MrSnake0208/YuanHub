@@ -239,8 +239,14 @@ function seed(maa, hub) {
     const items = resource("inventory/items.json").map(({id, name, category}) =>
         ({...common, _id: id, entityType: "item", entityId: id, name, category}));
     items.push({...common, _id: "sample", entityType: "item", entityId: "sample", name: "示例",
+        iconLink: "https://patchwiki.biligame.com/parity/fixture-icon.png",
         iconRevision: "rev", iconBytes: Binary.createFromBase64(process.env.PARITY_ICON, 0)});
     hub.entity_catalog.insertMany(items);
+    hub.operator_catalog.insertOne({...common, _id:"char_fixture", operatorId:"char_fixture",
+        name:"示例", rarity:4, games:[game], prof:[], subProf:[], discs:[], starStones:[],
+        xinzhiLink:"", portraitLink:"https://example.com/blocked.png",
+        avatarLink:"https://patchwiki.biligame.com/parity/fixture-avatar.png",
+        avatarCrop:{x:-0.5,y:0.25,w:1.5,h:0.75,mask:"192x192",custom:true}});
     hub.operator_catalog.insertMany(resource("operator/operators.json").map(({id, discs, ...rest}) =>
         ({...common, _id: id, operatorId: id, subProf: [], prof: [], starStones: [], ...rest,
             discs: (discs || []).map(({ot_name, desp_aliases, ...disc}) =>
@@ -973,6 +979,19 @@ function main() {
             }
             const exchange = ["sameKt","sameRs","swapRecruitment"].includes(action) && action;
             return businessState(exchange, false, false, recruitmentTables);
+        }
+        case "operatorImages":
+        case "itemImages": {
+            if (!own.every(owned)) throw Error("ownership");
+            return ["kt", "rs"].map(side => {
+                const hub = db.getSiblingDB(names(side)[1]);
+                if (process.env.PARITY_ACTION === "itemImages") {
+                    return hub.entity_catalog.findOne({entityType:"item",entityId:"parity_image"},
+                        {_id:0,_class:1,iconLink:1,updatedBy:1});
+                }
+                return hub.operator_catalog.findOne({operatorId:"char_parity_image"},
+                    {_id:0,_class:1,xinzhiLink:1,portraitLink:1,portraitCrop:1,avatarLink:1,avatarCrop:1});
+            });
         }
         case "operator":
         case "swapOperator":

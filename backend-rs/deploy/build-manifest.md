@@ -19,6 +19,6 @@
 
 ## 部署输入
 
-1. 按[切换清单](cutover-checklist.md)用 [bootstrap-blue-green.sh](bootstrap-blue-green.sh) 安装守卫与独立服务模板。部署账号设置 `PREBUILT_DIR` 为交付目录的规范绝对路径。独立导出 `EXPECTED_MANIFEST_SHA256`、`RELEASE_COMMIT`、`RELEASE_VERSION`、`PRODUCT_VERSION`、`BUILD_RUN_ID`、`BUILD_ATTEMPT`、`EXPECTED_TARGET` 和 `EXPECTED_RUNTIME`，不得从待验包给这些变量赋值。平台与运行库兼容性须先在目标环境核实。
+1. 已有实例按[安装与预检](cutover-checklist.md#安装与预检)安装守卫与独立服务模板。新机按[搬迁即切换](cutover-checklist.md#搬迁即切换)使用 `bootstrap-blue-green.sh new-site` 安装两套模板，先完成 provision 和离线初始化。部署账号设置 `PREBUILT_DIR` 为交付目录的规范绝对路径。独立导出 `EXPECTED_MANIFEST_SHA256`、`RELEASE_COMMIT`、`RELEASE_VERSION`、`PRODUCT_VERSION`、`BUILD_RUN_ID`、`BUILD_ATTEMPT`、`EXPECTED_TARGET` 和 `EXPECTED_RUNTIME`，不得从待验包给这些变量赋值。平台与运行库兼容性须先在目标环境核实。
 2. [blue-green-deploy.sh](blue-green-deploy.sh) 的 prepare、release 调用 [feature-guard.py](feature-guard.py)，只安装清单内的交付物，先在同卷临时目录复验再原子改名为 `rust-releases/<版本>`。已存在的版本只接受同一清单和内容。保留两个槽位引用的全部目录。每次启动由服务账号重新核验。
 3. 复用已离线准备的 `state/portrait-runtime` 缓存，按系统 Python 路径、版本、平台、ABI 和 requirements.txt 原文定位环境。安装时生成指向固定环境的 .venv，检查 PIL、numpy、onnxruntime 和模型摘要。缺失时中止，不在服务器下载。

@@ -79,6 +79,7 @@ impl Store for Catalogs {
                 self.inventory_exchange(&c.user, Exchange::parse(body, mode)?, mode)
                     .await
             }
+            ImageHosts => Ok(json!(self.images.hosts)),
             Create | Update | Admin | Catalog => self.item_catalog(&c).await,
             Export => self.inventory_export(&c).await,
             Delete | Restore | Correct | Undo => self.edit_history(&c).await,
