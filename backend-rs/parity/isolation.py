@@ -371,8 +371,9 @@ def version_keys():
             for i in reversed(range(7))]
 
 
-def prepare_jar(directory):
-    jars = [p for p in (BACKEND / "build/libs").glob("*.jar") if not p.name.endswith("-plain.jar")]
+def prepare_jar(directory, kotlin_jar=None):
+    jars = [kotlin_jar] if kotlin_jar else [
+        p for p in (BACKEND / "build/libs").glob("*.jar") if not p.name.endswith("-plain.jar")]
     if len(jars) != 1:
         raise RuntimeError("需要唯一的 bootJar")
     with zipfile.ZipFile(jars[0]) as jar:

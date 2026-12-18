@@ -41,7 +41,7 @@
 - logging.file.name 默认 ./logs/latest.log，留空仅输出控制台。logging.logback.rollingpolicy 下 max-file-size 默认 10 MB，按本地自然日或大小滚动，max-history 默认 30 天，clean-history-on-start 默认 true。各槽位单独设置 LOGGING_FILE_NAME。
 - springdoc.api-docs.enabled 控制 /v3/api-docs，另开 springdoc.swagger-ui.enabled 提供 /swagger-ui 和 /swagger-ui.html。两者默认关闭，local 和 template 开启。Swagger UI 静态资源随包交付，规范仅包含现有系统接口注解。
 - share.scheduling.enabled（SHARE_SCHEDULING_ENABLED）默认开启，测试配置关闭。唯一进程串行运行 6 项任务，关闭时同时停用 Beta 启动维护、两类 SSE 心跳和版本统计定时刷写。切换前由 Kotlin 独占线上读写和调度。停止时不再领取任务，关闭订阅，等待在途操作。HTTP、当前维护任务和邮件共用默认 30 秒排空时限。正常 TERM 退出 0，超时报错退出 1。启动维护完成前和停止接收连接后，管理口可能无响应，发布方只接受就绪 200 UP。
-- [服务模板](deploy/yuanhub-backend@.service)、[构建清单](deploy/build-manifest.md)和[切换清单](deploy/cutover-checklist.md)均为草案。切换时将诊断附件的 COS 生命周期从 15 天调至 30 天。
+- [离线蓝绿脚本](deploy/blue-green-deploy.sh)按[构建清单](deploy/build-manifest.md)核验交付物，保留 Kotlin 原槽供回退。安装、停机、探测与回退前提见[切换清单](deploy/cutover-checklist.md)。尚未实机演练或接入发布链。诊断附件的 COS 生命周期只在切换当天从 15 天调至 30 天。
 
 ## 身份与版本
 
@@ -80,7 +80,7 @@
 
 仅在另行授权的隔离比对轮次使用。先在 backend/ 运行 `./gradlew bootJar`，再在 backend-rs/ 运行 `cargo build --release -p yuanhub-server` 和 `python3 -B parity/run.py`。需要 JDK 21、Python 3、mongosh、redis-cli 和本机 Mongo、Redis。报告在 `parity/reports/<runid>.md`。仅剩工具精确核实的 b 类差异时仍列出差异并返回 0。其他差异、运行中断或清理失败均返回非零。详见[双端比对](MIGRATION.md#双端比对)。
 
-公开读取使用 `python3 -B parity/run.py public`。目录图片字段待同步期间可加 `--skip-pending-catalog`，排除库存、密探两条站内目录及其变体，在报告中注明范围。默认保留全部样本。公开读取按 D71–D75 标注已登记差异，Beta 仅归一请求时间窗内的 `server_now`。
+公开读取使用 `python3 -B parity/run.py public`。默认从 backend/build/libs 选唯一 bootJar，也可用 `--kotlin-jar <路径>` 指定干净副本的 bootJar。库存和密探目录严格比较正文、重算弱 ETag，并交换标签检查单值及重复条件头的 304。目录图片字段待同步期间可加 `--skip-pending-catalog` 排除这两条路径及其变体。公开读取按 D71–D75 和 D85 标注已登记差异，Beta 仅归一请求时间窗内的 `server_now`。
 
 登录与权限比对使用 `python3 -B parity/run.py auth`，另需 htpasswd。运行时生成两个用户与签名材料，核对登录限流、会话、角色、选择和跨账号拒绝。只用本轮随机 Mongo 库和从 Redis DB 1–12 选出的两个空库。登录尝试超限时按 PTTL 向下取整到秒，至少返回 1 秒。
 

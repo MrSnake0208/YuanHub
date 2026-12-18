@@ -1,4 +1,4 @@
-# Draft. Install only with the binary-aware feature guard and verified slot environment.
+# 以 yuanhub-rust@.service 安装，保留 Kotlin 单元和回退环境。
 [Unit]
 Description=YuanHub Rust Backend (%i slot)
 After=network-online.target
@@ -11,11 +11,11 @@ Group=__RUN_GROUP__
 WorkingDirectory=__BACKEND_PATH__
 Environment=MALLOC_ARENA_MAX=2
 EnvironmentFile=__BACKEND_PATH__/shared/backend.env
-EnvironmentFile=__BACKEND_PATH__/slots/%i.env
-EnvironmentFile=-__BACKEND_PATH__/slots/%i.features.env
-ExecStartPre=__PYTHON_EXECUTABLE__ -I __BACKEND_PATH__/shared/bin/feature-guard.py start __BACKEND_PATH__ %i
+EnvironmentFile=__BACKEND_PATH__/rust-slots/%i.env
+EnvironmentFile=__BACKEND_PATH__/rust-slots/%i.features.env
+ExecStartPre=__PYTHON_EXECUTABLE__ -I __BACKEND_PATH__/shared/bin/rust-feature-guard.py start __BACKEND_PATH__ %i
 ExecStart=__ENV_EXECUTABLE__ -- ${YUANHUB_BINARY}
-# Graceful Rust shutdown exits 0. Exit 1 (including drain timeout) must fail.
+# 正常停机退出 0；退出 1（含排空超时）按失败处理。切回 Kotlin 时由脚本先 stop 本槽，不依赖禁止重启。
 SuccessExitStatus=0
 Restart=on-failure
 RestartSec=5

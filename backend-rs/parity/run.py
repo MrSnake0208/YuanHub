@@ -96,7 +96,7 @@ def report(run, summary, rows, complete, auth, signatures=False):
     print(*summary[:-2], sep="\n")
 
 
-def main(root, name, legacy=False, panel_off=False, missing=False, skip_pending_catalog=False):
+def main(root, name, legacy=False, panel_off=False, missing=False, skip_pending_catalog=False, kotlin_jar=None):
     suite = json.loads((HERE / f"{name}.json").read_text())
     if suite["fixture"] != name:
         raise ValueError("unknown fixture")
@@ -104,7 +104,7 @@ def main(root, name, legacy=False, panel_off=False, missing=False, skip_pending_
     print(run, "existing", mongo(root, run, "list"), flush=True)
     numbers = select_empty()
     print("Redis", numbers, flush=True)
-    commands = [prepare_jar(root), [TARGET / "release/yuanhub-server"]]
+    commands = [prepare_jar(root, kotlin_jar), [TARGET / "release/yuanhub-server"]]
     share = str(uuid.uuid4())
     # 测试值，每轮生成。两端共享本轮配置。
     env = dict(SHARE_JWT_SECRET=secrets.token_hex(48), YUANHUB_CATALOG_READ_KEY=secrets.token_hex(32),
@@ -168,8 +168,8 @@ def main(root, name, legacy=False, panel_off=False, missing=False, skip_pending_
         suite["routes"] = [r for r in suite["routes"] if r["id"] not in ("inventory", "operator")]
         summary.append("跳过待同步的库存、密探目录两条路径及其全部变体。")
     else:
-        summary.append("待 catalog 提交后复比。inventory.icon_link、operator.xinzhiLink 仅忽略 JSON 语义，"
-                       "原始字节仍计。两目录忽略 ETag 值差异，If-None-Match 使用各端自己的标记并要求 304。")
+        summary.append("S4、H6 库存与密探目录严格比较正文和 ETag，HEAD 要求 200 空体，"
+                       "交换两端的 ETag 发单值和重复 If-None-Match，要求 304 空体。")
     summary.append(f"Redis Kotlin DB {numbers[0]}，Rust DB {numbers[1]}。")
     complete = False
     errors = []
@@ -305,6 +305,7 @@ if __name__ == "__main__":
     parser.add_argument("--legacy", action="store_true", help="recruitment 旧追加和撤销模式")
     parser.add_argument("--missing", action="store_true", help="rules 启动时缺少入战规则文件")
     parser.add_argument("--skip-pending-catalog", action="store_true", help="public 排除待同步的库存和密探目录")
+    parser.add_argument("--kotlin-jar", type=Path, help="指定 Kotlin bootJar，默认从 backend/build/libs 选择")
     args = parser.parse_args()
     if args.skip_pending_catalog and args.suite != "public":
         parser.error("--skip-pending-catalog requires public")
@@ -317,4 +318,4 @@ if __name__ == "__main__":
     TARGET.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=TARGET) as directory:
         raise SystemExit(main(Path(directory), args.suite, args.legacy, args.panel_off, args.missing,
-                              args.skip_pending_catalog))
+                              args.skip_pending_catalog, args.kotlin_jar))
