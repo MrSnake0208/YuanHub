@@ -5,6 +5,7 @@ import com.fasterxml.jackson.module.kotlin.readValue
 import com.lhs.share.hub.service.operator.OperatorApiException
 import org.bson.Document
 import org.springframework.beans.factory.annotation.Qualifier
+import org.springframework.data.mongodb.core.MongoTemplate
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Repository
 import java.security.MessageDigest
