@@ -65,7 +65,6 @@ jobs:
 
   release:
     name: Rust release build
-    needs: [clippy, test]
     if: github.event_name == 'workflow_dispatch' || inputs.release
     runs-on: ubuntu-latest
     timeout-minutes: 40

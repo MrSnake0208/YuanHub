@@ -4,7 +4,7 @@
 
 由受信 CI 在干净的完整仓库中从同一提交构建，保留 Cargo.lock。在 backend-rs 下使用 `cargo build --locked --release -p yuanhub-server --bin yuanhub-server`，从独立输出目录取件。交付目录根放置二进制、UTF-8 的 `build-manifest.json` 和 `feature-settings.tsv`。部署方从受信 CI 记录独立取得清单摘要，先验清单再验每个文件。服务器不重新构建。
 
-独立 Rust CI 并行运行 Clippy 和测试。手动触发工作流或调用时传入 `release: true`，两项检查都通过后才运行 release 构建。正式交付清单需另行生成。[独立 Rust CI](../../.github/workflows/backend-rs-ci.yml) · [Linux 构建镜像](Dockerfile)
+独立 Rust CI 并行运行 Clippy 和测试。手动触发工作流或调用时传入 `release: true`，release 构建与两项检查并行运行。正式交付清单需另行生成。[独立 Rust CI](../../.github/workflows/backend-rs-ci.yml) · [Linux 构建镜像](Dockerfile)
 
 | 字段 | 值与校验 |
 |---|---|
