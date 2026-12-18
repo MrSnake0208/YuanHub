@@ -53,9 +53,15 @@ impl Probes {
                     }).await.unwrap_or(false)
                 }
             );
+            if !(mongo && cache && disk) {
+                tracing::warn!(readiness, mongo_ok = mongo, redis_ok = cache, disk_ok = disk, "health check failed");
+            }
             mongo && cache && disk
         };
-        let healthy = timeout(Duration::from_secs(3), checks).await.unwrap_or(false);
+        let healthy = timeout(Duration::from_secs(3), checks).await.unwrap_or_else(|_| {
+            tracing::warn!(readiness, "health check timed out");
+            false
+        });
         if *self.stopping.borrow() { status("OUT_OF_SERVICE") }
         else if healthy { status("UP") } else { status("DOWN") }
     }
@@ -168,6 +174,7 @@ pub async fn run(
     };
     let jobs = Arc::new(jobs);
     if enabled {
+        tracing::info!("starting beta maintenance");
         jobs.beta.on_ready().await.map_err(|_| "beta initialization failed")?;
         let runner = jobs.clone();
         let shutdown = rx.clone();
@@ -177,10 +184,12 @@ pub async fn run(
         tasks.spawn(serve(listener, probes, rx.clone()));
     }
     tasks.spawn(serve(http, routes, rx));
+    tracing::info!(scheduling = enabled, "serving");
     tokio::select! {
         result = super::shutdown_signal() => result?,
         _ = tasks.join_next() => return Err("runtime task stopped unexpectedly"),
     }
+    tracing::info!("stopping");
     stop.send_replace(true);
     jobs.accounts.events.close();
     jobs.notifications.events.close();
@@ -191,8 +200,10 @@ pub async fn run(
             }
             // In-flight HTTP handlers may enqueue mail right up to completion.
             users.drain_mail().await;
-            Ok(())
-        }).await.map_err(|_| "shutdown timeout")?
+            Result::Ok(())
+        }).await.map_err(|_| "shutdown timeout")??;
+        tracing::info!("drained");
+        Ok(())
     } else {
         Ok(())
     }

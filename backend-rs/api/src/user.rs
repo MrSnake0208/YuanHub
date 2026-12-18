@@ -76,7 +76,7 @@ pub(crate) fn failure(error: Failure) -> ApiError {
         Failure::MailLimit(seconds) => return ApiError::RateLimit {
             seconds, message: format!("尝试次数较多，请在 {seconds} 秒后重试"),
         },
-        Failure::Storage => return ApiError::Internal { share: false },
+        Failure::Storage => return ApiError::Storage,
     };
     ApiError::Business(401, Some(message.into()))
 }

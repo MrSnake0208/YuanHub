@@ -89,7 +89,13 @@ impl Write for Rolling {
 }
 
 pub fn init(config: &Properties) -> Result<(), &'static str> {
-    let subscriber = tracing_subscriber::fmt().json().with_target(false);
+    // Never enable verbose driver logging: it can contain commands or connection details.
+    let level = match std::env::var("YUANHUB_LOG_LEVEL").as_deref() {
+        Ok("warn") => tracing::Level::WARN,
+        Ok("error") => tracing::Level::ERROR,
+        _ => tracing::Level::INFO,
+    };
+    let subscriber = tracing_subscriber::fmt().json().with_target(false).with_max_level(level);
     let path = config.get("logging.file.name");
     if path.trim().is_empty() {
         subscriber.init();

@@ -48,6 +48,13 @@ async fn main() -> Result<(), &'static str> {
         }
     }
     logging::init(&config)?;
+    let enabled_flags = features.release.items.values().filter(|v| v.value == Value::Flag(true)).count();
+    tracing::info!(
+        version = config.get("share.info.version"), commit = option_env!("YH_GIT_ID").unwrap_or("unknown"),
+        profile = features.release.instance_profile, feature_revision = %features.release.full_revision,
+        enabled_flags,
+        "starting"
+    );
     yuanhub_application::operator::panel::wear_restrictions().map_err(|_| "invalid star restrictions")?;
     tracing::info!(battle_panel_enabled, rules_present, "入战面板引擎未内置，忽略 share.battle-panel.engine，计算不可用");
     let snapshots = if config.active("prod") || env.contains_key("YUANHUB_JAR") || env.contains_key("YUANHUB_BINARY")

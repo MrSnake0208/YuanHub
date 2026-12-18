@@ -34,7 +34,8 @@ use axum::{
     middleware::{self, Next},
     response::{IntoResponse, Response},
 };
-use error::ApiError;
+use error::{ApiError, FailureClass};
+use tracing::Instrument;
 use limits::Limits;
 use regex::{Regex, RegexSet, escape};
 use std::{sync::Arc, time::Instant};
@@ -267,13 +268,33 @@ async fn count_version(State(app): State<Arc<System>>, req: Request, next: Next)
 
 async fn log_request(req: Request, next: Next) -> Response {
     let start = Instant::now();
-    let method = req.method().clone();
-    let route = req.extensions().get::<MatchedPath>().cloned();
-    let response = next.run(req).await;
-    tracing::info!(
-        %method, route = route.as_ref().map_or("<unmatched>", |p| p.as_str()),
-        status = response.status().as_u16(), elapsed_ms = start.elapsed().as_millis() as u64,
-    );
+    // Only accept nginx's fixed-width $request_id. Never log arbitrary header or method text.
+    let request_id = req.headers().get("x-request-id").and_then(|h| h.to_str().ok())
+        .filter(|s| s.len() == 32 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+        .map_or_else(|| uuid::Uuid::new_v4().simple().to_string(), str::to_owned);
+    let verb = req.method().clone();
+    let method = match verb.as_str() {
+        m @ ("GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD" | "OPTIONS" | "TRACE" | "CONNECT") => m,
+        _ => "OTHER",
+    };
+    let path = req.extensions().get::<MatchedPath>().cloned();
+    let route = path.as_ref().map_or("<unmatched>", MatchedPath::as_str);
+    let response = next.run(req).instrument(tracing::error_span!("request", %request_id, route)).await;
+    let status = response.status().as_u16();
+    let elapsed_ms = start.elapsed().as_millis() as u64;
+    let slow = elapsed_ms >= 1000;
+    let failure = response.extensions().get::<FailureClass>().map(|c| c.0).or(match status {
+        503 => Some("unavailable"),
+        500..=599 => Some("http_5xx"),
+        _ => None,
+    });
+    if let Some(error_class) = failure {
+        tracing::error!(%request_id, method, route, status, elapsed_ms, slow, error_class);
+    } else if slow {
+        tracing::warn!(%request_id, method, route, status, elapsed_ms, slow);
+    } else {
+        tracing::info!(%request_id, method, route, status, elapsed_ms, slow);
+    }
     response
 }
 

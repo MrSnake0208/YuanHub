@@ -6,7 +6,18 @@ use axum::{
 };
 use serde::Serialize;
 
+#[derive(Clone, Copy)]
+pub(crate) struct FailureClass(pub &'static str);
+
+impl FailureClass {
+    pub fn mark(self, mut response: Response) -> Response {
+        response.extensions_mut().insert(self);
+        response
+    }
+}
+
 pub enum ApiError {
+    Storage,
     Business(i32, Option<String>),
     MissingParameter(String),
     TypeMismatch(String),
@@ -123,8 +134,14 @@ impl IntoResponse for ApiError {
                 [(header::CACHE_CONTROL, "private, no-store")],
                 failure(503, "分享暂时不可用，请稍后再试"),
             ).into_response(),
-            Self::Internal { share: false } => failure(500, "服务暂时不可用，请稍后再试"),
+            Self::Storage | Self::Internal { share: false } => {
+                let class = if matches!(self, Self::Storage) { "storage" } else { "internal" };
+                return FailureClass(class).mark(failure(500, "服务暂时不可用，请稍后再试").into_response());
+            }
         };
+        if (500..600).contains(&body.status_code) {
+            return FailureClass("business_5xx").mark(body.into_response());
+        }
         body.into_response()
     }
 }

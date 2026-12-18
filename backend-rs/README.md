@@ -51,13 +51,13 @@ docker buildx build --load --platform linux/arm64 --progress=plain \
 - 同名环境变量高于 YAML。支持点转下划线、连字符移除或转下划线、全大写，支持行内多个 `${变量:默认值}`、嵌套变量名和默认值。SPRING_APPLICATION_JSON 优先级更高，最后应用 `--键=值`。敏感配置只通过受保护的配置源提供。后端与产品版本分别使用 YUANHUB_BACKEND_VERSION、YUANHUB_PRODUCT_VERSION。功能预设、发布凭据和文档摘要直接读取进程环境。
 - 主连接 SPRING_DATA_MONGODB_URI 在 dev 下须显式提供。SHARE_MONGO_HUB_URI 为空时复用主客户端并选 HubBackend，等于主 URI 时保留 URI 的库名，其他 URI 建独立池。未指定库名分别回退 MaaBackend、HubBackend。Mongo 消息默认不压缩，带宽受限时可在对应连接串中显式设置 `compressors=zlib`。密探现状使用 MongoDB 5.0 及以上的会话快照，部署前需核对副本集版本。
 - SPRING_DATA_REDIS_URL 优先，否则绑定 HOST、PORT、DATABASE、USERNAME、PASSWORD 同前缀键。Redis 连接按需建立。
-- HTTP 使用 server.address、server.port（SERVER_ADDRESS、SERVER_PORT），缺省绑定所有 IPv4 接口的 8080 端口。仅本机使用时显式设置 localhost。前端表单 30 KiB，multipart 总量 50 MiB、单文件 12 MiB、最多 50 个 part。业务媒体另有 10 MiB 配置。日志只记录方法、路由模板、耗时和状态。收到停机信号后默认最多等待 30 秒。
+- HTTP 使用 server.address、server.port（SERVER_ADDRESS、SERVER_PORT），缺省绑定所有 IPv4 接口的 8080 端口。仅本机使用时显式设置 localhost。前端表单 30 KiB，multipart 总量 50 MiB、单文件 12 MiB、最多 50 个 part。业务媒体另有 10 MiB 配置。请求日志记录方法、路由模板、耗时、状态、请求号、慢请求标志及适用的错误分类，不回显请求号。收到停机信号后默认最多等待 30 秒。
 - 常用布尔值支持 true/false、yes/no、on/off 和 1/0，大小写不限。配置兼容范围及限制见[迁移账本](MIGRATION.md)。无隔离适配器时运行入口拒绝 test、agent-test 和启用 share.agent-test.enabled。
 
 ## 运行入口与调度
 
 - 管理口 management.server.port 默认与应用同端口，-1 关闭，独立端口可另设 management.server.address。槽位使用 MANAGEMENT_SERVER_PORT 和 MANAGEMENT_SERVER_ADDRESS 并限制回环。仅公开 /actuator/health 及 probes.enabled 控制的 /liveness、/readiness 子路径。存活不查依赖，就绪默认检查服务状态、两个 Mongo 库、Redis 与工作目录可用空间。成功返回 HTTP 200 和 `{"status":"UP"}`，失败返回 503，不暴露细节。
-- logging.file.name 默认 ./logs/latest.log，留空仅输出控制台。logging.logback.rollingpolicy 下 max-file-size 默认 10 MB，按本地自然日或大小滚动，max-history 默认 30 天，clean-history-on-start 默认 true。各槽位单独设置 LOGGING_FILE_NAME。
+- logging.file.name 默认 ./logs/latest.log，留空仅输出控制台。logging.logback.rollingpolicy 下 max-file-size 默认 10 MB，按本地自然日或大小滚动，max-history 默认 30 天，clean-history-on-start 默认 true。各槽位单独设置 LOGGING_FILE_NAME。JSON 同时写 stdout。`YUANHUB_LOG_LEVEL` 支持 info（默认）、warn、error，启动时读取。筛选命令与故障处理见[日志与排查](deploy/troubleshooting.md)。
 - springdoc.api-docs.enabled 控制 /v3/api-docs，另开 springdoc.swagger-ui.enabled 提供 /swagger-ui 和 /swagger-ui.html。两者默认关闭，local 和 template 开启。Swagger UI 静态资源随包交付，规范仅包含现有系统接口注解。
 - share.scheduling.enabled（SHARE_SCHEDULING_ENABLED）默认开启，测试配置关闭。唯一进程串行运行 6 项任务，关闭时同时停用 Beta 启动维护、两类 SSE 心跳和版本统计定时刷写。切换前由 Kotlin 独占线上读写和调度。停止时不再领取任务，关闭订阅，等待在途操作。HTTP、当前维护任务和邮件共用默认 30 秒排空时限。正常 TERM 退出 0，超时报错退出 1。启动维护完成前和停止接收连接后，管理口可能无响应，发布方只接受就绪 200 UP。
 - [离线蓝绿脚本](deploy/blue-green-deploy.sh)按[构建清单](deploy/build-manifest.md)核验交付物，保留 Kotlin 原槽供回退。安装、停机、探测与回退前提见[切换清单](deploy/cutover-checklist.md)。本机演练用服务管理桩，尚未核验实际部署主机或接入发布链。诊断附件的 COS 生命周期只在切换当天从 15 天调至 30 天。

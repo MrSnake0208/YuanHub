@@ -3750,6 +3750,7 @@ dependencies = [
  "url",
  "utoipa",
  "utoipa-swagger-ui",
+ "uuid",
  "yuanhub-application",
 ]
 

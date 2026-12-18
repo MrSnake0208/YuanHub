@@ -128,7 +128,7 @@ pub(crate) async fn filter(State(chain): State<Security>, mut req: Request, next
     let principal = if !local && !skip_jwt(req.method(), path) && let Some(token) = token {
         match chain.service.auth.authenticate(token).await {
             Ok(principal) => Some(Authenticated(principal)),
-            Err(Failure::Storage) => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
+            Err(Failure::Storage) => return crate::FailureClass("storage").mark(StatusCode::SERVICE_UNAVAILABLE.into_response()),
             Err(_) => None,
         }
     } else {
@@ -516,11 +516,11 @@ async fn dispatch(chain: &Security, route: &str, req: Request, next: Next) -> Re
             else { format!("access-limit:{identity}:{}:{}", req.method(), req.uri().path()) };
         if let Err(e) = chain.service.auth.limit(&key, times, seconds).await {
             if (public_share || route.starts_with("/user/share-revocation/")) && e == Failure::Storage {
-                return Ok((
+                return Ok(crate::FailureClass("storage").mark((
                     StatusCode::SERVICE_UNAVAILABLE,
                     [(header::CONTENT_TYPE, "application/json;charset=UTF-8")],
                     axum::Json(crate::wire::ApiResult::fail(503, Some("服务暂时不可用，请稍后重试".into()))),
-                ).into_response());
+                ).into_response()));
             }
             return Err(user::failure(e));
         }
