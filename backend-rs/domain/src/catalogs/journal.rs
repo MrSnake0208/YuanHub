@@ -61,9 +61,8 @@ pub fn local_day(v: &Value) -> Result<Value> {
     Ok(json!(date(s(v))?))
 }
 pub fn month_date(start: NaiveDate, month: NaiveDate) -> NaiveDate {
-    let first = month.with_day(1).unwrap();
-    let last = (first + chrono::Months::new(1)).pred_opt().unwrap();
-    first.with_day(start.day()).unwrap_or(last)
+    // Clamp to the last valid day without crossing the representable year boundary.
+    (1..=start.day()).rev().find_map(|day| month.with_day(day)).unwrap_or(month)
 }
 pub fn event_time(day: &Value, time: &Value, zone: &Value) -> Result<Value> {
     if time.is_null() {
@@ -184,7 +183,7 @@ pub fn event_body(b: &Value) -> Result<Value> {
     if !v["enabled"].is_boolean() {
         return Err(invalid("enabled 必须为布尔值"));
     }
-    v.as_object_mut().unwrap().shift_remove("expected_version");
+    v.as_object_mut().ok_or_else(storage)?.shift_remove("expected_version");
     Ok(compact(v))
 }
 
@@ -232,10 +231,10 @@ pub fn tree_bytes(v: &Value) -> Vec<u8> {
                 out.push('"')
             }
             Value::Number(n) if n.is_f64() => {
-                let f = n.as_f64().unwrap();
+                let Some(f) = n.as_f64() else { return out.push_str(&n.to_string()) };
                 if f != 0. && !(0.001..1e7).contains(&f.abs()) {
                     let text = format!("{f:e}");
-                    let (m, e) = text.split_once('e').unwrap();
+                    let Some((m, e)) = text.split_once('e') else { return out.push_str(&text) };
                     out.push_str(m);
                     if !m.contains('.') {
                         out.push_str(".0")
@@ -545,7 +544,7 @@ pub fn normalize_entry(
             issues.push(format!(
                 "{path}/{id}：旧目标 {n} 无法按正整数读取，未截断原值"
             ));
-            row.as_object_mut().unwrap().shift_remove("target");
+            if let Some(fields) = row.as_object_mut() { fields.shift_remove("target"); }
         }
     }
     if row.get("operator_ids").is_none() {

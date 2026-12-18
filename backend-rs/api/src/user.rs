@@ -98,11 +98,11 @@ pub(crate) fn parse(input: Body) -> Result<Value, ApiError> {
 }
 
 fn valid_email(email: &str) -> bool {
-    static LOCAL: LazyLock<Regex> = LazyLock::new(|| Regex::new(
+    static LOCAL: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new(
         r#"^(?:[^\s@.<>(),:;\\"\[\]]+|"[^"\r\n]+")(?:\.(?:[^\s@.<>(),:;\\"\[\]]+|"[^"\r\n]+"))*$"#
-    ).unwrap());
+    ).ok());
     let Some((name, domain)) = email.rsplit_once('@') else { return false };
-    name.encode_utf16().count() <= 64 && !name.chars().any(char::is_control) && LOCAL.is_match(name)
+    name.encode_utf16().count() <= 64 && !name.chars().any(char::is_control) && LOCAL.as_ref().is_some_and(|pattern| pattern.is_match(name))
         && domain.len() <= 255 && domain.split('.').all(|part| {
             !part.is_empty() && part.len() <= 63 && !part.starts_with('-') && !part.ends_with('-')
                 && part.chars().all(|c| c.is_alphanumeric() || c == '-')

@@ -241,7 +241,7 @@ pub fn view(
 }
 pub fn tags(tags: &Value, members: &Map<String, Value>) -> Option<(Value, String)> {
     static UNSAFE: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"(?i)[\p{Cc}\p{Cf}]|bearer\s|https?://|[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f-]{27}|(?:token|secret|password)\s*[:=]|[\w.+-]+@[\w.-]+").unwrap()
+        crate::fixed_pattern(r"(?i)[\p{Cc}\p{Cf}]|bearer\s|https?://|[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f-]{27}|(?:token|secret|password)\s*[:=]|[\w.+-]+@[\w.-]+")
     });
     let tags = tags.as_array()?;
     if !(1..=20).contains(&tags.len()) {

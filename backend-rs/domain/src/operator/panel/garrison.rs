@@ -31,7 +31,7 @@ fn diverse(mut rows: Vec<OptionRow>, limit: usize) -> Value {
             for stone in rows.iter().flat_map(|row| &row.stones) {
                 *used.entry(&stone.key).or_insert(0) += 1
             }
-            let (i, _) = rest
+            let Some((i, _)) = rest
                 .iter()
                 .enumerate()
                 .min_by_key(|(_, row)| {
@@ -40,8 +40,7 @@ fn diverse(mut rows: Vec<OptionRow>, limit: usize) -> Value {
                         .map(|s| *used.get(&s.key).unwrap_or(&0))
                         .max()
                         .unwrap_or(0)
-                })
-                .unwrap();
+                }) else { break };
             rows.push(rest.remove(i));
         }
         rows.sort_by_key(|v| (v.change_count, v.value));
@@ -54,13 +53,12 @@ struct Pool<'a> {
     counts: Vec<usize>,
 }
 impl Context<'_> {
-    fn pool(&self) -> Pool<'_> {
+    fn pool(&self, rules: &Rules) -> Pool<'_> {
         let mut pool = Pool {
             stones: vec![],
             by_id: HashMap::new(),
             counts: vec![],
         };
-        let rules = self.data.rules.as_ref().unwrap();
         let mut inventory = IndexMap::new();
         for v in array(&self.data.state["inventory"]) {
             inventory.insert(s(&v["instance_id"]), v);
@@ -93,9 +91,10 @@ impl Context<'_> {
         }
         items.sort_by(|a, b| a.key.encode_utf16().cmp(b.key.encode_utf16()));
         for item in items {
-            if let Some(last) = pool.stones.last_mut().filter(|x| x.key == item.key) {
+            if let Some((last, count)) = pool.stones.last_mut().zip(pool.counts.last_mut())
+                .filter(|(x, _)| x.key == item.key) {
                 last.instance = item.instance;
-                *pool.counts.last_mut().unwrap() += 1;
+                *count += 1;
             } else {
                 pool.counts.push(1);
                 pool.stones.push(item.clone())
@@ -115,7 +114,7 @@ impl Context<'_> {
         } else {
             None
         };
-        let pool = reason.is_none().then(|| self.pool());
+        let pool = d.rules.as_deref().filter(|_| reason.is_none()).map(|rules| self.pool(rules));
         let targets = array(&b["targets"]);
         let mut unique = IndexMap::new();
         for t in targets {
@@ -194,6 +193,7 @@ impl Context<'_> {
                 let Some(n) = value(p).filter(|x| *x >= threshold) else {
                     return;
                 };
+                let (Some(attack), Some(hp)) = (p.attack, p.hp) else { return };
                 let changes = if actual {
                     0
                 } else {
@@ -205,8 +205,8 @@ impl Context<'_> {
                 }
                 rows.push(OptionRow {
                     value: n,
-                    attack: p.attack.unwrap(),
-                    hp: p.hp.unwrap(),
+                    attack,
+                    hp,
                     stones: indices.iter().map(|&i| &pool.stones[i]).collect(),
                     change_count: changes,
                     assumed_fields: p.assumed_fields.clone(),

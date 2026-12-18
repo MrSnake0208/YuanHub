@@ -36,8 +36,10 @@ pub mod star;
 pub mod recruitment;
 
 #[cfg(feature = "parity-clock")]
-pub fn parity_time() -> Option<chrono::DateTime<chrono::Utc>> {
-    (std::env::var("PARITY_SUITE").as_deref() == Ok("matrix")).then(|| {
-        std::fs::read_to_string("instant").expect("isolated clock").parse().expect("UTC instant")
-    })
+pub fn parity_time() -> Result<Option<chrono::DateTime<chrono::Utc>>, &'static str> {
+    if std::env::var("PARITY_SUITE").as_deref() != Ok("matrix") {
+        return Ok(None);
+    }
+    std::fs::read_to_string("instant").map_err(|_| "missing isolated clock")?
+        .parse().map(Some).map_err(|_| "invalid isolated clock")
 }

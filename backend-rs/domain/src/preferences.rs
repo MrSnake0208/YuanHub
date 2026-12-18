@@ -33,7 +33,7 @@ fn columns(value: &Value, count: usize) -> Check<Vec<Vec<String>>> {
     let list = value.as_array().filter(|v| (v.is_empty() || v.len() == count) && v.iter().all(Value::is_array))
         .ok_or("模块排序列数或格式不正确")?;
     let mut seen = HashSet::new();
-    list.iter().map(|c| c.as_array().unwrap().iter().map(|item| {
+    list.iter().map(|c| c.as_array().ok_or("模块排序列数或格式不正确")?.iter().map(|item| {
         let id = item.as_str().filter(|id| MODULES[2..].contains(id) || *id == "recent_harvest").ok_or("排序模块不正确")?;
         if !seen.insert(id) { return Err("排序模块不能重复"); }
         Ok(id.into())

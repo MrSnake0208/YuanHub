@@ -78,27 +78,27 @@ async fn resource(State(app): State<App>, route: MatchedPath, Path(path): Path<S
     };
     let meta = file.metadata().map_err(|_|missing())?;
     let mut headers = HeaderMap::new();
-    headers.insert(header::CACHE_CONTROL,format!("max-age={seconds}").parse().unwrap());
+    headers.insert(header::CACHE_CONTROL,format!("max-age={seconds}").parse().map_err(|_| ApiError::Internal { share: false })?);
     if let Ok(time) = meta.modified() && time>=UNIX_EPOCH {
-        headers.insert(header::LAST_MODIFIED,httpdate::fmt_http_date(time).parse().unwrap());
+        headers.insert(header::LAST_MODIFIED,httpdate::fmt_http_date(time).parse().map_err(|_| ApiError::Internal { share: false })?);
         if request_headers.get(header::IF_MODIFIED_SINCE).and_then(|h|h.to_str().ok())
             .and_then(|v|httpdate::parse_http_date(v).ok()).is_some_and(|since|
                 time.duration_since(since).map_or(true,|d|d.as_secs()==0)) {
             return Ok((StatusCode::NOT_MODIFIED,headers).into_response());
         }
     }
-    headers.insert(header::CONTENT_TYPE,mime_guess::from_path(path).first_or_octet_stream().as_ref().parse().unwrap());
-    headers.insert(header::ACCEPT_RANGES,"bytes".parse().unwrap());
+    headers.insert(header::CONTENT_TYPE,mime_guess::from_path(path).first_or_octet_stream().as_ref().parse().map_err(|_| ApiError::Internal { share: false })?);
+    headers.insert(header::ACCEPT_RANGES,HeaderValue::from_static("bytes"));
     let mut file = tokio::fs::File::from_std(file);
     let len = meta.len();
     if let Some(raw) = request_headers.get(header::RANGE).and_then(|v|v.to_str().ok())
         && !raw.contains(',') {
         let Some((start,end)) = range(raw,len) else {
-            headers.insert(header::CONTENT_RANGE,format!("bytes */{len}").parse().unwrap());
+            headers.insert(header::CONTENT_RANGE,format!("bytes */{len}").parse().map_err(|_| ApiError::Internal { share: false })?);
             return Ok((StatusCode::RANGE_NOT_SATISFIABLE,headers).into_response());
         };
         file.seek(std::io::SeekFrom::Start(start)).await.map_err(|_|missing())?;
-        headers.insert(header::CONTENT_RANGE,format!("bytes {start}-{end}/{len}").parse().unwrap());
+        headers.insert(header::CONTENT_RANGE,format!("bytes {start}-{end}/{len}").parse().map_err(|_| ApiError::Internal { share: false })?);
         headers.insert(header::CONTENT_LENGTH,(end-start+1).into());
         let stream = ReaderStream::new(file.take(end-start+1));
         return Ok((StatusCode::PARTIAL_CONTENT,headers,Body::from_stream(stream)).into_response());

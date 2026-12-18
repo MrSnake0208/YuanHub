@@ -81,7 +81,7 @@ fn inspect(v: &mut Value) -> Result<Vec<String>> {
             .and_then(Value::as_array_mut)
             .ok_or_else(storage)?;
         for r in rows {
-            normalize_entry(r, k.split('/').next().unwrap(), &mut issues);
+            normalize_entry(r, k.split_once('/').map_or(k, |(key, _)| key), &mut issues);
         }
     }
     for (i, h) in v["history"]

@@ -83,7 +83,7 @@ impl Service {
 
     async fn emergency(&self, row: &Account) -> Result<String> {
         row.grant.next()?;
-        Ok(self.issue(row, self.system.snapshots.snapshot().await, "emergency", (&row.name, instant(row.created))))
+        self.issue(row, self.system.snapshots.snapshot().await, "emergency", (&row.name, instant(row.created)))
     }
 
     async fn target(&self, p: &Principal, work: &mut dyn Work, target: &Target, expected: Option<&str>) -> Result<Account> {

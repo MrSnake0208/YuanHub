@@ -147,24 +147,24 @@ pub struct Versions {
 }
 
 impl Versions {
-    pub fn new(key: &str, instance: [String; 2], revision: String) -> Self {
-        Self { key: Hmac::new_from_slice(key.as_bytes()).expect("HMAC key"), instance, revision }
+    pub fn new(key: &str, instance: [String; 2], revision: String) -> Result<Self> {
+        Ok(Self { key: Hmac::new_from_slice(key.as_bytes()).map_err(|_| STORAGE)?, instance, revision })
     }
 
-    fn sign(&self, fields: impl Serialize) -> String {
+    fn sign(&self, fields: impl Serialize) -> Result<String> {
         let mut mac = self.key.clone();
-        mac.update(&serde_json::to_vec(&fields).expect("share signing tuple"));
-        URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes())
+        mac.update(&serde_json::to_vec(&fields).map_err(|_| STORAGE)?);
+        Ok(URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes()))
     }
 
-    pub fn issue(&self, row: &Account, state: impl Serialize, purpose: &str, extra: impl Serialize) -> String {
+    pub fn issue(&self, row: &Account, state: impl Serialize, purpose: &str, extra: impl Serialize) -> Result<String> {
         let g = &row.grant;
-        let code = self.sign(("share-code-v2", &self.instance, &row.user, &row.account, &row.id, &g.token));
+        let code = self.sign(("share-code-v2", &self.instance, &row.user, &row.account, &row.id, &g.token))?;
         // BSON equality preserves insertion order. Only the signature sorts keys.
         let views = g.views.iter().collect::<BTreeMap<_, _>>();
         let version = self.sign(("share-version-v2", purpose, &code, &row.game, g.revision, &g.scopes,
-            &g.game, views, &g.content, state, &self.revision, extra));
-        format!("\"{code}.{version}\"")
+            &g.game, views, &g.content, state, &self.revision, extra))?;
+        Ok(format!("\"{code}.{version}\""))
     }
 
     pub fn check(provided: Option<&str>, expected: &str) -> Result<()> {
@@ -193,8 +193,8 @@ mod tests {
         row.grant.scopes = Some(vec![]);
         assert!(!row.has_view("operator", 0, 1));
         assert!(row.grant.exists());
-        let versions = Versions::new("fixture", Default::default(), String::new());
-        let issue = |row: &Account| versions.issue(row, None::<i64>, "settings", [] as [i64; 0]);
+        let versions = Versions::new("fixture", Default::default(), String::new()).unwrap();
+        let issue = |row: &Account| versions.issue(row, None::<i64>, "settings", [] as [i64; 0]).unwrap();
         let before = issue(&row);
         assert_eq!(Versions::check(Some(&before), &before), Ok(()));
         row.grant.revision += 1;

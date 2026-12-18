@@ -10,9 +10,12 @@ mod codec;
 mod history;
 use codec::{embedded, reserve, snapshot};
 
-#[cfg(feature = "parity-clock")]
-fn now() -> Time {
-    yuanhub_application::parity_time().unwrap_or_else(super::now)
+fn mail_time() -> Result<Time> {
+    #[cfg(feature = "parity-clock")]
+    if let Some(at) = yuanhub_application::parity_time().map_err(|_| storage())? {
+        return Ok(at);
+    }
+    Ok(super::now())
 }
 
 // Kotlin retries sync only for duplicate keys and explicitly transient transactions.
@@ -95,7 +98,7 @@ impl Catalogs {
                 let initial = m.load(false).await?;
                 let save = Save::parse(&c.body)?;
                 let before = m.settle(initial).await?;
-                let at = now();
+                let at = mail_time()?;
                 if let Some(mut after) = save.replacement(&before, at)? {
                     m.manual(&mut after, &save.included, business_day(at))
                         .await?;
@@ -129,7 +132,7 @@ impl Catalogs {
                     if m.exists(TRASH, doc! {"recordId":&claim.id}).await? {
                         return Err(conflict("领取记录已删除，请到最近记录恢复，不要重新领取"));
                     }
-                    let (after, batch) = claim.apply(a, &before, now())?;
+                    let (after, batch) = claim.apply(a, &before, mail_time()?)?;
                     m.replace(
                         &before,
                         &after,
@@ -301,7 +304,7 @@ impl<'a> Mailbox<'a> {
         Ok(())
     }
     async fn settle(&mut self, mut r: Reserve) -> Result<Reserve> {
-        while let Some(date) = r.due(business_day(now())) {
+        while let Some(date) = r.due(business_day(mail_time()?)) {
             let before = r.clone();
             for kind in KINDS {
                 if let Some(s) = r.schedule(kind).filter(|s| s.next() == Some(date)) {
@@ -348,7 +351,7 @@ impl<'a> Mailbox<'a> {
             return Err(conflict("该日月卡邮件已领取或已校正，请核对邮件与操作历史"));
         }
         let amount = i32::try_from(number(&d, "coinsPerMail")?).map_err(discard)?;
-        let after = before.deduct_daily(r, amount, now())?;
+        let after = before.deduct_daily(r, amount, mail_time()?)?;
         self.mark(d.get("_id").ok_or_else(storage)?, "claimed")
             .await?;
         self.persist(&before, &after, "claim", Some(&r.record_id))
@@ -423,12 +426,13 @@ impl<'a> Mailbox<'a> {
                 Some(number(&d, "coinsPerMail")?),
             )
         } else {
+            let today = business_day(mail_time()?);
             (
                 false,
                 reserve
                     .coins_schedule
                     .filter(|v| {
-                        date >= v.start_date && date <= v.end_date && date <= business_day(now())
+                        date >= v.start_date && date <= v.end_date && date <= today
                     })
                     .map(|v| i64::from(v.coins_per_mail)),
             )

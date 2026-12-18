@@ -33,15 +33,15 @@ fn parity_signatures() {
     let tc3: Vec<_> = data["tc3"].as_array().unwrap().iter().map(|case| {
         let now = DateTime::from_timestamp(case["time"].as_i64().unwrap(),0).unwrap();
         [crate::mail::SES_JSON, "application/json; charset=utf-8"].map(|content_type|
-            crate::mail::authorization(id,key,now,case["body"].as_str().unwrap(),content_type))
+            crate::mail::authorization(id,key,now,case["body"].as_str().unwrap(),content_type).unwrap())
     }).collect();
     let cos: Vec<_> = data["cos"].as_array().unwrap().iter()
         .map(|case| crate::media::parity_cos(id,key,case)).collect();
     let catalog = Catalog::parse(data["package"].as_str().unwrap().as_bytes(),chrono::Utc::now()).unwrap();
     let policy = Policy::new(catalog, data["jwt"].as_str().unwrap()).unwrap();
     let choice: Vec<_> = data["choice"].as_array().unwrap().iter().map(|fields| {
-        let raw = jackson_bytes(&("yuanhub-choice-v1", &policy.catalog.site, fields));
-        json!([STANDARD.encode(raw),policy.sign(fields)])
+        let raw = jackson_bytes(&("yuanhub-choice-v1", &policy.catalog.site, fields)).unwrap();
+        json!([STANDARD.encode(raw),policy.sign(fields).unwrap()])
     }).collect();
     println!("\nPARITY {}",json!({"tokens":tokens,"tc3":tc3,"cos":cos,"choice":choice}));
 }

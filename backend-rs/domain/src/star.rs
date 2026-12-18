@@ -80,7 +80,7 @@ pub fn snapshot(v: &Value) -> Value {
 }
 pub fn current(a: &str, v: &Value) -> Value {
     let mut data = snapshot(v);
-    for e in data["inventory"].as_array_mut().unwrap() {
+    for e in data["inventory"].as_array_mut().into_iter().flatten() {
         e["breakthrough_stage"] = json!(recorded(e));
     }
     let mut plan = json!({});
@@ -100,7 +100,7 @@ pub fn public(game: &str, views: &[String], v: &Value) -> Value {
         .zip(int(&bag["capacity"]))
         .is_some_and(|(n, c)| c > 0 && (0..=c).contains(&n));
     let mut exp = fields(&v["experience"], "orange purple white");
-    for n in exp.as_object_mut().unwrap().values_mut() {
+    for n in exp.as_object_mut().into_iter().flat_map(|map| map.values_mut()) {
         *n = json!(int(n).filter(|i| *i >= 0))
     }
     json!({"game":game,"available_views":views,"has_state":!v.is_null(),"updated_at":v["updated_at"].as_str().and_then(|t|t.parse::<crate::inventory::Time>().ok()),"inventory":entries,

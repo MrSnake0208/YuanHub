@@ -68,7 +68,7 @@ impl DrawRequest {
             if !regex::Regex::new(
                 r"^\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:[Zz]|[+-]\d{2}:\d{2})$",
             )
-            .expect("timestamp")
+            .map_err(|_| invalid_draw())?
             .is_match(s)
             {
                 return Err(bad("发生时间须为带时区的 RFC 3339 日期时间"));

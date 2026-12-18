@@ -99,12 +99,12 @@ pub fn action_key(id: &str) -> bool {
     (16..=80).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
-pub fn jackson_bytes(value: &impl Serialize) -> Vec<u8> {
+pub fn jackson_bytes(value: &impl Serialize) -> Result<Vec<u8>> {
     let mut bytes = Vec::new();
     let format = crate::jackson::Jackson { byte_generator: true };
     value.serialize(&mut serde_json::Serializer::with_formatter(&mut bytes, format))
-        .expect("consent fields are JSON primitives");
-    bytes
+        .map_err(|_| Error::Unavailable)?;
+    Ok(bytes)
 }
 
 impl Policy {
@@ -115,11 +115,11 @@ impl Policy {
     }
 
     // ConsentService signs a nested array with a standalone ObjectMapper (no MVC naming strategy).
-    pub fn sign(&self, fields: impl Serialize) -> String {
+    pub fn sign(&self, fields: impl Serialize) -> Result<String> {
         let mut mac = self.key.clone();
-        let bytes = jackson_bytes(&("yuanhub-choice-v1", &self.catalog.site, fields));
+        let bytes = jackson_bytes(&("yuanhub-choice-v1", &self.catalog.site, fields))?;
         mac.update(&bytes);
-        URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes())
+        Ok(URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes()))
     }
 
     pub fn owner(&self, user: &str) -> String { format!("{}:{user}", self.catalog.site) }
@@ -141,7 +141,7 @@ impl Policy {
         let sorted: BTreeMap<_, _> = index.privacy.purposes.iter().collect();
         let review = sorted.iter().filter_map(|(&k, &n)| (scopes.get(k) != Some(n)).then_some(k.clone())).collect();
         let version = self.sign(("state", &value.id, value.revision, index.terms.generation,
-            sorted, index.upcoming.map(|v| &v.id)));
+            sorted, index.upcoming.map(|v| &v.id)))?;
         Ok(Status {
             enabled: true, restricted, adult: value.adult, accepted,
             accepted_version: if preaccepted { value.upcoming.clone() } else { value.accepted.clone() },
@@ -152,10 +152,10 @@ impl Policy {
         })
     }
 
-    fn proof(&self, stage: &str, actor: &str, terms: &Version, privacy: &Version, at: i64) -> String {
+    fn proof(&self, stage: &str, actor: &str, terms: &Version, privacy: &Version, at: i64) -> Result<String> {
         let tag = self.sign((stage, actor, &terms.id, &terms.sha256, &terms.summary,
-            &privacy.id, &privacy.sha256, &privacy.summary, at));
-        format!("{at}.{tag}")
+            &privacy.id, &privacy.sha256, &privacy.summary, at))?;
+        Ok(format!("{at}.{tag}"))
     }
 
     pub fn notice(&self, actor: &str, upcoming: bool, now: Time) -> Result<Proof> {
@@ -163,7 +163,7 @@ impl Policy {
         let terms = if upcoming { index.upcoming.ok_or(Error::Changed)? } else { index.terms };
         Ok(Proof {
             terms: terms.id.clone(), privacy: index.privacy.id.clone(),
-            challenge: self.proof("notice", actor, terms, index.privacy, now.timestamp()),
+            challenge: self.proof("notice", actor, terms, index.privacy, now.timestamp())?,
         })
     }
 
@@ -179,7 +179,7 @@ impl Policy {
         { return Err(Error::Changed); }
         let at = value.split_once('.').and_then(|(at, _)| at.parse::<i64>().ok()).ok_or(Error::Missing)?;
         if !(now.timestamp() - 900..=now.timestamp()).contains(&at)
-            || !bool::from(value.as_bytes().ct_eq(self.proof(stage, actor, terms, privacy, at).as_bytes()))
+            || !bool::from(value.as_bytes().ct_eq(self.proof(stage, actor, terms, privacy, at)?.as_bytes()))
         { return Err(Error::Missing); }
         Ok((terms, privacy))
     }
@@ -187,7 +187,7 @@ impl Policy {
     pub fn display(&self, actor: &str, proof: Proof, now: Time) -> Result<Receipt> {
         let (terms, privacy) = self.validate("notice", actor, &proof.terms, &proof.privacy, &proof.challenge, now)?;
         Ok(Receipt { terms: proof.terms, privacy: proof.privacy,
-            receipt: self.proof("display", actor, terms, privacy, now.timestamp()) })
+            receipt: self.proof("display", actor, terms, privacy, now.timestamp())? })
     }
 
     pub fn receipt(&self, actor: &str, input: &Receipt, now: Time) -> Result<(&Version, &Version)> {
@@ -198,7 +198,7 @@ impl Policy {
         if !command.adult || !action_key(&command.request_id) || !(0..=100).contains(&command.generation) {
             return Err(Error::Missing);
         }
-        let id = self.sign(("flow", &command.flow));
+        let id = self.sign(("flow", &command.flow))?;
         let (terms, privacy) = self.receipt(&id, &command.notice, now)?;
         if terms.effective_at > self.catalog.index(now)?.terms.effective_at { return Err(Error::Changed); }
         Ok((id, terms, privacy))

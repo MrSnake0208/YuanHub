@@ -327,7 +327,7 @@ impl Service {
         let c = existing.unwrap_or_else(|| Campaign::closed(&cfg.id));
         let campaign = self.public(&c, Utc::now()).await?;
         let waiting_count = self.store.waiting(false).await?;
-        let maintenance = self.maintenance.lock().unwrap();
+        let maintenance = self.maintenance.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         Ok(Admin {
             campaign, configured, config_version: c.config_version, capacity_hard_limit: cfg.limit,
             reserved_granted_count: c.reserved_granted_count, public_granted_count: c.granted_count - c.reserved_granted_count,
@@ -371,7 +371,7 @@ impl Service {
             Ok(_) => return,
             Err(e) => Err(e),
         };
-        *self.maintenance.lock().unwrap() = Maintenance {
+        *self.maintenance.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Maintenance {
             at: Some(Utc::now()),
             error: result.err().map(|_| "名额维护暂时失败，已保留报名记录；请检查数据库与服务日志。"),
         };

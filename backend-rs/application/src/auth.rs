@@ -95,8 +95,8 @@ impl Auth {
             authorities: Some(roles), refresh_iat: Some(refresh.iat),
         };
         Ok(Login {
-            access: Token { value: self.jwt.sign(&access), before: access_expires, after: now },
-            refresh: Token { value: self.jwt.sign(&refresh), before: expires, after: issued },
+            access: Token { value: self.jwt.sign(&access)?, before: access_expires, after: now },
+            refresh: Token { value: self.jwt.sign(&refresh)?, before: expires, after: issued },
             user,
         })
     }

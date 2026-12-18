@@ -75,7 +75,7 @@ impl Service {
             Failure::Storage => Error::Storage,
             _ => Error::Login,
         })?;
-        Ok(self.policy.sign(("actor", &p.access.sub, &p.access.jti, p.access.refresh_iat)))
+        self.policy.sign(("actor", &p.access.sub, &p.access.jti, p.access.refresh_iat))
     }
 
     pub async fn status(&self, user: &str) -> Result<Status> {
@@ -116,9 +116,9 @@ impl Service {
         command.check()?;
         let expected = expected.ok_or(Error::Missing)?;
         let user = &p.user().id;
-        let id = self.policy.sign(("decision", user, &command.request_id));
+        let id = self.policy.sign(("decision", user, &command.request_id))?;
         let request_digest = self.policy.sign(("intent", actor.as_str(), expected, &command.action,
-            command.adult, command.accept_terms, &command.notice));
+            command.adult, command.accept_terms, &command.notice))?;
         let owner = self.policy.owner(user);
         let result = async {
             let mut work = self.store.work(true).await?;
@@ -159,17 +159,17 @@ impl Service {
     pub async fn start(&self) -> Result<Start> {
         let reference = || URL_SAFE_NO_PAD.encode(rand::random::<[u8; 32]>());
         let (flow, lookup) = (reference(), reference());
-        let id = self.policy.sign(("flow", &flow));
+        let id = self.policy.sign(("flow", &flow))?;
         let notice = self.policy.notice(&id, false, Utc::now())?;
         let now = Utc::now();
         let expires_at = now + TimeDelta::seconds(900);
-        self.store.create_flow(&id, &self.policy.sign(("lookup", &lookup)), expires_at,
+        self.store.create_flow(&id, &self.policy.sign(("lookup", &lookup))?, expires_at,
             now + TimeDelta::days(1)).await?;
         Ok(Start { flow, lookup, notice, expires_at })
     }
 
     pub async fn display_flow(&self, flow: String, notice: Proof) -> Result<Receipt> {
-        let id = self.policy.sign(("flow", flow));
+        let id = self.policy.sign(("flow", flow))?;
         self.store.active(&id, Utc::now()).await?.ok_or(Error::Missing)?;
         self.policy.display(&id, notice, Utc::now())
     }
@@ -178,8 +178,8 @@ impl Service {
         if !self.policy.catalog.enabled() { return self.request_code(email, Purpose::Register).await; }
         let command = input.ok_or(Error::Missing)?;
         let (id, _, _) = self.policy.registration(&command, Utc::now())?;
-        let email_hash = self.policy.sign(("mail", &email));
-        let delivery = self.policy.sign(("send", &id, &command.request_id));
+        let email_hash = self.policy.sign(("mail", &email))?;
+        let delivery = self.policy.sign(("send", &id, &command.request_id))?;
         let record = self.store.active(&id, Utc::now()).await?.ok_or(Error::Missing)?;
         if record.email_hash.is_some_and(|v| v != email_hash) { return Err(Error::Conflict); }
         let retry = record.delivery.as_ref() == Some(&delivery);
@@ -202,12 +202,12 @@ impl Service {
         let command = command.ok_or(Error::Missing)?;
         if command.accept_terms != Some(true) || command.generation == 0 { return Err(Error::Missing); }
         let (id, terms, privacy) = self.policy.registration(&command, Utc::now())?;
-        let binding = Binding { id, email_hash: self.policy.sign(("mail", &input.email)),
+        let binding = Binding { id, email_hash: self.policy.sign(("mail", &input.email))?,
             generation: command.generation, at: Utc::now() };
         // The flow stores a keyed proof only. Verify the password against the original
         // account hash, never persist another password verifier or a clear delivery code.
         let proof = self.policy.sign(("submission", &command.flow, &command.request_id, command.generation,
-            &command.notice, &input.email, &input.name, &input.token));
+            &command.notice, &input.email, &input.name, &input.token))?;
         let active = self.store.active(&binding.id, binding.at).await?;
         let email = input.email.clone();
         let password = input.password.clone();
@@ -238,8 +238,8 @@ impl Service {
             }
             if !self.store.submitted(&binding, &proof).await? { continue; }
             let user = self.store.by_email(&email).await?.ok_or(Error::Conflict)?;
-            let event = self.policy.sign(("register", &user.id, &command.request_id));
-            let digest = self.policy.sign(("register-evidence", &command.request_id));
+            let event = self.policy.sign(("register", &user.id, &command.request_id))?;
+            let digest = self.policy.sign(("register-evidence", &command.request_id))?;
             let Some((previous, Some(at))) = self.store.work(false).await?
                 .previous(&event, &self.policy.owner(&user.id)).await? else { return Err(Error::Conflict); };
             if user.name != name || user.status <= 0 || previous != digest {
@@ -266,9 +266,9 @@ impl Service {
             accepted: Some(terms.id.clone()), notified: Some(privacy.id.clone()),
             purposes: privacy.purposes.clone(), changed_at: Some(Utc::now()), ..Default::default()
         }, Event {
-            id: self.policy.sign(("register", user, request)), action: "register", terms: Some(terms),
+            id: self.policy.sign(("register", user, request))?, action: "register", terms: Some(terms),
             privacy: Some(privacy), declared_adult: Some(true),
-            request_digest: self.policy.sign(("register-evidence", request)),
+            request_digest: self.policy.sign(("register-evidence", request))?,
         }).await
     }
 }

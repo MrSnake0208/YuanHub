@@ -1,5 +1,5 @@
 use super::{Catalogs, owner_filter};
-use chrono::Utc;
+use chrono::{SubsecRound, Utc};
 use mongodb::{
     ClientSession as Tx,
     bson::{Bson, DateTime, Document, doc},
@@ -54,7 +54,7 @@ fn discard<T>(_: T) -> Error {
     storage()
 }
 fn now() -> Time {
-    Time::from_timestamp_millis(Utc::now().timestamp_millis()).expect("current time")
+    Utc::now().trunc_subsecs(3)
 }
 #[async_trait::async_trait]
 impl Store for Catalogs {

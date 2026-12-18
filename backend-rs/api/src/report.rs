@@ -252,15 +252,17 @@ pub(crate) fn private_file(bytes: Vec<u8>,mime: String,name: String,h: &HeaderMa
     let mut status=StatusCode::OK;
     let mut headers=HeaderMap::new();
     if let Some(value)=h.get(header::RANGE).and_then(|v|v.to_str().ok()).filter(|v|!v.contains(',')) {
-        if let Some((first,last))=crate::media::range(value,len) {
+        let range = if let Some((first,last))=crate::media::range(value,len) {
             status=StatusCode::PARTIAL_CONTENT;
             data=data.slice(first as usize..=last as usize);
-            headers.insert(header::CONTENT_RANGE,format!("bytes {first}-{last}/{len}").parse().unwrap());
+            format!("bytes {first}-{last}/{len}")
         } else {
             status=StatusCode::RANGE_NOT_SATISFIABLE;
             data=axum::body::Bytes::new();
-            headers.insert(header::CONTENT_RANGE,format!("bytes */{len}").parse().unwrap());
-        }
+            format!("bytes */{len}")
+        };
+        let Ok(value) = range.parse() else { return ApiError::Internal { share:false }.into_response() };
+        headers.insert(header::CONTENT_RANGE, value);
     }
     (status,headers,[(header::CONTENT_TYPE,mime),(header::CONTENT_LENGTH,data.len().to_string()),
         (header::ACCEPT_RANGES,"bytes".into()),
@@ -273,8 +275,8 @@ mod tests {
     use super::*;
     #[test]
     fn queue_does_not_accept_mine_or_reporter_override() {
-        let Ok(q)=query(RawQuery(Some("mine=true&reporterUserId=other&pageSize=&workArea=UI&queue=CLAIMED&needsReply=yes".into())),true)
-            else {panic!("invalid queue")};
+        let q=query(RawQuery(Some("mine=true&reporterUserId=other&pageSize=&workArea=UI&queue=CLAIMED&needsReply=yes".into())),true)
+            .map_err(|_| "invalid queue").expect("valid queue");
         assert!(!q.mine && q.needs_reply && q.reporter.is_none());
         assert_eq!(q.size,20);
         assert_eq!(q.category.as_deref(),Some("UI"));

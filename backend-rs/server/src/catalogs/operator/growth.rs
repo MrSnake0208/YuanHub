@@ -1,6 +1,6 @@
 use super::super::inventory;
 use super::*;
-use chrono::{Duration, Utc};
+use chrono::{Duration, SubsecRound, Utc};
 use indexmap::IndexMap;
 use yuanhub_application::inventory::{self as inv, Stock, Time};
 use yuanhub_application::operator::growth::{self as rules, Amounts, reset, upgrade};
@@ -130,7 +130,7 @@ impl Previews {
     }
 }
 fn time() -> Time {
-    Time::from_timestamp_millis(Utc::now().timestamp_millis()).expect("current time")
+    Utc::now().trunc_subsecs(3)
 }
 fn date(t: Time) -> DateTime {
     DateTime::from_millis(t.timestamp_millis())

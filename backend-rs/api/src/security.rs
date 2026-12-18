@@ -190,7 +190,7 @@ fn acceptable(req: &Request, route: &str) -> bool {
         .flat_map(|v| v.split(',')).any(|range| {
             let ty = range.split(';').next().unwrap_or_default().trim();
             ty == "*/*" || ty.eq_ignore_ascii_case(mime)
-                || ty.strip_suffix("/*").is_some_and(|prefix| mime.split('/').next().unwrap().eq_ignore_ascii_case(prefix))
+                || ty.strip_suffix("/*").is_some_and(|prefix| mime.split('/').next().is_some_and(|kind| kind.eq_ignore_ascii_case(prefix)))
         })
 }
 

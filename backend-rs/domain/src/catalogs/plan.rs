@@ -274,7 +274,7 @@ pub fn normalize(body: &Value, now: i64) -> Result<Value> {
         pts += i64::from(pkg.points) * i64::from(qty);
         draws += pkg.draws * f64::from(qty);
         let mut snapshot = json!(pkg);
-        snapshot.as_object_mut().unwrap().remove("id");
+        snapshot.as_object_mut().ok_or_else(storage)?.remove("id");
         snapshot["custom"] = json!(custom.is_some());
         cart.push(json!({"content_id":id,"quantity":qty,"package_snapshot":snapshot}));
     }

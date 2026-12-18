@@ -32,7 +32,7 @@ pub(super) fn summary(d: &Document, admin: bool) -> R<Value> {
     let mut v = json!(s);
     if !admin {
         for i in v["issues"].as_array_mut().into_iter().flatten() {
-            i.as_object_mut().unwrap().shift_remove("node");
+            i.as_object_mut().ok_or(Error::Storage)?.shift_remove("node");
         }
     }
     Ok(v)

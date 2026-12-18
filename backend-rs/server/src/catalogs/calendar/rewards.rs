@@ -6,10 +6,11 @@ fn items(v: &Value) -> Vec<&Value> {
         .flat_map(|g| array(&g["items"]))
         .collect()
 }
-fn parse(text: &str, old: &Value) -> (Value, Vec<Value>) {
-    static RE: LazyLock<regex::Regex> = LazyLock::new(|| {
-        regex::Regex::new(r"^(?:[〔【\[［(（]\s*([^〕】\]］)）]+?)\s*[〕】\]］)）])?\s*([^\r\n\u2028\u2029]*?)(?:\s*[×xX*＊]\s*([0-9]+(?:\s*\S+)?))?$").unwrap()
+fn parse(text: &str, old: &Value) -> Result<(Value, Vec<Value>)> {
+    static RE: LazyLock<Option<regex::Regex>> = LazyLock::new(|| {
+        regex::Regex::new(r"^(?:[〔【\[［(（]\s*([^〕】\]］)）]+?)\s*[〕】\]］)）])?\s*([^\r\n\u2028\u2029]*?)(?:\s*[×xX*＊]\s*([0-9]+(?:\s*\S+)?))?$").ok()
     });
+    let pattern = RE.as_ref().ok_or_else(storage)?;
     let mut groups: Vec<Value> = vec![];
     let mut errors = vec![];
     let mut count = 0;
@@ -39,7 +40,7 @@ fn parse(text: &str, old: &Value) -> (Value, Vec<Value>) {
             }
             continue;
         }
-        let Some(m) = RE.captures(line) else {
+        let Some(m) = pattern.captures(line) else {
             errors.push(error("奖励名称为空"));
             continue;
         };
@@ -61,7 +62,7 @@ fn parse(text: &str, old: &Value) -> (Value, Vec<Value>) {
         if groups.is_empty() {
             groups.push(json!({"title":"奖励","items":[]}))
         }
-        let g = groups.last_mut().unwrap();
+        let g = groups.last_mut().ok_or_else(storage)?;
         let mut item = json!({"type":ty,"name":name,"amount":amount});
         if let Some(pos) = old_rows
             .iter()
@@ -69,7 +70,7 @@ fn parse(text: &str, old: &Value) -> (Value, Vec<Value>) {
         {
             item["id"] = old_rows.remove(pos).2.clone()
         }
-        g["items"].as_array_mut().unwrap().push(item);
+        g["items"].as_array_mut().ok_or_else(storage)?.push(item);
         count += 1
     }
     groups.retain(|g| !array(&g["items"]).is_empty());
@@ -80,7 +81,7 @@ fn parse(text: &str, old: &Value) -> (Value, Vec<Value>) {
         errors.push(json!({"line":1,"message":"奖励总数超过上限（最多 200 项）"}))
     }
     if !errors.is_empty() {
-        return (json!([]), errors);
+        return Ok((json!([]), errors));
     }
     let unmatched: Vec<_> = groups
         .iter()
@@ -89,7 +90,7 @@ fn parse(text: &str, old: &Value) -> (Value, Vec<Value>) {
         .cloned()
         .collect();
     for g in &mut groups {
-        for i in g["items"].as_array_mut().unwrap() {
+        for i in g["items"].as_array_mut().ok_or_else(storage)? {
             if i["id"].is_null() {
                 let found: Vec<_> = old_rows.iter().filter(|(_, k, _)| k == i).collect();
                 i["id"] = if found.len() == 1 && unmatched.iter().filter(|x| *x == i).count() == 1 {
@@ -100,7 +101,7 @@ fn parse(text: &str, old: &Value) -> (Value, Vec<Value>) {
             }
         }
     }
-    (json!(groups), errors)
+    Ok((json!(groups), errors))
 }
 impl Catalogs {
     pub(super) async fn rewards(&self, c: Command) -> Result<Value> {
@@ -178,7 +179,7 @@ impl Catalogs {
             .filter(|x| len(x) <= 65536)
             .ok_or_else(|| invalid("奖励文本须为纯文本且不超过 65536 字"))?;
         expected(&c.body, &old)?;
-        let (groups, errors) = parse(text, &old);
+        let (groups, errors) = parse(text, &old)?;
         if c.op == PreviewRewards {
             if !errors.is_empty() {
                 return Ok(
@@ -544,7 +545,7 @@ mod tests {
     #[test]
     fn moved() {
         let old = json!({"groups":[{"title":"旧","items":[{"id":"keep","type":"甲","name":"乙","amount":"12"}]}]});
-        let (g, e) = parse("# 新\n【甲】乙 × 12", &old);
+        let (g, e) = parse("# 新\n【甲】乙 × 12", &old).unwrap();
         assert!(e.is_empty());
         assert_eq!(g[0]["items"][0]["id"], "keep")
     }

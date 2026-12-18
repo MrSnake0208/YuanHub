@@ -61,14 +61,14 @@ impl Jwt {
         Ok(Self { key: Hmac::new_from_slice(secret.as_bytes()).map_err(|_| Failure::Invalid)? })
     }
 
-    pub fn sign(&self, claims: &Claims) -> String {
+    pub fn sign(&self, claims: &Claims) -> Result<String> {
         // Hutool JWT.sign(true) inserts typ before alg. Preserve payload insertion order too.
         let header = B64.encode(br#"{"typ":"JWT","alg":"HS256"}"#);
-        let body = B64.encode(serde_json::to_vec(claims).expect("scalar JWT claims"));
+        let body = B64.encode(serde_json::to_vec(claims).map_err(|_| Failure::Storage)?);
         let input = format!("{header}.{body}");
         let mut mac = self.key.clone();
         mac.update(input.as_bytes());
-        format!("{input}.{}", B64.encode(mac.finalize().into_bytes()))
+        Ok(format!("{input}.{}", B64.encode(mac.finalize().into_bytes())))
     }
 
     pub fn verify(&self, token: &str, kind: Kind, now: i64) -> Result<Claims> {
@@ -140,7 +140,7 @@ mod tests {
     fn hutool_segments_and_auth_milliseconds() {
         let jwt = Jwt::new("test-only").unwrap();
         let mut claims = fixture();
-        let token = jwt.sign(&claims);
+        let token = jwt.sign(&claims).unwrap();
         assert_eq!(token.rsplit_once('.').unwrap().0,
             "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJmaXh0dXJlIiwianRpIjoiZml4dHVyZSIsImlhdCI6MCwiZXhwIjoxMDAwLCJuYmYiOjAsInR5cCI6InJlZnJlc2gifQ");
         assert!(jwt.verify(&token, Kind::Refresh, 0).is_ok());
@@ -153,7 +153,7 @@ mod tests {
         claims.refresh_iat = Some(123);
         assert_eq!(serde_json::to_string(&claims).unwrap(),
             r#"{"sub":"fixture","jti":"fixture","iat":0,"exp":1000,"nbf":0,"typ":"auth","Authorities":"0,1","refresh_iat":123}"#);
-        assert!(jwt.verify(&jwt.sign(&claims), Kind::Auth, 999).is_ok());
+        assert!(jwt.verify(&jwt.sign(&claims).unwrap(), Kind::Auth, 999).is_ok());
     }
 
     #[test]

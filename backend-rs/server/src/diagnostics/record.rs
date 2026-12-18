@@ -192,7 +192,7 @@ impl Diagnostics {
                 .find(|i| !i.candidate_operator_ids.is_empty())
                 .map(|i| i.candidate_operator_ids.clone())
                 .unwrap_or_default();
-            let mut set = doc! {"code":&items.last().unwrap().code,
+            let mut set = doc! {"code":&items.last().ok_or_else(|| unavailable(()))?.code,
             "reasons":merge(&old,"reasons",items.iter().map(|i|i.reason.as_ref().unwrap_or(&i.code)),0)?,
             "stages":merge(&old,"stages",items.iter().map(|i|&i.stage),0)?,
             "nodes":merge(&old,"nodes",items.iter().filter_map(|i|i.node.as_ref()),10)?,

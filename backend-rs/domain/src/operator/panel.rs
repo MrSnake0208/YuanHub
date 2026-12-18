@@ -2,7 +2,7 @@ use super::*;
 use serde::Serialize;
 use std::sync::Arc;
 pub(crate) mod rules;
-pub use rules::Rules;
+pub use rules::{Rules, wear_restrictions};
 use rules::{Attributes, wearable};
 mod garrison;
 #[cfg(test)]
@@ -308,7 +308,7 @@ impl<'a> Context<'a> {
             dungeon: false,
         };
         self.calculate(c, id, input, slots, false)
-            .expect("saved inputs degrade to incomplete")
+            .unwrap_or_else(|_| self.unavailable("operator_unavailable"))
     }
     fn preview(&self, id: &str, b: &Value) -> Result<Value> {
         let Some(c) = self.data.catalog.get(id) else {
@@ -335,7 +335,7 @@ impl<'a> Context<'a> {
         let mut slots = vec![];
         if let Some(v) = b.get("loadout") {
             check(v, &SLOTS.join(" "))?;
-            for (k, x) in v.as_object().unwrap() {
+            for (k, x) in v.as_object().ok_or_else(|| bad("request"))? {
                 if x.is_null() {
                     continue;
                 }
@@ -404,9 +404,13 @@ impl<'a> Context<'a> {
         if !panel.missing_fields.is_empty() {
             return Ok(panel);
         }
+        let (Some(level), Some(potential), Some(star), Some(odd_hp), Some(odd_attack)) =
+            (input.level, input.elite, star, input.hp, input.attack) else {
+            return Ok(panel);
+        };
         let mut assumed = vec![];
         let result = (|| -> std::result::Result<Attributes, (String, &'static str)> {
-            if input.hp.unwrap().fract() != 0.0 || input.attack.unwrap().fract() != 0.0 {
+            if odd_hp.fract() != 0.0 || odd_attack.fract() != 0.0 {
                 return Err(("oddities".into(), "invalid"));
             }
             let mut seen = HashSet::new();
@@ -444,7 +448,7 @@ impl<'a> Context<'a> {
                     .ok_or_else(|| (format!("loadout.{k}"), "unsupported"))?;
                 stones.push((k, item, stone));
             }
-            let mut level = input.level.unwrap();
+            let mut level = level;
             if !(1..=100).contains(&level) {
                 return Err(("level".into(), "invalid"));
             }
@@ -462,23 +466,23 @@ impl<'a> Context<'a> {
                     (level - 1) / 10
                 })
             };
-            let potential = input.elite.unwrap();
             if !(0..=17).contains(&potential) {
                 return Err(("potential".into(), "invalid"));
             }
-            let Some(star_stats) = rule.star.get(&star.unwrap()) else {
+            let Some(star_stats) = rule.star.get(&star) else {
                 return Err(("huaji.stage".into(), "invalid"));
             };
             if awake && rule.awake.is_none() {
                 return Err(("huaji.awakened".into(), "unsupported"));
             }
-            if awake && star != Some(25) {
+            if awake && star != 25 {
                 return Err(("huaji.awakened".into(), "requires_five_star"));
             }
-            let [at, hp, _] = current::combat::limits(c).expect("validated rarity");
+            let [at, hp, _] = current::combat::limits(c)
+                .map_err(|_| ("rarity".into(), "unsupported"))?;
             let mut total = Attributes {
-                hp: input.hp.unwrap() as i64,
-                attack: input.attack.unwrap() as i64,
+                hp: odd_hp as i64,
+                attack: odd_attack as i64,
                 ..Default::default()
             };
             if !(0..=hp).contains(&total.hp) {
@@ -497,8 +501,8 @@ impl<'a> Context<'a> {
             for (_, extra) in rule.potential_extra.range(..=potential) {
                 total += *extra
             }
-            if awake {
-                total += rule.awake.unwrap()
+            if awake && let Some(bonus) = rule.awake {
+                total += bonus
             }
             let series: HashSet<_> = stones.iter().map(|(_, _, r)| r.series).collect();
             if series.len() != stones.len() {

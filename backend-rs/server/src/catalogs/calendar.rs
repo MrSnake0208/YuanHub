@@ -447,8 +447,9 @@ impl Catalogs {
                     continue;
                 }
                 if r["recurrence"] == "MONTHLY" {
-                    let mut m = to.with_day(1).unwrap();
-                    while m >= start.with_day(1).unwrap() {
+                    let mut m = to.with_day(1).ok_or_else(storage)?;
+                    let first_month = start.with_day(1).ok_or_else(storage)?;
+                    while m >= first_month {
                         let d = month_date(start, m);
                         if d + (last - start) < from {
                             break;

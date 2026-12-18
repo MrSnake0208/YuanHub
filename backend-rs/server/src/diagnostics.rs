@@ -197,7 +197,7 @@ fn completed(e: &Document) -> Result<Value> {
         } else {
             out["images"]
                 .as_array_mut()
-                .unwrap()
+                .ok_or_else(|| unavailable(()))?
                 .push(json!({"index":i,"status":status}));
         }
     }
@@ -537,7 +537,7 @@ impl Diagnostics {
                         if is_log {
                             response["log_upload"] = json!({"method":"PUT","url":url,"headers":headers,"expires_in":ttl});
                         } else {
-                            response["uploads"].as_array_mut().unwrap().push(json!({"index":i,"method":"PUT","url":url,"headers":headers,"expires_in":ttl}));
+                            response["uploads"].as_array_mut().ok_or_else(|| unavailable(()))?.push(json!({"index":i,"method":"PUT","url":url,"headers":headers,"expires_in":ttl}));
                         }
                         assets.push(a);
                     }

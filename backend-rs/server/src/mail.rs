@@ -76,21 +76,21 @@ struct Ses {
 
 fn sha(bytes: &str) -> String { hex::encode(Sha256::digest(bytes.as_bytes())) }
 
-fn mac(key: &[u8], data: &str) -> Vec<u8> {
-    let mut hash = Hmac::<Sha256>::new_from_slice(key).expect("HMAC accepts variable length keys");
+fn mac(key: &[u8], data: &str) -> Result<Vec<u8>> {
+    let mut hash = Hmac::<Sha256>::new_from_slice(key).map_err(|_| FAILED)?;
     hash.update(data.as_bytes());
-    hash.finalize().into_bytes().to_vec()
+    Ok(hash.finalize().into_bytes().to_vec())
 }
 
-pub(crate) fn authorization(id: &str, key: &str, now: DateTime<Utc>, payload: &str, content_type: &str) -> String {
+pub(crate) fn authorization(id: &str, key: &str, now: DateTime<Utc>, payload: &str, content_type: &str) -> Result<String> {
     let date = now.format("%Y-%m-%d").to_string();
     let canonical = format!("POST\n/\n\ncontent-type:{content_type}\nhost:{HOST}\n\ncontent-type;host\n{}", sha(payload));
     let scope = format!("{date}/ses/tc3_request");
     let text = format!("TC3-HMAC-SHA256\n{}\n{scope}\n{}", now.timestamp(), sha(&canonical));
-    let day = mac(format!("TC3{key}").as_bytes(), &date);
-    let signing = mac(&mac(&day, "ses"), "tc3_request");
-    let signature = hex::encode(mac(&signing, &text));
-    format!("TC3-HMAC-SHA256 Credential={id}/{scope}, SignedHeaders=content-type;host, Signature={signature}")
+    let day = mac(format!("TC3{key}").as_bytes(), &date)?;
+    let signing = mac(&mac(&day, "ses")?, "tc3_request")?;
+    let signature = hex::encode(mac(&signing, &text)?);
+    Ok(format!("TC3-HMAC-SHA256 Credential={id}/{scope}, SignedHeaders=content-type;host, Signature={signature}"))
 }
 
 fn payload(from: &str, email: &str, purpose: Purpose, code: &str, register: i64, reset: i64) -> String {
@@ -125,18 +125,18 @@ impl Ses {
         Ok(Self { client, from, region: region.into(), id: id.into(), key: key.into(), register, reset })
     }
 
-    fn request(&self, email: &str, purpose: Purpose, code: &str, now: DateTime<Utc>) -> reqwest::RequestBuilder {
+    fn request(&self, email: &str, purpose: Purpose, code: &str, now: DateTime<Utc>) -> Result<reqwest::RequestBuilder> {
         let body = payload(&self.from, email, purpose, code, self.register, self.reset);
-        self.client.post(format!("https://{HOST}/"))
-            .header("Authorization", authorization(&self.id, &self.key, now, &body, SES_JSON))
+        Ok(self.client.post(format!("https://{HOST}/"))
+            .header("Authorization", authorization(&self.id, &self.key, now, &body, SES_JSON)?)
             .header("Content-Type", SES_JSON).header("X-TC-Action", "SendEmail")
             .header("X-TC-Version", "2020-10-02").header("X-TC-Region", &self.region)
             .header("X-TC-Timestamp", now.timestamp().to_string())
-            .body(body)
+            .body(body))
     }
 
     async fn send(&self, email: &str, purpose: Purpose, code: &str) -> Result<()> {
-        let response = self.request(email, purpose, code, Utc::now()).send().await.map_err(|_| FAILED)?;
+        let response = self.request(email, purpose, code, Utc::now())?.send().await.map_err(|_| FAILED)?;
         if response.status() != 200 { return Err(FAILED); }
         let data: Value = response.json().await.map_err(|_| FAILED)?;
         let response = &data["Response"];

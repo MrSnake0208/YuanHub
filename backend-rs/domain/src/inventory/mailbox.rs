@@ -23,7 +23,7 @@ pub fn business_day(at: Time) -> NaiveDate {
 }
 pub fn start(day: NaiveDate) -> Result<Time> {
     Shanghai
-        .from_local_datetime(&day.and_hms_opt(5, 0, 0).unwrap())
+        .from_local_datetime(&day.and_hms_opt(5, 0, 0).ok_or_else(storage)?)
         .earliest()
         .map(|t| t.to_utc())
         .ok_or_else(storage)

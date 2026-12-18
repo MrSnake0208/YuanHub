@@ -48,6 +48,7 @@ async fn main() -> Result<(), &'static str> {
         }
     }
     logging::init(&config)?;
+    yuanhub_application::operator::panel::wear_restrictions().map_err(|_| "invalid star restrictions")?;
     tracing::info!(battle_panel_enabled, rules_present, "入战面板引擎未内置，忽略 share.battle-panel.engine，计算不可用");
     let snapshots = if config.active("prod") || env.contains_key("YUANHUB_JAR") || env.contains_key("YUANHUB_BINARY")
         || features.release.instance_profile == "controlled"
@@ -105,7 +106,7 @@ async fn main() -> Result<(), &'static str> {
         projection: panels.clone(),
         versions: yuanhub_application::account::Versions::new(config.get("share.jwt.secret"),
             [config.get("share.info.public-base-url").into(), config.get("share.info.domain").into()],
-            app.features.release.full_revision.clone()),
+            app.features.release.full_revision.clone()).map_err(|_| "invalid share key")?,
     });
     let help = Arc::new(yuanhub_application::help::Service {
         auth: beta.authorization.clone(),
@@ -172,8 +173,7 @@ async fn main() -> Result<(), &'static str> {
         accounts: accounts.clone(), notifications: notifications.clone(),
         beta: beta.clone(), system: app.clone(), media,
     };
-    let routes = yuanhub_api::router(app, service, beta, notifications, accounts, content, options)
-        .map_err(|_| "invalid HTTP configuration")?;
+    let routes = yuanhub_api::router(app, service, beta, notifications, accounts, content, options)?;
     runtime::run(&config, stores, routes, jobs, users).await
 }
 

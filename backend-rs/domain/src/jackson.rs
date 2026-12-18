@@ -30,7 +30,7 @@ impl Formatter for Jackson {
     fn write_f64<W: Write + ?Sized>(&mut self, w: &mut W, v: f64) -> io::Result<()> {
         if v != 0.0 && !(0.001..1e7).contains(&v.abs()) {
             let value = format!("{v:E}");
-            let (m, e) = value.split_once('E').unwrap();
+            let (m, e) = value.split_once('E').ok_or(io::ErrorKind::InvalidData)?;
             write!(w, "{m}{}E{e}", if m.contains('.') { "" } else { ".0" })
         } else {
             write!(w, "{v:?}")

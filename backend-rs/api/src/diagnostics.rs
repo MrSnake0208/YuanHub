@@ -398,7 +398,7 @@ async fn contribution(
             .into_response(),
         Contribution::Local(Some(f)) => {
             let mut response = crate::report::private_file(f.bytes, f.mime, "inline".into(), &headers);
-            response.headers_mut().insert(header::CACHE_CONTROL, "no-store".parse().unwrap());
+            response.headers_mut().insert(header::CACHE_CONTROL, axum::http::HeaderValue::from_static("no-store"));
             response
         }
     })

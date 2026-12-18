@@ -272,7 +272,7 @@ pub(super) fn preview(v: &Value, next: &Value, restore: &Value, errors: Vec<Stri
                 continue;
             }
             if list == "entries" {
-                changes.push(json!({"achievement_id":id,"name":b.or(a).unwrap()["name"],"kind":if a.is_none(){"add"}else if b.is_none(){"retire"}else{"update"}}))
+                changes.push(json!({"achievement_id":id,"name":b.or(a).map(|row| &row["name"]),"kind":if a.is_none(){"add"}else if b.is_none(){"retire"}else{"update"}}))
             } else {
                 let desc = |row: Option<&Value>| {
                     row.map_or("未收录".into(), |x| {

@@ -574,7 +574,7 @@ impl Catalogs {
                     )?;
                     let mut r = b.clone();
                     for k in ["account_id", "expected_revision", "catalog_version"] {
-                        r.as_object_mut().unwrap().shift_remove(k);
+                        r.as_object_mut().ok_or_else(storage)?.shift_remove(k);
                     }
                     r[key] = json!(c.id);
                     rows.push((c.id, r, battle))

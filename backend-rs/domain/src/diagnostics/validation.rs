@@ -5,7 +5,7 @@ use std::{collections::HashSet, sync::LazyLock};
 macro_rules! pattern {
     ($name:ident,$re:literal) => {
         static $name: LazyLock<Regex> =
-            LazyLock::new(|| Regex::new(concat!("^", $re, "$")).unwrap());
+            LazyLock::new(|| crate::fixed_pattern(concat!("^", $re, "$")));
     };
 }
 pattern!(VERSION, r"[A-Za-z0-9._+() -]+");
@@ -27,7 +27,7 @@ pattern!(
 pattern!(RESOLUTION, r"([1-9][0-9]{0,3})x([1-9][0-9]{0,3})");
 pattern!(RAW, r"[0-9]{0,8}");
 static SENSITIVE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new("(?i)(bearer|token|cookie|https?|acc_|[a-f0-9]{24,}|[0-9]{9,})").unwrap()
+    crate::fixed_pattern("(?i)(bearer|token|cookie|https?|acc_|[a-f0-9]{24,}|[0-9]{9,})")
 });
 fn unique(v: &[String]) -> bool {
     v.iter().collect::<HashSet<_>>().len() == v.len()
@@ -281,7 +281,7 @@ impl Manifest {
                     .all(|s| text(s, 100, &VERSION)),
         )?;
         let (w, h) = if let Some(p) = RESOLUTION.captures(&c.resolution) {
-            (p[1].parse::<i32>().unwrap(), p[2].parse::<i32>().unwrap())
+            (p[1].parse::<i32>().map_err(|_| invalid())?, p[2].parse::<i32>().map_err(|_| invalid())?)
         } else {
             valid(
                 bag && self.images.is_empty()

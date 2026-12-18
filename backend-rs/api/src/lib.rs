@@ -79,17 +79,17 @@ pub struct Content {
 
 pub fn router(app: Arc<System>, service: Arc<Service>, beta: Arc<yuanhub_application::beta::Service>,
     notifications: Arc<yuanhub_application::notification::Service>,
-    accounts: Arc<yuanhub_application::account::Service>, content: Content, options: HttpOptions) -> Result<Router, regex::Error> {
+    accounts: Arc<yuanhub_application::account::Service>, content: Content, options: HttpOptions) -> Result<Router, &'static str> {
     let documentation = system::documentation(&app.info, &options);
     let chain = security::Security {
         service: service.clone(),
         beta: beta.clone(),
         header: options.jwt_header,
         local: options.local_ready,
-        proxies: Regex::new(&format!("^(?:{})$", options.internal_proxies))?,
+        proxies: Regex::new(&format!("^(?:{})$", options.internal_proxies)).map_err(|_| "invalid HTTP configuration")?,
     };
     let origins = RegexSet::new(options.origins.split(',').map(str::trim).filter(|s| !s.is_empty())
-        .map(|s| format!("^{}$", escape(s.trim_end_matches('/')).replace(r"\*", ".*"))))?;
+        .map(|s| format!("^{}$", escape(s.trim_end_matches('/')).replace(r"\*", ".*")))).map_err(|_| "invalid HTTP configuration")?;
     let routes = system::routes(options.local_ready)
         .merge(demo::routes(content.demo.filter(|_| options.local_ready)))
         .merge(stronghold::routes((content.stronghold, accounts.clone())))
@@ -158,7 +158,7 @@ pub fn router(app: Arc<System>, service: Arc<Service>, beta: Arc<yuanhub_applica
     #[cfg(feature = "parity-clock")]
     if std::env::var("PARITY_SUITE").as_deref() == Ok("matrix") {
         // Axum 0.8 exposes registered paths and method slots in Debug, before fallback_service.
-        std::fs::write("routes.axum", format!("{routes:?}")).expect("write isolated route table");
+        std::fs::write("routes.axum", format!("{routes:?}")).map_err(|_| "cannot write isolated route table")?;
     }
     // MethodRouter inserts Allow after route middleware, even on failed authentication.
     Ok(Router::new().fallback_service(routes)

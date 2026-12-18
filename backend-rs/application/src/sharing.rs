@@ -61,14 +61,14 @@ const PREVIEW: Error = Error(409, "share_preview_required", "请先预览并确�
 const REVOKE: Error = Error(409, "share_revocation_required", "请先撤销失效的分享");
 
 impl Service {
-    pub(crate) fn issue(&self, row: &Account, state: Option<ShareState>, purpose: &str, extra: impl Serialize) -> String {
+    pub(crate) fn issue(&self, row: &Account, state: Option<ShareState>, purpose: &str, extra: impl Serialize) -> Result<String> {
         // ShareVersions uses a private ObjectMapper, independent of HTTP snake_case.
         let signed = state.map(|s| json!({"epoch":s.epoch,"operator":s.operator,"star":s.star,
             "locked":s.locked,"operatorMode":s.operator_mode,"starMode":s.star_mode}));
         self.versions.issue(row, signed, purpose, extra)
     }
 
-    pub(crate) fn settings_version(&self, row: &Account, state: Option<ShareState>) -> String {
+    pub(crate) fn settings_version(&self, row: &Account, state: Option<ShareState>) -> Result<String> {
         self.issue(row, state, "settings", [] as [i64; 0])
     }
 
@@ -191,7 +191,7 @@ impl Service {
         Ok(json!({"account_id":row.account,"game":row.game,"active":active,"share_code":code,
             "scopes":saved,"available_views":visible,"requires_revocation":row.grant.exists(),"states":states,
             "closed_at":closures,"custom_confirmed":custom,"revision":row.grant.revision,
-            "content_epoch":state.map(|s|s.epoch),"version":self.settings_version(row,state)}))
+            "content_epoch":state.map(|s|s.epoch),"version":self.settings_version(row,state)?}))
     }
 
     pub async fn legacy_operator(&self, p:&Principal, id:&str, method:&str)->Result<Value> {
@@ -219,14 +219,14 @@ impl Service {
             return Err(Error(409, "share_view_required", "请先开启并确认密探 BOX 分享"));
         }
         let tags = self.projection.tags(row, None).await?.ok_or(Error(409, "share_tags_empty", "没有可公开的标签，请先为已持有的密探添加标签"))?;
-        let version = self.issue(row, state, "content", (tags_scopes(row), tags.revision, &tags.digest));
+        let version = self.issue(row, state, "content", (tags_scopes(row), tags.revision, &tags.digest))?;
         Ok((tags, version))
     }
 
     pub async fn preview(&self, p: &Principal, id: &str, version: Option<&str>) -> Result<Value> {
         let row = self.owned(p, id).await?;
         let state = self.active().await;
-        Versions::check(version, &self.settings_version(&row, state))?;
+        Versions::check(version, &self.settings_version(&row, state)?)?;
         let (tags, preview) = self.preview_tags(&row, state).await?;
         Ok(json!({"tags":tags.tags,"preview":preview,"before":row.grant.effective(),"after":tags_scopes(&row)}))
     }
@@ -302,7 +302,7 @@ impl Service {
             }
         }
         let state = self.active().await;
-        if !legacy { Versions::check(version, &self.settings_version(&original, state))?; }
+        if !legacy { Versions::check(version, &self.settings_version(&original, state)?)?; }
         let expanding = matches!(op, Change::Scope(_, true, _) | Change::ConfirmView(..) | Change::ConfirmContent(_));
         let _lease = if expanding { Some(self.system.snapshots.enter().await.ok_or(UNAVAILABLE)?) } else { None };
         let mut row = original.clone();

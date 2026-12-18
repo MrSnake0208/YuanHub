@@ -1,4 +1,9 @@
 //! Shared policy. No HTTP, database or process environment access.
+#[expect(clippy::expect_used, reason = "Only source literals are passed here. A malformed pattern is a programming error.")]
+fn fixed_pattern(pattern: &'static str) -> regex::Regex {
+    regex::Regex::new(pattern).expect("valid built-in regular expression")
+}
+
 pub mod admin;
 pub mod auth;
 pub mod beta;

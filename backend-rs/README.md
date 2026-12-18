@@ -80,6 +80,8 @@
 
 仅在另行授权的隔离比对轮次使用。先在 backend/ 运行 `./gradlew bootJar`，再在 backend-rs/ 运行 `cargo build --release -p yuanhub-server` 和 `python3 -B parity/run.py`。需要 JDK 21、Python 3、mongosh、redis-cli 和本机 Mongo、Redis。报告在 `parity/reports/<runid>.md`。仅剩工具精确核实的 b 类差异时仍列出差异并返回 0。其他差异、运行中断或清理失败均返回非零。详见[双端比对](MIGRATION.md#双端比对)。
 
+获基准授权后，使用 Python 3.11+ 运行 `python3 -B parity/bench.py --kotlin-jar <干净 bootJar>`。先构建标准 Rust release，确保本机 Redis DB 12、11 均为空。脚本读取部署示例 D 组参数，顺序运行 Kotlin、Rust，对照相同初始数据的两份合成夹具。每项默认预热 3 秒、采样 20 秒，可用 `--warmup` 和 `--seconds` 调整。输出就绪时间、进程 RSS、成功吞吐、延迟分位数和错误数，详见 MIGRATION.md 第 49 轮。
+
 公开读取使用 `python3 -B parity/run.py public`。默认从 backend/build/libs 选唯一 bootJar，也可用 `--kotlin-jar <路径>` 指定干净副本的 bootJar。库存和密探目录严格比较正文、重算弱 ETag，并交换标签检查单值及重复条件头的 304。目录图片字段待同步期间可加 `--skip-pending-catalog` 排除这两条路径及其变体。公开读取按 D71–D75 和 D85 标注已登记差异，Beta 仅归一请求时间窗内的 `server_now`。
 
 本机反代比对使用 `python3 -B parity/run.py proxy --proxy-part streams --kotlin-jar <bootJar>`，另两组将 `streams` 换为 `http` 和 `growth`。需要 Docker Desktop 和已拉取的官方 `nginx:alpine`。仅发布回环随机端口，应用和管理分口，按本次名称及容器 ID 回收。三组分别核对真实心跳与 300 秒轮换、媒体与请求大小、合成成长模型与审计。配置见 [proxy.conf](parity/proxy.conf)，生产侧待核对项见[切换清单](deploy/cutover-checklist.md)。
@@ -134,6 +136,8 @@ Redis 用 `python3 -B parity/run.py redis`。需要 htpasswd 和 Cargo 离线依
 SSE 用 `python3 -B parity/run.py sse`。在两端隔离进程开启原生调度，使用合成内测活动，Beta 缓存时长设为零。保留 15 秒心跳和 300 秒通知流轮换。两类流分端、分轮建立最多 4097 个本机连接，需要足够的文件描述符和临时端口。报告旁的 `<runid>.sse.jsonl` 记录合成流的响应头、帧原文、相对秒数和结束原因，不含请求凭据。容量检查只读取首帧。
 
 ## 验证边界
+
+四个 crate 继承工作区 lint，禁止 unsafe，测试外拒绝 unwrap、expect 和 panic。使用 `cargo clippy --workspace --all-targets -- -D warnings` 检查。仅对可证明的不变量局部标记带理由的 `#[expect]`。启动配置和内置佩戴限制解析失败时返回错误退出。
 
 单测覆盖 JWT、刷新重试窗口、BSON 类型、安全规则、配置覆盖顺序、能力策略、分享代次、版本格式和跨日、发布凭据、响应字节和错误状态。单测不启动服务，不访问 Mongo、Redis 或运行目录的状态文件。HTTP 联调、数据库互读和整体切换前比对须另行授权。
 

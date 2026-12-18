@@ -152,7 +152,7 @@ pub fn validate(
 }
 pub fn eligibility(a: &Value, profile: &Value) -> Result<()> {
     let star = s(&a["star_name"]);
-    let Some(rule) = restriction(star) else {
+    let Some(rule) = restriction(star)? else {
         return Ok(());
     };
     if wearable(star, profile) {
@@ -186,7 +186,7 @@ pub fn eligibility(a: &Value, profile: &Value) -> Result<()> {
     Err(e)
 }
 pub fn restricted(a: &Value) -> bool {
-    restriction(s(&a["star_name"])).is_some()
+    matches!(restriction(s(&a["star_name"])), Ok(Some(_)) | Err(_))
 }
 pub fn renamed(rows: &[Value], old: &Value, next: &Value) -> Vec<Value> {
     let before = by_id(array(&old["inventory"]));

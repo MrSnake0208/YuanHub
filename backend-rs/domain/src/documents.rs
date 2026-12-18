@@ -107,9 +107,9 @@ fn present<'de, T: Deserialize<'de>, D: Deserializer<'de>>(d: D) -> std::result:
 }
 
 fn valid(s: &str, max: usize) -> bool {
-    static DRAFT: LazyLock<Regex> = LazyLock::new(|| Regex::new(
+    static DRAFT: LazyLock<Regex> = LazyLock::new(|| crate::fixed_pattern(
         r"(?i)【待|尚未生效|审阅稿|待填|待确认|待补充|待定稿|草稿|占位符|\{\{|\b(?:TODO|TBD|FIXME|DRAFT)\b"
-    ).unwrap());
+    ));
     !s.trim().is_empty() && s.encode_utf16().count() <= max && !s.contains('\0') && !DRAFT.is_match(s)
 }
 
@@ -119,18 +119,18 @@ fn key(s: &str) -> bool {
 }
 
 fn time(s: &str) -> Result<Time> {
-    static ISO: LazyLock<Regex> = LazyLock::new(|| Regex::new(
+    static ISO: LazyLock<Regex> = LazyLock::new(|| crate::fixed_pattern(
         r"^\d{4}-\d\d-\d\d[Tt]\d\d:\d\d:\d\d(?:\.\d{0,9})?(?:[Zz]|[+-]\d\d:\d\d)$"
-    ).unwrap());
+    ));
     if !valid(s, 40) || !ISO.is_match(s) { return Err(Error::Unavailable); }
     s.parse().map_err(|_| Error::Unavailable)
 }
 
 impl Catalog {
     pub fn parse(bytes: &[u8], now: Time) -> Result<Self> {
-        static CONTACT: LazyLock<Regex> = LazyLock::new(|| Regex::new(
+        static CONTACT: LazyLock<Regex> = LazyLock::new(|| crate::fixed_pattern(
             r"^[a-zA-Z0-9._+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$"
-        ).unwrap());
+        ));
         let Object(package): Object<Package> = serde_json::from_slice(bytes).map_err(|_| Error::Unavailable)?;
         let required_at = time(&package.required_at)?;
         if !package.approved || !key(&package.site) || !valid(&package.contact, 254)

@@ -73,9 +73,9 @@ pub(crate) fn bind<T: DeserializeOwned>(mut value: Value) -> Result<T, ApiError>
 
 fn success(value: impl Serialize) -> Response { Json(ApiResult::success(value)).into_response() }
 
-fn metadata(value: impl Serialize) -> Response {
-    ([(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "no-store")],
-        jackson_bytes(&ApiResult::success(value))).into_response()
+fn metadata(value: impl Serialize) -> Reply {
+    Ok(([(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "no-store")],
+        jackson_bytes(&ApiResult::success(value))?).into_response())
 }
 
 fn no_query(query: RawQuery) -> Result<(), Error> {
@@ -86,14 +86,14 @@ fn no_query(query: RawQuery) -> Result<(), Error> {
 async fn index(State(app): State<App>, query: RawQuery) -> Reply {
     no_query(query)?;
     let catalog = &app.policy.catalog;
-    Ok(if catalog.enabled() { metadata(catalog.index(Utc::now())?) }
-        else { metadata(json!({"enabled": false})) })
+    if catalog.enabled() { metadata(catalog.index(Utc::now())?) }
+    else { metadata(json!({"enabled": false})) }
 }
 
 async fn version(State(app): State<App>, Path((kind, id)): Path<(String, String)>, query: RawQuery) -> Reply {
     no_query(query)?;
     let document = app.policy.catalog.document(&kind, Some(&id), Utc::now())?;
-    Ok(metadata(document))
+    metadata(document)
 }
 
 fn escape(line: &str) -> String {
@@ -160,13 +160,13 @@ async fn display_flow(State(app): State<App>, input: Body) -> Reply {
 
 async fn cancel(State(app): State<App>, input: Body) -> Reply {
     let flow = field(&parse(input)?, "flow")?;
-    app.store.cancel(app.policy.sign(("flow", flow))).await?;
+    app.store.cancel(app.policy.sign(("flow", flow))?).await?;
     Ok(success(KotlinUnit {}))
 }
 
 async fn result(State(app): State<App>, input: Body) -> Reply {
     let lookup = field(&parse(input)?, "lookup")?;
-    let status = app.store.result(app.policy.sign(("lookup", lookup))).await?;
+    let status = app.store.result(app.policy.sign(("lookup", lookup))?).await?;
     Ok(success(json!({"status": status})))
 }
 

@@ -257,7 +257,7 @@ impl Catalogs {
                                 "enabled",
                             ] {
                                 if matched.iter().any(|x| x[k] != data[k]) {
-                                    r["issues"].as_array_mut().unwrap().push(json!({"field":k,"message":format!("已存在活动的 {k} 不一致；保留数据库内容，跳过导入")}))
+                                    r["issues"].as_array_mut().ok_or_else(storage)?.push(json!({"field":k,"message":format!("已存在活动的 {k} 不一致；保留数据库内容，跳过导入")}))
                                 }
                             }
                         } else if by_id.contains_key(id.as_str()) {

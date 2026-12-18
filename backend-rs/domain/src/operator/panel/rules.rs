@@ -233,18 +233,23 @@ impl Rules {
     }
 }
 
-pub(crate) fn restriction(name: &str) -> Option<&'static Value> {
-    static RESTRICTIONS: std::sync::LazyLock<Value> = std::sync::LazyLock::new(|| {
+pub fn wear_restrictions() -> Result<&'static serde_json::Map<String, Value>> {
+    static RESTRICTIONS: std::sync::LazyLock<Result<Value>> = std::sync::LazyLock::new(|| {
         serde_json::from_str(include_str!(
             "../../../../../backend/src/main/resources/star/wear-restrictions.json"
         ))
-        .expect("star restrictions")
+        .map_err(|_| storage())
     });
-    RESTRICTIONS.get(name)
+    RESTRICTIONS.as_ref().map_err(|_| storage())?.as_object().ok_or_else(storage)
+}
+pub(crate) fn restriction(name: &str) -> Result<Option<&'static Value>> {
+    Ok(wear_restrictions()?.get(name))
 }
 pub(crate) fn wearable(name: &str, c: &Value) -> bool {
-    let Some(r) = restriction(name) else {
-        return true;
+    let r = match restriction(name) {
+        Ok(Some(rule)) => rule,
+        Ok(None) => return true,
+        Err(_) => return false,
     };
     let sub = !array(&r["subProf"]).is_empty();
     let allowed = array(&r[if sub { "subProf" } else { "prof" }]);

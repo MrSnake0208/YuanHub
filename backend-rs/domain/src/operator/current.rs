@@ -132,7 +132,8 @@ pub(super) fn display_facts(e: &Value, c: &Value) -> Value {
     {
         return facts(raw > 0, json!((raw == 0).then_some(0)), Value::Null);
     }
-    legacy(raw, c, &Value::Null).expect("no prior awakening")
+    legacy(raw, c, &Value::Null)
+        .unwrap_or_else(|_| facts(raw > 0, json!((raw == 0).then_some(0)), Value::Null))
 }
 pub(super) fn patch_facts(node: &Value, c: &Value, prior: &Value) -> Result<Value> {
     let bad = || fail("invalid_huaji");

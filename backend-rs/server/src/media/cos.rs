@@ -2,7 +2,7 @@ use super::*;
 use hmac::{Hmac,KeyInit,Mac};
 use reqwest::{Client,Method,Response,StatusCode,redirect::Policy};
 use sha1::{Digest,Sha1};
-use std::{collections::BTreeMap,fmt::Write,time::Duration};
+use std::{collections::BTreeMap,time::Duration};
 
 pub(super) struct Cos {
     host: String, id: String, secret: String, client: Client,
@@ -12,7 +12,7 @@ fn encode(s: &str) -> String {
     let mut result = String::new();
     for b in s.bytes() {
         if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { result.push(b as char); }
-        else { write!(&mut result,"%{b:02X}").unwrap(); }
+        else { result.push_str(&format!("%{b:02X}")); }
     }
     result
 }
@@ -21,13 +21,13 @@ fn canonical(items: &[(&str,&str)]) -> (String,String) {
     (sorted.keys().cloned().collect::<Vec<_>>().join(";"),
         sorted.iter().map(|(k,v)|format!("{k}={v}")).collect::<Vec<_>>().join("&"))
 }
-fn mac(key: &[u8],s: &str) -> String {
-    let mut mac = Hmac::<Sha1>::new_from_slice(key).expect("HMAC accepts variable length keys");
+fn mac(key: &[u8],s: &str) -> Result<String> {
+    let mut mac = Hmac::<Sha1>::new_from_slice(key).map_err(failure)?;
     mac.update(s.as_bytes());
-    hex::encode(mac.finalize().into_bytes())
+    Ok(hex::encode(mac.finalize().into_bytes()))
 }
-fn signature(secret: &[u8],window: &str,http: &str) -> String {
-    let key = mac(secret,window);
+fn signature(secret: &[u8],window: &str,http: &str) -> Result<String> {
+    let key = mac(secret,window)?;
     let digest = hex::encode(Sha1::digest(http.as_bytes()));
     mac(key.as_bytes(),&format!("sha1\n{window}\n{digest}\n"))
 }
@@ -70,7 +70,7 @@ impl Cos {
         let (params,q) = canonical(query);
         let verb = method.as_str().to_ascii_lowercase();
         let http = format!("{verb}\n/{key}\n{q}\n{values}\n");
-        let sig = signature(self.secret.as_bytes(),&window,&http);
+        let sig = signature(self.secret.as_bytes(),&window,&http)?;
         let prefix = if q.is_empty() {q} else {format!("{q}&")};
         Ok(format!("https://{}/{key}?{prefix}q-sign-algorithm=sha1&q-ak={}&q-sign-time={window}&q-key-time={window}&q-header-list={names}&q-url-param-list={params}&q-signature={sig}",
             self.host,encode(&self.id)))
@@ -152,7 +152,7 @@ mod tests {
     fn canonical_headers_and_hmac_sha1() {
         assert_eq!(canonical(&[("Host","example.com"),("Content-Type","image/jpeg"),("Content-MD5","+/=")]),
             ("content-md5;content-type;host".into(),"content-md5=%2B%2F%3D&content-type=image%2Fjpeg&host=example.com".into()));
-        assert_eq!(mac(&[0x0b;20],"Hi There"),"b617318655057264e28bc0b6fb378c8ef146be00");
+        assert_eq!(mac(&[0x0b;20],"Hi There").unwrap(),"b617318655057264e28bc0b6fb378c8ef146be00");
         assert!(!valid_host("@invalid.myqcloud.com"));
         assert!(!valid_host("example.myqcloud.com:443"));
     }

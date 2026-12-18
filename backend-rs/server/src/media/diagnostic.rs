@@ -167,14 +167,15 @@ impl Storage {
         Ok(bytes)
     }
     pub async fn delete_diagnostic_orphans(&self,before: Time) -> Result<()> {
-        static NAME: LazyLock<Regex> = LazyLock::new(||Regex::new(r"^diagnostic-(med_[0-9a-f]{16})(?:\.(?:jpg|json)|-.*\.upload)$").unwrap());
+        static NAME: LazyLock<Option<Regex>> = LazyLock::new(||Regex::new(r"^diagnostic-(med_[0-9a-f]{16})(?:\.(?:jpg|json)|-.*\.upload)$").ok());
+        let pattern = NAME.as_ref().ok_or(Error::Storage)?;
         let root = &self.config.private;
         if !root.is_dir() { return Ok(()); }
         if fs::canonicalize(root).await.map_err(io)?!=*root { return Err(missing()); }
         let mut files = fs::read_dir(root).await.map_err(io)?;
         while let Some(file) = files.next_entry().await.map_err(io)? {
             let Some(name) = file.file_name().to_str().map(String::from) else { continue };
-            let Some(c) = NAME.captures(&name) else { continue };
+            let Some(c) = pattern.captures(&name) else { continue };
             let meta = fs::symlink_metadata(file.path()).await.map_err(io)?;
             if meta.is_file() && Time::from(meta.modified().map_err(io)?)<before &&
                 self.collection(MEDIA).find_one(doc!{"_id":&c[1]}).projection(doc!{"_id":1}).await.map_err(storage)?.is_none() {

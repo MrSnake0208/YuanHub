@@ -71,7 +71,7 @@ impl Permission {
 
     pub fn require(self, roles: &Names) -> Result<()> {
         if self.allowed(roles) { return Ok(()); }
-        let key = PERMISSIONS.iter().find(|(p, _)| *p == self).unwrap().1;
+        let key = PERMISSIONS.iter().find(|(p, _)| *p == self).ok_or(Error::Storage)?.1;
         Err(Error::Business(403, format!("权限不足: {key}")))
     }
 }

@@ -42,3 +42,6 @@ zune-core = "0.5"
 jpeg-encoder = "0.6"
 png = "0.18"
 tempfile = "3"
+
+[lints]
+workspace = true

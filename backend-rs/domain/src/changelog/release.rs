@@ -31,8 +31,8 @@ fn bounded(raw: Option<String>, field: &str, max: usize) -> Result<String> {
 
 impl Release {
     pub fn draft(self, now: Time, media: &dyn Media) -> Result<Entry> {
-        static VERSION: LazyLock<Regex> = LazyLock::new(||Regex::new(
-            r"^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*)?$").unwrap());
+        static VERSION: LazyLock<Regex> = LazyLock::new(||crate::fixed_pattern(
+            r"^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*)?$"));
         let raw = bounded(self.version_label,"version_label",40)?;
         let bare = raw.strip_prefix('v').unwrap_or(&raw);
         if !VERSION.is_match(bare) {

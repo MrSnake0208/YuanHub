@@ -25,7 +25,7 @@ impl Catalogs {
             e
         };
         if !Regex::new("^char_[0-9]+_[a-z0-9_]+$")
-            .expect("agent id")
+            .map_err(discard)?
             .is_match(id)
         {
             return Err(error("invalid_agent_id", format!("Invalid agent id: {id}")));

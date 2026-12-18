@@ -25,14 +25,14 @@ fn parity_mail_vectors() {
         };
         let now = DateTime::from_timestamp(sample["time"].as_i64().unwrap(), 0).unwrap();
         let request = sender.request(sample["to"].as_str().unwrap(), purpose,
-            sample["code"].as_str().unwrap(), now).build().unwrap();
+            sample["code"].as_str().unwrap(), now).unwrap().build().unwrap();
         let body = std::str::from_utf8(request.body().unwrap().as_bytes().unwrap()).unwrap();
         let mut row = json!({"body":body, "url":request.url().as_str(), "method":request.method().as_str()});
         for key in ["Authorization", "X-TC-Action", "X-TC-Timestamp", "X-TC-Version", "X-TC-Region", "Content-Type"] {
             row[key] = json!(request.headers()[key].to_str().unwrap());
         }
         row["same_input"] = json!(authorization(&sender.id, &sender.key, now,
-            sample["body"].as_str().unwrap(), sample["type"].as_str().unwrap()));
+            sample["body"].as_str().unwrap(), sample["type"].as_str().unwrap()).unwrap());
         rows.push(row);
     }
     println!("\nPARITY {}", json!(rows));

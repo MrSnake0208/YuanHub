@@ -55,7 +55,7 @@ impl ClientStatistics {
         if !valid(version) {
             return;
         }
-        let mut buffer = self.buffer.lock().unwrap();
+        let mut buffer = self.buffer.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if buffer.len() < MAX_VERSIONS || buffer.contains_key(version) {
             *buffer.entry(version.to_owned()).or_default() += 1;
         }
@@ -74,14 +74,14 @@ impl ClientStatistics {
 
     pub async fn flush(&self, now: DateTime<Utc>) {
         let pending = {
-            let mut buffer = self.buffer.lock().unwrap();
+            let mut buffer = self.buffer.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             buffer.retain(|_, count| *count > 0);
             buffer.iter_mut().map(|(v, n)| (v.clone(), std::mem::take(n))).collect::<Vec<_>>()
         };
         let date = now.with_timezone(&Shanghai).format("%Y%m%d").to_string();
         for (version, count) in pending {
             if !self.store.increment(&date, &version, count).await {
-                *self.buffer.lock().unwrap().entry(version).or_default() += count;
+                *self.buffer.lock().unwrap_or_else(std::sync::PoisonError::into_inner).entry(version).or_default() += count;
             }
         }
     }

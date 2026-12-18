@@ -126,9 +126,9 @@ impl Service {
         }
         work.check_connections(row).await?;
         let snapshot = self.system.snapshots.snapshot().await;
-        let version = self.issue(row, snapshot, "game", (&row.name, name, next));
+        let version = self.issue(row, snapshot, "game", (&row.name, name, next))?;
         let requires_revocation = row.grant.exists();
-        let revocation_version = if requires_revocation { Some(self.settings_version(row, self.active().await)) } else { None };
+        let revocation_version = if requires_revocation { Some(self.settings_version(row, self.active().await)?) } else { None };
         Ok(GameCheck { name: row.name.clone(), game: row.game.clone(), requires_revocation, version, revocation_version })
     }
 
