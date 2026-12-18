@@ -106,3 +106,7 @@ TRAFFIC_FROZEN=yes ROLLBACK_RECONCILED=yes ./blue-green-deploy.sh rollback-kotli
 ## Mongo 前提
 
 第 50 轮起密探现状 GET 使用 Mongo 快照会话（`snapshot(true)`），要求 MongoDB 5.0 及以上的副本集。切换前只读核对生产 Mongo 版本与拓扑；若为多成员副本集，另核写入默认 writeConcern 为 majority，避免用户写后立即读不到自己的修改。不满足时阻断切换，改回只读事务后再比对。
+
+## 新站 MongoDB 安全基线
+
+新站开放前须满足：启用认证，Rust 与备用 Kotlin 各用最小权限身份，容器端口只绑定 127.0.0.1 或内网，安全组不放行数据库端口。

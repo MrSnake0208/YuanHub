@@ -28,7 +28,7 @@
 
 ## 选择账号来源
 
-- **共享库只读复制**。按上例填写 `source.sharedIdentity`。默认库名必须是 `MaaBackend`，另有获准的共享库名时，在同层显式填写 `sharedIdentityDatabase`，须与 URI 库名完全相同。共享源须支持 MongoDB 快照会话，使用支持快照读的副本集，目标账号库须支持事务。专用只读身份须能按集合名过滤查询集合定义、列索引和读取下列四个集合。禁止授予写入、建索引或修改分析配置的权限。脚本不授予或审计权限。
+- **共享库只读复制**。按上例填写 `source.sharedIdentity`。默认库名必须是 `MaaBackend`，另有获准的共享库名时，在同层显式填写 `sharedIdentityDatabase`，须与 URI 库名完全相同。共享源须支持 MongoDB 快照会话，使用支持快照读的副本集，目标账号库须支持事务。源库已启用认证时，用专用只读身份，须能按集合名过滤查询集合定义、列索引和读取下列四个集合，禁止授予写入、建索引或修改分析配置的权限。源库未启用认证时无法靠身份限权，只读由脚本的集合白名单和无写入实现保证，执行前须先用最新备份完成一次隔离演练。脚本不授予或审计权限。
 - **已独立的账号库**。将示例中的 `sharedIdentity` 换成 `"identity": "mongodb://source.invalid/YuanIdentity"`，去掉 `sharedIdentityDatabase`。此模式要求账号库也完全停写，沿用整库导出。两种来源互斥，均装载到 `target.identity`，保留原 UID、索引和同库事务边界。
 
 共享模式只读取 `maa_user`、`yuanhub_choices`、`yuanhub_choice_events`、`yuanhub_registration`。四表须存在，允许空集合。集合定义在服务端按白名单过滤，脚本不整库导出共享库，不向源写入标记、索引或配置。每表一个 `identity.<集合名>.bson.gz`，首个 BSON 保存集合选项和索引，后续为按 `_id` 排序的原始文档。缺少完整的邮箱唯一索引、定义不兼容或恢复后不一致时停止。
