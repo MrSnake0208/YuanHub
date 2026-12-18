@@ -1,6 +1,8 @@
-"""Offline handoff of two independent Mongo databases and a private media tree."""
+"""Offline handoff of YuanHub accounts, business data and private media."""
 import argparse
+import base64
 import fcntl
+import gzip
 import hashlib
 import json
 import os
@@ -11,10 +13,13 @@ import subprocess
 import sys
 import tempfile
 from contextlib import ExitStack
+from datetime import datetime, timezone
+from itertools import islice, zip_longest
 from urllib.parse import urlsplit, urlunsplit
 
-from bson import BSON
-from bson.raw_bson import RawBSONDocument
+from bson import BSON, ObjectId, decode_file_iter
+from bson.errors import BSONError
+from bson.raw_bson import DEFAULT_RAW_BSON_OPTIONS
 from pymongo import MongoClient
 from pymongo.errors import PyMongoError
 
@@ -50,23 +55,231 @@ def media_index(root):
     return files
 
 
-def inventory(db):
+FROZEN = ("yuanhub_choices", "yuanhub_choice_events", "yuanhub_registration")
+SHARED = ("maa_user", *FROZEN)
+
+
+def definitions(db, names=None):
+    # Filter on the server. Never enumerate the rest of the shared database.
+    query = {} if names is None else {"name": {"$in": list(names)}}
     result = {}
-    for meta in db.list_collections():
+    for meta in db.list_collections(filter=query):
         name = meta["name"]
-        require(meta["type"] == "collection" and not name.startswith("system."),
+        require((names is None or name in names) and meta["type"] == "collection" and not name.startswith("system."),
                 "unsupported collection or view")
-        coll = db[name]
-        indexes = sorted(coll.list_indexes(), key=lambda item: item["name"])
-        h = hashlib.sha256(BSON.encode({"options": meta["options"], "indexes": indexes}))
-        count = 0
-        raw = coll.with_options(codec_options=coll.codec_options.with_options(document_class=RawBSONDocument))
-        with raw.find({}).sort("_id", 1).hint("_id_") as rows:
-            for row in rows:
-                h.update(row.raw)
-                count += 1
-        result[name] = [count, h.hexdigest()]
+        indexes = sorted(db[name].list_indexes(), key=lambda item: item["name"])
+        result[name] = BSON.encode({"options": meta["options"], "indexes": indexes})
+    require(names is None or set(result) == set(names), "missing shared identity collection")
     return result
+
+
+def raw_rows(coll, session=None):
+    raw = coll.with_options(codec_options=DEFAULT_RAW_BSON_OPTIONS)
+    return raw.find({}, session=session).sort("_id", 1).hint("_id_")
+
+
+def scan(coll, header, output=None, session=None):
+    h = hashlib.sha256(header)
+    if output:
+        output.write(header)
+    count = 0
+    with raw_rows(coll, session) as rows:
+        for row in rows:
+            h.update(row.raw)
+            if output:
+                output.write(row.raw)
+            count += 1
+    return [count, h.hexdigest()]
+
+
+def inventory(db, names=None):
+    return {name: scan(db[name], header) for name, header in definitions(db, names).items()}
+
+
+def shared_file(root, name):
+    return root / f"identity.{name}.bson.gz"
+
+
+def capture_shared(root, db, data):
+    headers = definitions(db, SHARED)
+    indexes = headers["maa_user"].decode()["indexes"]
+    require(any(i["key"] == {"email": 1} and i.get("unique") and not i.get("sparse")
+                and "partialFilterExpression" not in i for i in indexes), "missing unique maa_user email index")
+    frozen = {name: scan(db[name], headers[name]) for name in FROZEN}
+    data["identity"] = {}
+    with tempfile.TemporaryDirectory(dir=root) as tmp:
+        for name in SHARED:
+            part = shared_file(Path(tmp), name)
+            with gzip.open(part, "wb") as out:
+                if name == "maa_user":
+                    users = db[name]
+                    report = {"before": users.count_documents({}), "startedUTC": datetime.now(timezone.utc).isoformat()}
+                    with db.client.start_session(snapshot=True) as session:
+                        summary = scan(users, headers[name], out, session)
+                        # PyMongo 4.x stores the server's snapshot timestamp separately from operation_time.
+                        stamp = getattr(session, "_snapshot_time", None)
+                        require(stamp is not None, "maa_user snapshot timestamp unavailable")
+                        report.update(atClusterTime=[stamp.time, stamp.inc], exported=summary[0])
+                    report["after"] = users.count_documents({})
+                    report["delta"] = report["after"] - report["before"]
+                    data["maa_user"] = report
+                    print("maa_user", json.dumps(report))
+                else:
+                    summary = scan(db[name], headers[name], out)
+                    require(summary == frozen[name], "shared collection changed during capture: " + name)
+            data["identity"][name] = summary
+            archive = shared_file(root, name)
+            part.replace(archive)
+            data["archives"][name] = digest(archive)
+    require(definitions(db, SHARED) == headers, "shared collection definition changed during capture")
+
+
+def restore_shared(root, db):
+    for name in SHARED:
+        with gzip.open(shared_file(root, name), "rb") as stream:
+            rows = decode_file_iter(stream, DEFAULT_RAW_BSON_OPTIONS)
+            header = BSON(next(rows).raw).decode()
+            try:
+                db.create_collection(name, check_exists=False, **header["options"])
+                while batch := list(islice(rows, 256)):
+                    db[name].insert_many(batch)
+                indexes = [i for i in header["indexes"] if i["name"] != "_id_"]
+                if indexes:
+                    db.command("createIndexes", name, indexes=indexes)
+            except PyMongoError as exc:
+                raise Stop(f"cannot restore {name} data/options/indexes ({type(exc).__name__})") from exc
+
+
+def verify_shared(root, db, archives):
+    headers = definitions(db, SHARED)
+    for name in SHARED:
+        path = shared_file(root, name)
+        require(digest(path) == archives[name], "archive checksum mismatch")
+        with gzip.open(path, "rb") as stream, raw_rows(db[name]) as actual:
+            expected = decode_file_iter(stream, DEFAULT_RAW_BSON_OPTIONS)
+            require(next(expected).raw == headers[name], "options/indexes mismatch: " + name)
+            for left, right in zip_longest(expected, actual):
+                require(left is not None and right is not None and left.raw == right.raw,
+                        "archive BSON mismatch: " + name)
+
+
+# Spring maps @Id userId to _id. Other collections store userId separately,
+# sometimes also as the first component of the document key.
+UID_KEYS = {"admin_role_bindings", "feedback_access_grants", "recruitment_access_grants",
+            "operator_custom_spend_templates", "star_loadout_preset_current"}
+PREFIX_KEYS = set("""
+inventory_current inventory_revision operator_current operator_annotation operator_growth_target operator_heart_target
+operator_organization operator_training_workspace operator_reserve_workspaces operator_stamina_schedule
+operator_planner_import recruitment_archives recruitment_batches recruitment_events recruitment_requests
+star_loadout_current star_state_current star_inventory_syncs star_plan_inheritance_pending star_recovery_points
+stronghold_record
+""".split())
+ENCODED_KEYS = {"operator_daily_tasks", "operator_relationships", "operator_milestones",
+                "hub_user_nav_preferences", "hub_user_today_preferences"}
+USER_COLLECTIONS = PREFIX_KEYS | ENCODED_KEYS | set("""
+sub_accounts hub_post notifications feedback_supports open_api_token hub_beta_enrollments
+hub_beta_snapshot_entries hub_ledger_plan hub_ledger_purchases maayuan_diagnostic_events
+achievement_archives activity_calendar_private_items activity_calendar_subscriptions bond_archives
+battle_drafts battle_panel_drafts battle_presets inventory_agent_favorites
+inventory_records inventory_deleted_records mailbox_deliveries mailbox_reserve_history
+operator_records operator_correction_records operator_match_connection operator_reset_transactions
+operator_scan_reviews operator_training_receipts operator_upgrade_transaction operator_v3_import_records
+recruitment_sync_pairs recruitment_sync_previews recruitment_sync_receipts recruitment_sync_batches
+redeem_code_records star_completion star_loadout_preset_current
+""".split())
+OWNERS = {
+    "login_session": "user", "hub_media": "ownerUserId", "integration_tokens": "ownerUserId",
+    "operator_panel_contribution_submission": "ownerUserId", "feedback_tickets": "reporterUserId",
+    "achievement_suggestions": "submitterId", "activity_calendar_suggestions": "submitterId",
+    "admin_audit_logs": "actorUserId", "feedback_agent_reviews": "actorUserId",
+    "feedback_workflow_events": "actorUserId", "level_catalog_revisions": "actorUserId",
+}
+UID_FIELDS = set("""
+userId ownerUserId actorUserId targetUserId authorUserId reporterUserId handlerUserId operatorAssigneeUserId
+reviewerUserId submitterId createdBy updatedBy grantedBy publishedBy reviewedBy deletedBy withdrawnBy
+authoredBy submittedBy rejectedBy approvedBy statusUpdatedBy
+""".split())
+NESTED = {
+    "admin_audit_logs": "targetResource",
+    "feedback_tickets": "messages.authorUserId parking.by",
+    "notifications": "events.actorUserId",
+    "star_completion": "state.userId",
+    "operator_panel_contribution": "confirmations",
+    "help_articles": "published.publishedBy",
+    "help_article_revisions": "actor",
+    "achievement_catalogs": "published.publishedBy history.publishedBy",
+    "bond_catalogs": "published.publishedBy history.publishedBy",
+    "changelog_entries": "workingRevision.authoredBy workingRevision.updatedBy workingRevision.submittedBy "
+                         "workingRevision.rejectedBy publishedRevision.authoredBy publishedRevision.submittedBy "
+                         "publishedRevision.approvedBy",
+}
+# Known non-account actors, limited to their own audit fields.
+SYSTEM_ACTORS = {
+    "system:release": {"changelog_entries"},
+    "migration:20260830-admin-role-bindings": {"admin_role_bindings", "admin_audit_logs"},
+    "migration:20260907-level-catalog": {"level_catalog", "level_catalog_revisions"},
+    "migration:20261123-feedback-operator-workflow": {"feedback_access_grants", "feedback_workflow_events",
+                                                   "admin_audit_logs"},
+}
+
+
+def references(name, row):
+    if name in UID_KEYS:
+        yield row["_id"]
+    required = "userId" if name in USER_COLLECTIONS else OWNERS.get(name)
+    if required and row.get(required) is None:
+        yield None
+    key = row["_id"]
+    if (name in PREFIX_KEYS or name in ENCODED_KEYS) and isinstance(key, str) and ":" in key:
+        uid = str(row.get("userId"))
+        if name in ENCODED_KEYS:
+            uid = base64.urlsafe_b64encode(uid.encode()).decode().rstrip("=")
+        if not key.startswith(uid + ":"):
+            yield None
+    if name == "admin_audit_logs":
+        resource = row.get("targetResource")
+        if isinstance(resource, str) and resource.startswith(("admin_role_bindings/", "feedback_access_grants/")):
+            yield resource.split("/", 1)[1]
+
+    def walk(doc):
+        for field, value in doc.items():
+            if value is None:
+                continue
+            if field in UID_FIELDS or field in {"actor", "by", "user"}:
+                if field in {"actorUserId", "createdBy", "updatedBy", "grantedBy", "authoredBy"} and (
+                        isinstance(value, str) and name in SYSTEM_ACTORS.get(value, ())):
+                    continue
+                if name == "achievement_catalogs" and field == "publishedBy" and value == "":
+                    continue
+                yield value
+            elif isinstance(value, dict):
+                yield from walk(value)
+            elif isinstance(value, list):
+                for item in value:
+                    if isinstance(item, dict):
+                        yield from walk(item)
+
+    yield from walk(row)
+
+
+def verify_owners(target, collections):
+    users = set()
+    for row in target["identity"]["maa_user"].find({}, {"_id": 1}):
+        key = row["_id"]
+        require(isinstance(key, ObjectId) or (isinstance(key, str) and key.strip() and not ObjectId.is_valid(key)),
+                "invalid or ambiguous maa_user UID")
+        users.add(str(key))
+    missing = {}
+    for name in sorted(collections):
+        fields = UID_FIELDS | set(NESTED.get(name, "").split())
+        if name in OWNERS:
+            fields.add(OWNERS[name])
+        with target["business"][name].find({}, sorted(fields)) as rows:
+            for row in rows:
+                if any(not isinstance(uid, (str, ObjectId)) or str(uid) not in users
+                       for uid in references(name, row)):
+                    missing[name] = missing.get(name, 0) + 1
+    require(not missing, "missing UID references (documents): " + json.dumps(missing))
 
 
 def compare(expected, actual, label):
@@ -106,6 +319,8 @@ def run(root, action, stack):
     phase = data["phase"]
     if action == "status":
         print(phase, data["selected"])
+        if "maa_user" in data:
+            print("maa_user", json.dumps(data["maa_user"]))
         return
     if action == "profile":
         require(phase in ("selected", "rolled-back", "sealed"), "no deployment profile selected")
@@ -135,16 +350,30 @@ def run(root, action, stack):
         return
     dbs = {}
     names = set()
+    source = cfg["source"]
+    shared = "sharedIdentity" in source
+    require(shared != ("identity" in source) and (shared or "sharedIdentityDatabase" not in source)
+            and not {"sharedIdentity", "sharedIdentityDatabase"}.intersection(cfg["target"]),
+            "choose exactly one source identity mode; shared identity is source-only")
     for side in media:
         dbs[side] = {}
         for role in ROLES:
-            uri = cfg[side][role]
-            require(uri.startswith("mongodb://"), "explicit Mongo URI required")
+            from_shared = shared and side == "source" and role == "identity"
+            uri = cfg[side]["sharedIdentity" if from_shared else role]
+            require(isinstance(uri, str) and uri.startswith("mongodb://"), "explicit Mongo URI required")
+            if from_shared:
+                url = urlsplit(uri)
+                require(not url.username or "authSource=" in url.query, "explicit authSource required")
             client = stack.enter_context(MongoClient(uri, connect=False, serverSelectionTimeoutMS=5000))
             db = client.get_default_database()
             name = db.name
             require(re.fullmatch(r"[A-Za-z0-9_]{1,63}", name) and name.lower() not in
-                    {"maabackend", "local", "admin", "config"} | names, "reserved or duplicate database")
+                    {"local", "admin", "config"} | names, "reserved or duplicate database")
+            if from_shared:
+                require(name == source.get("sharedIdentityDatabase", "MaaBackend")
+                        and name.lower() != "hubbackend", "unexpected shared identity database")
+            else:
+                require(name.lower() != "maabackend", "reserved or duplicate database")
             if side == "target":
                 require(name.startswith(("yuanhub_stage_", "yuanhub_test_")), "fresh target name required")
             names.add(name.lower())
@@ -167,7 +396,11 @@ def run(root, action, stack):
 
     def check(side):
         for role in ROLES:
-            compare(data[role], inventory(dbs[side][role]), side + " " + role)
+            if shared and side == "source" and role == "identity":
+                expected = {name: data[role][name] for name in FROZEN}
+                compare(expected, inventory(dbs[side][role], FROZEN), "source frozen identity")
+            else:
+                compare(data[role], inventory(dbs[side][role]), side + " " + role)
         compare(data["media"], media_index(media[side]), side + " media")
 
     # Once the candidate is selected, observed data drift is evidence that
@@ -188,6 +421,9 @@ def run(root, action, stack):
         data["archives"] = {}
         for role in ROLES:
             db = dbs["source"][role]
+            if shared and role == "identity":
+                capture_shared(root, db, data)
+                continue
             data[role] = inventory(db)
             require(data[role], f"empty source {role}")
             archive = root / (role + ".gz")
@@ -201,7 +437,11 @@ def run(root, action, stack):
     elif action == "restore":
         check("source")
         for role in ROLES:
-            require(digest(root / (role + ".gz")) == data["archives"][role], "archive checksum mismatch")
+            if shared and role == "identity":
+                for name in SHARED:
+                    require(digest(shared_file(root, name)) == data["archives"][name], "archive checksum mismatch")
+            else:
+                require(digest(root / (role + ".gz")) == data["archives"][role], "archive checksum mismatch")
             current = inventory(dbs["target"][role])
             if current:
                 require(role in data.get("started", []), "nonempty target")
@@ -215,7 +455,10 @@ def run(root, action, stack):
             if not db.list_collection_names():
                 data.setdefault("started", []).append(role)
                 save("captured")
-                transfer(root, cfg["target"][role], dbs["source"][role].name, root / (role + ".gz"), db.name)
+                if shared and role == "identity":
+                    restore_shared(root, db)
+                else:
+                    transfer(root, cfg["target"][role], dbs["source"][role].name, root / (role + ".gz"), db.name)
             compare(data[role], inventory(db), "restored " + role)
         if not dest.exists():
             data["copy_started"] = True
@@ -229,6 +472,9 @@ def run(root, action, stack):
     else:
         check("source")
         check("target")
+        if shared:
+            verify_shared(root, dbs["target"]["identity"], data["archives"])
+        verify_owners(dbs["target"], data["business"])
         save({"verify": "verified", "select": "selected"}[action],
              "source" if action == "verify" else "target")
 
@@ -245,5 +491,6 @@ if __name__ == "__main__":
             require(args.confirm == expected, "required --confirm " + expected)
         with ExitStack() as stack:
             run(args.batch.resolve(), args.action, stack)
-    except (Stop, OSError, KeyError, TypeError, ValueError, PyMongoError, shutil.Error) as exc:
+    except (Stop, OSError, KeyError, TypeError, ValueError, PyMongoError, BSONError, EOFError,
+            StopIteration, shutil.Error) as exc:
         sys.exit(str(exc) if isinstance(exc, Stop) else f"paused: {type(exc).__name__}")

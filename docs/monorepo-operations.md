@@ -75,7 +75,9 @@
 
 ## 独立站离线迁移
 
-账号独立并完成停写后，使用根目录 `migration.sh` 对两库、附件和部署配置分阶段交接。详见[隔离演练与写前回退](../backend/deploy/offline-migration.md)。此入口不运行线上发布或恢复流量。
+YuanHub 停写并排空事务后，使用根目录 `migration.sh` 分阶段交接两库、附件和部署配置。首次独立时用专用只读身份配置 `source.sharedIdentity`，仅复制 `MaaBackend` 的 `maa_user`、`yuanhub_choices`、`yuanhub_choice_events`、`yuanhub_registration` 到空的 `target.identity`。MAA 作业站可继续写账号，全部账号以一次快照为准，后三表保持冻结。已有独立账号库时改用 `source.identity` 停写整库搬迁。
+
+核对归档、索引、集合选项和业务 UID 归属后才能选中目标。写前回退保留共享库原数据，封存后不可回退。两站此后各自维护账号，不再同步，切换时另行隔离旧会话并要求用户在新站重新登录。详见[隔离演练与写前回退](../backend/deploy/offline-migration.md)。此入口不运行线上发布或恢复流量。
 
 ## Orca 自动预览（Mac 执行、Windows 访问）
 
