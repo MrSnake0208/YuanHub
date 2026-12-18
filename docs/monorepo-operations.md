@@ -73,6 +73,10 @@
 3. 经授权再设置 `enabled: true`，使用 `--run` 执行首次备份。仅成功取得上传回执后更新 `last-success.json`。还原验证通过后再单独启用定时任务，并监控回执新鲜度。脚本入库本身不安装任务。
 4. 恢复时使用独立读取身份下载 `.tar`，对照对应回执的 `sha256`（旧回执可能没有此字段）。检查包内成员，逐个取出 `.archive.gz.cms`，用 `openssl cms -decrypt -binary -inform DER -inkey backup-private.pem -in "$CMS_FILE" -out recovered.archive.gz` 完整解密并核验退出码。先确认 `RESTORE_URI` 指向隔离空实例，再用 `mongorestore --uri "$RESTORE_URI" --gzip --archive=recovered.archive.gz --stopOnError` 导入。核对文档和索引。加密私钥和恢复口令独立于生产机保管。
 
+## 独立站离线迁移
+
+账号独立并完成停写后，使用根目录 `migration.sh` 对两库、附件和部署配置分阶段交接。详见[隔离演练与写前回退](../backend/deploy/offline-migration.md)。此入口不运行线上发布或恢复流量。
+
 ## Orca 自动预览（Mac 执行、Windows 访问）
 
 根目录 `orca.yaml` 为新工作树添加「开发预览」终端，自动运行 `./dev.sh preview`；第一个终端留给 Agent。Orca 项目设置需允许运行共享 YAML 命令（本项目目前为 run-by-default，且无本地 setup 覆盖）。配置必须进入新工作树所基于的版本才会自动生效；不会同步已有工作树，也不自动提交、合并或修改主工作区。现有工作树可由 Agent 创建一次预览终端，无需 Windows 手动 SSH 转发。
