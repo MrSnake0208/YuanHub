@@ -2,17 +2,15 @@
 
 需要 Python 3，无需安装第三方包、启动服务或打开 Excel。源 `.xlsx` 不会被修改，也不会连接数据库或自动导入网站。
 
-## 一键转换
+## 转换表格
 
-macOS 双击仓库根目录的 `转换卡池与活动.command`，默认读取根目录的 `YuanHub信息收集表.xlsx`。后续使用相同文件名更新表格后，再次双击即可。
-
-转换其他表格，在仓库根目录执行：
+在仓库根目录执行，`INPUT_XLSX` 指向待转换的工作簿。
 
 ```bash
-python3 scripts/convert_collection.py "/路径/后续表格.xlsx"
+python3 scripts/convert_collection.py "$INPUT_XLSX"
 ```
 
-默认在表格旁创建 `<表格名>-json` 文件夹，生成 UTF-8 的 `卡池.json`（`pools` 对象）和 `活动.json`（`schema_version: 1`、`items` 对象）。同路径同名生成文件会被覆盖；原表格不变。可用 `--output-dir "/路径/输出目录"` 指定目录。
+默认在表格旁创建 `<表格名>-json` 文件夹，生成 UTF-8 的 `卡池.json`（`pools` 对象）和 `活动.json`（`schema_version: 1`、`items` 对象）。同路径同名生成文件会被覆盖；原表格不变。可用 `--output-dir "$OUTPUT_DIR"` 指定目录。
 
 ## 导入
 
@@ -21,12 +19,10 @@ python3 scripts/convert_collection.py "/路径/后续表格.xlsx"
 3. 活动超过 **200 条或 1 MiB** 时，汇总文件供保存和查阅，不能整批导入。额外生成可导入的分批文件：
 
 ```bash
-python3 scripts/convert_collection.py "YuanHub信息收集表.xlsx" --split-activities
+python3 scripts/convert_collection.py "$INPUT_XLSX" --split-activities
 ```
 
 仍保留两个汇总 JSON，额外生成 `活动-分批-001.json` 等，每批最多 200 条。依次导入分批文件即可，不必再导入活动汇总。旧分批文件不会自动删除；以后表格变小时，只使用本次终端报告的批次数，或指定新的输出目录。生成的分批文件若超过 1 MiB 会报错，需缩短备注或拆分源表。
-
-
 
 ## 表格约定与映射
 
@@ -50,7 +46,7 @@ python3 scripts/convert_collection.py "YuanHub信息收集表.xlsx" --split-acti
 
 ## 最小验证
 
-风险等级 L3：持续活动涉及活动接口、持久化与日历空结束日期语义。脚本测试覆盖日期精度、UP 范围、稳定 ID、分类备注、缺开始日期、空结束日期、重复冲突、XLSX 读取、分批完整性及失败时保护旧结果。
+脚本测试覆盖日期精度、UP 范围、稳定 ID、分类备注、缺开始日期、空结束日期、重复冲突、XLSX 读取、分批完整性及失败时保护旧结果。
 
 ```bash
 python3 -m unittest discover -s scripts -p 'test_convert_collection.py'
@@ -58,4 +54,4 @@ python3 -m unittest discover -s scripts -p 'test_convert_collection.py'
 
 ## 两游戏常驻池
 
-一键命令与CLI默认补充原表没有的“代号鸢 / 绣衣天下”和“如鸢 / 绣衣天下”，类型permanent、起止日期均为null、无虚构UP。表内已提供同游戏同名招募池时不再补一份；建议分类填写“招募 / 常驻”。源Excel不修改。站上显示“常驻 · 无限期”；尚无开始日期，不纳入按日期编排的活动日历。首次导入创建这两条，之后按固定pool_id跳过。
+转换工具默认补充原表没有的“代号鸢 / 绣衣天下”和“如鸢 / 绣衣天下”，类型permanent、起止日期均为null、无虚构UP。表内已提供同游戏同名招募池时不再补一份；建议分类填写“招募 / 常驻”。源Excel不修改。站上显示“常驻 · 无限期”；尚无开始日期，不纳入按日期编排的活动日历。首次导入创建这两条，之后按固定pool_id跳过。

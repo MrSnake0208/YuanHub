@@ -1,78 +1,22 @@
+# 发布保护配置
 
+这些 JSON 文件是 GitHub 配置模板。工作流不会自动应用它们。更改远端配置前须单独取得授权。
 
+## 选择模板
 
-
-
-
-
-
-## 配置与授权状态
-
-| 配置 | 变化 | 保留的约束 |
+| 目的 | 模板 | 核对项 |
 | --- | --- | --- |
+| 贡献审核 | [审核规则](main-review-ruleset.json) | 对照 [CODEOWNERS](../../.github/CODEOWNERS) 核验审核人。部署前替换豁免主体，未获批准时不得授予豁免。 |
+| 主分支保护 | [经典保护](main-protection.json) | 保留禁止强推和删除的约束，先核实替代规则覆盖所有贡献者。 |
+| 版本标签 | [标签规则](immutable-tags-ruleset.json) | 匹配组件标签，允许首次创建，禁止覆盖和删除。 |
+| 部署环境 | [环境策略](production-environment.json) 与 [分支策略](main-deployment-policy.json) | 逐个核对目标环境、审批要求和工作流实际引用的分支。 |
+| 旧通道退役 | [停用模板](legacy-backend-actions.json) | 仅在新通道发布和回滚均验证后单独申请，避免同时发布。 |
 
+## 应用与恢复
 
+1. 读取现有分支保护、规则集和环境策略，将恢复所需的快照保存在受限位置。检查规则名称和目标，避免重复创建。
+2. 先应用审核与标签保护，回读生效范围、执行模式、审核和豁免主体。只有替代规则生效后才能调整重叠保护。
+3. 逐个核对环境授权与部署分支，确认允许的工作流能使用目标环境。修改部署开关须另行授权。
+4. 回读结果与预期不符时停止发布，保留有效保护。按审批范围恢复变更前配置，重新核对后再继续。
 
-
-
-
-
-
-
-
-
-
-
-
-| 环节 | 版本 / 证据 |
-| --- | --- |
-
-
-
-
-
-
-
-
-## 五阶段顺序与失败恢复
-
-
-
-
-
-
-
-
-
-```bash
-# 首先创建 review Ruleset；必须读取返回的规则 ID 并核对，才能继续。
-gh api --method POST repos/MrSnake0208/YuanHub/rulesets \
-  -H 'X-GitHub-Api-Version: 2026-03-10' \
-  --input docs/release-settings/main-review-ruleset.json
-# 核对 active review Ruleset 后才能移除旧的 PR/CI 强制条件。
-gh api --method PUT repos/MrSnake0208/YuanHub/branches/main/protection \
-  --input docs/release-settings/main-protection.json
-```
-
-
-
-```bash
-gh api --method POST repos/MrSnake0208/YuanHub/rulesets \
-  --input docs/release-settings/immutable-tags-ruleset.json
-# 仅在第 5 步另经授权且新通道发布/回滚均验证后考虑停用。
-
-  --input docs/release-settings/legacy-backend-actions.json
-# 本次仅对 frontend-production、backend-production 执行并逐次回读；production 未改。
-gh api --method PUT repos/MrSnake0208/YuanHub/environments/frontend-production \
-  --input docs/release-settings/production-environment.json
-gh api --method POST repos/MrSnake0208/YuanHub/environments/frontend-production/deployment-branch-policies \
-  --input docs/release-settings/main-deployment-policy.json
-```
-
-
-
-## 2026-11-09 发布提速改动（本地实现，未运行验证或发布）
-
-
-
-
+发布候选和回滚操作见[运维手册](../monorepo-operations.md)。

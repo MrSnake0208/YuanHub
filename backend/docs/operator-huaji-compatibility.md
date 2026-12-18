@@ -63,20 +63,10 @@ v2输出继续camelCase `starLevel/subProf/starStones`；v3继续snake_case。�
 
 Schema：[正式v4 JSON Schema](../src/main/resources/schema/operator-growth-exchange-v4.schema.json)。样例：[正常独立状态](../src/test/resources/operator-growth-exchange-v4/independent.valid.json)、[旧31可空stage兼容输入](../src/test/resources/operator-growth-exchange-v4/legacy31.valid.json)、[非法未拥有五星](../src/test/resources/operator-growth-exchange-v4/unowned-stage.invalid.json)。catalog约束由服务端补充，Schema不能凭目录外信息证明SP可觉醒。
 
-## 5. 懒迁移与显式迁移预案（不执行）
+## 5. 旧数据适配与迁移
 
 发布不会批量UPDATE/DELETE历史数据，读时适配、合法写入时保存新事实。历史隐密异常只复核，不清理、不猜到19/25。升级旧版本时不得回滚到只认识标量的业务代码再写新数据。
 
+显式迁移须单独授权。先按 `rarity` 和 `spOf` 汇总待核对条目，不输出用户标识。确认实际进度、备份和回滚方案后再决定是否校正。保留原有 `raw`、`source` 和导入审计。
 
-
-本专项未访问生产或共享开发数据库。27018测试转发不证明目标可用于本任务测试，事务测试仅用本进程owned disposable Mongo。
-
-## 6. 历史规则证据及计算边界
-
-
-
-
-
-普通密探完成觉醒后，生命和攻击各增加 10%，计入百分比总和，固定值不变。计算需要确认 stage 和觉醒状态，按钮可用只代表已解锁。SP 规则或 stage 未知时保留观测值，并提示资料不足。面板白值尚未全面复核。
-
-已核对普通五星 25%、独立觉醒和隐密四星终点。普通紫、金密探的五星快捷觉醒消耗 100 心纸、1 份素材和 30 万钱。等级前置条件、SP 觉醒条件和素材仍待确认。
+面板计算见[面板接口与维护](./operator-panel-rules.md)。能力开关只表示是否支持相应操作，不能据此推断已觉醒。

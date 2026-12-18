@@ -1,7 +1,7 @@
 # 发布公告与更新日志
 
 每次前端发版都要有一份面向玩家的说明。它只有一处人工输入：仓库根目录的 `CHANGELOG.md`。
-发布流程自动归档、填写 GitHub Release 正文、生成公告卡片和站内更新日志草稿。正式版卡片由 外部的 AstrBot 插件拉取后发送到 QQ 群。
+发布流程自动归档、填写 GitHub Release 正文、生成公告卡片和站内更新日志草稿。正式版卡片由 AstrBot 插件拉取后发送到 QQ 群。
 
 ## CHANGELOG.md 格式
 
@@ -53,7 +53,7 @@
 5. 手动归档单个版本（正常由 `./release.sh --prepare` 自动执行）：
 
    ```bash
-   python3 -m scripts.changelog archive 0.6.1 --date 2026-12-11
+   python3 -m scripts.changelog archive 0.6.1 --date "$RELEASE_DATE"
    ```
 
    `--date` 必须是合法的 `YYYY-MM-DD` 日期。同一版本重复归档时，新条目追加到已有区块，历史内容保留原样。
@@ -100,11 +100,11 @@ node tools/release-card/render.mjs \
 公告步骤均为 `continue-on-error`，失败不影响已经完成的部署。
 该版本在 `CHANGELOG.md` 里没有条目时，整条公告链路跳过。
 
-卡片上传后，外部的 AstrBot 插件每 5 分钟查询一次公开 Release，正式版通常在 5 分钟内发到 QQ 群。
+AstrBot 插件定期查询公开 Release，将正式版卡片发送到配置的 QQ 群。
 标记为预发布或版本号含 `-` 的版本不发。插件首次启用时不补发旧版本；QQ 推送不需要 GitHub Actions Secrets。
 
 安装插件后，将它加入 AstrBot 默认配置的「插件 → 可用插件」名单，否则插件指令不会响应。
-
+管理员指令使用 AstrBot 配置的唤醒前缀。若前缀设为 `#`，可使用 `#yuanhub_release status`、
 `#yuanhub_release test`、`#yuanhub_release send_latest`。
 
 ## 需要配置的东西

@@ -1,22 +1,18 @@
 # 历史删除记录漏扣抽数修复
 
-适用于旧版逐条删除批次内出货记录后，批次总抽数仍包含被删记录的情况。先部署本次后端修复，再执行定向补扣，防止后续删除继续漏扣。前端改动只有删除说明文案。
+适用于逐条删除出货记录后，批次总抽数仍包含已删记录的情况。先确认服务端删除操作会扣减已知跨度，再对目标账号预演。
 
 排查所有账号是否存在同类记录，使用[全服只读扫描](recruitment-deleted-counts-scan.md)。扫描无需后端发布，也没有写入入口；本页的单账号修复包不能直接用于全服扣数。
 
-新逻辑：删除记录扣除该条已知 `pull_span`，不修改其他记录、当前垫抽或基准；撤销只加回实际扣过的抽数。未知跨度不推测。例：60 抽批次删除 20 抽和 37 抽记录，剩余 3 抽保留，不能据此把整个池清零。
+删除记录扣除该条已知 `pull_span`，不修改其他记录、当前垫抽或基准；撤销只加回实际扣过的抽数。未知跨度不推测。例：60 抽批次删除 20 抽和 37 抽记录，剩余 3 抽保留，不能据此把整个池清零。
 
+补扣不处理导入文件原有的批次余量。不得通过重复应用消除其他差额。
 
+## 1. 核对账号并预演
 
-## 1. 上传私有执行包并预演
-
-使用 `repair-package.tar.gz`，解压到仅管理员可读目录。包内 `source.json` 仅用其账号 ID 定位目标账号；**实际抽数、删除记录及版本从服务器当前数据读取**，不会用旧 JSON 覆盖用户后续操作。文件包含个人记录，请勿提交仓库或公开分享。使用已有指向 HubBackend 数据库的 `HUB_MONGO_URI`；不要把连接串发到聊天或日志。
+在仅管理员可读的独立目录中准备经审核的 `backend/scripts/migrations/20261015-recruitment-deleted-counts.run.js` 及 `source.json`。后者仅用于定位目标账号。抽数、删除记录和档案版本以当前数据库为准。通过受保护的环境变量 `HUB_MONGO_URI` 指定业务库，妥善保管含个人记录的文件。
 
 ```sh
-umask 077
-tar -xzf repair-package.tar.gz
-cd repair-package
-sha256sum -c SHA256SUMS
 YUANHUB_REPAIR_ACTION=dry-run mongosh "$HUB_MONGO_URI" --quiet --file 20261015-recruitment-deleted-counts.run.js
 ```
 
@@ -24,7 +20,7 @@ YUANHUB_REPAIR_ACTION=dry-run mongosh "$HUB_MONGO_URI" --quiet --file 20261015-r
 
 ## 2. 按预演版本应用
 
-把下面的 `123` 替换为本次预演输出的 **archiveRevision**，不要使用旧 JSON 中的版本。应用时任何新写入导致版本变化都会拒绝；重新预演后再核对。最好请目标用户暂时停止编辑。
+将 `123` 替换为预演返回的 `archiveRevision`，并暂停目标账号的并行编辑。版本变化会导致拒绝，须重新预演并核对。
 
 ```sh
 YUANHUB_REPAIR_REVISION=123 YUANHUB_REPAIR_ACTION=apply mongosh "$HUB_MONGO_URI" --quiet --file 20261015-recruitment-deleted-counts.run.js
@@ -45,13 +41,3 @@ YUANHUB_REPAIR_REVISION=123 YUANHUB_REPAIR_ACTION=rollback mongosh "$HUB_MONGO_U
 ```
 
 回滚恢复修复前的原始历史和标记，并单调递增档案版本。修复后如已有新操作，会拒绝回滚以免覆盖用户数据；不得强改版本绕过。已回滚的同一计划不能重放，需重新预演。
-
-## 本地验证
-
-```sh
-node --test scripts/migrations/20261015-recruitment-duplicate-pools.test.js
-./gradlew test --tests '*RecruitmentServiceTest' --tests '*RecruitmentExchangeServiceTest' --tests '*RecruitmentRecordImportTest' --console=plain
-./gradlew integrationTest --tests '*RecruitmentExchangeMongoTest' --tests '*RecruitmentMongoTest' --tests '*RecruitmentDuplicateRepairMongoTest' --console=plain
-```
-
-当前 Mongo 测试复用本机服务，仅使用 TestMongo 分配并注册的随机测试库，不依赖容器，不访问 MaaBackend/HubBackend 或生产数据；保留原子回滚、账号隔离、幂等补扣、实际 mongosh 入口和零总量备份恢复的覆盖。没有自动启动服务或浏览器。

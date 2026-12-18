@@ -21,11 +21,11 @@
 Tasks involving inventory, reward records, inventory import/export, inventory snapshots, or the inventory exchange protocol must read and follow these repository-local standards before implementation:
 
 - `docs/standards/inventory/backend-design.md`
-- `docs/standards/inventory/exchange-protocol-v1.md`
+- `../frontend/docs/exchange-specs/inventory-v2.md`
 
 Machine-readable protocol schema:
 
-- `docs/standards/inventory/schema/inventory-exchange-v1.schema.json`
+- `../frontend/docs/exchange-specs/schemas/inventory-exchange-v2.schema.json`
 
 These documents are the authoritative inventory-domain specifications for this repository. Non-inventory tasks do not need to read them.
 
@@ -36,7 +36,7 @@ These documents are the authoritative inventory-domain specifications for this r
 - `record_id` is the idempotency key for exchanged records; repeated imports of the same record must not apply stock changes twice.
 - Cross-platform object identity uses the stable `(entity_type, id)` pair. Display names are not database or protocol identity keys.
 - Snapshot baseline rules determine whether a delayed reward changes current stock; historical rewards may remain valid for statistics without changing current stock.
-- Protocol behavior and field semantics must stay aligned with `exchange-protocol-v1.md` and its JSON Schema.
+- Keep field semantics and protocol behavior aligned with the inventory V2 specification and its JSON Schema.
 
 
 ## 发布入口

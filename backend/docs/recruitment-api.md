@@ -1,4 +1,4 @@
-# 招募档案 API（MVP）
+# 招募档案 API
 
 ## 个人心愿 UP
 
@@ -151,7 +151,7 @@ entry=`{agent_id,pull_span,event_id?,up_status?,acquired_date?,note?}`，每次1
 options可省略，默认为上述值。`state_strategy`只有`keep_current`/`use_backup`。返回：
 
 ```json
-{"preview_token":"recruitment_preview_uuid","document_hash":"sha256","target_revision":7,"expires_at":"2026-10-01T01:10:00Z","items":[{"entity_type":"event","id":"e1","status":"count_overlap","reason":"尚未明确确认抽数覆盖风险"}],"stats":{"added":0,"duplicates":0,"conflicts":0,"skipped":1},"risks":["计数覆盖风险说明"],"current_known_total":100,"backup_known_total":80,"candidate_known_total":100,"can_commit":true}
+{"preview_token":"recruitment_preview_uuid","document_hash":"sha256","target_revision":7,"expires_at":"<ISO-8601>","items":[{"entity_type":"event","id":"e1","status":"count_overlap","reason":"尚未明确确认抽数覆盖风险"}],"stats":{"added":0,"duplicates":0,"conflicts":0,"skipped":1},"risks":["计数覆盖风险说明"],"current_known_total":100,"backup_known_total":80,"candidate_known_total":100,"can_commit":true}
 ```
 
 逐项entity_type为pool/agent/event/batch/state；status为add/duplicate/conflict/skip/count_overlap。stats统计每类计划条目（包含state）；conflict保留当前，其关联新增项跳过。预览无任何业务写入/SSE。token绑定用户、目标账号、原文档hash、选项hash和目标revision，有效10分钟；进程内最多4096个，过期/被淘汰/服务重启后必须重新预览。多实例部署须共享预览存储或sticky routing，当前预览不跨实例；已经成功的请求仍可跨重启按持久化记录重试。修改选项或文件须新预览，hash无关对象字段排列但保留数组排列。
@@ -169,7 +169,7 @@ options可省略，默认为上述值。`state_strategy`只有`keep_current`/`us
 CSV由前端使用同一完整export文档生成，标准CSV转义并处理所有用户文本的公式注入，row_type区分event/baseline/pool_state；密探名称按同一个人卡池的固定UP身份采用当前绑定解释，无法匹配时回退原事件快照。CSV供阅读和迁移辅助，不保证往返恢复。
 
 
-## 卡池弹窗逐条保存（2026-10-01）
+## 卡池弹窗逐条保存
 
 `pool_records_save` 维护某个池的每次出货，同一agent_id允许重复，身份按event_id区分。entries仅包含改动或新增；存在ID更新原记录（保留排序和批次归属），新ID新增独立事件（按请求顺序追加），deleted_event_ids明确软删除指定有效节点。两组ID唯一且互不重叠，不能修改/删除其他池或已删除节点。未知span须显式null，已知span为正整数，未提交的历史不覆盖。新增/换密探沿用目录、游戏/稀有度、固定UP槽校验，停用池仍可改已有抽数和删除但不能新增。
 
@@ -182,7 +182,7 @@ remaining_pulls有值时按40抽口径替换当前进度0–39；null保留原�
 界面打开弹窗后分页读取本池events，并使用该页archive_revision提交。读取失败不可当空池覆盖；网络重试保留新event_id和request_id，409重读并核对草稿。再次保存相同已有event_id不会新增出货计数。
 
 
-## 目录隐藏与安全修正（2026-10-08）
+## 目录隐藏与安全修正
 
 `recruitment_catalog.hidden` 是独立布尔值，旧 Mongo 文档缺失时读为 false。hidden 比 enabled 优先；隐藏时原 enabled 保留，恢复必须明确选择正常显示或停用但显示。PUT 省略 hidden 保留已有值，POST 省略默认 false；显式 null、字符串或数字均为 422。批量导入仍只新增，不覆盖已有 ID；新池可带布尔 hidden。
 
@@ -212,13 +212,13 @@ preview 与 commit 均重新检查隐藏状态。隐藏池备份只允许目标�
 
 兼容历史：曾以占位槽录入的原始5星快照，即使该槽后来绑定到4星，备份仍按固定槽身份与原始稀有度恢复。新录入由图鉴派生稀有度；新4星快照须与图鉴一致，原历史不回写。
 
-## 导入来源账号可选（2026-10-14）
+## 导入来源账号可选
 
 招募 JSON 的 `source_account` 可省略或为 `null`。外部资料/AI 生成的文件无需提供或编造账号 ID；提供对象时，其 `account_id` 必须为符合 ID 格式的 JSON 字符串，数字、布尔值等类型不会自动转换。导出完整备份继续携带来源信息，旧文件兼容。
 
 导入目标始终是页面当前选择的游戏账号，后端按请求目标验证所有权、游戏、预览绑定及版本。来源已知且与当前账号不同时才提示跨账号；无来源时不提示。导入仍需先预览，切换账号会清空原文件及预览，必须重新选择文件。
 
-## 普通记录导入与备份恢复（2026-10-14）
+## 普通记录导入与备份恢复
 
 导入预览/提交继续使用原接口，根据 `document.schema` 自动识别。`yuanhub.recruitment.v1` 是完整备份，保留恢复状态、原身份和历史快照；新增 `yuanhub.recruitment.import.v1` 用于外部记录，仅追加，不替换当前基准、池进度或当前池。普通导入只允许 `state_strategy=keep_current`，计数重叠仍需确认后重新预览。
 
@@ -234,7 +234,7 @@ preview 与 commit 均重新检查隐藏状态。隐藏池备份只允许目标�
 
 普通导入预览统计只计记录/批次，items增加可选 `display_name`，显示解析后的池名、密探名和抽数；完整备份维持原统计语义。UI自动识别，普通文件隐藏恢复状态选项。下载入口按目的命名：获取导入规范（实时公开目录与示例）、下载完整备份（JSON）、导出表格（CSV）。规范文件不可直接导入，CSV仍仅用于阅读/分析；外部AI负责转换。
 
-## 个人卡池关联去重（2026-10-15）
+## 个人卡池关联去重
 
 公共卡池由管理员维护；个人 `pool_id` 是历史记录的稳定归属，不是公共目录身份。同一账号新增个人卡池时，一个有效 `catalog_pool_id` 只能关联一个个人池（旧池优先取 `mapped_snapshot.catalog_pool_id`）。`pool_create` 和完整备份的预览/提交均校验此约束：已有 `catalog:<目录ID>` 时，不能再通过 `pool_id=<目录ID>` 或其他自造 ID 新增同目录个人池；单个备份包含多个新个人 ID 指向同一目录也返回 422。`confirm_count_change=true` 和 `use_backup` 均不能绕过关联去重。不同目录 ID 的同名/复刻池仍独立保存。
 
@@ -242,8 +242,6 @@ preview 与 commit 均重新检查隐藏状态。隐藏池备份只允许目标�
 
 生产升级不需要数据库迁移、索引变更或前端同步更新，不会启动时扫描/修改历史。存量重复池继续可读、可导出、可维护，按原 ID 导入回同一账号仍可判重，但不能新增第三份；带重复个人身份的旧备份不能原样恢复到尚未保存这些身份的账号，需先人工核对整理。新增校验在事务写入之前执行；拒绝不会改变档案版本、抽数、事件、批次、成功请求账本或发送变更通知。并发写入继续使用账号 fence、档案 CAS 和事务，已成功请求的幂等重试仍优先返回持久化结果。
 
-本修复只阻止新增重复关联，不推断两份真实历史是否相同，也不自动清理旧数据。仅从备份删除池/事件再导入不会删除服务器存量。存量修复必须核对池身份、记录、删除标记、进度及批次总数；旧版本删除批次内出货明细不会扣减批次计数，不能据此断言抽数已经去重；本次逐条删除同步扣减及历史补扣规则见上文和专用流程。上线后先用测试账号检查“正常普通导入/真实备份恢复成功、重复别名备份预览报错且原抽数不变”，再单独处理经用户确认的历史重叠。
-
-
+系统只阻止新增重复关联。删除备份中的池或事件后重新导入不会删除服务端记录。合并存量前，先核对池身份、事件、删除标记、进度及批次总数。按账号只读预演并备份，写入和回滚均须校验档案版本。
 
 旧版本已删除但未扣减的批次记录不会在读取时自动修改。定向补扣工具及预演、版本校验和回滚步骤见 [历史删除抽数补扣](recruitment-deleted-counts-repair.md)。

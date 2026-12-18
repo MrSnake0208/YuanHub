@@ -1,12 +1,12 @@
 # YuanHub 单边零依赖 Go 优选快连接转发层（`api-fast-proxy`）
 
-`api-fast-proxy` 是一个纯 Go 1.22 标准库、零第三方依赖、单二进制部署的 L7 HTTPS 优选连接池代理，运行在入口 Nginx 所在节点的回环地址 `127.0.0.1:18786`。它通过 ECMP 源端口抽签筛选低延迟 TLS/HTTP/2 长连接，默认加速白名单内的 GET 和符合条件的 OPTIONS 预检，不缓存响应。不符合条件的读请求，以及因空池、饱和、断连或超时而未收到响应头的读请求，通过 `X-Accel-Redirect: @yuanhub_read_origin` 原子回退至既有回源链路。
+`api-fast-proxy` 是一个纯 Go 1.22 标准库、零第三方依赖、单二进制部署的 L7 HTTPS 优选连接池代理，运行在Nginx 所在节点的回环地址 `127.0.0.1:18786`。它通过 ECMP 源端口抽签筛选低延迟 TLS/HTTP/2 长连接，默认加速白名单内的 GET 和符合条件的 OPTIONS 预检，不缓存响应。不符合条件的读请求，以及因空池、饱和、断连或超时而未收到响应头的读请求，通过 `X-Accel-Redirect: @yuanhub_read_origin` 原子回退至既有回源链路。
 
 ## 核心机制
 
 1. **单次拨号与 HTTP/2 多路复用（`pool.go`）**
    - 每个 `slot` 独立持有一个 `*http.Transport`（`ForceAttemptHTTP2: true`、`MaxConnsPerHost: 1`、`MaxIdleConnsPerHost: 1`、`DisableCompression: true`）。
-   - 严格校验服务端证书（`ServerName: api-hub.maayuan.top`、`InsecureSkipVerify: false`、`NextProtos: ["h2", "http/1.1"]`），拨号地址由部署配置指定。
+   - 拨号地址由部署配置指定。按 `-origin-host` 校验服务端证书，保持 `InsecureSkipVerify: false`，协商 `h2` 或 `http/1.1`。
    - 自定义 `DialTLSContext` 通过 `atomic.Bool` 保证每个 `slot` 最多只拨号 1 次；断开或收到 HTTP/2 `GOAWAY` 后禁止底层静默重连到未筛选慢路径，直接返回 `errSlotClosed` 并排空移除。
    - **两档准入**：每个候选只拨号一次。第一次 `GET /version` 完成建连、TLS 握手和预热；第二次复用同一连接测响应头耗时（TTFB）。按 systemd 配置，≤ 105ms 直接进 `fast`。若耗时超过 105ms 但不超过 300ms，只有在 fast 为空、fallback 不足 2 条时才复测。第三次仍在同一连接上，耗时也不超过 300ms 才进 `fallback`，记录两次复测的较慢值。每步均要求 HTTP 200、连接存活且未重拨。
    - **探测预算**：全池一次只筛一条候选，探测结束后至少间隔 2s，60s 滑动窗口最多 10 条候选。额外的复测不新建连接。连续失败 10 次进入熔断；只要任一档有健康槽，就走正常冷却（systemd 首次 45s、再次 60s）。两档都空才把冷却缩短至最多 15s；请求不等待探测。
@@ -72,7 +72,7 @@ docker run --rm -v "$PWD:/src" -w /src \
 ## 部署步骤（与现有灰度体系兼容）
 
 1. **备份现状**：在目标机确认当前 API Nginx vhost 的 symlink、文件哈希、属主和权限，并制作 root 所有的只读备份。
-2. **配置源站并安装服务**：使用本次源码编译的二进制与配套的 service 文件；旧二进制不识别新的启动参数。先创建仅 root 可读的 `/etc/yuanhub-fast-proxy.env`，写入 `YUANHUB_ORIGIN_ADDR=<源站地址>:<端口>`（替换占位符）。手动启动时也可用 `-origin-addr` 覆盖；未配置时服务拒绝启动。
+2. **配置源站并安装服务**：使用版本匹配的二进制与服务单元。先创建仅 root 可读的 `/etc/yuanhub-fast-proxy.env`，写入 `YUANHUB_ORIGIN_ADDR=<源站地址>:<端口>`（替换占位符）。手动启动时也可用 `-origin-addr` 覆盖；未配置时服务拒绝启动。
    ```bash
    sudo install -d -m 0755 /opt/yuanhub-fast-proxy
    sudo install -m 0755 dist/api-fast-proxy /opt/yuanhub-fast-proxy/api-fast-proxy
@@ -119,7 +119,7 @@ docker run --rm -v "$PWD:/src" -w /src \
 
 独立的 `yuanhub-fast-proxy-status.service` 每 10 秒读取一次本机 `/health`。仅当连续观测到 `503` 且 `ready: 0` 满 30 秒时发布 `degraded`；恢复有可用连接满 60 秒才转回 `normal`。健康接口不可达、响应不匹配或读取失败时发布 `unknown`，不把采样故障当成空池。
 
-发布器原子写入 `/run/yuanhub-fast-proxy-status/status.json`，只包含 `status` 和 Unix 毫秒时间戳 `checkedAt`。它不触发新连接探测、不向上游请求，也不公开 `/health`。发布器与快池独立启停，不必重启快池或重跑代理的灰度部署。Nginx 与前端上线顺序见[站内服务慢提示部署](../../frontend/docs/deployment.md#站内服务慢提示)。
+发布器原子写入 `/run/yuanhub-fast-proxy-status/status.json`，只包含 `status` 和 Unix 毫秒时间戳 `checkedAt`。它不触发新连接探测、不向上游发起请求，也不公开 `/health`。发布器与快池独立启停，不必重启快池或重跑代理的灰度部署。Nginx 与前端上线顺序见[站内服务慢提示部署](../../frontend/docs/deployment.md#站内服务慢提示)。
 
 ## 主要命令行参数
 
@@ -127,7 +127,7 @@ docker run --rm -v "$PWD:/src" -w /src \
 | --- | --- | --- |
 | `-listen` | `127.0.0.1:18786` | 仅允许回环地址监听 |
 | `-origin-addr` | `$YUANHUB_ORIGIN_ADDR` | 固定直连源站 IP:端口 |
-| `-origin-host` | `api-hub.maayuan.top` | TLS SNI 与 HTTP `Host` |
+| `-origin-host` | 部署时核对 | 使用与证书匹配的主机名作为 TLS SNI 和 HTTP `Host`，例如 `api.example.com` |
 | `-pool-size` | `4` | 目标 fast 槽数；systemd 配置为 6 |
 | `-max-streams-per-conn` | `6` | HTTP/2 单连接最大并发流数（HTTP/1.1 恒为 1） |
 | `-probe-interval` | `2s` | 串行探测最小间隔 |

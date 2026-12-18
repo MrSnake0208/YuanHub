@@ -13,10 +13,8 @@ docs/            development/testing.md、跨端文档与迁移说明
 
 安卓构建和调试版升级见[安卓客户端说明](android/README.md)。开发者可通过[反馈与 MaaYuan 诊断 MCP](tools/yuanhub-feedback-mcp/README.md) 配置 AI 客户端，按个人权限查询工单、诊断事件和截图。
 
-1. 可直接在 main 开发；需要隔离时，在 Orca 添加本仓库根目录，选择经确认的集成基线，创建一个功能 Worktree 并启动 Codex。它会自动通过 Git 定位当前工作树和分支，并读取根及两端 AGENTS.md。
+1. 在仓库根目录开发。前后端共享 Git 工作树，可按需创建独立 Worktree。
 2. 安装前端依赖：`cd frontend && npm ci`（Node 22）；后端使用 `backend/gradlew` 和 JDK 21，不引入 JS Workspace 或额外构建框架。
 3. 在当前 Worktree 根运行 `./dev.sh --print-env` 查看私有地址；`./dev.sh frontend` 启动前端，`./dev.sh backend` 或 `./dev.sh` 复用本机 MongoDB/Redis，再启动服务；只有显式 `./dev.sh containers` 才准备私有容器。
 4. 独立构建：前端 `cd frontend && npm run build`；后端 `cd backend && ./gradlew assemble --console=plain`。验证入口与隔离要求见 [docs/development/testing.md](docs/development/testing.md)。前端为 JavaScript 项目，无 TypeScript typecheck 脚本，`test:static` 是源码编译检查。
-5. 日常所有者 `git push`，贡献者 PR 人工审核；Push 到 main 和 PR 按组件运行轻量 CI。发版 `./release.sh --prepare` 并发完成所选组件本地测试（前后端分组并行、组内顺序执行）、按差异选择的发布基础设施回归与 GitHub JAR 构建、GitHub 构建前端并将压缩包上传到前端节点，测试结果保存在本地 state/日志；`./release.sh --status` 查询，获明确授权后 `./release.sh --publish`。独立版本、远端设置切换及回滚见 [运维与工作树手册](docs/monorepo-operations.md)。
-
-
+5. 推送到 main 和提交 PR 时按组件运行 CI。外部贡献通过 PR 审核。构建、发布与回滚见[运维手册](docs/monorepo-operations.md)。

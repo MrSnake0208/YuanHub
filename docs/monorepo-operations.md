@@ -4,8 +4,6 @@
 
 所有者可在 main 直接开发，无需 PR；需要隔离时可选 Worktree。在 Orca 添加正式 clone 的 Git 根目录，基础分支选择 main；根 AGENTS.md 要求自动核对 Git 根、当前分支、状态，再同时读取两端规则。frontend/backend 是普通目录，不创建第二套仓库或跨树符号链接。
 
-同 URL 的旧前端项目可能已在 Orca 登记。切换时先检查现有项目与工作树映射，再选择新 clone 路径；不要直接覆盖登记或移动有会话的旧目录。Git/CLI 验证不代表 Windows Orca/SSH 或新 Codex UI 已验收。
-
 纯 Git 示例：在主 clone 运行 `git worktree add -b feature/example ../yuanhub-example main`。新树自动具有 frontend/、backend/ 和 AGENTS.md。依赖和环境在新树分别准备，不复制其它任务的 .dev。
 
 ## 本地服务与数据
@@ -52,13 +50,13 @@
 
 前端候选文件用单行 dotenv 格式提供 `YUANHUB_FRONTEND_URL`、`YUANHUB_FRONTEND_API_BASE`、`YUANHUB_SITE_CONFIG`，字段见[站点配置](../frontend/docs/standards/feature-flags.md#website-identity-and-filings)。预览仅读取这些字段进行核对和展示，不执行候选文件。修改站点配置后只需重新启动预览。普通开发、局域网预览和生产构建均不加载此清单。不要将草稿放在 `frontend/public`。
 
-## 生产 MongoDB 异机备份
+## MongoDB 异机备份
 
+[备份脚本](../backend/deploy/backup-mongodb-cos.py) 默认分别导出业务库与共享账号库，使用 OpenSSL 3 的 CMS AES-256-GCM 加密，再打包上传到私有对象存储。在线逻辑备份不能保证跨集合的同一时点快照。另行保管恢复服务所需的配置及 `YUANHUB_OPENAPI_STORAGE_KEY`。
 
+为备份任务创建权限为 `0700` 的独立目录，放置脚本、`backup-recipient.pem` 公钥证书和含 `bucket`、`region` 的 `target.json`。在该目录用 `python3 -m venv venv` 创建虚拟环境，安装 `cos-python-sdk-v5==1.9.46`。在交互终端运行 `venv/bin/python backup-mongodb-cos.py --set-upload-key`，输入只具备目标前缀 `cos:PutObject` 权限的专用凭据。
 
-
-
-
+获授权后运行 `venv/bin/python backup-mongodb-cos.py`，用 `last-success.json` 核对上传时间、对象路径及大小。按恢复目标设置调度、回执告警和过期策略。生命周期规则仅作用于备份前缀，启用版本控制时单独配置历史版本清理。
 
 ### 独立站备份与隔离演练
 
@@ -68,7 +66,7 @@
 {"bucket":"example-backup-1234567890","region":"ap-shanghai","enabled":false,"databases":["HubBackend"]}
 ```
 
-
+1. 使用 `--drill-stdin < synthetic.archive.gz` 演练，输入为独立测试实例生成的压缩归档，最大 16 MiB。即使 `enabled` 为 false，也会上传加密样本并写入 `last-drill.json`，不会连接业务库或更新正式回执。
 2. 正式启用前复核独立账号所在库、媒体和单独保管的必要配置。只在此目录准备权限 0600 的 MongoDB Database Tools 配置 `mongo.yml`。连接、账号和密码不放入命令行或版本库。确认 PATH 中可找到 `mongodump`。库名须显式列出，不可重复或包含系统库及共享的 `MaaBackend`。
 3. 经授权再设置 `enabled: true`，使用 `--run` 执行首次备份。仅成功取得上传回执后更新 `last-success.json`。还原验证通过后再单独启用定时任务，并监控回执新鲜度。脚本入库本身不安装任务。
 4. 恢复时使用独立读取身份下载 `.tar`，对照对应回执的 `sha256`（旧回执可能没有此字段）。检查包内成员，逐个取出 `.archive.gz.cms`，用 `openssl cms -decrypt -binary -inform DER -inkey backup-private.pem -in "$CMS_FILE" -out recovered.archive.gz` 完整解密并核验退出码。先确认 `RESTORE_URI` 指向隔离空实例，再用 `mongorestore --uri "$RESTORE_URI" --gzip --archive=recovered.archive.gz --stopOnError` 导入。核对文档和索引。加密私钥和恢复口令独立于生产机保管。
@@ -81,7 +79,7 @@ YuanHub 停写并排空事务后，使用根目录 `migration.sh` 分阶段交�
 
 ## Orca 自动预览（Mac 执行、Windows 访问）
 
-根目录 `orca.yaml` 为新工作树添加「开发预览」终端，自动运行 `./dev.sh preview`；第一个终端留给 Agent。Orca 项目设置需允许运行共享 YAML 命令（本项目目前为 run-by-default，且无本地 setup 覆盖）。配置必须进入新工作树所基于的版本才会自动生效；不会同步已有工作树，也不自动提交、合并或修改主工作区。现有工作树可由 Agent 创建一次预览终端，无需 Windows 手动 SSH 转发。
+允许执行共享 YAML 命令时，根目录 `orca.yaml` 在新工作树的「开发预览」终端运行 `./dev.sh preview`。现有工作树可以在独立终端中手动启动预览。
 
 预览会在缺少 node_modules 时安装本树前端依赖，通过 `dev.sh` 启动前后端。前端监听 `0.0.0.0`，后端和数据库仍只监听 loopback；Windows 可直接打开 `http://<本机 Tailscale IPv4>:<本树前端端口>/inventory`，API 由 Vite 同源代理至本树后端。启动器不执行 Tailscale 命令，也不修改 Serve/Funnel 配置。监听所有网卡也允许同一局域网访问该预览，使用共享开发数据时，预览中的保存和删除会影响这些数据。
 
@@ -91,7 +89,7 @@ YuanHub 停写并排空事务后，使用根目录 `migration.sh` 分阶段交�
 
 ## 日常开发与外部贡献
 
-所有者完成根 `AGENTS.md` 要求的最小自检后，可以直接 commit/push main，不强制 PR。Agent 仍须分别获得 commit、push 的明确授权。其他贡献者通过分支/PR，由所有者人工审核；不设置日常 required checks。Worktree 是可选的开发隔离方式，不是强制 PR 流程。
+所有者完成根 `AGENTS.md` 要求的最小自检后，可以直接 commit/push main，不强制 PR。Agent 仍须分别获得 commit、push 的明确授权。其他贡献者通过分支/PR，由所有者人工审核。Worktree 是可选的开发隔离方式，不是强制 PR 流程。
 
 main 推送由 `backend-push.yml` 直接触发后端单测，`ci.yml` 负责前端推送、PR 与手动检查。后端复用 `backend-ci.yml`，部分单文件规则改动按包运行单测，前端运行 `npm ci`、`npm run test:static` 和 `npm run build`，仅改前端测试目录时免构建。格式检查在手动后端诊断时执行。CI 不部署，详细选择规则见[测试说明](development/testing.md)。
 
@@ -115,7 +113,7 @@ main 推送由 `backend-push.yml` 直接触发后端单测，`ci.yml` 负责前�
 ./release.sh --status
 ```
 
-prepare 并行读取当前生产前端 deploy-meta.json、后端 /version 的实际版本与完整 SHA，比较各自已部署提交至当前 main 的差异，选择需要发布的组件。默认在各组件实际已部署版本上递增 patch；不修改 VERSION、不创建正式标签。前端公告归档会单独提交并推送。计划和候选保存于本树忽略的 `.dev/release/candidate.json`，包含完整 SHA、两端版本、线上基线、变更文件、request/run ID、本地测试结果及前端预构建 run。后续 main 的 Push 不改变这个候选。前端使用 `push` 时，GitHub runner 使用 Node 22 从冻结 SHA 构建并压缩 dist，经 SSH 一次发送到前端节点。目标服务器校验 SHA-256、内置版本和提交，再将解压目录原子移入 releases；传输中断可重试。prepare 保持 current 指向线上旧版本。`--status` 显示本地测试结果、release-check 与前端预构建状态及 Actions 链接，只有完整成功且证据有效才报告可继续发布。
+prepare 并行读取当前生产前端 deploy-meta.json、后端 /version 的实际版本与完整 SHA，比较各自已部署提交至当前 main 的差异，选择需要发布的组件。默认在各组件实际已部署版本上递增 patch；不修改 VERSION、不创建正式标签。前端公告归档会单独提交并推送。计划和候选保存于本树忽略的 `.dev/release/candidate.json`，包含完整 SHA、两端版本、线上基线、变更文件、request/run ID、本地测试结果及前端预构建 run。后续 main 的 Push 不改变这个候选。前端使用 `push` 时，GitHub runner 使用 Node 22 从冻结 SHA 构建并压缩 dist，经 SSH 发送到目标主机。目标服务器校验 SHA-256、内置版本和提交，再将解压目录原子移入 releases；传输中断可重试。prepare 保持 current 指向线上旧版本。`--status` 显示本地测试结果、release-check 与前端预构建状态及 Actions 链接，只有完整成功且证据有效才报告可继续发布。
 
 历史重写后，prepare 和 release-check 仅在本库缺少线上报告的 SHA 时，使用 `scripts/release-baseline-map.json` 中的对应提交做 Git 比较；候选凭据和发布复查仍使用线上报告的真实 SHA。前后端都发布新版本且线上均报告新历史中的 SHA 后，可移除映射及对应换算逻辑。
 
@@ -145,7 +143,7 @@ prepare 并发运行本地检查、GitHub release-check 和前端预构建。仅
 
 前端发版说明写在根 `CHANGELOG.md` 的 `[Unreleased]`：prepare 先检查 tag，再归档；确认归档提交到达 `origin/main` 后冻结候选。待发布区和目标版本区块都没有条目时，需要先补日志，或在 prepare 时用 `--no-changelog` 跳过归档与整条公告链路。格式、恢复步骤与所需 Secrets 见 [发布公告与更新日志](release-notes.md)。
 
-部署通过后，GitHub Actions 将公告卡片上传到 Release；外部的 AstrBot 插件拉取正式版卡片发 QQ 群，通常在上传后 5 分钟内送达。
+部署成功后，GitHub Actions 将公告卡片上传到 Release，分发流程见[发布公告与更新日志](release-notes.md)。
 
 用户要求发版后，Agent 运行 `./release.sh --prepare` 并等待本地测试、GitHub 构建、传输及所需预装全部完成；通过后汇报候选 SHA、组件版本和变更内容，只询问一次是否部署到生产，取得用户明确确认后执行：
 
@@ -156,7 +154,7 @@ prepare 并发运行本地检查、GitHub release-check 和前端预构建。仅
 
 publish 首先要求本地测试记录 SHA 匹配、覆盖所选组件且各命令全部通过，选中前端时还须预构建成功；缺失或不符必须重新 prepare。随后重新核对 main、冻结 SHA、成功 run/attempt、版本、产物、证据有效期、API 配置、线上基线与部署开关；交互输入 `publish` 才创建/推送不可变 `frontend/vX.Y.Z` / `backend/vX.Y.Z` 标签并手动 dispatch。`--yes` 代表调用者明确授予正式发布授权，不是 prepare 的默认选项。发布工作流还要求所有者、main、准确提交及 `deploy TAG@SHA` 确认值；Tag Push 自身不部署。
 
-
+两端同发时等待后端蓝绿、readiness、公开 /version 健康检查完成，并核对实际后端版本/SHA 后，再激活前端；手动绕过 CLI 运行前端工作流也检查所选后端是否就绪。失败立即停止，显示具体 Actions 链接；不继续前端，不移动标签。相同版本/SHA 已在线则安全跳过；未完成的步骤可重试，线上基线变化则要求重新准备候选。部署前须取得明确授权。
 
 同一次 `--publish` 只复用已校验的候选清单内容。每个组件发布前重新核对生产基线、远端运行状态、有效期、attempt 和产物标识。凭据或 JAR 被替换时停止。清单不跨进程复用。标签检查可以并行，写入和部署仍按后端、前端的顺序执行。
 
@@ -185,9 +183,7 @@ publish 首先要求本地测试记录 SHA 匹配、覆盖所选组件且各命�
 
 ## 远端切换边界
 
-
-
-
+变更前按[发布设置](release-settings/README.md)核对目标仓库、分支与标签规则、环境策略和工作流引用。先验证替代保护生效，再调整重叠规则。配置变更、标签创建、发布和回滚分别授权。核验失败时停止操作并保留原保护。
 
 ## 独立回滚
 
@@ -195,7 +191,7 @@ publish 首先要求本地测试记录 SHA 匹配、覆盖所选组件且各命�
 
 后端使用保留的旧 JAR 与精确 SHA/metadata，启动非活动 slot，通过 readiness、公共 /version 和 HubBackend 链路后再切流；失败恢复旧 slot。自动发布需要对应集中检查 artifact（当前保留 7 天）；过期时先在 GitHub Runner 重建并验证，不能在生产服务器补编译。旧多仓版本继续从保留产物恢复，不重打旧标签、不回滚数据库。
 
-本地 fixture 验证不能替代生产演练。迁移历史、PR37 处理及正式 clone 顺序见 [迁移说明](migration/README.md) 与 [切换清单](migration/cutover.md)。
+生产回滚前须在隔离环境演练恢复路径，并核对目标版本能否读取现有数据。
 
 
 ### 认证和连接码版本的上线准备

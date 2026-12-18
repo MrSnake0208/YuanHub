@@ -15,6 +15,4 @@
 
 后续单独变更功能配置用 `phase=config`，核实活动 JAR 后复用现有产物，跳过传包和历史版本清理。
 
-原生产拓扑、变量表和历史多仓发布步骤完整保留在 [原部署资料](archive/deployment-polyrepo.md)，其中旧仓名、v* 触发与 .source 路径仅用于历史恢复，不是新版本入口。
-
-
+在仓库根运行 `./release.sh --prepare --backend VERSION`，再用 `./release.sh --status` 核对候选。发布须另行授权，使用 `./release.sh --publish`。推送到 main 和 PR 按组件触发检查，部署由发布流程显式启动。权限与配置见[发布设置](../../docs/release-settings/README.md)。

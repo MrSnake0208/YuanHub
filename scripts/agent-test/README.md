@@ -1,6 +1,6 @@
 # Agent 本地真实登录
 
-入口：在 **项目根目录 根目录**运行 `python3 scripts/agent-test/agent.py`。
+在仓库根目录运行 `python3 scripts/agent-test/agent.py`。
 这是共享本机服务上的独立合成数据环境；不接入普通开发数据库、远端副本或正式服务。浏览器操作仍须当前任务明确授权。
 
 ## 首次使用
@@ -50,7 +50,7 @@ python3 scripts/agent-test/agent.py cli admin goto http://127.0.0.1:5173/calenda
 python3 scripts/agent-test/agent.py check admin
 ```
 
-浏览器由官方 Playwright CLI 命名会话管理，使用 `open --profile`、`state-load`、`state-save`；实际版本与参数已通过本机 help 核对。
+浏览器由官方 Playwright CLI 命名会话管理，使用 `open --profile`、`state-load`、`state-save`。
 `login` 在真实 Vite 页面调用现有 `auth.refresh()` / `auth.login()`，由应用持久化 `yh_auth`，随后通过真实账号/权限 API 验活，保存官方 storage state 并加载到命名浏览器。
 不会构造 JWT、注入 isAdmin 或拦截 API。仅打开自己的普通 Chrome 标签页不会自动登录；必须使用此入口管理的 profile/session。
 官方说明：[认证状态](https://playwright.dev/docs/auth)、[命名会话与持久 profile](https://github.com/microsoft/playwright-cli)。
@@ -67,7 +67,7 @@ CLI 包装入口允许 snapshot/screenshot/click/fill/press/resize/reload/goto/c
 | `agent-admin-default@example.test` | 同样双游戏账号和账房；每游戏一个专属合成签到活动与订阅 | 仅 `ACTIVITY_CALENDAR_EDITOR`；可进入 `/calendar/admin`；不是 SUPER_ADMIN，不能管理招募授权 |
 
 当前日历及订阅接口都要求管理能力，不能靠给普通账号隐藏授权来演示。招募仍为真实 LIMITED 规则，两个身份默认都无 grant，档案接口应拒绝。不自动发布招募卡池、反馈、共用目录或生产配置。
-库存、密探、招募档案保持空白，可用真实页面检查空态；此次最小 fixture 选择双账号、账房、日历/订阅，没有复制生产目录或伪造密探对象。
+夹具提供两组账号及账房、日历和订阅数据。库存、密探和招募档案保持空白，可用于检查空状态。
 `init` 使用正式业务 API/Service，只补缺失项目；fixture ID 清单保留改名后的对象，不覆盖已有数量、进度或日期。已有订阅被手工取消时不强制订回；活动日期过期也不自动延长。
 
 多个 Agent 使用独立浏览器会话：
@@ -77,7 +77,7 @@ python3 scripts/agent-test/agent.py login user --session alice
 python3 scripts/agent-test/agent.py cli user --session alice snapshot
 ```
 
-同身份多浏览器仍共享业务数据；需要独立用户/库时，以 `--namespace alice` 为每个命令指定另一组随机数据库、Redis 键前缀、凭据与用户（标识限 1–10 位小写字母/数字/`-`）。当前服务器端口固定为 8080/5173，多个 namespace 的服务不能同时运行；它们可分别保留测试数据，再由用户安排切换服务。**同 namespace 的 init/reset/setup 串行执行**，没有引入并发调度平台。
+同身份多浏览器仍共享业务数据；需要独立用户/库时，以 `--namespace alice` 为每个命令指定另一组随机数据库、Redis 键前缀、凭据与用户（标识限 1–10 位小写字母/数字/`-`）。当前服务器端口固定为 8080/5173，多个 namespace 的服务不能同时运行；它们可分别保留测试数据，再由用户安排切换服务。**同 namespace 的 init/reset/setup 串行执行**。
 
 ## 重置、轮换与清理
 

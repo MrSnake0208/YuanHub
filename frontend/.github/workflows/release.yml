@@ -1,14 +1,8 @@
 name: Release
 run-name: ${{ inputs.phase == 'prepare' && format('Prepare {0} @ {1} [{2}]', inputs.tag, inputs.commit, inputs.request) || format('Release {0}', inputs.tag || github.ref_name) }}
 
-# 生产发布：由 v* tag 或指定已有 tag 的 dispatch 触发；prepare dispatch 仅预构建。
-# 发布前强制校验 VERSION 与 tag 完全一致，不一致立即停止。
-#
-# 普通 CI 继续使用 GitHub-hosted runner；Release 通过 SSH 驱动前端节点：
-#   服务器缓存源码 → checkout 精确 tag/commit → npm ci/build → 原子切换 current。
-# 不再从 GitHub Runner SCP 整套 dist，避免大体积静态资源反复跨网传输。
-#
-
+# 独立仓库工作流仅供兼容参考。当前发布入口见根目录工作流。
+# 部署凭据由环境提供：
 #   secrets.YUANHUB_PROMO_VPS_SSH_KEY / _HOST / _USER / _PORT
 # 本应用专属 Variables：
 #   YUANHUB_FRONTEND_DEPLOY_DIR / YUANHUB_FRONTEND_URL /
@@ -54,7 +48,7 @@ jobs:
     name: Build and deploy to production
     runs-on: ubuntu-latest
     timeout-minutes: 45
-
+    # 按目标环境的部署策略执行。
     environment: production
 
     env:

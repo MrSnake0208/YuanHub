@@ -1,10 +1,10 @@
 # YuanHub Page Header System
 
-本文依据 2026-10-05 的真实代码审计制定，覆盖 `src/pages` 下的路由页面文件、4 个嵌入视图与 `src/router/routes.js` 的路由记录；首页另有 `/today` alias。
+适用于 `src/pages` 中的路由页面与嵌入视图。路由定义见 `src/router/routes.js`。
 
 视觉服从 [设计规范](./design-system.md)，跨设备规则服从 [响应式规范](./responsive-development.md)，现有工具工作区继续遵守 [工具页身份与工作区](../tools-compact-header.md)。本文规定页面抬头的职责和层级，不改变 API、权限、数据模型、计算或持久化。
 
-> **设计自由度说明：** 本文记录已有页头改造与当时的推荐 Pattern，并非对未来页面的统一视觉模板。明确的页面设计稿或提示词可决定是否使用 Hero、标题字体/大小、页头排布、留白与装饰；仅保留页面身份清楚、操作可达、状态准确和业务边界等功能约束。不为视觉一致性批量重构已验收页面。
+明确的页面设计稿可决定 Hero、标题字体、页头排布、留白与装饰。页面身份应清楚，操作可达，状态准确，业务边界保持一致。
 
 ## 1. 为什么需要这个系统
 
@@ -48,7 +48,7 @@ Marketing、Onboarding、Landing 常用大型 Hero，普通工具、数据、列
 
 Context 回答“当前在哪里/看谁的数据”：账号、游戏版本、币种、关卡、对象编号、公开/草稿、只读、数据新鲜度等。使用已有真实数据，不从页面可访问性推断未提供的发布状态，也不把旧版转换状态当作目标平台兼容性。
 
-轻量文字、分隔符、少量必要状态即可，不把每项信息包成卡片/胶囊。长账号可截断但保留 title/aria-label 和管理入口；游戏账号 Context 通过共享 `AccountSwitcher` 原地选择，轻量 CRUD 原地进入共享 Manager Dialog，完整账号与应用设置仍属于个人中心（见 [工具页切换规则](../tools-compact-header.md#游戏账号切换2026-10-05)）；对象标题允许换行。读取失败、同步失败、冲突及归属警告保持可见，不能作为低频 Context 隐藏。
+轻量文字、分隔符、少量必要状态即可，不把每项信息包成卡片/胶囊。长账号可截断但保留 title/aria-label 和管理入口；游戏账号 Context 通过共享 `AccountSwitcher` 原地选择，轻量 CRUD 原地进入共享 Manager Dialog，完整账号与应用设置仍属于个人中心（见 [工具页切换规则](../tools-compact-header.md)）；对象标题允许换行。读取失败、同步失败、冲突及归属警告保持可见，不能作为低频 Context 隐藏。
 
 ### Utilities
 
@@ -88,92 +88,16 @@ Context 回答“当前在哪里/看谁的数据”：账号、游戏版本、�
 
 按响应式规范选择受影响视口，由用户手动验收。样板建议检查上述三档；页面结构变化再补 320/430/1024 及必要横屏，不作为 Agent 本地交付门禁。检查身份、Context、Action/View、按钮墙、圆角框墙、内容位置、768 换行与品牌语言。合成预览必须标明，不能冒充真实登录端到端验证。
 
-## 7. Hero 与旧 `.hero` 迁移
+## 7. Hero 的适用范围
 
 - Promo、Beta、安装、Demo 可保留大型 Hero。今日一览保留实际引导职责，成熟账号密度可独立评估。认证页保留紧凑 Auth Header。
 - 普通工具、列表、管理、对象详情和编辑页面默认优先考虑紧凑内容，但明确的页面设计方案可以使用 Hero；旧页是否调整按具体任务与验收结果决定。
-- 按渲染结构与覆盖样式判断，不能只看 `.hero` 名称。招募档案/管理已去大背景；反馈中心已通过 `.feedback-center` 压缩，局部调整即可。
-- 不先全局修改 `.hero`：安装页及未迁移页面仍依赖它。逐页换结构与页面样式，保护数据、权限、加载/错误/空态、返回目标与对象 Action；最后再清理确定无用的旧选择器。
-- Marketing 与 Special 不参与本轮四页样板迁移；不给“全站统一”批量改写许可。
+- 调整单页布局时核对共享样式的其他使用方，保留加载、错误、空状态、返回目标和对象操作。
 
 ## 8. Primitive 与 Pattern component 的边界
 
 - Primitive 分享标题、说明、Context、操作语言和间距，不能承担页面业务。可使用 CSS 类，不强制创建 Vue 包装组件。
-- 本轮 `src/styles/page-header.css` 提供 `.page-header`、标题/说明/Context、返回/操作等小型 CSS primitives；Admin/Discovery/Detail 各自组织 DOM。
+- `src/styles/page-header.css` 提供 `.page-header`、标题/说明/Context、返回/操作等小型 CSS primitives；Admin/Discovery/Detail 各自组织 DOM。
 - `CompactToolHeader` 保留名称、`title`、可选 `description`、`account/actions` 等插槽；入战面板计算器仍使用 `help`，不恢复 `primary`。
 - Pattern component 只有在重复的真实结构稳定后才提取；Detail 的长对象标题与状态、Admin 的返回上下文、Workspace 的账号布局不是一个布尔开关的差异。
 - **禁止制造一个几十个 props 的超级 PageHeader。** 不加入 pattern 切换、权限判断、API 读取、Tabs/Search/Filter 状态、账号业务和对象操作集合；不为未来迁移预先搭组件体系。
-
-## 9. 本轮样板与边界
-
-密探名册保留原 Workspace，只补齐主要内容跳转目标；管理工作台采用轻返回/任务身份/授权 Context；反馈浏览采用标题/简述/提交入口和正文列表摘要，空态仅保留正文入口。
-
-未改变路由、功能开关、API、权限、数据模型、业务计算或持久化。真实路由仍执行其原访问条件。视觉检查可在已有 Vite 服务上挂载真实 SFC 的隔离合成预览，阻止后端业务写入。
-
-## 附录 A：真实页面迁移表
-
-以下“审计基线”为最初实施前状态，保留用于追溯；最右列为 2026-10-05 最终代码与 verification 核对后的状态。优先级仍表示原迁移顺序。W/D/A/E/M/S 对应上述六类，分类合计 W 7 / D 7 / A 13 / E 5 / M 7 / S 3 = 42 个路由页面文件。
-
-| 页面 / 路由 | 源文件（src/pages/） | 审计基线页头 | 推荐 Pattern | 保留 / 迁移 / 例外 | 优先级 | 主要问题 | 迁移风险 | 最终迁移状态 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 密探名册 /operator | operator/index.vue | CompactToolHeader + compact 账号 | W | 保留，本轮样板 | 保留 | 已合理，不重做账号/搜索/录入 | 高：账号、录入、交换、焦点 | 明确保留：Workspace 样板，账号 / Utility / View 已合理 |
-| 库存 /inventory | inventory/index.vue | CompactToolHeader + 新鲜度 | W | 保留 | 保留 | 盘点已在正文，不迁移 | 高：盘点基准/有效零库存 | 明确保留：CompactToolHeader 与正文盘点工作区 |
-| 星石 /star | star/index.vue | CompactToolHeader + 同步 metadata | W | 保留 | 保留 | OCR/错误保持可见 | 高：嵌入/OCR/同步/恢复 | 明确保留：CompactToolHeader 与同步 / OCR 状态 |
-| 账房 /cart | tools/cart.vue | CompactToolHeader + 版本/币种 | W | 保留 | 保留 | 无账号也是合理 Context | 高：版本清单/方案/抽屉 | 明确保留：CompactToolHeader 与版本 / 币种 Context |
-| 招募档案 /recruitment | recruitment/index.vue | .hero 已透明化，无大水印 | W | 局部迁移 | P1 | 标题偏大，账号独立较远 | 高：revision/恢复/游戏不一致 | 局部对齐完成：身份 / 层级 / 密度 / 响应式，业务保持 |
-| 日历 /calendar | calendar/index.vue | .calendar-header + 今天/View | W | 局部对齐，专用例外 | P2 | 字号可达52px，结构合理 | 高：URL/订阅/日期定位 | 局部对齐完成：身份 / 层级 / 密度 / 响应式，业务保持 |
-| 账号 /user/profile | user/profile.vue | 缩小 .hero，连接水印 | W | 局部迁移 | P2 | 展示背景/留白偏重 | 高：账号/连接码/锚点 | 局部对齐完成：身份 / 层级 / 密度 / 响应式，业务保持 |
-| 我的反馈 /feedback | feedback/index.vue | .feedback-center 紧凑覆盖 | D | 局部迁移 | P2 | h1“反馈中心”任务不明确 | 高：弹窗/附件/工单 | 局部对齐完成：身份 / 层级 / 密度 / 响应式，业务保持 |
-| 旧共建 /co-creation | — | 大 .feedback-hero | D | 迁移 | P1 | 桌面274px介绍区抢内容 | 中：目标/管理入口/旧链接 | 页面已删除，旧链接跳转 `/changelog` |
-| 日志 /changelog | changelog/index.vue | 缩小 .hero + 版本胶囊 | D | 局部迁移 | P2 | 说明/副题/水印偏重 | 中：锚点/增量加载 | 局部对齐完成：身份 / 层级 / 密度 / 响应式，业务保持 |
-| 通知 /notifications | notifications/index.vue | 缩小 .hero + 全部已读 | D | 局部迁移 | P2 | 操作容器与水印偏重 | 中高：已读/失败/跳转 | 局部对齐完成：身份 / 层级 / 密度 / 响应式，业务保持 |
-| 我的建议 /calendar/suggestions | calendar/suggestions.vue | .calendar-header + 返回/入口 | D | 保留 | 保留 | 已紧凑；详情同路由切换 | 中：query/分页/焦点 | 保留专用流程；实测 52px 标题已局部对齐，返回与 768 同步收敛 |
-| 管理工作台 /manage | admin/index.vue | 大 .hero | A | 迁移，本轮样板 | P1 | 宣传级标题/水印 | 中：权限/工具分组 | 已完成：既有样板 / 前批 verification 已核对，本 Goal 未重做 |
-| 反馈工作台 /feedback/manage | feedback/manage.vue | 紧凑 .feedback-center | A | 局部迁移 | P0 | h1 未说明管理任务 | 高：接单/分派/合并/公开 | 已完成：既有样板 / 前批 verification 已核对，本 Goal 未重做 |
-| 反馈权限 /feedback/admin | feedback/admin.vue | 紧凑 .feedback-center | A | 局部迁移 | P0 | 权限任务藏在导航 | 高：授权/板块/通知 | 已完成：既有样板 / 前批 verification 已核对，本 Goal 未重做 |
-| 旧开发目标管理 /co-creation/admin | — | 大 .feedback-hero + 返回 | A | 迁移 | P1 | 管理表单前的展示区偏重 | 高：验收/关联/立即公开 | 页面已删除，旧链接跳转 `/manage` |
-| 内测管理 /admin/beta | admin/beta.vue | 大 .hero | A | 迁移 | P1 | 运营配置不需大标题 | 高：扩容/开放/审计/重置 | 已完成：既有样板 / 前批 verification 已核对，本 Goal 未重做 |
-| 角色 /admin/roles | admin/roles.vue | 大 .hero + 统计 | A | 迁移 | P1 | KPI抢占绑定列表 | 高：完整替换/超级管理员 | 已完成：既有样板 / 前批 verification 已核对，本 Goal 未重做 |
-| 审计 /admin/audit | admin/audit.vue | 大 .hero + 分页统计 | A | 迁移 | P1 | 页码重复，内容延后 | 低中：分页/重试 | 已完成：既有样板 / 前批 verification 已核对，本 Goal 未重做 |
-| 密探管理 /operator/admin | operator/admin.vue | 大 .hero + 统计 | A | 迁移 | P1 | 长说明/统计延后目录 | 高：公共目录/导入/编辑 | 已完成：既有样板 / 前批 verification 已核对，本 Goal 未重做 |
-| 关卡管理 /level/admin | level/admin.vue | 大 .hero + 统计 | A | 迁移 | P1 | 筛选/版本被放大为KPI | 高：revision/归档/导入 | 已完成：既有样板 / 前批 verification 已核对，本 Goal 未重做 |
-| 卡池管理 /recruitment/admin | recruitment/admin.vue | .hero 已奶油化/缩小 | A | 局部对齐 | P2 | 返回/crumb层次可压缩 | 高：UP/历史映射/dirty | 局部对齐完成：身份 / 层级 / 密度 / 响应式，业务保持 |
-| 招募访问 /admin/recruitment-access | admin/recruitmentAccess.vue | .hero 奶油底/无水印 | A | 局部对齐 | P2 | 标题32–56px偏大 | 高：开放/授权/撤销 | 局部对齐完成：身份 / 层级 / 密度 / 响应式，业务保持 |
-| 日历管理 /calendar/admin | calendar/admin.vue | .calendar-header + AdminBackLink | A | 局部对齐 | P2 | 结构合理，字号偏大 | 高：来源只读/审核/冲突 | 局部对齐完成：身份 / 层级 / 密度 / 响应式，业务保持 |
-| 日志管理 /admin/changelog | changelog/admin.vue | 大 .hero + 编辑双栏 | A | 迁移 | P1 | 挤占编辑/审核工作区 | 高：富文本/修订/发布 | 已完成：既有样板 / 前批 verification 已核对，本 Goal 未重做 |
-| 快捷录入 /operator/quick | operator/quick.vue | 大 .hero + 统计，账号另层 | E | 迁移 | P0 | 账号/步骤/保存分散 | 高：逐页保存/归属/模式 | 已完成：既有样板 / 前批 verification 已核对，本 Goal 未重做 |
-| BOX /operator/share/:token? | operator/share.vue | 大 .hero + 成功态统计 | E | 迁移，双状态例外 | P1 | 查看入口不需宣传大标题 | 中：token/失效/只读 | 已迁移：紧凑身份 / Context，旧 Hero 退出 |
-| 补充建议 /calendar/suggestions/new | calendar/suggestion-new.vue | .calendar-header + 返回 | E | 保留，新建任务例外 | 保留 | 没有对象无需硬加标题 | 高：重复提交/结果不确定 | 保留专用流程；实测 52px 标题已局部对齐，返回与 768 同步收敛 |
-| Promo /promo | promo/index.vue | .promo-hero 产品介绍 | M | 保留Hero | 保留 | 介绍职责真实，非工具 | 低：导航 | 保留 Hero：产品介绍与公开数据边界 |
-| Beta /beta | beta/index.vue | .beta-hero-grid + 资格状态 | M | 保留Hero | 保留 | 状态/继续优先于装饰 | 高：报名/候补/redirect | 保留 Hero：体验资格 / 候补 / 继续入口 |
-| 安装 /install | install/index.vue | .hero.install-hero | M | 保留Hero | 保留 | 允许安装引导 | 中：PWA/平台/浏览器能力 | 保留 Hero：安装引导与浏览器能力提示 |
-| Demo /demo | demo/index.vue | .demo-hero + 示例身份 | M | 保留Hero | 保留 | 不能误作真实工作区 | 中：演示View/重置 | 保留 Hero：示例身份与产品演示 |
-| 登录 /login | user/login.vue | AuthLayout | M | 保留紧凑Auth例外 | 保留 | 无需大Hero | 高：认证/redirect | 保留紧凑 AuthLayout：登录 / redirect |
-| 注册 /register | user/register.vue | AuthLayout | M | 保留紧凑Auth例外 | 保留 | 无需大Hero | 高：验证码/校验 | 保留紧凑 AuthLayout：注册 / 校验 |
-| 找回 /forgot | user/forgot.vue | AuthLayout | M | 保留紧凑Auth例外 | 保留 | 无需大Hero | 高：恢复流程 | 保留紧凑 AuthLayout：恢复流程 |
-| 今日一览 /、/today | today/index.vue | .today-hero + 状态CTA | S | Dashboard例外 | 保留 | 成熟账号密度可独立评估 | 高：准备状态/数据/CTA | 保留 Dashboard：准备状态与下一步任务 |
-| 无权限 /forbidden | user/forbidden.vue | .forbidden-panel | S | 状态页例外 | 保留 | 不套普通工具页头 | 高：权限复查/安全返回 | 保留 Special：权限复查 / 恢复 |
-| 404 /:pathMatch(.*)* | site/not-found.vue | .not-found-panel | S | 状态页例外 | 保留 | 简洁恢复结构 | 低：首页跳转 | 保留 Special：不存在状态 / 返回 |
-
-## 附录 B：非路由主要视图
-
-| 视图 / 文件 | 当前结构 | 分类 / 建议 | 风险 |
-| --- | --- | --- | --- |
-| recruitment/PoolEditor.vue | 对象卡池名 + 关闭，状态在正文 | E Modal，保留 | 高：记录/保底/保存/只读 |
-| recruitment/EntryEditor.vue | 新增/修改记录标题 + 关闭 | E；src未发现调用，暂不迁移 | 接入后高：历史计数 |
-| recruitment/RecruitmentExchange.vue | 备份与恢复 h2 | W 局部分区，保留 | 高：预览/恢复/幂等 |
-| recruitment/RecruitmentTimeline.vue | 时间线 h2 + 排序/年份 | W 局部View，保留 | 中：筛选/焦点 |
-| recruitment/admin.vue 编辑态 | 返回 + 对象名 + 启用/dirty | E 样板参考，保留 | 高：稳定身份/未保存 |
-| calendar/admin.vue 编辑态 | 返回 + 对象 h2 + dirty + 新建/编辑 | E，对象身份局部对齐完成 | 高：冲突/字段错误/焦点 |
-| changelog/admin.vue 编辑态 | 对象 h2 + 状态/版本 + 编辑区操作 | E，对象身份与 Action 分层完成 | 高：富文本/审核/修订 |
-| 反馈详情/新建、图鉴/关卡编辑、库存录入、星石佩戴、账房方案 | 既有局部/Modal任务标题 | E，按任务局部对齐，不替换为页面h1 | 高：关闭/焦点/保存/权限 |
-
-## 附录 C：最终迁移状态
-
-- 原 26 项“迁移 / 局部迁移 / 局部对齐”已全部完成；既有 14 页验收保留，本 Goal 完成其余 12 页。
-- 最终实测发现两项原保留的活动建议页仍继承 52px H1，已独立小批只收敛字号、返回与间距，专用流程保留。最终 28 项已迁移 / 对齐，14 项明确保留（密探名册含已验收 Workspace 样板）。
-- 本 Goal 共 9 个页面批次、14 个页面文件：2 页完整迁移、12 页局部对齐；另有独立最终审计任务。各批 Trellis verification 已 finish / archive，无 commit / push。
-- 共享 `page-header.css`、`CompactToolHeader` 与既有公共样式未扩张；没有新增公共设计原则或万能 Header。
-- 普通页面退出旧 Hero DOM。Promo / Beta / Install / Demo 保留真实介绍或引导 Hero；今日一览保留 Dashboard 任务引导；Auth 与 Special 保留专用紧凑结构。
-- 全站旧 Hero 审计按真实依赖分类：全局 `.hero` 仍由安装引导使用；孤立的旧 feedback Hero / hero-stats 样式无普通页 DOM 依赖，作为明确 CSS 清理债务保留，本次不为清零关键词改动共享样式。
-- 已完成真实 SFC 390 / 768 / 1440 与相关断点检查、只读真实路由代表页审计；合成布局不能替代真实授权账号的保存 / 发布 / 权限 / 同步 E2E。验证产物位于工作区 `.ux/audits/page-header-final/`，逐页状态与任务映射由 `state.json` 记录。

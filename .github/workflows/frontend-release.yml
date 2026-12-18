@@ -6,7 +6,7 @@ run-name: Deploy ${{ inputs.tag }} [${{ inputs.request }}]
 #
 # prepare 默认推送压缩包。显式选择 pull 时由服务器拉取已校验的 Actions 产物。
 # release 复用已校验的候选，原子切换 current。
-
+# SSH 连接使用以下部署凭据：
 #   secrets.YUANHUB_PROMO_VPS_SSH_KEY / _HOST / _USER / _PORT
 # 本应用专属 Variables：
 #   YUANHUB_FRONTEND_DEPLOY_DIR / YUANHUB_FRONTEND_URL /
@@ -22,7 +22,7 @@ run-name: Deploy ${{ inputs.tag }} [${{ inputs.request }}]
 # 失败只打 warning，不影响部署结果）：
 #   从冻结提交的 CHANGELOG.md 取该版本区块 -> 写进 GitHub Release 正文 ->
 #   tools/release-card 渲染公告卡片并上传附件 -> 生成站内更新日志草稿。
-#   外部的 AstrBot 插件独立拉取正式版卡片，发送到 QQ 群。
+#   AstrBot 插件拉取正式版卡片并分发到配置的群。
 # 需要的 Secrets（frontend-production Environment）：
 #   secrets.YUANHUB_CHANGELOG_DRAFT_TOKEN（未配置则跳过站内草稿）
 # 相关 Variables：vars.YUANHUB_FRONTEND_URL、vars.YUANHUB_BACKEND_URL（都已用于部署校验）。
@@ -81,7 +81,7 @@ jobs:
     name: Build and deploy to production
     runs-on: ubuntu-latest
     timeout-minutes: 45
-
+    # 部署前核对候选与授权，按目标环境的规则执行。
     environment: frontend-production
 
     env:

@@ -42,14 +42,14 @@ __pycache__/
 /achievement/imported/
 /bonds/converted/
 
-# Private data artifacts for operator maintenance. Never ship through Git.
-**/private-growth/
-**/curve-research/
+# Local maintenance files and model artifacts
+**/private-*growth*/
+**/*curve*research*/
 *反推模型*
-*private-input*
-*private-input*
-*private-input*
-*private-input*
+*成长模型*/
+*成长模型*.md
+密探*参数.csv
+*采集*表.csv
 *growth-model*.json*
 *growth-model*.bson*
 *growth-model*.gz
@@ -59,7 +59,7 @@ operator_growth_model*.bson*
 operator_growth_model*.json*
 operator_growth_model*.archive*
 *growth-rule-*.zip
-首次安装成长模型.js
+*成长模型*.js
 
 # Personal workflow is local to this checkout, never published.
 /.trellis/

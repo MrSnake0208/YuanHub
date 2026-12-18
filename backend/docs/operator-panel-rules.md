@@ -215,7 +215,7 @@ COS 看图 URL 使用资产的实际 MIME，默认有效 300 秒。本地和 COS
 
 `share.media.cos.contribution-direct-upload` 通过 `SHARE_COS_CONTRIBUTION_DIRECT_UPLOAD` 配置，默认 `true`，且需启用 `SHARE_COS_ENABLED`。分批发布时可以先设 `SHARE_COS_CONTRIBUTION_DIRECT_UPLOAD=false` 保持旧前端可投稿，待新版前端上线后启用。关闭该子开关恢复 multipart，已提交的 COS 截图继续使用短期 URL，需要保留 COS 连接。
 
-在私有桶的 COS 控制台为 `https://beta-hub.maayuan.com` 和 `https://hub.maayuan.com` 配置 CORS，允许 `PUT`、`GET`、`HEAD` 和请求头 `*`。如现有 CAM 策略只覆盖诊断对象，为 `contributions/images/*` 补齐 `PutObject`、`GetObject`、`HeadObject`、`DeleteObject`。诊断前缀的过期策略继续限定在诊断对象。共建回执和沿用需要保留已提交对象。
+在私有桶的 COS 控制台为 实际前端站点（例如 `https://app.example.com`） 配置 CORS，允许 `PUT`、`GET`、`HEAD` 和请求头 `*`。如现有 CAM 策略只覆盖诊断对象，为 `contributions/images/*` 补齐 `PutObject`、`GetObject`、`HeadObject`、`DeleteObject`。诊断前缀的过期策略继续限定在诊断对象。共建回执和沿用需要保留已提交对象。
 
 建议使用从未开启版本控制的桶，以便 `x-cos-forbid-overwrite` 保护校验后的对象。开启版本控制时，该头不生效，上传仍可正常进行。 [腾讯云 PUT Object 文档](https://www-sg.tencentcloud.com/document/product/436/7749)
 

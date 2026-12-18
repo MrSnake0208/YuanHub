@@ -14,8 +14,18 @@ Claude Code 和 Codex 共用本文件及所涉及目录的 `AGENTS.md`。个人�
 - 普通开发直接进行，不强制 PRD、Design、Task、Research、Remember、固定阶段或归档门禁；复杂需求可用 Codex 原生 Plan。
 - 由 Codex 主持任务时，默认由主会话完成探索、实现与最小自检。由 Claude Code 主持时，可按用户授权的流程委派给 Codex。额外子 Agent 仅在用户明确要求或适用 Skill 明确需要时启用，DSH 按下文约束由用户启动。
 - Mini-Trellis 只存放可复用知识与跨会话记忆。需要既有规则或历史决定时才检索，确认了长期有用的结论才记录；已有主题优先更新原文件，不重复存档。spec promotion 仍须用户确认。
-- `.trellis/` 是本地忽略目录；Codex 集成可选，未安装 CLI、未初始化记忆或未批准 Hook 不阻塞普通开发、组件测试和构建。不引用旧 项目根目录 作为开发依赖，不自动导入历史知识。
+- `.trellis/` 仅供本地使用。未安装 CLI、未初始化记忆或未批准 Hook 不影响开发、测试和构建。
 - 先定位再读取，只加载相关规范与局部源码；搜索/日志输出通常控制在约 12 KB 或 160 行，必要安全证据不受此限制。改动接口、配置、脚本或用户行为时同步直接相关文档。
+
+## 公开文档
+- 文档面向使用者、贡献者和运维人员，说明当前支持的功能、前提、操作和限制。
+- 保留快速开始、开发规范、接口契约、测试说明、部署与回滚手册及必要的架构说明。
+- 运维手册写可复用的步骤、判断条件和失败恢复，示例使用虚构值、占位符及仓库相对路径。
+- 禁止写入真实环境细节、访问凭据、个人信息、私有目录和可关联的用户记录。
+- 研究笔记、任务计划、交接、审查过程和执行日志保存在仓库外或本机忽略目录。
+- 决策记录只写背景、决定与影响。日期只用于更新日志和决策记录。
+- 修改行为时同步维护对应文档与示例，移除失效描述和链接，避免多处维护同一规则。
+- 提交前按公开读者视角检查差异，确认示例可复用且没有泄露内部信息。
 
 ## 开发服务与数据安全
 
@@ -57,9 +67,9 @@ Claude Code 和 Codex 共用本文件及所涉及目录的 `AGENTS.md`。个人�
 
 - Push 到 main 和 PR 自动按组件运行轻量 CI，不部署；集中发布检查在明确准备发布时进行，手动诊断入口保留。
 - 根 `./release.sh --prepare` 冻结 main SHA、选择组件版本，并发执行所选组件的本地检查、GitHub JAR 构建和前端构建上传。前端本地只跑 `npm run test:static`，后端跑 `test`，按生产基线差异选取 `criticalTest`、迁移和 beta 测试，`--stress` 跑完整发布检查并追加 `stressTest`。发布基础设施变更才跑对应回归，详见[测试说明](docs/development/testing.md)。全部完成后 `--status` 查询，`--publish` 须另行明确授权。不得修改 VERSION 只为版本 PR，不复用其它 SHA/attempt 的结果。
-
+- `--prepare` 检查通过后，Agent 须汇报候选并询问是否部署。取得明确确认后才能运行 `--publish --yes`。
 - GitHub 远端配置、正式 tag、部署、回滚分别确认，保持部署开关现状。见 [发布设置](docs/release-settings/README.md) 与 [操作手册](docs/monorepo-operations.md)。
-- 发版前在根 `CHANGELOG.md` 的 `[Unreleased]` 整理玩家说明。prepare 归档，发布后生成公告卡片和站内草稿；外部的 AstrBot 插件约 5 分钟内拉取正式版卡片发 QQ 群。详见 [发布公告与更新日志](docs/release-notes.md)。
+- 发版前在根 `CHANGELOG.md` 的 `[Unreleased]` 整理玩家说明。prepare 归档，发布后生成公告卡片和站内草稿。公告分发见[发布公告与更新日志](docs/release-notes.md)。
 
 <!-- TRELLIS:START -->
 # mini-trellis

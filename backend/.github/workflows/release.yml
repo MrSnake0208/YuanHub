@@ -1,11 +1,8 @@
 name: Release
 run-name: ${{ inputs.phase == 'prepare' && format('Prepare {0} @ {1} [{2}]', inputs.tag, inputs.commit, inputs.request) || format('Release {0}', inputs.tag || github.ref_name) }}
 
-# Production backend release:
-# GitHub-hosted runner performs the release gate, then server B fetches the exact commit
-# and builds the Spring Boot jar locally. No large jar is uploaded through GitHub Actions.
-# Traffic switches between blue:8080 and green:8081 only after the inactive slot passes
-# local readiness checks. Public verification failure automatically restores the old upstream.
+# Legacy standalone workflow. Use the repository root workflows for releases.
+# Verify readiness before switching traffic and restore the previous upstream on failure.
 
 on:
   push:

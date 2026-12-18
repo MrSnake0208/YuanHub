@@ -35,7 +35,7 @@ application-prod.yml
 .agent-teams
 
 # Runtime media and private screenshots
-# Avatar and xinzhi files are managed online; local copies are synced from production.
+# Keep runtime media outside version control.
 data/private-media
 data/media
 /data/star-captures/

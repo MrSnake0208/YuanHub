@@ -32,7 +32,7 @@ import org.springframework.web.multipart.MultipartFile
 /**
  * 密探公共 API（公共图鉴）的管理员管理端点。
  *
- * 概念边界（与 `docs/operator-subaccounts-implementation-plan.md` §6 一致）：
+ * 接口边界：
  * - **公共开放 API（图鉴）**：`GET /v1/operator/catalog`，无需登录，回答"有哪些密探、长什么样"。
  * - **个人数据 API**：路径前缀 `/v1/operator`（除 catalog）与 `/open-api/operator`，登录 JWT / OpenAPI token，
  *   只能访问自己的密探养成档案；`GET /open-api/operator/catalog` 是公开扫描目录例外。

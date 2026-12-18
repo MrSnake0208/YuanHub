@@ -3,13 +3,8 @@
 spring:
   data:
     mongodb:
-      # 账号只读模块:与 MaaYuan-Share-Backend 共用 MongoDB,maa_user 集合由原项目写入
-      # 库名 MaaBackend(注意:不是 ShareBackend,数据在原项目的 MaaBackend 库中)
-      # 如果没有密码
-      # uri: mongodb://192.0.2.10:27017/MaaBackend
-      # 有密码
-      # uri: mongodb://用户名:密码@192.0.2.10:27017/MaaBackend
-      uri: mongodb://192.0.2.10:27017/MaaBackend
+      # 本地账号库示例。部署时通过受保护的配置提供连接信息。
+      uri: mongodb://127.0.0.1:27017/MaaBackend
     redis:
       host: 127.0.0.1
       port: 6379
@@ -25,7 +20,7 @@ share:
     # 多个来源用英文逗号分隔；生产环境不要保留 *。
     allowed-origin-patterns: "${SHARE_CORS_ALLOWED_ORIGIN_PATTERNS:*}"
   info:
-    # OpenAPI 中发布的 HTTPS 地址;反向代理部署时按实际公网地址覆盖
+    # 复制模板后，将 SHARE_PUBLIC_BASE_URL 设为本站公开 HTTPS 地址。
     public-base-url: ${SHARE_PUBLIC_BASE_URL:https://hub.maayuan.fun:16666}
   jwt:
     # JWT 签名密钥,生产环境务必更换
@@ -33,7 +28,7 @@ share:
   mongo:
     # Hub 库(HubBackend)连接串,与 MaaBackend 同一实例时留空即可(自动复用主连接)
     # 不同实例/不同账号时填写完整连接串
-    hub-uri: mongodb://192.0.2.10:27017/HubBackend
+    hub-uri: mongodb://127.0.0.1:27017/HubBackend
   media:
     # 生产环境分别挂载公开图片与私有附件持久卷
     dir: ${SHARE_MEDIA_DIR:./data/media}

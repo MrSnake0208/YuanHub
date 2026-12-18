@@ -1,7 +1,7 @@
 # 前端迁移说明：子账号统一（库存 × 密探共用） + Token 按 scope 授权
 
 > 面向对象：YuanHub 前端（或任何调用本后端 API 的客户端）。
-> 本文只讲**前端需要知道的改动**；后端实现见 `docs/subaccounts-unify-inventory-operator-plan.md`。
+> 账号接口、授权和错误响应见[接口契约](../../frontend/docs/api-contract.md)。
 
 ---
 

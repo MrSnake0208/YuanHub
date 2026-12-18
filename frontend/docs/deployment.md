@@ -8,9 +8,7 @@
 - 保留原服务器目录、环境变量、数据库及旧版本回滚资产；构建在 GitHub runner 的 `frontend/` 中完成。独立回滚按根手册执行，须先获授权。
 - prepare 默认通过 SSH 将前端压缩包推送到目标服务器，可复用匹配的候选。显式选择 [主动拉取](../../docs/monorepo-operations.md#发布传输方式) 时，服务器下载本次构建的产物。两种方式都先校验摘要、解压并准备候选。publish 补齐旧页面可能请求的带哈希资源链接，再原子切换 `current`。
 
-原生产拓扑、变量表和历史多仓发布步骤完整保留在 [原部署资料](archive/deployment-polyrepo.md)，其中旧仓名、v* 触发与 .source 路径仅用于历史恢复，不是新版本入口。
-
-
+从根运行 `./release.sh --prepare --frontend VERSION`，再用 `./release.sh --status` 核对候选。推送到 main 和 PR 按组件触发检查。部署须另行授权，使用 `./release.sh --publish`。权限与配置见[发布设置](../../docs/release-settings/README.md)。
 
 ## 页面资源按需加载
 
@@ -24,12 +22,12 @@ Web 版 Service Worker 安装时预缓存入口、静态依赖和安装图标。
 
 Web 版构建从当前站点读取 `/service-status.json`，不走业务 API 或 Service Worker 缓存，也不携带凭据。打开页面、回到前台以及前台每 30 秒检查一次。只显示 60 秒内的 `degraded` 状态；状态未知、过期或读取失败不显示。提示可收起，恢复后撤下，不刷新页面或重试业务请求。手机配队与操作图的提示让开底部工具栏，录入面板、养成规划保存提示等活动时让位给原有操作。
 
-先接通接入端，再发布带提示的前端。以下生产操作须另行授权：
+先启用状态发布服务，再发布前端。生产操作须另行授权。
 
-1. 在快池主机将 [`publish-service-status.py`](../../tools/api-fast-proxy/publish-service-status.py) 安装到 `/opt/yuanhub-fast-proxy/`，将 [`yuanhub-fast-proxy-status.service`](../../tools/api-fast-proxy/yuanhub-fast-proxy-status.service) 安装到 `/etc/systemd/system/`。执行 `systemctl daemon-reload` 后启用该独立单元，确认 `/run/yuanhub-fast-proxy-status/status.json` 在持续更新。采样及判定见[快池文档](../../tools/api-fast-proxy/README.md#站内服务慢提示)。
-2. 将 [`nginx-status.conf`](../../tools/api-fast-proxy/nginx-status.conf) 安装到入口 Nginx 的独立配置路径，在玩家实际使用的**前端 HTTPS 站点**中引入，勿引入上游 API 或快池 location。预留原配置的回退方式，`nginx -t` 通过后平滑 reload。从公网前端域名读取该文件，核对返回 JSON、只有 `status` / `checkedAt`、时间持续更新且 ESA 不缓存该路径。文件不放进 release 的 `current`，前端切版不会替换它。
+1. 在代理主机上将 [`publish-service-status.py`](../../tools/api-fast-proxy/publish-service-status.py) 安装到 `/opt/yuanhub-fast-proxy/`，将 [`yuanhub-fast-proxy-status.service`](../../tools/api-fast-proxy/yuanhub-fast-proxy-status.service) 安装到 `/etc/systemd/system/`。执行 `systemctl daemon-reload` 后启用该独立单元，确认 `/run/yuanhub-fast-proxy-status/status.json` 在持续更新。采样及判定见[快池文档](../../tools/api-fast-proxy/README.md#站内服务慢提示)。
+2. 将 [`nginx-status.conf`](../../tools/api-fast-proxy/nginx-status.conf) 安装到前端 Nginx 的独立配置路径，在玩家实际使用的**前端 HTTPS 站点**中引入，勿引入后端 API 或快池 location。预留原配置的回退方式，`nginx -t` 通过后平滑 reload。从公网前端域名读取该文件，核对返回 JSON、只有 `status` / `checkedAt`、时间持续更新且 边缘节点不缓存该路径。文件不放进 release 的 `current`，前端切版不会替换它。
 3. 正式发布走根发布流程。人工验收桌面与 390px 手机：正常无提示，波动时可展开或收起、恢复后撤下；手机切到配队与操作图及养成规划，底栏和保存操作仍可用。用隔离入口切换状态，不主动清空生产快池。
-4. 只撤下提示时，停用独立发布单元并撤回前端 Nginx 的状态 include；确认原站健康检查正常。前端读取失败会隐藏提示，无需改上游回源或重启快池。
+4. 只撤下提示时，停用独立发布单元并撤回前端 Nginx 的状态 include；确认原站健康检查正常。前端读取失败会隐藏提示，无需改回源配置或重启快池。
 
 ## 站点公告横幅
 
@@ -51,14 +49,12 @@ location = /site-notice.json {
 
 ```json
 {
-  "id": "migration-2026-12-preview",
+  "id": "maintenance-preview",
   "tone": "warning",
-  "text": "网站将于 12 月 31 日零点开始迁移，期间暂时无法访问。",
-  "shortText": "12 月 31 日零点起停机迁移。",
+  "text": "网站维护期间暂时无法访问，请提前保存修改。",
+  "shortText": "维护期间暂停访问。",
   "link": { "label": "查看详情", "href": "https://example.com/notice" },
-  "dismissible": true,
-  "startsAt": "2026-12-20T00:00:00+08:00",
-  "endsAt": "2026-12-31T00:00:00+08:00"
+  "dismissible": true
 }
 ```
 

@@ -1,6 +1,6 @@
 # YuanHub Rust 后端
 
-本目录独立使用 Rust 2024 workspace 和 Cargo.lock。Kotlin 仍是线上实现。当前包含系统入口、用户、文档、账号选择、管理权限、内测、站内通知、子账号与分享管理、导航和首页偏好、更新日志、示例帖子、媒体、帮助中心、反馈工单、集成令牌、MaaYuan 诊断、关卡、账房、兑换码、活动日历、成就、羁绊、库存与游戏邮箱，状态及差异见 [迁移账本](MIGRATION.md)。尚不可用于部署。
+本目录独立使用 Rust 2024 workspace 和 Cargo.lock。Kotlin 仍是线上实现。当前包含系统入口、用户、文档、账号选择、管理权限、内测、站内通知、子账号与分享管理、导航和首页偏好、更新日志、示例帖子、媒体、帮助中心、反馈工单、集成令牌、MaaYuan 诊断、关卡、账房、兑换码、活动日历、成就、羁绊、库存与游戏邮箱。尚不可用于部署。
 
 | crate | 职责 |
 |---|---|
@@ -27,14 +27,14 @@ docker buildx build --load --platform linux/arm64 --progress=plain \
   -f backend-rs/deploy/Dockerfile -t yuanhub:bench-arm64 .
 ```
 
-仅获本机隔离复测授权后，在 Apple Silicon 的 Docker Desktop 上准备同提交的干净 bootJar 和本地 `eclipse-temurin:21-jdk-jammy`。本机 Mongo 需支持事务，Redis DB 11、12 必须为空且独占。运行 `python3 -B backend-rs/parity/bench_steady.py compare --docker-image yuanhub:bench-arm64 --kotlin-jar <bootJar>`。短跑用 `debug` 替换 `compare`。容器通过 `host.docker.internal` 连接本机随机库和 Redis 隔离代理，HTTP 只发布到回环地址。三组各限 2 核、3700 MiB，每档 5 分钟，结果写入 `backend-rs/parity/reports/steady-docker-compare.json`。容器模式不测回落和长稳，详见[第 58 轮](MIGRATION.md#第-58-轮--linux-容器构建受限资源复测与-ci)。
+仅获本机隔离复测授权后，在 Apple Silicon 的 Docker Desktop 上准备同提交的干净 bootJar 和本地 `eclipse-temurin:21-jdk-jammy`。本机 Mongo 需支持事务，Redis DB 11、12 必须为空且独占。运行 `python3 -B backend-rs/parity/bench_steady.py compare --docker-image yuanhub:bench-arm64 --kotlin-jar <bootJar>`。短跑用 `debug` 替换 `compare`。容器通过 `host.docker.internal` 连接本机随机库和 Redis 隔离代理，HTTP 只发布到回环地址。三组各限 2 核、3700 MiB，每档 5 分钟，结果写入 `backend-rs/parity/reports/steady-docker-compare.json`。容器模式不测回落和长稳。
 
 ## 站内反馈
 
 - 登录后用 GET /v1/reports/access 读取可选板块。POST /v1/reports 提交，GET 同路径查询本人列表，GET /v1/reports/{id} 查看对话。追加消息用 POST /{id}/messages，改状态用 PATCH /{id}/status，均以 /v1/reports 为前缀。双重身份须传 actor_mode。
 - 附件先用 feedback=true 上传，再按顺序把 media_ids 随工单或消息提交。下载仅走 GET /v1/reports/{id}/attachments/{mediaId}，私有卷不对外映射。
 - GET /v1/admin/feedback/queue 查询处理队列，GET /v1/admin/feedback/{id} 打开管理详情并推进团队已读。仅超级管理员能看到提交人邮箱。玩家视图隐藏搁置，关闭仍用 DISMISSED。分类和授权入口分别为 /v1/admin/feedback-categories 与 /v1/admin/feedback-access。
-- 工单、附件绑定、工作流和通知共用 Hub 事务，提交成功后投递通知 ID。开放反馈共用工单权限和附件校验。逐项契约与差异见[第九轮迁移记录](MIGRATION.md#第九轮--report-与反馈通知)。
+- 工单、附件绑定、工作流和通知共用 Hub 事务，提交成功后投递通知 ID。开放反馈共用工单权限和附件校验。
 
 ## 集成与诊断
 
@@ -42,7 +42,7 @@ docker buildx build --load --platform linux/arm64 --progress=plain \
 - /open-api/feedback 使用集成 Bearer 凭证。队列、详情、事件、附件和最新审阅需 feedback:read，写入审阅需 feedback:analysis:write 和 ticket_updated_at。自动化读取不推进团队已读。
 - POST /open-api/maayuan/diagnostics 使用已绑定子账号的 OpenAPI 连接码。要求 thirdPartyConnections、diagnosticsIntake、内测资格和账号选择。旧入口收 multipart，直传先发 /intents，再按签名头 PUT，最后向 /{eventId}/complete 发空 JSON 对象。直传未启用返回 HTTP 409 和 direct_upload_unavailable。配额按 UTC 切日。诊断三条上传路径的方法错误沿用全局 HTTP 200、业务 405。
 - 诊断新回执的 `requestHash` 按用户、档案、上传方式、原文及各文件独立加长度后计算 SHA-256。同一事件同文重放返回 duplicate，异文或摘要类型异常返回 409。旧回执缺少该字段时只按事件号返回 duplicate，不补写摘要。重试须保留清单原文字节和文件顺序。
-- /open-api/maayuan-diagnostics 要求集成令牌显式包含 MAAYUAN 与对应诊断权限。原清单和写分析另核板块处理权。/v1/admin/maayuan-diagnostics 要求登录及板块处理权，日志仅此处可读。证据文件保留 30 天，清单和事件 90 天。COS 生命周期差异与未验证项见[迁移账本](MIGRATION.md)。
+- /open-api/maayuan-diagnostics 要求集成令牌显式包含 MAAYUAN 与对应诊断权限。原清单和写分析另核板块处理权。/v1/admin/maayuan-diagnostics 要求登录及板块处理权，日志仅此处可读。证据文件保留 30 天，清单和事件 90 天。
 - /v1/operator/panel-contribution/submissions/{id}/images/{index} 及其 /url 只允许投稿人或有共建管理权限者读取，同时校验原投稿保留期。
 
 ## 配置
@@ -52,7 +52,7 @@ docker buildx build --load --platform linux/arm64 --progress=plain \
 - 主连接 SPRING_DATA_MONGODB_URI 在 dev 下须显式提供。SHARE_MONGO_HUB_URI 为空时复用主客户端并选 HubBackend，等于主 URI 时保留 URI 的库名，其他 URI 建独立池。未指定库名分别回退 MaaBackend、HubBackend。Mongo 消息默认不压缩，带宽受限时可在对应连接串中显式设置 `compressors=zlib`。密探现状使用 MongoDB 5.0 及以上的会话快照，部署前需核对副本集版本。
 - SPRING_DATA_REDIS_URL 优先，否则绑定 HOST、PORT、DATABASE、USERNAME、PASSWORD 同前缀键。Redis 连接按需建立。
 - HTTP 使用 server.address、server.port（SERVER_ADDRESS、SERVER_PORT），缺省绑定所有 IPv4 接口的 8080 端口。仅本机使用时显式设置 localhost。前端表单 30 KiB，multipart 总量 50 MiB、单文件 12 MiB、最多 50 个 part。业务媒体另有 10 MiB 配置。请求日志记录方法、路由模板、耗时、状态、请求号、慢请求标志及适用的错误分类，不回显请求号。收到停机信号后默认最多等待 30 秒。
-- 常用布尔值支持 true/false、yes/no、on/off 和 1/0，大小写不限。配置兼容范围及限制见[迁移账本](MIGRATION.md)。无隔离适配器时运行入口拒绝 test、agent-test 和启用 share.agent-test.enabled。
+- 常用布尔值支持 true/false、yes/no、on/off 和 1/0，大小写不限。无隔离适配器时运行入口拒绝 test、agent-test 和启用 share.agent-test.enabled。
 
 ## 运行入口与调度
 
@@ -99,11 +99,11 @@ docker buildx build --load --platform linux/arm64 --progress=plain \
 
 经本机切换演练授权后，在本目录运行 `python3 -B parity/rehearsal.py --kotlin-jar <独立工作树的 bootJar> --rust-commit <标准 release 内嵌的完整提交号>`。需要下列比对环境、Python 3.10+、htpasswd 和系统 Python，预留本机蓝绿槽的四个端口。标准包放在 `target/release/yuanhub-server`。演练复用同一对随机库和 Redis DB 12 的随机前缀，要求 DB 11、12 初始为空。实际启停两端进程，顺序核对三批写入、登录续期、账号事件和失败阻断。临时目录内的部署脚本副本只替换控制组挂载点，系统命令、反代和图像依赖使用桩，必须另行核验生产环境。输出只保留阶段、耗时和差异位置。
 
-仅在另行授权的隔离比对轮次使用。先在 backend/ 运行 `./gradlew bootJar`，再在 backend-rs/ 运行 `cargo build --release -p yuanhub-server` 和 `python3 -B parity/run.py`。需要 JDK 21、Python 3、mongosh、redis-cli 和本机 Mongo、Redis。报告在 `parity/reports/<runid>.md`。仅剩工具精确核实的 b 类差异时仍列出差异并返回 0。其他差异、运行中断或清理失败均返回非零。详见[双端比对](MIGRATION.md#双端比对)。
+仅在另行授权的隔离比对轮次使用。先在 backend/ 运行 `./gradlew bootJar`，再在 backend-rs/ 运行 `cargo build --release -p yuanhub-server` 和 `python3 -B parity/run.py`。需要 JDK 21、Python 3、mongosh、redis-cli 和本机 Mongo、Redis。报告在 `parity/reports/<runid>.md`。仅剩工具精确核实的 b 类差异时仍列出差异并返回 0。其他差异、运行中断或清理失败均返回非零。
 
-存量回放须另获本机副本写入、恢复和销毁授权。准备两组相同的临时 Hub、Maa 库，名称为 `replay_<12 位小写十六进制>_` 加 `kt_hub`、`kt_maa`、`rs_hub` 或 `rs_maa`，仅使用本机 rs0。确认过期会话清理稳定、Redis DB 12 和 11 为空后，在本目录执行 `python3 -B parity/realdata.py snapshot --prefix <前缀>`。只读回放把 snapshot 换成 `run`，写入与换端回读换成 `write`，两者都追加 `--kotlin-jar <干净 bootJar>`。写入模式会改动存量档案、注入合成会话和诊断授权，并在停服后交换两端程序，保留对应数据库和本地媒体目录。启动维护与合成登录会改动临时库，重跑前使用 `restore` 删除并重建四个工作库。最后使用 `cleanup` 删除四个工作库与四个快照库。只在终端输出结构和计数，范围与限制见 [第 53 轮](MIGRATION.md#第-53-轮--存量文档与只读回放) 和 [第 56 轮](MIGRATION.md#第-56-轮--真实数据写入回放)。
+存量回放须另获本机副本写入、恢复和销毁授权。准备两组相同的临时 Hub、Maa 库，名称为 `replay_<12 位小写十六进制>_` 加 `kt_hub`、`kt_maa`、`rs_hub` 或 `rs_maa`，仅使用本机 rs0。确认过期会话清理稳定、Redis DB 12 和 11 为空后，在本目录执行 `python3 -B parity/realdata.py snapshot --prefix <前缀>`。只读回放把 snapshot 换成 `run`，写入与换端回读换成 `write`，两者都追加 `--kotlin-jar <干净 bootJar>`。写入模式会改动存量档案、注入合成会话和诊断授权，并在停服后交换两端程序，保留对应数据库和本地媒体目录。启动维护与合成登录会改动临时库，重跑前使用 `restore` 删除并重建四个工作库。最后使用 `cleanup` 删除四个工作库与四个快照库。只在终端输出结构和计数。
 
-获基准授权后，使用 Python 3.11+ 运行 `python3 -B parity/bench.py --kotlin-jar <干净 bootJar>`。先构建标准 Rust release，确保本机 Redis DB 12、11 均为空。脚本读取部署示例 D 组参数，顺序运行 Kotlin、Rust，对照相同初始数据的两份合成夹具。每项默认预热 3 秒、采样 20 秒，可用 `--warmup` 和 `--seconds` 调整。输出就绪时间、进程 RSS、成功吞吐、延迟分位数和错误数，方法及前后对照见 MIGRATION.md 第 49、50 轮。
+获基准授权后，使用 Python 3.11+ 运行 `python3 -B parity/bench.py --kotlin-jar <干净 bootJar>`。先构建标准 Rust release，确保本机 Redis DB 12、11 均为空。脚本读取部署示例 D 组参数，顺序运行 Kotlin、Rust，对照相同初始数据的两份合成夹具。每项默认预热 3 秒、采样 20 秒，可用 `--warmup` 和 `--seconds` 调整。输出就绪时间、进程 RSS、成功吞吐、延迟分位数和错误数。
 
 公开读取使用 `python3 -B parity/run.py public`。默认从 backend/build/libs 选唯一 bootJar，也可用 `--kotlin-jar <路径>` 指定干净副本的 bootJar。库存和密探目录严格比较正文、重算弱 ETag，并交换标签检查单值及重复条件头的 304。inventory 和 operator 套件另核管理写入、非法输入、BSON 和公开目录缓存失效。公开读取按 D71–D75 和 D85 标注已登记差异，Beta 仅归一请求时间窗内的 `server_now`。
 
@@ -135,7 +135,7 @@ docker buildx build --load --platform linux/arm64 --progress=plain \
 
 内测写入用 `python3 -B parity/run.py beta`。只在隔离进程启用本地活动并将 Beta 缓存时长设为零。核对末名额、取消重排、通知与重置回滚。开放授权用 `python3 -B parity/run.py openapi`，显式开启 dataSync、syncDownload，核对缩权、撤销、匹配重建、单向上传占位和跨端重试。两组均按写入检查点交换限定集合，回读后换回，发信与调度保持关闭。
 
-事务边界用 `python3 -B parity/run.py boundaries`，使用标准构建。每端启动两个关闭调度的进程，复用回环代理，禁发邮件，只读取本次签发的合成验证码。先丢成功应答，再在本轮所有权已核验的随机库内恢复合成初态，做跨进程并发、重放及撤权时序检查。同时交换注册流程和诊断回执，验证旧行重放、跨主体冲突和回退读取。详见[第 45 轮](MIGRATION.md#第-45-轮--旧回执存量索引与路由矩阵)。
+事务边界用 `python3 -B parity/run.py boundaries`，使用标准构建。每端启动两个关闭调度的进程，复用回环代理，禁发邮件，只读取本次签发的合成验证码。先丢成功应答，再在本轮所有权已核验的随机库内恢复合成初态，做跨进程并发、重放及撤权时序检查。同时交换注册流程和诊断回执，验证旧行重放、跨主体冲突和回退读取。
 
 运行期比对在 backend-rs/ 执行以下步骤。仅专用构建配合 runtime 夹具时启用三倍速定时器，不加速业务时间或停机时限。复制后重新生成标准二进制。禁止发布专用构建。
 
@@ -184,20 +184,20 @@ SSE 用 `python3 -B parity/run.py sse`。在两端隔离进程开启原生调度
 - GET /v1/level/catalog 支持 game、cat_one、cat_two、q、include_archived 和 open_only。列表成功时返回弱 ETag，详情用 /{levelKey}。管理入口为 /v1/admin/level-catalog。
 - GET /hub/ledger/catalog 公开。登录后使用 /hub/ledger/plan 和 /hub/ledger/purchases。已购量按子账号、游戏、礼包和限购批次同步，空批次仅记录，已核实批次由页面计算剩余额度。管理入口为 /v1/admin/ledger。
 - GET /v1/redeem-codes 要求 game，可选 event_id。登录后传本人 account_id 可查已兑换状态。PUT 或 DELETE /v1/redeem-codes/{id}/redemption 使用 account_id 标记或取消。并发标记冲突后只回查本人档案、当前可用兑换码和已提交标记。管理入口为 /v1/admin/redeem-codes。
-- 服务启动从同树编译资源补缺账房目录及计数器。目录缓存使用 share.perf.catalog-cache-ttl-seconds，方案上限使用 share.ledger.max-plans-per-user。已测范围和切换阻断项见[迁移账本](MIGRATION.md)。
+- 服务启动从同树编译资源补缺账房目录及计数器。目录缓存使用 share.perf.catalog-cache-ttl-seconds，方案上限使用 share.ledger.max-plans-per-user。
 
 ## 活动日历、成就和羁绊
 
 - 登录后通过 /v1/activity-calendar 查询活动。subscriptions、private-items 按本人 account_id 区分游戏账号。奖励编辑、日历维护和建议审核分别检查权限。日历管理入口为 /v1/admin/activity-calendar。
 - /v1/achievements 和 /v1/bonds 提供目录、档案、单条修改、批量修改、导出及导入。导入先请求 import/preview，确认时向 import/confirm 提交相同文件、策略、版本和预览令牌。每类档案每个账号只保留最近一次预览，10 分钟后失效，切换游戏会清除。预览仅存当前进程。
 - 管理目录入口为 /v1/admin/achievement-catalogs 和 /v1/admin/bonds/catalog。旧成就资料存在兼容问题时可用 scope=legacy 导出，先处理旧资料再改目录。羁绊没有补报入口。
-- 开放日历按 calendar:read 和绑定账号读取。三组差异和未验证范围见[迁移账本](MIGRATION.md)第十二轮。
+- 开放日历按 calendar:read 和绑定账号读取。
 
 ### 据点、年度回顾和本地示例
 
 - 本人可通过 GET、PUT /v1/stronghold?account_id=… 读取和按修订号替换据点记录。提交后发送 stronghold 事件。
 - GET /v1/year-review?account_id=…&year=… 只对通过内测检查的超级管理员开放，仅查询本人账号。按上海自然年统计，支持旅程、记录志、密探、白金币、盘点余额、心纸、出金和抽数。常驻池按批次创建日或单条获得日归年，单条未填日期按创建日归年。限时池按开池日归年。
-- 仅 local 且非 prod 注册匿名 GET、POST /demo 和 GET /demo/{id}，读写 MaaBackend.demo。示例创建和据点提交的 JSON 上限为 1 MiB。详见[迁移账本](MIGRATION.md)第十三轮。
+- 仅 local 且非 prod 注册匿名 GET、POST /demo 和 GET /demo/{id}，读写 MaaBackend.demo。示例创建和据点提交的 JSON 上限为 1 MiB。
 
 ## 招募档案
 
@@ -207,7 +207,7 @@ SSE 用 `python3 -B parity/run.py sse`。在两端隔离进程开启原生调度
 - POST /v1/recruitment/commands 传 account_id、expected_revision、request_id、operation 和 data。提交结果不明时保持原请求重试。已启用且可见的卡池可以提前记录。目录和旧授权分别由 /v1/admin/recruitment-catalog 与 /v1/admin/recruitment-access 管理。
 - POST /v1/recruitment/import/preview 和 /commit 支持完整备份与普通记录。预览只在当前进程保留 600 秒，最多 4096 份。确认时带回相同账号、文件、选项、预览令牌、文件摘要、目标版本和新的请求 ID。提交结果不明时原样重试。导出包含已删除记录，事件与批次各最多 20000 条，完整备份最多 5 MiB。导入请求体最多 16 MiB，普通记录展开的卡池快照累计最多 10 MiB。
 - GET /v1/recruitment/sync/batches 传 account_id、limit（默认 20，范围 1–50）。POST /v1/recruitment/sync/undo/preview 和 /commit 在 7 天内撤销符合条件的上传批次。撤销请求体最多 4096 字节，两个接口各限每人每分钟 30 次。
-- share.openapi.yuanassist-recruitment-sync-actions 默认 edit,delete,restore,progress,batch,order,conflict，设为 none 时使用旧版受限计划。同步预览、候选结果和回执沿用原有集合。站内撤销与开放同步共用批次和回执，详见[迁移账本](MIGRATION.md)第二十三、二十四轮。
+- share.openapi.yuanassist-recruitment-sync-actions 默认 edit,delete,restore,progress,batch,order,conflict，设为 none 时使用旧版受限计划。同步预览、候选结果和回执沿用原有集合。站内撤销与开放同步共用批次和回执。
 
 ## 站内库存
 
@@ -215,13 +215,13 @@ SSE 用 `python3 -B parity/run.py sse`。在两端隔离进程开启原生调度
 
 - /v1/inventory 提供当前库存、流水、收藏、心纸修正、资源记账、奖励补记、时段统计和 V2 交换。普通查询直接读当前库存。导入按登录用户、子账号和记录号去重，导出默认生成绝对快照，include=current,rewards 追加历史奖励。
 - 公开目录和版本图标使用 /v1/inventory/catalog。管理端 /v1/admin/item-catalog 需要 operator_catalog:write。编译引用同一工作树的 inventory/items.json，首次使用补缺失道具及未维护的图标链接。密探目录与公开图鉴共用首次播种、回填和缓存，预览与资源只读查询不播种。
-- 库存 JSON 上限 32 MiB。密探升级、重置和星石完成复用库存版本。开放库存导入由服务端写入连接来源。实际范围、差异和切换前待比对项见[第十四轮迁移账本](MIGRATION.md#第十四轮--inventory)。
+- 库存 JSON 上限 32 MiB。密探升级、重置和星石完成复用库存版本。开放库存导入由服务端写入连接来源。
 
 ## 游戏邮箱
 
 - 站内 /v1/inventory/mailbox-reserve 要求本人登录、Beta 权限与 account_id。GET 当前储备、GET /history、GET /daily-status 均只读，POST /sync 显式补算后重读。业务日按上海时间 05:00 切换，无独立定时器。
 - PUT 按 expected_version 覆盖储备。自动累计配置省略保留、null 关闭，手动包含当日邮件时用 manual_today_included 指明 coins 或 tickets。保存和补算不增加库存。
-- POST /claim 接受 expected_version、operation_id 和可选 selection。并发冲突后按归属和选择摘要核对流水与领取历史，命中返回当前储备。超时按原文重试，已删除的领取流水须显式恢复。批量领取和标准月卡导入均在各自的 Hub 事务中同步处理邮件、历史和库存。详见[第十五轮迁移账本](MIGRATION.md#第十五轮--mailbox)。
+- POST /claim 接受 expected_version、operation_id 和可选 selection。并发冲突后按归属和选择摘要核对流水与领取历史，命中返回当前储备。超时按原文重试，已删除的领取流水须显式恢复。批量领取和标准月卡导入均在各自的 Hub 事务中同步处理邮件、历史和库存。
 
 ## 管理端成长反推
 
@@ -261,7 +261,7 @@ SSE 用 `python3 -B parity/run.py sse`。在两端隔离进程开启原生调度
 - 本地识别文件先 POST /v1/star/inventory-sync/preview，再带预览版本 POST /v1/star/inventory-sync。自动同步使用 /open-api/star/inventory-sync，范围扫描追加 /scoped。完整与范围扫描都替换整个背包。按批次查询回执，重试保留原批次和内容。/open-api/star/inventory 的读取与逐颗修改各自校验连接授权。
 - GET /v1/star-state/completion-context 返回星石、瓶子余额和库存版本。POST /v1/star-state/completions 使用正文里的 account_id、三项版本及 operation_id。并发写冲突时有限等待并核对本人档案的同文回执。提交结果未知时以原请求重试或 GET /v1/star-state/completions/{operationId} 查回执。
 - POST /v1/star/share/view 仅传 code。只公开授权游戏的脱敏背包，不返回实例编号、计划和穿戴。分享请求上限 2048 字节，其他星石 JSON 上限 32 MiB。
-- 自动建索引开启时创建星石索引。非 test 启动时检查 star_completion，仅移除名称、唯一性及有序字段均符合历史误建定义的嵌套索引。切换前比对项见[迁移账本](MIGRATION.md)第二十一轮。
+- 自动建索引开启时创建星石索引。非 test 启动时检查 star_completion，仅移除名称、唯一性及有序字段均符合历史误建定义的嵌套索引。
 
 ## 密探面板、共建和分享
 
@@ -283,7 +283,7 @@ SSE 用 `python3 -B parity/run.py sse`。在两端隔离进程开启原生调度
 - 启动时从 `share.openapi.storage-key`（默认环境变量 `YUANHUB_OPENAPI_STORAGE_KEY`）读取标准 Base64 编码的 32 字节密钥。与原服务保持相同，缺失或格式错误拒绝启动。不要在命令行或日志中输出密钥、连接码和票据。
 - `GET /user/open-api/permissions` 公开。登录后使用 `POST /user/open-api/token` 和 `GET /user/open-api/tokens`，每子账号最多五条。修改权限或撤销必须带列表中的完整 If-Match 版本。secret 和 first-sync 仅限本人，后者仅认绑定来源的已生效库存流水。
 - `share.openapi.yuanassist-recruitment-paused` 默认 true，`share.openapi.yuanassist-recruitment-sync-write` 默认 false。旧同步仅延续已有配对，写入另核同配对历史回执。V2 单向上传仅有库存和密探两个入口，要求显式开启 dataSync、对应写权限及 Idempotency-Key。失败占位保留。同键同文遇到占位时有限等待并复核当前授权，确认成功后返回空 204，仍未接受返回 422。同键异文返回 409。
-- 匹配连接在 `/user/operator-match/connections` 单独管理，停用时同时清除本人的历史重复项。成就目录使用独立的 `openapi.catalog-read-key`（环境变量 `YUANHUB_CATALOG_READ_KEY`）。开放方法和切换前比对范围见[迁移账本](MIGRATION.md)第二十四轮。
+- 匹配连接在 `/user/operator-match/connections` 单独管理，停用时同时清除本人的历史重复项。成就目录使用独立的 `openapi.catalog-read-key`（环境变量 `YUANHUB_CATALOG_READ_KEY`）。
 
 ## 战斗草稿与练度方案
 

@@ -26,9 +26,7 @@
 
 ## 验证与人工验收
 
-风险 **L3**：新增私有 API、持久化、并发更新和账号级联清理。已新增纯函数、组件、API、服务、HTTP 契约和 Mongo 容器测试，更新账号删除测试。容器回归、相关既有回归和真实浏览器验收由用户执行，静态/模拟 DOM 检查不能证明实际手机布局或服务器同步。
-
-用户最小补充检查（仓库根目录起）：
+在仓库根目录分别执行受影响模块的定向检查。
 
 ```bash
 cd backend
@@ -36,10 +34,10 @@ cd backend
 ./gradlew test --tests '*SubAccountServiceTest' --console=plain
 ```
 
-容器测试仅使用 `TestMongo` 创建的自有可抛弃 replica set，不连接开发或生产服务。前端既有调用方回归如需运行：
+MongoDB 检查只使用 `TestMongo` 分配的隔离库。前端检查从仓库根目录执行。
 
 ```bash
-cd YuanHub
+cd frontend
 npx vitest run behavior/todayTrainingPlans.spec.js behavior/todayComingSoon.spec.js behavior/operatorEntryDefaults.spec.js
 ```
 

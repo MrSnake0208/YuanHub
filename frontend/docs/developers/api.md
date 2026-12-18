@@ -1,6 +1,6 @@
 # API 参考
 
-核实日期：2026-10-18。以下是经过审查的开发者接入接口集合，包含认证边界明确的站内备份接口；不是整个后端 Swagger 的公开镜像。
+本页列出开发者接入接口及需要站内身份的备份接口。各接口的认证方式和授权范围分别说明。
 
 ## 认证与账号
 
@@ -26,7 +26,7 @@
 | 招募档案读写与备份恢复 | JWT 与 Token 均支持 | [招募档案](./api-recruitment.md) |
 | 活动日历与每日养成待办 | 正式支持所列受限能力 | [日历与养成待办](./api-calendar.md) |
 | 星石背包 | Token 读取、逐颗修改及结构化同步 | [星石 API](./api-star.md) |
-| MaaYuan 百宝箱诊断 | 已实现，部署状态需另行确认；需有效普通连接码与站点许可 | 本页「MaaYuan 百宝箱诊断」 |
+| MaaYuan 百宝箱诊断 | 需有效普通连接码与站点许可 | 本页「MaaYuan 百宝箱诊断」 |
 
 ## 第三方工具可用性
 
@@ -118,14 +118,14 @@ Key 缺失或错误时返回 HTTP 401，部署方未配置 Key 时返回 HTTP 50
   "run_id": "a3779a6b-6124-45ec-9e71-e816f364f485",
   "feature": "operator_info_collection",
   "client": {
-    "resource_version": "2026.11.10",
+    "resource_version": "1.0.0",
     "maafw_version": "5.0",
     "resource": "base",
     "ui_script": "traditional",
     "resolution": "1280x720"
   },
   "catalog": { "version": "1", "source": "remote" },
-  "occurred_at": "2026-11-10T12:00:00Z",
+  "occurred_at": "<RFC3339 timestamp>",
   "outcome": "failed",
   "issues": [{
     "code": "collector_exception",
@@ -201,7 +201,7 @@ issue 的可选字段 `reason/node/operator_ids/candidate_operator_ids/error_typ
 
 新诊断不再生成反馈工单，不向上报用户提供沟通或追加消息入口。反馈管理队列、队列计数、用户自己的列表、反馈未读及 `/open-api/feedback/queue` 均排除 `source=maayuan_diagnostic`；保留的旧诊断筛选参数不会让这些工单重新进入列表。旧工单不迁移，按 ID 查看和原附件授权路径继续保留，仍按原 90 天保留期清理。
 
-`catalog.version` 若来自 ISO 时间戳，客户端需移除日期中的 `-` 和时间中的 `:`，例如 `2026-11-10T16:32:20.750Z` → `20261110T163220.750Z`；其他版本原样保留，服务端版本格式约束不变。
+若 `catalog.version` 是 ISO 时间戳，客户端须移除日期中的 `-` 和时间中的 `:`，将 `YYYY-MM-DDThh:mm:ss.sssZ` 转为 `YYYYMMDDThhmmss.sssZ`。其他版本保持原值。
 
 | `reason` | 中文说明 | 排查提示 |
 |---|---|---|
@@ -327,7 +327,7 @@ manifest 字段与 `schema_version=1` 保持不变。新反馈截图使用本地
 
 管理端和 open-api 均通过鉴权媒体接口取图，事件详情不返回 COS 直链。网页打开事件时会请求所有未过期的 ready 图片。后端每次读取 COS 图片时有界下载并完整校验 JPEG、ROI 尺寸、像素限制和解码完整性。校验失败不返回图片，不改写上传状态，预算在到期清理时释放。
 
-
+COS 配置沿用 `share.media.cos.*`，区域由部署方指定。签名有效期配置为  `put-url-ttl-seconds=600`、`get-url-ttl-seconds=300`。桶私有读写，无需 CORS（客户端非浏览器，网页经后端取图）；CAM 仅授予目标桶诊断前缀的 PutObject/GetObject/DeleteObject/HeadObject。管理员须核对 `diagnostics/images/` 和 `diagnostics/logs/` 的生命周期，确保不会提前删除 30 天内仍有效的材料。孤件、历史版本和未完成分片另行核销。后端需要访问对象存储，用于 complete 的 HEAD、按需读取图片和日志、旧 multipart 转存及删除。配置项、环境变量与部署边界见[私有材料留存与盘点](../../../backend/private-retention.md)。
 
 #### 可选运行日志
 

@@ -1,10 +1,10 @@
 # 密探等级突破与 v5
 
-2026-10-17。完整备份推荐 `myshare-operator-exchange@5`，在v4独立化极基础上增加 `level_breakthrough_stage:0..9|null`，以及 `combat_stats.observed_inputs` 内的同名采集快照。
+完整备份推荐 `myshare-operator-exchange@5`，在v4独立化极基础上增加 `level_breakthrough_stage:0..9|null`，以及 `combat_stats.observed_inputs` 内的同名采集快照。
 
 0～9阶对应上限10～100。10～90整十级有突破前后两种可能，缺失保持未知；非整十1～100级唯一推导 `floor((level-1)/10)`；等级0未知，100级9阶。合法显式阶段范围为 `floor((level-1)/10)..min(floor(level/10),9)`，仅适用等级1～100；非法组合422 `invalid_level_breakthrough`。
 
-
+PATCH继续按字段出现性合并：同级缺失保留，整十级显式null清为未知；等级变化无突破字段时重新推导。当前、响应、修正审计／回放、升级幂等交易均保存阶段。本体／SP随等级修为一起同步，拥有和战斗资料独立。
 
 浏览器导入／预览、现有OpenAPI扫描支持v3/v4/v5。v5新增独立 `section_status.breakthrough`；状态语义沿用其他分区。扫描null不覆盖当前已确认事实，扫描观测仍保留未知；人工null可明确清除。旧整十级观测无采集突破只能unverified，当前变化令旧观测stale，不能用今天的确认改写历史快照。无签名新观测只使用同一记录已包含、已确认分区的等级突破，绝不借用后来current确认。
 

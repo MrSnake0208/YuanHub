@@ -34,11 +34,9 @@
 
 复用现有 preview/import/current/review 接口，请求参数和响应结构不变；待复核列表改为同密探最新一条，关闭范围为该条及更早记录。确认前的重新预览不能将预览与写入变成原子操作；两次请求之间的并发写入仍受既有服务端校验和事务规则约束。
 
-## 开发检查与集中回归
+## 定向检查
 
-风险为 **L3**，涉及账号上下文、幂等重试和部分保存正确性。开发期只运行必要的定向安全行为检查、新增纯函数检查、受影响 SFC/JS 编译及局部合成浏览器检查；准确结果和 Git 基线见工作区 `.trellis/tasks/09-29-operator-scan-review/verification.md`。未执行的检查均为待集中回归，不能据此标记反馈已解决。
-
-集中回归从 `YuanHub` 目录执行：
+在 `frontend/` 目录检查账号上下文、幂等重试和部分保存行为。
 
 ```bash
 node --test test/operatorImportUx.test.js test/operatorV3Import.test.js test/operatorScanReview.test.js
@@ -51,6 +49,6 @@ npm run test:behavior -- behavior/operatorScanReview.spec.js behavior/operatorEn
 2. 部分成功、全部拒绝、旧回执、冲突、网络失败、重复提交：逐项状态准确、失败保留输入、重新读回及重试可用，未入库字段和未支持分区可见。
 3. 取消后继续、明确放弃后重开、Tab/Esc 与上层共享弹窗、切账号及 A→B→A、退出登录、离开/返回路由和旧文件读取：无草稿误覆盖或跨账号结果污染。
 4. 320/390/768/1440 宽度和触屏/软键盘：无横向溢出、按钮可触达、错误定位可见；真实设备证据单独记录，jsdom 不作为手机渲染证据。
-5. 手动补录、JSON v2/v3/v4 导入/导出、原文与脱敏诊断复制、现有库存导入和隐藏教程状态：入口正确且旧功能保留。回归以整个批次的前后端起止 Git 基线及全部功能为范围，单个任务的 `./scripts/test.sh smart` 不能代替批次覆盖。
+5. 手动补录、JSON v2/v3/v4 导入/导出、原文与脱敏诊断复制、现有库存导入和隐藏教程状态：入口正确且旧功能保留。
 
 可复用的局部浏览器脚本 `test-support/operatorScanReview.browser.js` 仅在既有 Vite 服务中挂载合成组件，拦截业务 API，验证 390 宽度、错误聚焦和共享弹窗；它不验证真实账号写入、完整视口矩阵或真机。

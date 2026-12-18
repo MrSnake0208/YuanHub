@@ -106,7 +106,7 @@ share:
     # 正式环境默认使用正式活动；本地隔离测试必须显式通过环境变量开启。
     campaign-id: ${YUANHUB_BETA_CAMPAIGN_ID:yuanhub-beta-202609}
     local-test-mode: ${YUANHUB_BETA_LOCAL_TEST:false}
-    # 系统级安全上限：只用于防止管理员误输入极端数字，不是本轮产品层面的最多人数。
+    # 系统级安全上限用于拦截误输入的极端数值，活动名额单独配置。
     capacity-hard-limit: ${YUANHUB_BETA_CAPACITY_HARD_LIMIT:100000}
   vcode:
     # 验证码失效时间,单位秒
@@ -155,7 +155,7 @@ share:
     # 邮件服务器 SMTP 配置(可配置多个,发送时轮询)
     # - host: smtp.qq.com
     #   port: 465
-    #   from: sender@example.com
+    #   from: noreply@example.com
     #   user: xxx
     #   pass: 授权码
     #   ssl: true

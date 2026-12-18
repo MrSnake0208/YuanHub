@@ -6,12 +6,7 @@ import { createHash } from 'node:crypto'
 const root = new URL('../', import.meta.url)
 const sourceCommit = 'bcc9ecacba6a3859b0eb4c725dc4d348c33f53a6'
 
-test('vendored YuanStar embed keeps provenance and is marked as generated output', () => {
-  const doc = readFileSync(new URL('docs/yuanstar-embed-sync.md', root), 'utf8')
-  assert.match(doc, /public\/yuanstar-embed\/yuanstar-embed\.js/)
-  assert.match(doc, /importCaptureBatch/)
-  assert.match(doc, /onCaptureCommitted/)
-
+test('vendored YuanStar embed is marked as generated output', () => {
   const attributes = readFileSync(new URL('.gitattributes', root), 'utf8')
   assert.match(attributes, /public\/yuanstar-embed\/yuanstar-embed\.js[^\n]*-diff/)
   assert.match(attributes, /public\/yuanstar-embed\/assets\/\*\*[^\n]*-diff/)
@@ -47,24 +42,7 @@ test('vendored embed bounds OCR initialization and documents mobile recovery', (
   assert.match(code, /(?:300000|3e5)/)
 })
 
-test('vendored release matches documented provenance and the current artifact manifest', () => {
-  const doc = readFileSync(new URL('docs/yuanstar-embed-sync.md', root), 'utf8')
-  for (const source of [
-    'fix/import-draft-lifecycle',
-    sourceCommit,
-    '已提交 source commit 的干净工作树正式 build',
-    'onnxruntime-web-use-extern-wasm',
-    '10 秒 / 首批有效图片双触发预热',
-    '300 秒初始化 timeout',
-    'web/src/yuanstar-embed.ts',
-    'build:embed',
-    'docs/yuanstar-embed-manifest.json',
-  ]) assert.ok(doc.includes(source), source)
-  assert.ok(doc.includes('当前星石新手引导正式构建'))
-  assert.equal(doc.includes('改为用户确认开始识别后再初始化'), false)
-  // 同步者本机绝对路径不得入库；一旦有人写回，这里直接失败。
-  assert.equal(/[A-Za-z]:\\\\Users/.test(doc), false, '文档不应包含本机 Windows 绝对路径')
-
+test('vendored release matches the current artifact manifest', () => {
   const embed = new URL('public/yuanstar-embed/', root)
   function files(directory, prefix = '') {
     return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -73,14 +51,12 @@ test('vendored release matches documented provenance and the current artifact ma
     })
   }
   // 哈希清单是唯一来源：文档与测试不再各存一份，更新 embed 时只需重建 manifest.json。
-  const manifest = JSON.parse(readFileSync(new URL('docs/yuanstar-embed-manifest.json', root), 'utf8'))
+  const manifestText = readFileSync(new URL('docs/yuanstar-embed-manifest.json', root), 'utf8')
+  assert.equal(/[A-Za-z]:\\\\Users/.test(manifestText), false, '清单不应包含本机 Windows 绝对路径')
+  const manifest = JSON.parse(manifestText)
   assert.equal(manifest._sourceCommit, sourceCommit)
   assert.deepEqual(manifest._sourceWorkingTree, { status: 'clean' })
-  assert.ok(doc.includes('P2-D 名称汇总批量目标编辑'))
   assert.equal(manifest._sourceBranch, 'drifty13/fix/breakthrough-editor')
-  for (const path of ['web/vite.config.mjs', 'web/vite.embed.config.mjs', 'web/scripts/verify-ocr-build.mjs']) {
-    assert.ok(doc.includes(path), path + ' documented source change')
-  }
   const expected = Object.entries(manifest).filter(([key]) => !key.startsWith('_'))
   assert.deepEqual(files(embed).sort(), expected.map(([path]) => path).sort())
   for (const [path, hash] of expected) {

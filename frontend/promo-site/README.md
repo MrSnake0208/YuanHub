@@ -60,7 +60,7 @@ server {
         try_files $uri =404;
     }
 
-    # 宣传页演示用密探头像，按展示需求配置。
+    # 宣传页使用的密探头像。
     location /operator-avatars/ {
         try_files $uri =404;
     }

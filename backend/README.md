@@ -1,8 +1,6 @@
-# backend
+# YuanHub 后端
 
-
-
-逐模块审阅顺序、进度清单与报告模板见 [后端 Review 计划](docs/backend-review-plan.md)。
+后端使用 Kotlin 和 Spring Boot，负责账号、授权、业务接口与数据持久化。
 
 外部开发者的正式入口为已部署 YuanHub 前端的 `/developers`；公开文档随前端构建发布。当前认证/版本边界与文档维护责任见[开放能力核对说明](docs/developer-api-status.md)。`backend-openapi.json` 是历史快照，不代表全部当前接口，不作为开发者中心的发布白名单。
 
@@ -48,8 +46,7 @@ Git 统一在 Monorepo 根，仍可只发布本组件。从根执行 `./release.
 
 ### 创建本地账号和 API Token
 
-项目根目录 工作区的 Agent 真实浏览器验证另有隔离入口：根目录
-`python3 scripts/agent-test/agent.py setup`，操作说明见工作区 `scripts/agent-test/README.md`。
+需要隔离的浏览器测试账号时，按[沙箱操作说明](../scripts/agent-test/README.md)在仓库根目录运行 `python3 scripts/agent-test/agent.py setup`。
 它使用共享本机服务上的独立数据库和 Redis 键命名空间、`local,agent-test` profile、受保护 manifest 和真实账号/JWT，
 默认普通身份无管理/招募授权，管理身份仅有活动日历编辑角色。
 不要在下述普通开发数据库上运行 Agent 种子或清理操作。
@@ -124,7 +121,7 @@ curl --fail-with-body -X PATCH "$API_BASE_URL/user/open-api/tokens/$TOKEN_ID/sco
 改变，也无需在 MaaYuan 中重新填写。创建返回 Token 明文；后续本人 JWT 可按需通过 secret 接口复制，禁止缓存。列表和权限更新响应均不返回明文。
 当前 Token 仍不会自动过期。新记录保存 SHA-256 摘要和用于本人复制的 AES-GCM 密文，旧连接无需重新填写。密钥配置和历史凭据迁移见[操作手册](../docs/monorepo-operations.md#认证和连接码版本的上线准备)。
 
-> **统一子账号说明（2026-08）**：`/v1/inventory/accounts` 与 `/v1/operator/accounts` 已合并为
+> **统一子账号**
 > **`/v1/accounts`**（POST 创建 / GET 列表 / PATCH 修改 / DELETE 删除）。子账号对库存、密探、
 > 特别关注全局可用；token 绑定的账号为共享账号，**可访问的域由 scopes 声明**（`inventory:*` 走
 > `/open-api/inventory/**`，`operator:*` 走 `/open-api/operator/**`，可混合）。删除子账号 =
@@ -219,7 +216,7 @@ GET /v1/level/catalog/{levelKey}
 `PLATFORM_ADMIN` 与 `SUPER_ADMIN` 获得该权限。写入采用 revision 乐观锁，过期 `expected_revision` 返回
 HTTP 409 `level_revision_conflict`。归档/恢复必须走专用端点，所有 create/update/archive/restore/import
 都与对应 history 在同一 Hub Mongo transaction 中提交，因此本地开发仍要求 HubBackend 使用 replica set。
-完整请求、响应、错误和导入导出契约见父工作区 `YuanHub/docs/api-contract.md` 的“公共关卡目录与管理员管理”章节；
+完整请求、响应及导入导出规则见[前端接口契约](../frontend/docs/api-contract.md)中的公共关卡目录章节。
 运行中的 Swagger 以 `/swagger-ui/index.html` 和 `/v3/api-docs` 为最终接口参考。
 
 初始历史数据迁移脚本：
@@ -229,24 +226,18 @@ scripts/migrations/20260907-level-catalog.js
 scripts/migrations/level-catalog-normalizer.js
 ```
 
-
-初始迁移为 143 条（代号鸢 35、如鸢 5、通用 103），并包含 2027 白鹄 `stageId` 修正。执行前必须先 dry-run：
+初次迁移前指定待导入的 JSON 文件并预演，核对关卡标识、游戏归属、数量和冲突。以下命令在 `backend/` 执行。
 
 ```bash
-
-node --test backend/scripts/migrations/20260907-level-catalog.test.js
-node backend/scripts/migrations/20260907-level-catalog.js --dry-run
-
-# 如需验证另一份源文件
-node backend/scripts/migrations/20260907-level-catalog.js --dry-run --source /path/to/levels.json
+node --test scripts/migrations/20260907-level-catalog.test.js
+node scripts/migrations/20260907-level-catalog.js --dry-run --source "$LEVELS_FILE"
 ```
 
 `--apply` **不能通过 Node runner 执行**，只能在明确连接目标 MongoDB 的 `mongosh` 环境中运行；执行者必须先确认目标
 是预期的 `HubBackend`，并先审阅 dry-run 报告。apply 会拒绝对“不属于本迁移且已非空”的目录做盲目覆盖，创建/验证
 `levelKey`、`(game,stageId)`、`(game,levelId)` 三组唯一索引，并支持对本迁移结果幂等复跑。
 
-当前仍保留旧 MaaYuan 的 GitHub JSON / webhook / `ManualArkLevels` 兼容链路；它们只有在生产稳定确认并正式进入
-关卡计划“阶段 6：清理历史链路”后才能下线。本节新增 YuanHub 权威目录说明，不代表提前删除旧兼容配置。
+使用 `ManualArkLevels` 的部署须保留兼容配置，停用前核对仍在使用的调用方。
 
 ### 可视化更新日志
 
@@ -429,7 +420,6 @@ DELETE /v1/admin/operator-catalog/{operatorId}    # 删除
 
 以上端点需要 JWT 登录和 `operator_catalog:write` 权限，否则 403；失败统一返回 `OperatorErrorResponse`
 （`operator_conflict` / `operator_not_found` / `schema_validation_failed` 等）。
-设计见 [docs/operator-subaccounts-implementation-plan.md](docs/operator-subaccounts-implementation-plan.md) §6.5。
 
 公共与管理员目录的每位密探都返回 `special_oddity_name`、`oddity_schema` 和 `incomplete_fields`。
 奇闻值的稳定键固定为 `attack / hp / special`；管理员只维护第三项显示名称，三个上限由服务端按
@@ -439,8 +429,7 @@ rarity 派生：3 星 `300/1560/9`、4 星 `350/1820/11`、5 星 `500/2600/15`�
 `incomplete_fields=["special_oddity_name"]`。目录改名只更新公共展示和 `catalog_version`，不会写入
 任何子账号、库存或个人密探养成数据。
 
-
-
+第三奇闻缺名时不要按职业推断。
 
 **密探头像**：头像以 webp 文件存放在 `share.avatar.dir`（默认 `./data/avatar`，可用环境变量
 `SHARE_AVATAR_DIR` 覆盖，Docker 部署请挂持久卷），文件名为 `{operatorId}.webp`，对外以
@@ -448,8 +437,7 @@ rarity 派生：3 星 `300/1560/9`、4 星 `350/1820/11`、5 星 `500/2600/15`�
 `PUT /v1/admin/operator-catalog/{operatorId}/avatar` 上传（webp、≤500KB）、
 `DELETE /v1/admin/operator-catalog/{operatorId}/avatar` 删除。也支持把成品
 `{operatorId}.webp` 直接放进头像目录——后端初始化时会按目录回填 `avatar` 字段（只补空值、
-不覆盖已上传头像），重启后端即可批量生效。详见
-[docs/operator-catalog-avatar-design.md](docs/operator-catalog-avatar-design.md)。
+不覆盖已上传头像）。
 
 **密探心纸**：原始 PNG 存放在 `share.xinzhi.dir`（默认 `./data/xinzhi`，生产可用
 `SHARE_XINZHI_DIR` 覆盖并挂持久卷），文件名固定为 `{operatorId}.png`。管理员使用
@@ -578,8 +566,7 @@ src/main/kotlin/com/lhs/share/
 - 公开接口:加入 `SecurityConfig` 的 `URL_PERMIT_ALL` 白名单;
 - 需要登录的接口:默认即为 authenticated,无需额外配置,
   可加 `@RequireJwt` 注解让 Swagger 文档展示认证要求;
-- 精细权限:参考原项目在 `SecurityConfig` 中按 authority 放行,
-  权限写入 JWT 的 authorities claim(`JwtService.issueAuthToken` 的第三个参数)。
+- 管理接口须显式检查操作权限，并在服务端校验资源归属。
 
 其他约定:
 
@@ -590,12 +577,9 @@ src/main/kotlin/com/lhs/share/
 
 ## 账号模块
 
-当前养成的主观标注、云端目标、v3 完整备份与原子升级扣库存接口见
-[`docs/operator-growth-persistence-upgrades-api.md`](docs/operator-growth-persistence-upgrades-api.md)。
+账号服务直接读写 `maa_user` 集合，提供注册、登录、改密、邮箱验证和 JWT 签发。通过运行环境配置 MongoDB 连接。
 
-
-注册/登录/改密/邮箱验证码/JWT 全部在本服务内实现,直接读写 `maa_user` 集合,
-业务语义与原项目保持一致(字段结构、密码 BCrypt、status 状态、权限 authority 均对齐)。
+养成标注、目标与升级见[养成接口](docs/operator-growth-persistence-upgrades-api.md)，完整备份见[密探 V5 协议](../frontend/docs/operator-growth-data-exchange-protocol-v5.md)。
 
 ### 接口清单
 
@@ -620,7 +604,7 @@ src/main/kotlin/com/lhs/share/
 
 ### 字段命名约定
 
-全局 SNAKE_CASE(与原项目一致):请求体与响应体字段均为 `user_name`、`refresh_token`、`registration_token` 等。
+全局采用 `SNAKE_CASE`。请求体与响应体字段均为 `user_name`、`refresh_token`、`registration_token` 等。
 
 ### 验证码机制
 
@@ -642,7 +626,7 @@ share:
   mails:
     - host: smtp.qq.com
       port: 465
-      from: sender@example.com
+      from: noreply@example.com
       user: xxx
       pass: 授权码
       ssl: true
@@ -671,12 +655,11 @@ SHARE_SES_RESET_PASSWORD_TEMPLATE_ID=202
 
 - AccessToken 默认 6 小时(`share.jwt.expire`),RefreshToken 默认 7 天(`share.jwt.refresh-expire`);
 - 需登录接口默认受 Spring Security 保护,请求头携带 `Authorization: Bearer <token>`;
-- 权限模型与原项目一致:status 为几即拥有 0..status 的 authority;
+- 管理操作按显式角色及权限授权，账号状态不能替代权限检查。
 - 改密/重置密码后,旧的 access 与 refresh token 均失效。
 
-### 硬性约定(与原项目共享数据)
+### 账号存储约束
 
-- userId 由 MongoDB 生成(ObjectId),禁止自造;
-- 实体 `MaaUser` 字段与索引注解与原项目一字不差(email 唯一索引是数据根基);
-
-- 不要新建自己的用户集合;字段演进需与原项目协调。
+- 由 MongoDB 生成用户 ObjectId，保留邮箱唯一索引。
+- 使用 BCrypt 校验密码，保持已有哈希兼容。
+- 共用账号集合时，字段和索引变更需同步评估所有读写方。

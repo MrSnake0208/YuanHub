@@ -1,6 +1,6 @@
 # 库存与奖励数据后端设计
 
-本文供后端开发人员参考。跨平台 JSON 的字段定义、示例和兼容规则见 [库存数据交换协议 v1](./exchange-protocol-v1.md)。
+库存交换字段、示例和合并规则见[库存 V2 协议](../../../../frontend/docs/exchange-specs/inventory-v2.md)。
 
 ## 1. 设计结论
 
@@ -76,7 +76,7 @@
 - 奖励增量使用 `$inc` 修改 `entries.<entity_id>.count`，但不改变快照基线。
 - 对象名称不必复制到该文档；展示名称来自统一对象目录。
 
-手动维护的 `item/chendengzhiying`、`item/shizimiaozhiying`、`item/chuqiquegu` 复用现有集合，无数据迁移。它们不属于自动 full 的观测范围：缺项保留、显式零值保留键，只依赖各自 `listed_baseline_at`。明确包含三项的站内 full 也写入该局部基线；较旧 full 可仅更新未被较新局部盘点覆盖的手动项，不回退其余库存和完整基线。导入与历史重放共用此规则，奖励和补记亦使用同一逐项基线。连接/报告显式写入三项的拒绝规则见[交换协议第 6 节](exchange-protocol-v1.md#6-两种记录的语义)。
+手动维护的 `item/chendengzhiying`、`item/shizimiaozhiying`、`item/chuqiquegu` 复用现有集合，无数据迁移。它们不属于自动 full 的观测范围：缺项保留、显式零值保留键，只依赖各自 `listed_baseline_at`。明确包含三项的站内 full 也写入该局部基线；较旧 full 可仅更新未被较新局部盘点覆盖的手动项，不回退其余库存和完整基线。导入与历史重放共用此规则，奖励和补记亦使用同一逐项基线。连接/报告显式写入三项的拒绝规则见[库存 V2 协议](../../../../frontend/docs/exchange-specs/inventory-v2.md)。
 
 当前数量和 ID 都很有限，一个用户一种类型一个文档可获得简单的读取和单文档原子更新。若未来单个用户的对象数量接近 MongoDB 文档大小限制，再改为每个对象一个文档；当前没有必要预先拆分。
 

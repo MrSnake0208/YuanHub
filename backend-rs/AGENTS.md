@@ -4,10 +4,10 @@
 
 ## 兼容与同步
 
-- 从 MIGRATION.md 定位模块和已提交基线。沿控制器、DTO、服务、仓储、资源、安全配置、Advice、现有测试与调用方核对。用逐组 Git 历史和 diff 追平 main 后再推进对应 SHA，未提交差异单列。
+- 迁移进度账本保存在本机 `.ai/rust-migration/`（不入库）。从账本定位模块和已提交基线。沿控制器、DTO、服务、仓储、资源、安全配置、Advice、现有测试与调用方核对。用逐组 Git 历史和 diff 追平 main 后再推进对应 SHA，未提交差异单列。
 - api → application → domain。端口由用例定义，驱动在 server 装配。HTTP、BSON、原文摘要和 Redis 编码分别验证。不得因 Rust 默认行为改变协议、授权、索引、幂等、事务和提交后副作用。
 - 涉及库存、奖励、快照或交换时先遵守 backend/AGENTS.md 的领域要求，读取 backend/docs/standards/inventory/ 下设计、协议及 schema。所有示例用 localhost 或 example.com，不带凭据、个人信息和真实环境配置。
-- 未完成的权限路径默认拒绝。日志禁止记录令牌、完整 URI、分享值、请求正文及连接信息。配置和可感知行为同步更新 README.md、MIGRATION.md。保留 Cargo.lock，构建输出只在 target/。
+- 未完成的权限路径默认拒绝。日志禁止记录令牌、完整 URI、分享值、请求正文及连接信息。配置和可感知行为同步更新 README.md 和本机迁移进度账本。保留 Cargo.lock，构建输出只在 target/。
 
 ## 构建与检查入口
 
