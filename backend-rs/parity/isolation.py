@@ -409,7 +409,7 @@ def launch(root, side, command, run, cache, secrets_env, port, smtp=None, *, run
     work.mkdir(exist_ok=True)
     for name in ("media", "avatar", "portraits", "xinzhi"):
         file = work / "data" / name / "sample.png"
-        file.parent.mkdir(parents=True)
+        file.parent.mkdir(parents=True, exist_ok=True)
         file.write_bytes(ICON)
         os.utime(file, (1735689600, 1735689600))
     env = dict(clean_env(work), **secrets_env)
@@ -453,7 +453,7 @@ def launch(root, side, command, run, cache, secrets_env, port, smtp=None, *, run
         config["share.battle-panel.enabled"] = not secrets_env.get("PARITY_PANEL_OFF")
     if secrets_env.get("PARITY_SUITE") == "redis":
         config["spring.data.redis.timeout"] = "500ms"
-    if secrets_env.get("PARITY_SUITE") in ("sse", "redis"):
+    if secrets_env.get("PARITY_SUITE") in ("sse", "redis", "rehearsal"):
         config["share.scheduling.enabled"] = True
     if secrets_env.get("PARITY_SUITE") in ("beta", "sse", "boundaries"):
         # Cross-reads must observe the exchanged BSON, including negative enrollment lookups.
@@ -479,7 +479,7 @@ def launch(root, side, command, run, cache, secrets_env, port, smtp=None, *, run
         config["share.openapi.yuanassist-recruitment-sync-write"] = True
         if secrets_env.get("PARITY_LEGACY"):
             config["share.openapi.yuanassist-recruitment-sync-actions"] = "none"
-    if "YUANHUB_JAR" in secrets_env:
+    if "YUANHUB_JAR" in secrets_env or "YUANHUB_BINARY" in secrets_env:
         config["share.info.domain"] = "example.com"
     with (work / "startup.log").open("wb") as log:
         return subprocess.Popen([*command, *(f"--{k}={str(v).lower() if isinstance(v, bool) else v}"

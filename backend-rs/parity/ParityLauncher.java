@@ -15,7 +15,8 @@ import org.springframework.scheduling.config.TaskManagementConfigUtils;
 class ParityLauncher {
     public static void main(String[] args) throws Exception {
         var redis = "redis".equals(System.getenv("PARITY_SUITE"));
-        if (redis || "boundaries".equals(System.getenv("PARITY_SUITE")) || "media".equals(System.getenv("PARITY_SUITE"))) {
+        var rehearsal = "rehearsal".equals(System.getenv("PARITY_SUITE"));
+        if (redis || rehearsal || "boundaries".equals(System.getenv("PARITY_SUITE")) || "media".equals(System.getenv("PARITY_SUITE"))) {
             var image = new java.awt.image.BufferedImage(16, 16, java.awt.image.BufferedImage.TYPE_INT_RGB);
             javax.imageio.ImageIO.write(image, "jpeg", new java.io.File("fixture.jpg"));
             var gzip = java.nio.file.Files.readAllBytes(java.nio.file.Path.of("fixture.gz"));
@@ -40,7 +41,7 @@ class ParityLauncher {
                         .setInstanceSupplier(ObservedTasks::new);
                 });
             });
-        } else if (!redis && !"sse".equals(System.getenv("PARITY_SUITE"))) {
+        } else if (!redis && !rehearsal && !"sse".equals(System.getenv("PARITY_SUITE"))) {
             app.addInitializers((ApplicationContextInitializer<ConfigurableApplicationContext>) context ->
                 context.addBeanFactoryPostProcessor(factory -> {
                     var registry = (BeanDefinitionRegistry) factory;

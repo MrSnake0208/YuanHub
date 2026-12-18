@@ -42,7 +42,7 @@
 - logging.file.name 默认 ./logs/latest.log，留空仅输出控制台。logging.logback.rollingpolicy 下 max-file-size 默认 10 MB，按本地自然日或大小滚动，max-history 默认 30 天，clean-history-on-start 默认 true。各槽位单独设置 LOGGING_FILE_NAME。
 - springdoc.api-docs.enabled 控制 /v3/api-docs，另开 springdoc.swagger-ui.enabled 提供 /swagger-ui 和 /swagger-ui.html。两者默认关闭，local 和 template 开启。Swagger UI 静态资源随包交付，规范仅包含现有系统接口注解。
 - share.scheduling.enabled（SHARE_SCHEDULING_ENABLED）默认开启，测试配置关闭。唯一进程串行运行 6 项任务，关闭时同时停用 Beta 启动维护、两类 SSE 心跳和版本统计定时刷写。切换前由 Kotlin 独占线上读写和调度。停止时不再领取任务，关闭订阅，等待在途操作。HTTP、当前维护任务和邮件共用默认 30 秒排空时限。正常 TERM 退出 0，超时报错退出 1。启动维护完成前和停止接收连接后，管理口可能无响应，发布方只接受就绪 200 UP。
-- [离线蓝绿脚本](deploy/blue-green-deploy.sh)按[构建清单](deploy/build-manifest.md)核验交付物，保留 Kotlin 原槽供回退。安装、停机、探测与回退前提见[切换清单](deploy/cutover-checklist.md)。尚未实机演练或接入发布链。诊断附件的 COS 生命周期只在切换当天从 15 天调至 30 天。
+- [离线蓝绿脚本](deploy/blue-green-deploy.sh)按[构建清单](deploy/build-manifest.md)核验交付物，保留 Kotlin 原槽供回退。安装、停机、探测与回退前提见[切换清单](deploy/cutover-checklist.md)。本机演练用服务管理桩，尚未核验实际部署主机或接入发布链。诊断附件的 COS 生命周期只在切换当天从 15 天调至 30 天。
 
 ## 身份与版本
 
@@ -78,6 +78,8 @@
 - prod、受控实例或存在 YUANHUB_JAR 或 YUANHUB_BINARY 时，复用工作目录 shared/state 下的 share-content-epoch、share-content.sha256 和 share-content.lock。共享锁采用 POSIX 记录锁。状态失效、封锁或模式不符时禁止扩权。启动时建同游戏名称唯一索引，保留旧索引待单独核验。首次保存重验记录时建过期和会话绑定索引。
 
 ## 本机双端比对
+
+经本机切换演练授权后，在本目录运行 `python3 -B parity/rehearsal.py --kotlin-jar <独立工作树的 bootJar> --rust-commit <标准 release 内嵌的完整提交号>`。需要下列比对环境、Python 3.10+、htpasswd 和系统 Python，预留本机蓝绿槽的四个端口。标准包放在 `target/release/yuanhub-server`。演练复用同一对随机库和 Redis DB 12 的随机前缀，要求 DB 11、12 初始为空。实际启停两端进程，顺序核对三批写入、登录续期、账号事件和失败阻断。临时目录内的部署脚本副本只替换控制组挂载点，系统命令、反代和图像依赖使用桩，必须另行核验生产环境。输出只保留阶段、耗时和差异位置。
 
 仅在另行授权的隔离比对轮次使用。先在 backend/ 运行 `./gradlew bootJar`，再在 backend-rs/ 运行 `cargo build --release -p yuanhub-server` 和 `python3 -B parity/run.py`。需要 JDK 21、Python 3、mongosh、redis-cli 和本机 Mongo、Redis。报告在 `parity/reports/<runid>.md`。仅剩工具精确核实的 b 类差异时仍列出差异并返回 0。其他差异、运行中断或清理失败均返回非零。详见[双端比对](MIGRATION.md#双端比对)。
 

@@ -1,4 +1,4 @@
-// Invoked only by run.py against the local admin connection.
+// Invoked only by local parity runners against the local admin connection.
 const run = process.env.PARITY_RUN;
 if (!/^[0-9a-f]{24}$/.test(run)) throw Error("invalid run");
 const names = side => ["maa", "hub"].map(kind => "parity_" + run + "_" + side + "_" + kind);
@@ -774,6 +774,31 @@ function main() {
         case "list":
             if (!db.runCommand({ping: 1}).ok || own.some(name => present.includes(name))) throw Error("preflight");
             return present.length;
+        case "rehearsalList":
+            return present.filter(n => /^parity_/.test(n)).length;
+        case "rehearsal": {
+            if (!own.every(owned)) throw Error("ownership");
+            const [maa, hub] = names("kt").map(name => db.getSiblingDB(name));
+            const indexes = {};
+            for (const database of [maa, hub]) {
+                for (const name of database.getCollectionNames().sort()) {
+                    for (const index of database.getCollection(name).getIndexes()) {
+                        indexes[[database === maa ? "maa" : "hub", name, index.name].join("/")] =
+                            EJSON.stringify(index, {relaxed:false});
+                    }
+                }
+            }
+            const rows = {};
+            for (const table of ["sub_accounts", "hub_user_nav_preferences", "hub_ledger_plan",
+                    "inventory_current", "inventory_records", "inventory_revision", "operator_current",
+                    "operator_records", "operator_upgrade_transaction", "star_state_current",
+                    "recruitment_archives", "recruitment_requests", "battle_drafts", "notifications",
+                    "maayuan_diagnostic_receipts", "maayuan_diagnostic_events", "hub_media", "yuanhub_registration"]) {
+                const database = table === "yuanhub_registration" ? maa : hub;
+                rows[table] = EJSON.serialize(database.getCollection(table).find().sort({_id:1}).toArray(), {relaxed:false});
+            }
+            return {indexes, rows};
+        }
         case "seed":
             if (own.some(name => present.includes(name))) throw Error("collision");
             for (const name of own) db.getSiblingDB(name).parity_owner.insertOne({_id: run});
