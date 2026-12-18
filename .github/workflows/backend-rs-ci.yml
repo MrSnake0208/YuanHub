@@ -19,6 +19,8 @@ permissions:
 
 env:
   RUSTUP_TOOLCHAIN: '1.98.1'
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_DEBUG: line-tables-only
 
 concurrency:
   group: backend-rs-ci-${{ github.event_name }}-${{ github.ref }}
@@ -29,8 +31,8 @@ defaults:
     working-directory: backend-rs
 
 jobs:
-  check:
-    name: Rust checks and tests
+  clippy:
+    name: Rust Clippy
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -42,8 +44,39 @@ jobs:
       - uses: Swatinem/rust-cache@v2.8.2
         with:
           workspaces: backend-rs
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+
+  test:
+    name: Rust tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Rust
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - uses: Swatinem/rust-cache@v2.8.2
+        with:
+          workspaces: backend-rs
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo test --locked --workspace
-      - name: Build release binary
-        if: github.event_name == 'workflow_dispatch' || inputs.release
-        run: cargo build --locked --release -p yuanhub-server --bin yuanhub-server
+
+  release:
+    name: Rust release build
+    needs: [clippy, test]
+    if: github.event_name == 'workflow_dispatch' || inputs.release
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Rust
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - uses: Swatinem/rust-cache@v2.8.2
+        with:
+          workspaces: backend-rs
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo build --locked --release -p yuanhub-server --bin yuanhub-server
