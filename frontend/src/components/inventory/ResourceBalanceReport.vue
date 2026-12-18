@@ -11,7 +11,7 @@
       >
         <div class="sh-res-top">
           <button type="button" class="sh-res-id sh-btn-text" :aria-pressed="!isCalendar && activeResId === res.id" @click.stop="selectResource(res.id)">
-            <img :src="icon(res.id)" alt="" />
+            <img :src="icon(res.id)" @load="showItemIcon" @error="hideFailedItemIcon" alt="" />
             <span>{{ res.name }}</span>
           </button>
           <span
@@ -171,7 +171,7 @@
                       {{ Number(day.date.slice(-2)) }}
                     </time>
                     <span v-for="r in draw.resources" :key="r.id" class="resource-row">
-                      <img :src="icon(r.id)" :alt="r.name" width="18" height="18" />
+                      <img :src="icon(r.id)" @load="showItemIcon" @error="hideFailedItemIcon" :alt="r.name" width="18" height="18" />
                       <b :class="r.series[idx] == null ? 'sh-muted' : r.daily[idx] > 0 ? 'sh-pos' : r.daily[idx] < 0 ? 'sh-neg' : 'sh-muted'">
                         {{ calendarText(r, day.date, idx) }}
                       </b>
@@ -714,6 +714,7 @@
 </template>
 
 <script setup>
+import { hideFailedItemIcon, showItemIcon } from '../../store/itemCatalog.js'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { ArrowUpRight, CalendarDays, Check, ChevronRight, CircleHelp, Mail, Sparkles } from '@lucide/vue'
 import { drawLedger, fmt, signed, icon, kindLabelColor } from './inventoryLedger.js'

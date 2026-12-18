@@ -253,12 +253,13 @@
           <div style="display: flex; align-items: center; gap: 10px;">
             <span
               class="sh-ava is-lg"
-              :class="{ 'is-avatar': selectedRow.agent.avatar && !failedAvatars.has(selectedRow.agent.id) }"
+              :class="{ 'is-avatar': (selectedRow.agent.avatar || getOperator(selectedRow.agent.id)?.avatarLink) && !failedAvatars.has(selectedRow.agent.id) }"
               :data-rarity="xinzhiRarity(selectedRow.agent.id, selectedRow.agent.q)"
             >
               <!-- 详情用图鉴头像，列表行用心纸图标；没有头像或加载失败时退回心纸图标。 -->
-              <img
-                v-if="selectedRow.agent.avatar && !failedAvatars.has(selectedRow.agent.id)"
+              <OperatorImage
+                :operator-id="selectedRow.agent.id"
+                v-if="(selectedRow.agent.avatar || getOperator(selectedRow.agent.id)?.avatarLink) && !failedAvatars.has(selectedRow.agent.id)"
                 :src="avatarUrl(selectedRow.agent.avatar)"
                 :alt="selectedRow.agent.name"
                 @error="failedAvatars.add(selectedRow.agent.id)"
@@ -519,6 +520,8 @@ import {
 } from '../../api/operator.js'
 import { operatorHuaji } from '../../utils/operatorHuaji.js'
 import PlannerGrowthOverlay from '../operator/PlannerGrowthOverlay.vue'
+import OperatorImage from '@/components/operator/OperatorImage.vue'
+import { getOperator } from '@/store/operatorCatalog.js'
 import { avatarUrl } from '../../api/request.js'
 import { businessDate } from '../../utils/businessDay.js'
 import { useViewportTier } from '../../composables/useViewportTier.js'

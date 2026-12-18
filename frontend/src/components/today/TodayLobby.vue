@@ -31,7 +31,7 @@
           <p v-if="saveNotice" class="lobby-save-notice today-card-feedback" role="status">{{ saveNotice }}</p>
         </div>
         <div v-if="companion" class="lobby-portrait">
-          <img v-if="!imageFailed" :key="companion.id" :src="resolveOperatorPortrait(companion.id, companion)" :alt="companion.name + '的值守立绘'" width="480" height="350" decoding="async" fetchpriority="high" @error="imageFailed = true" />
+          <OperatorImage v-if="!imageFailed" :key="companion.id" portrait contain :position-y="0" :operator-id="companion.id" :src="resolveOperatorPortrait(companion.id, companion)" :alt="companion.name + '的值守立绘'" width="480" height="350" @error="imageFailed = true" />
           <p v-else class="lobby-art-error">立绘暂未加载<br />可以更换值守</p>
         </div>
       </div>
@@ -83,6 +83,7 @@ import { Check, Search, X } from '@lucide/vue'
 import { operatorAgents } from '../../store/operatorCatalog.js'
 import { agentMatchesGame } from '../../data/inventory/agentManifest.js'
 import { getOperatorCatalog } from '../../api/operator.js'
+import OperatorImage from '@/components/operator/OperatorImage.vue'
 import { resolveOperatorPortrait } from '../../utils/operatorPortrait.js'
 import { matchesOperatorSearch } from '../../utils/operatorFilters.js'
 import { useModalFocus } from '../../composables/useModalFocus.js'
@@ -90,10 +91,10 @@ import { calendarDateLabel, serverToday } from '../../data/activityCalendar.js'
 
 const props = defineProps({ title: { type: String, default: '今日一览' }, ownerId: { type: String, default: '' }, status: { type: String, required: true }, reserveStatusRow: Boolean, statusLoading: Boolean, game: { type: String, default: '' } })
 // 展示与候选均以密探图鉴为准，本地目录只作首屏兜底；本页自己加载图鉴时，store 会同步同一份数据。
-const localRoster = computed(() => operatorAgents.value.filter(entry => resolveOperatorPortrait(entry.id, entry)))
+const localRoster = computed(() => operatorAgents.value.filter(entry => entry.portraitLink || resolveOperatorPortrait(entry.id, entry)))
 const catalog = ref(null), catalogLoading = ref(false), catalogError = ref('')
 const roster = computed(() => (catalog.value || (props.game ? [] : localRoster.value))
-  .filter(entry => resolveOperatorPortrait(entry.id, entry) && agentMatchesGame(entry, props.game)))
+  .filter(entry => (entry.portraitLink || resolveOperatorPortrait(entry.id, entry)) && agentMatchesGame(entry, props.game)))
 const defaultCompanion = computed(() => localRoster.value.find(entry => entry.id === 'char_014_achan') || { id: 'char_014_achan', name: '阿蝉' })
 const owner = computed(() => props.ownerId ? 'user:' + props.ownerId : 'guest')
 const storageKey = computed(() => 'yh_today_companion:' + owner.value)

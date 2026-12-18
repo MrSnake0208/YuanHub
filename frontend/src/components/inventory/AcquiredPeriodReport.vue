@@ -121,7 +121,7 @@
               </span>
               <img
                 v-else
-                :src="icon(item.itemId)"
+                :src="icon(item.itemId)" @load="showItemIcon" @error="hideFailedItemIcon"
                 alt=""
                 class="sh-item-icon"
               />
@@ -165,6 +165,7 @@
 </template>
 
 <script setup>
+import { hideFailedItemIcon, showItemIcon } from '../../store/itemCatalog.js'
 import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { ArrowUpRight, ChevronDown, ChevronUp, Search } from '@lucide/vue'
 import { useViewportTier } from '../../composables/useViewportTier.js'

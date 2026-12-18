@@ -1,13 +1,13 @@
 import { reactive, shallowReactive, watch } from 'vue'
 import { listRecords } from '../../api/inventory.js'
 import { itemIconUrl as icon, itemName } from '../../store/itemCatalog.js'
-import { operatorAgents, readOperatorCatalog } from '../../store/operatorCatalog.js'
+import { operatorAgents, readOperatorCatalog, xinzhiIconUrl } from '../../store/operatorCatalog.js'
 import { buildRewardInsights, localDayKey, summarizeDispatchDuration } from '../../data/inventory/acquiredStats.js'
 import { BASE_INTEL_CHANNEL, REWARD_CHANNELS, SHOUCHUN_DISPATCH_CHANNEL } from '../../data/inventory/rewardChannels.js'
 import { MANUAL_ITEM_IDS } from '../../data/inventory/manualItems.js'
 import { DRAW_RESOURCES, resourceCalendarValue, resourceRangeDates } from '../../data/inventory/resourceBalance.js'
 import { BUSINESS_TIMEZONE } from '../../utils/businessDay.js'
-import { fallbackXinzhiIcon, onXinzhiLoad, xinzhiIconUrl } from '../../api/request.js'
+import { fallbackXinzhiIcon, onXinzhiLoad } from '../../api/request.js'
 
 const dateWeekday = new Intl.DateTimeFormat('zh-CN', { timeZone: 'UTC', weekday: 'short' })
 const clock = new Intl.DateTimeFormat('zh-CN', { timeZone: BUSINESS_TIMEZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
@@ -28,9 +28,10 @@ watch(operatorAgents, entries => {
 }, { immediate: true, flush: 'sync' })
 // 库存统计与历史的密探小圆头像统一用心纸图标，与「心纸」页签一致。
 export const xinzhiIcon = agent => xinzhiIconUrl(agent.id)
-// 后端心纸缺失时先回退成品图；成品图也失败则记下该 ID，模板据此改显名字首字，不出现裂图。
+// 所有图片都失败后显示名字首字。目录更新时允许重试新链接。
 export function useXinzhiIcon() {
   const failed = reactive(new Set())
+  watch(operatorAgents, () => failed.clear())
   return {
     failed,
     onXinzhiLoad,

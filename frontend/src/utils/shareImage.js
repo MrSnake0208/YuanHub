@@ -1,4 +1,5 @@
 import { ref, shallowRef } from 'vue'
+import { tryNextItemIcon } from '../store/itemCatalog.js'
 
 export const sharePatternUrl = import.meta.env.BASE_URL + 'maayuan/maayuan-pattern.webp'
 const layoutWidth = 540
@@ -7,6 +8,19 @@ const maxArea = 16000000
 
 function checkActive(signal) {
   if (signal.aborted) throw new DOMException('已取消', 'AbortError')
+}
+
+// 离屏图及其克隆由导出流程依次解码，避免首个 error 事件提前终止整张海报。
+async function decodeImage(img, signal) {
+  for (;;) {
+    checkActive(signal)
+    try {
+      await img.decode()
+      return
+    } catch (error) {
+      if (!img.hasAttribute('data-item-icon') || !tryNextItemIcon(img)) throw error
+    }
+  }
 }
 
 async function prepareSheet(root, signal) {
@@ -19,7 +33,7 @@ async function prepareSheet(root, signal) {
   const images = [pattern, ...root.querySelectorAll('img')].map(async img => {
     const isAvatar = img.matches('.share-avatar img')
     try {
-      await img.decode()
+      await decodeImage(img, signal)
       // html2canvas 不支持 object-fit，按头像框居中裁切非方形图片。
       if (isAvatar && img.naturalWidth !== img.naturalHeight) {
         if (img.naturalWidth > img.naturalHeight) img.style.width = 'auto'

@@ -27,7 +27,7 @@
           <div class="record-entries">
             <template v-if="r.entries?.length">
               <span v-for="({ entry, name, sign, qty }, index) in visibleEntries(r)" :key="index" class="record-entry">
-                <img class="xinzhi-icon" :data-rarity="xinzhiRarity(entry.id, agentRarityById.get(entry.id))" v-if="entry.id && ['item', 'agent'].includes(r.entity_type)" :src="iconSrc({ ...entry, entity_type: r.entity_type })" alt="" width="22" height="22" loading="lazy" @load="onXinzhiLoad" @error="fallbackXinzhiIcon($event) || ($event.currentTarget.hidden = true)" />
+                <img class="xinzhi-icon" :data-rarity="xinzhiRarity(entry.id, agentRarityById.get(entry.id))" v-if="entry.id && ['item', 'agent'].includes(r.entity_type)" :src="iconSrc({ ...entry, entity_type: r.entity_type })" alt="" width="22" height="22" loading="lazy" @load="onXinzhiLoad" @error="fallbackItemIcon($event) || fallbackXinzhiIcon($event) || ($event.currentTarget.hidden = true)" />
                 <span class="nm">{{ name }}</span><span v-if="qty" class="qty" :class="{ 'is-gain': sign === '+', 'is-cost': sign === '−' }">{{ sign }}{{ qty }}</span>
               </span>
               <button v-if="r.record_type === 'stock_snapshot' && r.entries.length > snapshotPreviewCount" type="button" class="record-entries-toggle" :aria-expanded="openSnapshots.has(r.record_id)" @click="toggleSnapshot(r.record_id)">
@@ -61,6 +61,7 @@ import { ref } from 'vue'
 import OperatorUpgradeUndo from '../operator/OperatorUpgradeUndo.vue'
 import { xinzhiRarity } from '../../utils/xinzhiRarity.js'
 import { onXinzhiLoad, fallbackXinzhiIcon } from '../../api/request.js'
+import { fallbackItemIcon } from '../../store/itemCatalog.js'
 import { ChevronDown, Clock3, Eye, Gift, Leaf, Minus, RefreshCw, Trash2 } from '@lucide/vue'
 import { recordsViewProps, recordTypeLabel, entityTypeLabel, splitEntrySummary } from './inventoryRecordsView.js'
 

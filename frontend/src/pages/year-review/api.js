@@ -1,5 +1,5 @@
-import { request, xinzhiIconUrl } from '@/api/request.js'
-import { getOperator, operatorAgents, readOperatorCatalog } from '@/store/operatorCatalog.js'
+import { request } from '@/api/request.js'
+import { getOperator, operatorAgents, readOperatorCatalog, xinzhiIconUrl } from '@/store/operatorCatalog.js'
 import { resolveOperatorPortrait } from '@/utils/operatorPortrait.js'
 import { resolveRecruitmentAgent } from '../recruitment/rules.js'
 
@@ -9,7 +9,6 @@ const labels = {
 }
 const moduleLabels = { inventory: '库存', recruitment: '招募', operators: '密探' }
 const spendingLabels = { exchange: '兑换符传', growth: '密探养成', other: '其他使用' }
-const coinIcon = '/inventory-icons/items/baijinbi.webp'
 
 function operator(id) {
   const entry = getOperator(id)
@@ -70,7 +69,7 @@ export async function getYearReview(owner, accountId, game, year, signal) {
       count: operators.current_recorded_count, featured: operators.featured_ids.map(operator), recent: operators.sort === 'recent',
     } : null,
     baijinbi: coins?.reward_acquired || coins?.recorded_spent ? {
-      collected: coins.reward_acquired, spent: coins.recorded_spent, icon: coinIcon,
+      collected: coins.reward_acquired, spent: coins.recorded_spent,
       monthsIn: coins.months_in || [], monthsOut: coins.months_out || [],
       spentParts: (coins.spent_parts || []).map(({ key, value, tickets }) => ({ key, value, tickets, label: spendingLabels[key] })),
     } : null,

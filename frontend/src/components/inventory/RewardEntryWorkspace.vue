@@ -18,7 +18,7 @@
         <div v-for="preset in dailyPresets" :key="preset.id" class="daily-quick-option" :class="{ recorded: dailyRecorded.has(preset.id) }">
           <label>
             <input type="checkbox" :checked="manual.presets.some(entry => entry.id === preset.id) || !homeDaily && dailyRecorded.has(preset.id)" :disabled="preset.count === 0 && !manual.presets.some(entry => entry.id === preset.id) || dailyRecorded.has(preset.id) && !manual.presets.some(entry => entry.id === preset.id) || preset.id === 'monthly-card' && !monthlyReady && !mailboxMonthlyCoins || preset.id === 'daily-zhuyu' && !dailyZhuyuReady && !unconfirmedZhuyu" @change="toggleQuickPreset(preset)" />
-            <img :src="iconSrc({ id: preset.itemId, entity_type: 'item' })" alt="" width="28" height="28" />
+            <img :src="iconSrc({ id: preset.itemId, entity_type: 'item' })" @load="showItemIcon" @error="hideFailedItemIcon" alt="" width="28" height="28" />
             <span v-if="isPhone && !homeDaily" class="daily-checkmark" aria-hidden="true"><Check :size="10" :stroke-width="3" /></span>
             <span class="daily-option-text"><b>{{ preset.channel }}</b><small v-if="isPhone && !homeDaily && preset.id === 'monthly-card' && mailboxMonthlyCoins && !dailyRecorded.has(preset.id) && manual.presets.some(entry => entry.id === preset.id)" class="daily-mailbox-deduction">扣当天邮件</small><small v-else>{{ dailyRecorded.has(preset.id) ? '已记录' : preset.count ? `+${preset.count} ${preset.itemName}` : '未启用' }}</small></span>
           </label>
@@ -407,7 +407,8 @@
 import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { createUuid } from '../../utils/createUuid.js'
 import { xinzhiRarity } from '../../utils/xinzhiRarity.js'
-import { xinzhiIconUrl, onXinzhiLoad, fallbackXinzhiIcon } from '../../api/request.js'
+import { onXinzhiLoad, fallbackXinzhiIcon } from '../../api/request.js'
+import { xinzhiIconUrl } from '../../store/operatorCatalog.js'
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { matchedRouteKey, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import InventoryQuickDialog from './InventoryQuickDialog.vue'
@@ -423,7 +424,7 @@ import { getDrawResources, recordDrawResources } from '../../api/drawResources.j
 import { hasLiveAccountEvents, subscribeAccountEvents } from '../../store/accountEvents.js'
 import { auth } from '../../store/auth.js'
 import { getRewardCatalog } from '../../api/rewardCatalog.js'
-import { fallbackItemIcon, itemIconUrl, itemMatchesQuery, itemName, useItemCatalog } from '../../store/itemCatalog.js'
+import { fallbackItemIcon, hideFailedItemIcon, showItemIcon, itemIconUrl, itemMatchesQuery, itemName, useItemCatalog } from '../../store/itemCatalog.js'
 import { getTrainingWorkspace, putTrainingWorkspace } from '../../api/operatorPlanner.js'
 import { workspaceFromRemote, workspaceBody } from '../../data/operatorPlannerRemote.js'
 import { getDailyZhuyuPreference, saveDailyZhuyuPreference } from '../../api/dailyZhuyuPreference.js'

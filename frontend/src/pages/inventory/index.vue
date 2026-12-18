@@ -1025,7 +1025,8 @@ import BackupImportDetails from "../../components/BackupImportDetails.vue";
 import { useAccountListUpdates } from '../../store/accountList.js'
 import { usePersistedTab } from "../../utils/persistedTab.js";
 import { batchImageDirective as vBatchImage } from "../../utils/batchImage.js";
-import { xinzhiIconUrl, onXinzhiLoad, fallbackXinzhiIcon } from "../../api/request.js";
+import { onXinzhiLoad, fallbackXinzhiIcon } from "../../api/request.js";
+import { xinzhiIconUrl } from "../../store/operatorCatalog.js";
 import { ref, computed, nextTick, watch, onMounted, onBeforeUnmount, shallowRef } from "vue";
 import { useRoute } from "vue-router";
 import { useUnsavedChanges } from "../../utils/useUnsavedChanges.js";

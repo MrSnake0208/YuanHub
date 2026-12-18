@@ -51,12 +51,12 @@
                   <span>当前已记录的密探</span>
                 </li>
                 <li v-if="data.baijinbi">
-                  <img class="yr-toc-icon" :src="asset(data.baijinbi.icon)" alt="" width="40" height="40" />
+                  <img class="yr-toc-icon" :src="itemIconUrl('baijinbi')" @load="showItemIcon" @error="hideFailedItemIcon" alt="" width="40" height="40" />
                   <strong>{{ data.baijinbi.collected.toLocaleString() }}</strong>
                   <span>白金币收进</span>
                 </li>
                 <li v-if="data.xinzhi">
-                  <img class="yr-toc-icon" :src="data.xinzhi.top[0].xinzhiIcon" @error="onHeartError" alt="" width="40" height="40" />
+                  <img class="yr-toc-icon" :src="data.xinzhi.top[0].xinzhiIcon" :data-rarity="data.xinzhi.top[0].rarity" @load="onXinzhiLoad" @error="onHeartError" alt="" width="40" height="40" />
                   <strong class="yr-name">{{ data.xinzhi.top[0].name }}</strong>
                   <span>心纸攒得最多</span>
                 </li>
@@ -70,7 +70,8 @@
             <div v-else class="yr-card yr-empty yr-in" style="--i:2">
               <h2 class="yr-card-title">从这里开始记录</h2>
               <router-link v-for="link in emptyLinks" :key="link.to" :to="link.to">
-                <img :src="asset(link.icon)" alt="" width="36" height="36" />
+                <img :src="link.agent ? xinzhiIconUrl(link.agent) : itemIconUrl(link.item)" :data-rarity="link.agent && xinzhiRarity(link.agent)"
+                  alt="" width="36" height="36" @load="onXinzhiLoad" @error="fallbackItemIcon($event) || onHeartError($event)" />
                 <span><b>{{ link.label }}</b><em>{{ link.hint }}</em></span>
                 <ChevronRight :size="18" aria-hidden="true" />
               </router-link>
@@ -104,12 +105,12 @@
           <template v-else-if="slide.key === 'baijinbi'">
             <div class="yr-card yr-flow yr-in" style="--i:1">
               <p class="yr-flow-label"><ArrowDownLeft :size="16" aria-hidden="true" />收进</p>
-              <p class="yr-flow-num yr-incoming"><img :src="asset(data.baijinbi.icon)" alt="" width="40" height="40" />{{ count(data.baijinbi.collected) }}</p>
+              <p class="yr-flow-num yr-incoming"><img :src="itemIconUrl('baijinbi')" @load="showItemIcon" @error="hideFailedItemIcon" alt="" width="40" height="40" />{{ count(data.baijinbi.collected) }}</p>
               <span class="yr-bar"><i :style="{ width: coinBar.in * t + '%' }"></i></span>
             </div>
             <div class="yr-card yr-flow yr-in" style="--i:2">
               <p class="yr-flow-label"><ArrowUpRight :size="16" aria-hidden="true" />花出</p>
-              <p class="yr-flow-num yr-outgoing"><img :src="asset(data.baijinbi.icon)" alt="" width="40" height="40" />{{ count(data.baijinbi.spent) }}</p>
+              <p class="yr-flow-num yr-outgoing"><img :src="itemIconUrl('baijinbi')" @load="showItemIcon" @error="hideFailedItemIcon" alt="" width="40" height="40" />{{ count(data.baijinbi.spent) }}</p>
               <span class="yr-bar yr-outgoing"><i :style="{ width: coinBar.out * t + '%' }"></i></span>
             </div>
             <div class="yr-card yr-net yr-in" style="--i:3">
@@ -128,7 +129,7 @@
               </span>
               <div class="yr-champ-info">
                 <strong class="yr-champ-name">{{ xzTop.name }}</strong>
-                <p class="yr-champ-count"><img :src="xzTop.xinzhiIcon" @error="onHeartError" alt="" width="34" height="34" />{{ count(xzTop.count) }}<small>张</small></p>
+                <p class="yr-champ-count"><img :src="xzTop.xinzhiIcon" :data-rarity="xzTop.rarity" @load="onXinzhiLoad" @error="onHeartError" alt="" width="34" height="34" />{{ count(xzTop.count) }}<small>张</small></p>
                 <span>今年收进的心纸</span>
               </div>
             </div>
@@ -140,7 +141,7 @@
                   <YrAvatar class="yr-ranks-avatar" :avatar="r.avatar" :name="r.name" :rarity="r.rarity" />
                   <span class="yr-ranks-name">{{ r.name }}</span>
                   <span class="yr-bar yr-thin"><i :style="{ width: r.count / xzTop.count * 100 * t + '%' }"></i></span>
-                  <span class="yr-ranks-count"><img :src="r.xinzhiIcon" @error="onHeartError" alt="" width="20" height="20" />{{ r.count }}</span>
+                  <span class="yr-ranks-count"><img :src="r.xinzhiIcon" :data-rarity="r.rarity" @load="onXinzhiLoad" @error="onHeartError" alt="" width="20" height="20" />{{ r.count }}</span>
                 </li>
               </ol>
             </div>
@@ -195,7 +196,8 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vu
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowDownLeft, ArrowUpRight, ChevronLeft, ChevronRight, X } from '@lucide/vue'
 import { listAccounts } from '@/api/accounts.js'
-import { fallbackXinzhiIcon } from '@/api/request.js'
+import { fallbackXinzhiIcon, onXinzhiLoad } from '@/api/request.js'
+import { itemIconUrl, hideFailedItemIcon, showItemIcon, fallbackItemIcon } from '@/store/itemCatalog.js'
 import DataAccountContextBar from '@/components/DataAccountContextBar.vue'
 import { FEATURE_KEYS } from '@/config/features.js'
 import { auth } from '@/store/auth.js'
@@ -207,6 +209,8 @@ import { isFeatureAccessible } from '@/utils/featureAccess.js'
 import { sharePatternUrl as patternUrl } from '@/utils/shareImage.js'
 import YrAvatar from '../recruitment/RecruitmentShareAvatar.vue'
 import YearSummary from './YearSummary.vue'
+import { xinzhiIconUrl } from '@/store/operatorCatalog.js'
+import { xinzhiRarity } from '@/utils/xinzhiRarity.js'
 import { getYearReview } from './api.js'
 import { reviewWindow } from './window.js'
 
@@ -391,9 +395,9 @@ const goldGrid = computed(() => {
 const goldMore = computed(() => (data.value.recruitment?.golds.length ?? 0) - goldGrid.value.length)
 
 const emptyLinks = [
-  { to: '/operator', label: '录入密探', hint: '记下养成进度', icon: '/inventory-icons/agents/char_046_zhouyu.webp' },
-  { to: '/inventory', label: '记录资源', hint: '白金币、心纸的收支', icon: '/inventory-icons/items/baijinbi.webp' },
-  { to: '/recruitment', label: '记录抽卡', hint: '记下今年抽到的绝密', icon: '/inventory-icons/agents/char_104_zhugeliang.webp' },
+  { to: '/operator', label: '录入密探', hint: '记下养成进度', agent: 'char_046_zhouyu' },
+  { to: '/inventory', label: '记录资源', hint: '白金币、心纸的收支', item: 'baijinbi' },
+  { to: '/recruitment', label: '记录抽卡', hint: '记下今年抽到的绝密', agent: 'char_104_zhugeliang' },
 ]
 
 const parts = d => d.split('-').map(Number)

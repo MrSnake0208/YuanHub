@@ -285,7 +285,7 @@
                   @error="onXinzhiError($event, ln[0])"
                 />
                 <span v-else-if="rec.agent" class="sh-line-chip-letter">{{ ln[1].slice(0, 1) }}</span>
-                <img v-else :src="icon(ln[0])" alt="" />
+                <img v-else :src="icon(ln[0])" @load="showItemIcon" @error="hideFailedItemIcon" alt="" />
                 <span>{{ ln[1] }}</span>
                 <b class="sh-num" :class="ln[2] > 0 ? 'sh-pos' : 'sh-neg'">
                   {{ signed(ln[2]) }}
@@ -497,7 +497,7 @@
                   </span>
                   <img
                     v-else
-                    :src="icon(item.id)"
+                    :src="icon(item.id)" @load="showItemIcon" @error="hideFailedItemIcon"
                     :alt="item.name"
                     class="sh-item-icon"
                     style="width: 22px; height: 22px;"
@@ -567,7 +567,7 @@
                     />
                     <span v-else class="sh-ava-letter">{{ ln[1].slice(0, 1) }}</span>
                   </span>
-                  <img v-else :src="icon(ln[0])" :alt="ln[1]" class="sh-item-icon" />
+                  <img v-else :src="icon(ln[0])" @load="showItemIcon" @error="hideFailedItemIcon" :alt="ln[1]" class="sh-item-icon" />
                   <strong style="font-size: 13.5px;">{{ ln[1] }}</strong>
                 </div>
 
@@ -628,10 +628,10 @@
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { ArrowLeft, ArrowRight, CalendarDays, Check, CircleAlert, Ellipsis, FileUp, Info, RefreshCw, RotateCcw, Search, Trash2, X } from '@lucide/vue'
 import { listRecords } from '../../api/inventory.js'
-import { xinzhiIconUrl } from '../../api/request.js'
+import { xinzhiIconUrl } from '../../store/operatorCatalog.js'
 import { localDayKey } from '../../data/inventory/acquiredStats.js'
 import { REWARD_CHANNELS } from '../../data/inventory/rewardChannels.js'
-import { useItemCatalog } from '../../store/itemCatalog.js'
+import { hideFailedItemIcon, showItemIcon, useItemCatalog } from '../../store/itemCatalog.js'
 import { addCalendarDays, businessDate, businessDayStartIso, nextBusinessDayStartIso } from '../../utils/businessDay.js'
 import { useViewportTier } from '../../composables/useViewportTier.js'
 import OperatorUpgradeUndo from '../operator/OperatorUpgradeUndo.vue'

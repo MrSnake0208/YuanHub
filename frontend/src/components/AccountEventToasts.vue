@@ -19,7 +19,7 @@
       <TransitionGroup name="account-toast">
         <div v-for="toast in accountEvents.toasts" :key="toast.id" class="account-event-toast" :class="['is-' + toast.tone, 'is-' + toast.kind, toast.kind === 'operator' && toast.action ? 'is-capsule' : '', toast.kind === 'operator' && toast.rarity ? 'rarity-r' + toast.rarity : '']" :role="toast.tone === 'warning' ? 'alert' : 'status'">
           <span class="toast-badge" aria-hidden="true">
-            <img v-if="toast.kind === 'operator' && toast.action" class="toast-agent-icon xinzhi-icon" :src="xinzhiIconUrl(toast.operatorId)" :data-rarity="xinzhiRarity(toast.operatorId, toast.rarity)" alt="" @load="onXinzhiLoad" @error="fallbackXinzhiIcon" />
+            <img v-if="toast.kind === 'operator' && toast.action" class="toast-agent-icon xinzhi-icon" :src="xinzhiIconUrl(toast.operatorId)" :data-rarity="xinzhiRarity(toast.operatorId, toast.rarity)" alt="" @load="onXinzhiLoad" @error="fallbackXinzhiIcon($event) || ($event.currentTarget.hidden = true)" />
             <PackageOpen v-if="toast.kind === 'inventory'" :size="18" />
             <Star v-else-if="toast.kind !== 'operator' && toast.tone === 'success'" :size="18" />
             <CircleAlert v-else-if="toast.kind !== 'operator' || !toast.action" :size="18" />
@@ -58,7 +58,8 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { xinzhiRarity } from '../utils/xinzhiRarity.js'
-import { xinzhiIconUrl, onXinzhiLoad, fallbackXinzhiIcon } from '../api/request.js'
+import { onXinzhiLoad, fallbackXinzhiIcon } from '../api/request.js'
+import { xinzhiIconUrl } from '../store/operatorCatalog.js'
 import { CircleAlert, History, PackageOpen, Star, X } from '@lucide/vue'
 import FeedbackNotificationToasts from './FeedbackNotificationToasts.vue'
 import { modalFocusState } from '../composables/useModalFocus.js'

@@ -30,7 +30,7 @@
           <ul class="training-list">
             <li v-for="member in plan.members.slice(0, 5)" :key="member.id">
               <router-link class="training-member" :to="operatorTo(member.id)">
-                <OperatorAvatar :avatar="member.avatar" :name="member.name" :rarity="member.rarity" aria-hidden="true" />
+                <OperatorAvatar :operator-id="member.id" :avatar="member.avatar" :name="member.name" :rarity="member.rarity" aria-hidden="true" />
                 <span class="training-member-name">{{ member.name }}</span>
               </router-link>
             </li>

@@ -27,6 +27,7 @@
 
 <script setup>
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { readItemCatalog, useItemCatalog } from '@/store/itemCatalog.js'
 import { Download, RotateCcw, Share2 } from '@lucide/vue'
 import { renderShareImage, useShareImage } from '@/utils/shareImage.js'
 import { posterSnapshot, preparePosterColors } from './poster.js'
@@ -48,6 +49,7 @@ async function generate() {
   operation = new AbortController()
   const { signal } = operation
   try {
+    if (!useItemCatalog().catalogSnapshot.value) await readItemCatalog().catch(() => {})
     await nextTick()
     if (signal.aborted) return
     const root = sheet.value.posterRoot

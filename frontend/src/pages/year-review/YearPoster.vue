@@ -97,7 +97,7 @@
 
           <div v-if="x.coin" class="yr-tile is-coin">
             <span class="yr-tk is-coin-hd">
-              <img :src="itemIcon('baijinbi')" alt="白金币" width="15" height="15" />
+              <img crossorigin="anonymous" data-item-icon :src="itemIcon('baijinbi')" alt="白金币" width="15" height="15" />
               白金币
             </span>
             <dl class="yr-tcoin">
@@ -302,7 +302,7 @@
             <h2>白金币收进与消耗</h2>
             <p>{{ x.coinStart === 1 ? `${year} 年收进与消耗记录` : `${x.coinStart} 月起记下的收进与消耗` }}</p>
           </div>
-          <img :src="itemIcon('baijinbi')" alt="白金币" width="34" height="34" />
+          <img crossorigin="anonymous" data-item-icon :src="itemIcon('baijinbi')" alt="白金币" width="34" height="34" />
         </div>
 
         <div class="yr-coin-duo">
@@ -363,7 +363,7 @@
 
         <!-- 最近盘点余额（次一级票据条） -->
         <div v-if="x.balance" class="yr-bal">
-          <img :src="itemIcon('fuchuan')" alt="符传" width="26" height="26" />
+          <img crossorigin="anonymous" data-item-icon :src="itemIcon('fuchuan')" alt="符传" width="26" height="26" />
           <div class="yr-bal-txt">
             <span>最近一次盘点 · {{ dot(x.balance.date, !x.balance.date.startsWith(String(year))) }}</span>
             <strong>余额 {{ num(x.balance.value) }} 白金币</strong>
@@ -635,6 +635,7 @@
 
 <script setup>
 import { computed, ref } from 'vue'
+import { itemIconUrl as itemIcon } from '@/store/itemCatalog.js'
 import YrAvatar from '../recruitment/RecruitmentShareAvatar.vue'
 import { barSize, dot, md, month, num, poolSpan, share } from './poster.js'
 
@@ -648,7 +649,6 @@ const posterRoot = ref(null)
 defineExpose({ posterRoot })
 
 const logoUrl = import.meta.env.BASE_URL + 'brand/yuanhub-logo.webp'
-const itemIcon = id => import.meta.env.BASE_URL + 'inventory-icons/items/' + id + '.webp'
 const x = computed(() => props.data)
 const isCompact = computed(() => !x.value.coin && x.value.golds.length < 3)
 const coverGolds = computed(() => x.value.golds.slice(0, 12))

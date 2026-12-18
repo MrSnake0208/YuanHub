@@ -19,8 +19,8 @@
               :title="`现有 ${limitOf(agent).toLocaleString()} 张`" :aria-label="`添加${agent.name}，现有 ${limitOf(agent)} 张，已选 ${countOf(agent) || 0} 张`"
               @click="mayAdd(agent) && $emit('change', agent, Number(countOf(agent)) + 1)">
               <span class="tile-image">
-                <img v-if="!failedImages.has(agent.id)" class="xinzhi-icon" :src="xinzhiIconUrl(agent.id)" :data-rarity="xinzhiRarity(agent.id, agent.rarity)" alt="" loading="lazy"
-                  @load="onXinzhiLoad" @error="fallbackXinzhiIcon($event) || failedImages.add(agent.id)" />
+                <img v-if="!failedImages.has(xinzhiIconUrl(agent.id))" class="xinzhi-icon" :src="xinzhiIconUrl(agent.id)" :data-rarity="xinzhiRarity(agent.id, agent.rarity)" alt="" loading="lazy"
+                  @load="onXinzhiLoad" @error="fallbackXinzhiIcon($event) || failedImages.add(xinzhiIconUrl(agent.id))" />
                 <span v-else class="image-fallback">{{ agent.name.slice(0, 1) }}</span>
                 <span class="tile-plus" aria-hidden="true"><Plus :size="12" /></span>
               </span>
@@ -46,7 +46,8 @@
 <script setup>
 import { computed, nextTick, reactive, ref } from 'vue'
 import { Minus, Plus, Search, X } from '@lucide/vue'
-import { fallbackXinzhiIcon, onXinzhiLoad, xinzhiIconUrl } from '../../api/request.js'
+import { fallbackXinzhiIcon, onXinzhiLoad } from '../../api/request.js'
+import { xinzhiIconUrl } from '../../store/operatorCatalog.js'
 import { AGENT_PROFS } from '../../data/inventory/catalog.js'
 import { MAX_HEART_PAPER_AGENTS } from '../../data/inventory/drawResources.js'
 import { xinzhiRarity } from '../../utils/xinzhiRarity.js'
