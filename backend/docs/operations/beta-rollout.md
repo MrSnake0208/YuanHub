@@ -46,8 +46,8 @@ npm ci --prefix scripts/beta
 {
   "campaign_id": "yuanhub-beta-202609",
   "snapshot_id": "share-before-beta-v1",
-  "starts_at": "2026-09-24T20:00:00+08:00",
-  "snapshot_at": "2026-09-21T12:00:00+08:00",
+  "starts_at": "<RFC3339>",
+  "snapshot_at": "<RFC3339>",
   "snapshot_source_note": "请替换：这份固定UID清单来自何处、对应哪个已确认的历史时点",
   "initial_capacity": 100,
   "rules_version": "v1",
@@ -93,7 +93,7 @@ node scripts/beta/prepare.mjs --config /secure/beta/config.json --uids /secure/b
 日常操作：
 
 - 暂停新增：仍可排队，但 Share 预留和公开都不继续发资格；已开通用户继续使用。
-- 自定义扩容：在管理页填写“目标总容量”（绝对目标，不是增量），只增不减；新增名额全部公开，已有候补优先。除 `share.beta.capacity-hard-limit`（默认 100000，防误输入的纯技术保护值）外没有本轮人数上限。相同容量可作为幂等请求，但页面不主动提供该入口。
+- 自定义扩容：在管理页填写“目标总容量”（绝对目标，不是增量），只增不减；新增名额全部公开，已有候补优先。除 `share.beta.capacity-hard-limit`（默认 100000，防误输入的纯技术保护值）外没有额外的人数限制。相同容量可作为幂等请求，但页面不主动提供该入口。
 - 维护关闭：对普通用户关闭受限云功能，已有资格仍保留；具备管理能力的管理员账号仍可直接进入，账户、反馈和管理入口不锁死。
 - 正式开放：取消资格门槛，仍保留正常登录、Token scope、数据归属与管理授权。首次 OPEN 留下永久记录，之后不得回到旧 BETA 配额；维护后恢复也应回 OPEN。
 
@@ -125,7 +125,7 @@ BETA_TEST_MONGO_URI='mongodb://127.0.0.1:27028/?replicaSet=betaTestRs' npm test 
 
 只有显式设置 `BETA_TEST_MONGO_URI` 才运行真实 Mongo 测试；测试新建随机 `beta_test_*` 库并只删除自己创建的库。不要将该变量指向生产环境。没有变量时，跳过不算验证通过。
 
-本地前后端开发服务统一由父工作区 `./dev.sh` 管理，不要让会自动重编译的后端开发进程与同一仓库的 clean/test/格式化过程同时修改构建目录。运行测试服务前复用或检查现有服务，不影响其他人的进程。
+开发服务通过仓库根目录的 `./dev.sh` 管理。避免自动重编译进程与 Gradle 检查同时修改同一构建目录。
 
 出错时：先暂停新增，检查 `/admin/beta` 的配额、有效预留、候补、维护时间和维护错误。不要用 OPEN 临时绕过故障，不清空报名或资格集合，不用手工修改计数“修复”不一致。
 

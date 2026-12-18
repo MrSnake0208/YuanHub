@@ -32,7 +32,7 @@ data class InventoryCurrent(
     @Id
     val id: String? = null,
     /**
-     * 库存归属用户 id(引用 MaaBackend.maa_user.userId),取自 JWT,绝不由前端传入
+     * 库存归属用户 id(引用 MaaBackend.maa_user.userId),由 JWT 确定,绝不由前端传入
      */
     @Indexed
     val userId: String,

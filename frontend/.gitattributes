@@ -1,5 +1,5 @@
-# 嵌入模块为构建产物，文件清单见 docs/yuanstar-embed-manifest.json。
-# 不参与文本 diff，并在 GitHub 上折叠为 generated，避免 7800+ 行的机器生成差异淹没真实改动。
+# 嵌入文件清单见 docs/yuanstar-embed-manifest.json，同步入口为 scripts/sync-yuanstar-embed.mjs。
+# 生成的脚本不显示文本差异。
 public/yuanstar-embed/** -text whitespace=cr-at-eol
 public/yuanstar-embed/yuanstar-embed.js linguist-generated=true -diff
 public/yuanstar-embed/assets/** linguist-generated=true -diff

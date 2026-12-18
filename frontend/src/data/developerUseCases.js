@@ -92,7 +92,7 @@ unset OPENAPI_TOKEN`,
 // getForUser 必须只返回该应用用户的已解密凭据，不能用全局 Token 代替。
 export async function readOperatorsForUser(authenticatedUserId, credentialStore) {
   if (!authenticatedUserId) throw new Error('请先登录本应用');
-  // 用户 ID 必须来自已验证的服务端会话，不能取自请求体或 URL。
+  // 只使用已验证的服务端会话确定用户 ID，忽略请求体和 URL 中的用户 ID。
   const connection = await credentialStore.getForUser(authenticatedUserId);
   if (!connection?.token) throw new Error('请先连接 YuanHub');
   const baseUrl = process.env.BASE_URL; // 受控的后端配置

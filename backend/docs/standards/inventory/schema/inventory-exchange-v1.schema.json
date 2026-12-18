@@ -1,6 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "MaaYuan Share Inventory Exchange Protocol v1",
+  "title": "YuanHub Inventory Exchange v1 (legacy)",
+  "description": "Use this schema to identify legacy v1 documents. Use v2 for new inventory exchanges.",
   "type": "object",
   "required": ["format", "version", "exported_at", "producer", "records"],
   "properties": {

@@ -1,4 +1,4 @@
-// Canonical main/support names are generated from YuanStar data/star_catalog.json.
+// Keep main and support options in catalog order.
 export { MAIN_STAR_OPTIONS, ASSIST_STAR_OPTIONS } from './starCatalog.js'
 import wearRestrictions from '../../../backend/src/main/resources/star/wear-restrictions.json' with { type: 'json' }
 import { canonicalSubProf, subProfList, tokens } from '../utils/operatorFilters.js'

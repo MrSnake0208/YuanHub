@@ -12,8 +12,8 @@
   "status": "active",
   "reserve_plan_id": "a50d9d7c-b004-43aa-a640-b3b9d8a48fde",
   "plan_name": "未来主队",
-  "created_at": "2026-12-01T08:00:00Z",
-  "updated_at": "2026-12-01T08:01:00Z",
+  "created_at": "<RFC3339>",
+  "updated_at": "<RFC3339>",
   "entries": [
     {"group_id":"experience","stage_level":8,"planned_runs":9,"completed_runs":3},
     {"group_id":"fh","stage_level":12,"planned_runs":2,"completed_runs":0}
@@ -25,7 +25,7 @@
     "stage_level": 8,
     "runs": 4,
     "status": "claimed",
-    "claimed_at": "2026-12-01T08:01:00Z"
+    "claimed_at": "<RFC3339>"
   }
 }
 ```

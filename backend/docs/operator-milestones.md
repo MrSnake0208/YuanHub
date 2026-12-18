@@ -10,7 +10,7 @@ JWT 私有接口，返回 `ApiResult` 与 `Cache-Control: no-store`：
 - `PUT` 同路径，以 `expected_revision` 和完整 `dates` 替换该密探的确认日期。
 
 ```json
-{"expected_revision":0,"dates":{"star_1":"2026-06-01","star_2":"2026-07-10","star_3":null}}
+{"expected_revision":0,"dates":{"star_1":"YYYY-MM-DD","star_2":"YYYY-MM-DD","star_3":null}}
 ```
 
 响应 `data`：
@@ -19,8 +19,8 @@ JWT 私有接口，返回 `ApiResult` 与 `Cache-Control: no-store`：
 {
   "account_id":"example-account", "game":"如鸢", "operator_id":"example-operator", "revision":1,
   "milestones":[
-    {"key":"star_1","date":"2026-06-01","observed_at":null},
-    {"key":"star_2","date":"2026-07-10","observed_at":"2026-07-12T00:00:00Z"},
+    {"key":"star_1","date":"YYYY-MM-DD","observed_at":null},
+    {"key":"star_2","date":"YYYY-MM-DD","observed_at":"<RFC3339>"},
     {"key":"star_3","date":null,"observed_at":null}
   ]
 }
@@ -42,7 +42,7 @@ JWT 私有接口，返回 `ApiResult` 与 `Cache-Control: no-store`：
 
 Hub 集合 `operator_milestones` 保存 `userId/accountId/game/operatorId/dates/revision`。确定性 `_id` 是四个范围字段独立 UTF-8 URL-safe Base64 后用冒号连接。首次 insert 依赖 `_id` 唯一性；后续按完整身份和 revision 原子 CAS。写入使用现有 `hubTransactionTemplate` 和账号写栅栏，账号删除事务同时清理历程。GET 不写库。无需迁移或回填已有数据。
 
-现有密探 JSON 导入／导出、公开分享和第三方 OpenAPI 均不包含补录日期；名册导入不覆盖它们。删除游戏账号会删除其历程。若用户仅移除后重新录入同一密探，保留其历程。部署需后端先行；回滚页面不会删除已保存日期。本次不新增心纸页入口、招募联动或自动快照回溯。
+现有密探 JSON 导入／导出、公开分享和第三方 OpenAPI 均不包含补录日期；名册导入不覆盖它们。删除游戏账号会删除其历程。若用户仅移除后重新录入同一密探，保留其历程。部署需后端先行；回滚页面不会删除已保存日期。
 
 ## 定向检查
 

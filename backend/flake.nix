@@ -1,5 +1,5 @@
 {
-  description = "BackEndV3-Share development environment";
+  description = "YuanHub backend development environment";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 

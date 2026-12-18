@@ -1,6 +1,6 @@
 name: Full regression
 
-# 完整回归独立运行，不阻塞 ci.yml 的发布门禁。
+# 组件目录下的定时配置仅供参考。手动回归入口为根目录 .github/workflows/frontend-regression.yml。
 on:
   schedule:
     - cron: '17 19 * * *' # UTC；定时运行默认分支，GitHub 可能延迟调度。

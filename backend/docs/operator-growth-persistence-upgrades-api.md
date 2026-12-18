@@ -3,7 +3,7 @@
 等级突破、采集快照与当前推荐完整备份见[operator v5](./operator-level-breakthrough-v5.md)；旧版本继续兼容。
 私人置顶、分组排序和自定义标签使用 [独立分类 API](./operator-organization-api.md)，不扩展本文养成标注或 MaaYuan 交换协议。
 
-实现版本：2026-10-05（SP 一致性修复）。所有接口均使用浏览器 JWT，`userId` 只从 JWT 获取；请求中的 `account_id` 必须属于当前用户。JSON 由全局 Jackson `SNAKE_CASE` 策略序列化。
+所有接口均使用浏览器 JWT，`userId` 只从 JWT 获取；请求中的 `account_id` 必须属于当前用户。JSON 由全局 Jackson `SNAKE_CASE` 策略序列化。
 
 ## 数据集合与索引
 
@@ -37,7 +37,7 @@ GET /v1/operator/annotations?account_id=acc_xxx
       "growth_state": "graduated",
       "note": "等级修为完成，继续收集心纸",
       "revision": 3,
-      "updated_at": "2026-08-23T04:00:00Z"
+      "updated_at": "<RFC3339>"
     }]
   }
 }
@@ -175,7 +175,7 @@ Content-Type: application/json
     "operator_revision": 7,
     "inventory_revision": 42,
     "preview_token": "upgrade_preview_xxx",
-    "expires_at": "2026-08-23T04:01:00Z"
+    "expires_at": "<RFC3339>"
   }
 }
 ```
@@ -226,7 +226,7 @@ Content-Type: application/json
       "balance_after": 12
     }],
     "inventory_revision": 43,
-    "created_at": "2026-08-23T04:00:30Z"
+    "created_at": "<RFC3339>"
   }
 }
 ```
@@ -274,7 +274,7 @@ Content-Type: application/json
 - 执行成功可先用响应刷新当前行，再重新获取当前养成整组与账号库存，以更新关联形态；收到 `operator-upgrade` SSE 时按 `transaction_id` 去重/合并。
 - current 超过旧 target 不是错误；显示层可自行把建议目标上调。
 
-## SP 共享成长（2026-10-05）
+## SP 共享成长
 
 `spOf` 指向普通本体。整个关联组镜像同步 `level/elite`，星级、命盘、奇闻与观测面板仍属于各形态；是否拥有只由各自 `star_level > 0` 决定。缺失关联形态建立零星占位，不自动解锁。关联成长变化增加该条目 revision，并将已有有效观测标记 stale。
 
@@ -282,8 +282,8 @@ Content-Type: application/json
 
 每次成功快捷提升写入 `reason=quick_upgrade` 的成长校正快照，重放时恢复成长并同步关联组，不再次扣库存；删除最后一条 v2 导入记录也不会丢失此后已扣库提升。SP 化极 execute 会重新检查目录，旧 preview token 不能绕过限制。成功幂等重试仍返回原交易结果，不再次执行。
 
-本次不迁移数据库，不自动修正历史冲突导入或回填旧升级事务。已有冲突须先核对来源和正确练度，再另行修复；新写入约束不能替代存量审计。
+已有冲突需单独核对和修复。写入校验不回填旧升级事务，也不改写历史导入。
 
-## 独立化极（本次兼容更新）
+## 独立化极
 
-新Current/PATCH/目标使用huaji owned/stage/awakened；普通终点25、隐密24、SP稀疏stage且材料422保护。level/elite共享只计一次，stage/awake目标独立。旧25..30永久适配五星，31仅确认觉醒且stage可未知，历史异常不批量清理。无损交换使用operator-only v4；旧v2 camelCase/v3字段及幂等契约保留，旧观测不伪造新验证。详情见[化极兼容规范](./operator-huaji-compatibility.md)。
+当前养成与目标使用 `huaji` 表示拥有状态、化极阶段和觉醒。阶段范围、旧标量和快捷扣料边界见[独立化极兼容规则](operator-huaji-compatibility.md)。

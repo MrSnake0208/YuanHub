@@ -1,3 +1,4 @@
+# 组件目录下的配置仅供参考。宣传站使用根目录 .github/workflows/promo-site-deploy.yml 手动发布。
 name: Build and Deploy Promo Site
 
 on:

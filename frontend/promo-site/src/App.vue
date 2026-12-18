@@ -499,7 +499,7 @@
               <div>
                 <h3>第三方名称、商标与游戏素材</h3>
                 <p>本网站所展示的《如鸢》《代号鸢》相关游戏名称、角色、图片、角色立绘、图标、文本原文及游戏资料，仅用于更好地展示、整理与说明游戏信息。其相关版权及知识产权归《如鸢》/上海灵犀互动娱乐有限公司及《代号鸢》/Qookka Games Inc. 等相关权利方所有；YuanHub 不主张对上述第三方游戏素材享有著作权或其他知识产权。</p>
-                <p>部分资料或素材可能由 BWiki 等资料提供方依据合作约定提供或协助整理，其使用范围以对应授权与合作约定为准。</p>
+                <p>游戏资料和美术素材的使用范围以相应授权与合作约定为准。</p>
               </div>
             </article>
 
@@ -582,8 +582,7 @@ import PromoInstallPrompt from './PromoInstallPrompt.vue'
 import { AGENT_CATALOG } from '../../src/data/inventory/catalog.js'
 import { OPERATOR_STAR_LEVEL_AWAKEN, starCardNumber, starCardNode, starCardFallback } from '../../src/utils/operatorStarDisplay.js'
 
-// 密探静态信息取自主站真实目录；头像复制自后端 BackEndV3-Share/data/avatar，
-// 放入 promo-site/public，保证宣传页作为独立静态站部署时仍可直接访问。
+// 宣传页独立部署，演示头像随静态资源一起发布。
 const promoAgentIds = [
   'char_104_zhugeliang',
   'char_101_lvbu',

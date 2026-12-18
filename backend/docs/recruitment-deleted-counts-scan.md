@@ -44,11 +44,4 @@ tail -n 1 recruitment-count-scan.jsonl
 
 玩家可以在扫描期间编辑，所以 `consistentSnapshot:false`：这是只读观察，不能作为直接批量扣数计划。发现候选后，按当前账号重新导出/预演、核对并单独修复；当前单账号修复包不提供全服写入。无需停服，也不会自动修改数据。
 
-本地定向验证：
-
-```sh
-node --check scripts/migrations/20261015-recruitment-deleted-counts.scan.js
-./gradlew integrationTest --tests '*RecruitmentDuplicateRepairMongoTest' --console=plain
-```
-
-实际 Mongo 查询、原始 BSON 零写入对比和 `mongosh --file` 入口均通过 TestMongo 自建可销毁容器验证；生产数据和耗时由服务器执行结果决定。
+在隔离测试环境核对只读扫描不会修改记录，并覆盖超时、部分输出和版本冲突。参见[测试说明](../../docs/development/testing.md)。

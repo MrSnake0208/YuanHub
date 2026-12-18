@@ -20,8 +20,10 @@
 | 读取用户背包库存 | 每位用户 Token + `inventory:read`；导出需独立 Scope | [库存 API](./api-inventory.md) |
 | 接入活动日历 | OpenAPI 活动和订阅接口均需用户 Token + `calendar:read` | [日历 API](./api-calendar.md) |
 | 读取用户每日养成待办 | 每位用户 Token；仅读取推荐 `operator:read` | [养成待办 API](./api-calendar.md#每日养成待办读取) |
+| 招募档案读写与备份 | 绑定子账号的 Token，需 Beta 资格 | [招募 API](./api-recruitment.md) |
+| 同步星石背包 | `star:sync:write` | [星石 API](./api-star.md) |
 
-尚未向第三方 Token 开放：完整密探 V5 备份、招募档案读写与备份、结构化星石背包等。站内 JWT 能力不等于第三方能力；不得让用户交出 JWT 补齐接口缺口。详见[缺口与后续任务](./gaps.md)。
+第三方 Token 无法导出完整密探 V5 备份。不要向用户索取 JWT，详见[接入限制](./gaps.md)。
 
 ## 当前接入限制
 
@@ -37,8 +39,6 @@
 |---|---|---|
 | 库存、心纸、奖励 | [库存 V2](../exchange-specs/inventory-v2.md) | JWT 与 Token 支持导入、导出；Token 仍需对应 Scope |
 | 完整密探备份 | [密探 V5](../operator-growth-data-exchange-protocol-v5.md) | 站内 JWT 完整备份；Token 仅受限扫描写入，export 仍 V2 |
-| 招募档案 | [招募备份 V1](./recruitment-v1.md) | 站内 JWT 备份恢复，没有第三方 Token 接口 |
+| 招募档案 | [招募备份 V1](./recruitment-v1.md) | JWT 和 Token 均支持导出、预览和提交 |
 
-## 维护状态
-
-接口按 2026-10-18 工作区有效代码核实，表示当前代码支持，不代表这些修改已经部署到所有环境。协议改动见[协议更新记录](./changelog.md)，普通用户公告见[站点更新日志](/changelog)。历史 Swagger 快照不保证覆盖当前接口，管理员接口与内部规划不纳入本中心。
+协议变化见[协议更新记录](./changelog.md)，面向玩家的说明见[站点更新日志](/changelog)。

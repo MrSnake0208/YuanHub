@@ -60,16 +60,14 @@ PC/Mobile 各自维护互斥的 `*Desktop.css` / `*Mobile.css`，共享业务控
 
 ## 验证与人工验收
 
-风险 L2：首页展示组合、局部状态分段与私人预览范围变化；没有改变共享鉴权、持久化或 API 契约。回归/全量验证责任仍为用户/CI，Agent 仅执行本次场景要求的定向非浏览器检查。
-
-在 `YuanHub` 目录运行：
+在 `frontend/` 检查首页数据读取、模块布局和用户偏好。
 
 ```bash
 npm run test:behavior -- behavior/todayComingSoon.spec.js behavior/todayCalendarSubscriptions.spec.js behavior/todayActivitySummary.spec.js behavior/todayLobby.spec.js behavior/todayTrainingPlans.spec.js behavior/todayPrivateItems.spec.js
 node --test test/todayLayoutStyles.test.js test/todayData.test.js test/todayPage.test.js
 ```
 
-人工验收使用已有开发服务的 `/today`，不要重复启动服务。覆盖 320/390/430/768/1024/1440px，重点检查 767/768、1080/1081 ；这些视口未由 Agent 浏览器验证。
+在 `/today` 检查桌面和移动布局，重点覆盖 767/768px 与 1080/1081px 两组临界宽度。
 
 | 场景 | 操作与预期 |
 | --- | --- |
@@ -79,7 +77,6 @@ node --test test/todayLayoutStyles.test.js test/todayData.test.js test/todayPage
 | 大量数据 / 长标题 | 任务三条、活动三条、角色五名、安排两条；切换分段不刷新；长文本不撑宽页面；桌面待办展开/收起时养成紧随待办，私人安排始终紧随游戏活动，不出现跨行空洞 |
 | 空/错/账号切换与跨断点 | 空、失败和未知有区别；重试入口可用；切账号不残留旧内容；断点变化保留焦点、值守弹窗、展开状态和分段选择 |
 
-下一阶段可在完整日历统一“卡池/招募”“我的日历/活动待办/私人安排”等命名与分类；本轮只调整首页展示，没有改造全局筛选。
 
 ## 录入状态判断
 

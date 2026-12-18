@@ -9,14 +9,14 @@
 - 技术路由继续使用原有阅读器 `reference.vue`，保留文档搜索、章节、下载和代码复制。原首页 Markdown 仍在白名单中，旧 `/developers#doc-*` 深链接仍进入该正文；去掉 hash 返回新首页。
 - 新场景优先添加数据配置；新增完整引导复用页面结构并显式注册公开路由。不要将场景说明当成新 API 已实现的证据。新手站内链接需要逐个加入 `developerPageLinks`，不扩大资源白名单。
 - `/developers/guide` 按公开/私有能力、最小 Scope、测试账号调试、逐用户连接、多用户隔离与上线约束组织；独立的“用户操作说明”章节可通过 `/developers/guide#doc-用户操作说明` 供第三方产品引用。
-- Token 创建仍在「个人中心 → 应用与数据连接 → 开发者与第三方 API」；每游戏子账号最多 5 个 Token，长期有效，创建、修改 Scope 和调用受所有者 Beta 资格限制。应用本地断开与 YuanHub“停止连接”撤销须区别说明，不虚构 OAuth。正式授权能力仅记入 `gaps.md` 的后续任务建议。
+- Token 创建仍在「个人中心 → 应用与数据连接 → 开发者与第三方 API」；每游戏子账号最多 5 个 Token，长期有效，创建、修改 Scope 和调用受所有者 Beta 资格限制。应用本地断开与 YuanHub“停止连接”撤销须区别说明，不虚构 OAuth。
 
 ## 权威来源
 
 | 内容 | 权威源 |
 |---|---|
 | 公开接入、API、矩阵、协议记录 | 本目录对应 Markdown；依据后端控制器、权限、Security/Beta Policy 和服务重新核实 |
-| 库存 V2 / Work V1 / 旧密探 V2 | `docs/exchange-specs/` 中正文与 Schema |
+| 库存 V2 / 旧密探 V2 | `docs/exchange-specs/` 中正文与 Schema |
 | 密探 V3/V4/V5 | `docs/operator-growth-data-exchange-protocol-v*.md`、`docs/schemas/`；接入导航仅链接正文 |
 | 招募 V1 正文/示例 | 本目录 `recruitment-v1.md`、`examples/recruitment-v1.json` |
 | 招募 V1 Schema | 后端 `docs/schema/recruitment-exchange-v1.schema.json`；本目录 schemas 是发布快照，不人工编辑 |
@@ -43,6 +43,6 @@ npm run build
 node scripts/check-developer-docs.mjs --dist
 ```
 
-前两个命令是本轮页面/路由改造的定向检查。构建与 `--dist` 仅在需要发布产物验证时运行，最后一个检查比对发布文档实际集合、内容、首页脚本与 PWA 边界，不启动服务或浏览器。
+按影响范围选择页面或路由检查。验证构建产物时使用 `--dist` 核对公开文档集合、内容、首页脚本和 PWA 边界。
 
 人工检查首页、密探引导和指南的换行、键盘焦点、复制提示和主要入口：优先 390px 与 1440px，布局变化时按风险补充中间及极窄视口；宽屏场景两列，手机单列，无整页横向滚动。沿“读取用户密探养成 → 为测试账号创建连接码”确认既有登录入口；检查用户操作说明的可引用链接及“停止连接”用词。以 500 名玩家小程序场景确认读者能区分测试 Token 与每人独立授权，并理解本应用断开不等于撤销 Token。查看并复制 AI 需求，不附真实凭据。技术页保留目录、锚点、代码复制和 Schema 下载；代码/jsdom 检查不等于真实浏览器验收，当前任务未授权时不运行浏览器自动化。

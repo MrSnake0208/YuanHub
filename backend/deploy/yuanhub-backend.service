@@ -1,22 +1,6 @@
-# 仅历史遗留，新机器不要安装，其 75% 堆比例不适用于同机蓝绿。
-# YuanHub Backend systemd 单元（参考模板）
-#
-# 首次部署时按实际服务器替换以下占位符，然后安装到 /etc/systemd/system/：
-#   __BACKEND_PATH__  与 GitHub Variable YUANHUB_BACKEND_DEPLOY_DIR 完全一致
-#   __RUN_USER__      运行后端的系统用户（需要该目录的读写权限）
-#
-#   sudo cp deploy/yuanhub-backend.service /etc/systemd/system/yuanhub-backend.service
-#   sudo systemctl daemon-reload
-#   sudo systemctl enable --now yuanhub-backend
-#
-# 目录约定（由 release workflow 维护，见 .github/workflows/release.yml）：
-#   __BACKEND_PATH__/releases/<tag>/app.jar   每次发布一个目录
-#   __BACKEND_PATH__/current -> releases/<tag> 原子切换
-#   __BACKEND_PATH__/shared/backend.env       运维维护（数据库、JWT 等），workflow 不覆盖
-#   __BACKEND_PATH__/shared/version.env       workflow 写入 YUANHUB_* 版本变量
-#
-# 注意：application.yml 里 share.info.version / share.info.product-version 使用
-# ${YUANHUB_BACKEND_VERSION} / ${YUANHUB_PRODUCT_VERSION} 占位，由 version.env 提供。
+# 仅用于维护既有单实例部署。此单元的堆配额不适用于同机蓝绿部署。
+# __BACKEND_PATH__ 指向部署目录，__RUN_USER__ 指定服务用户。
+# shared/backend.env 提供运行配置，shared/version.env 提供版本变量。
 
 [Unit]
 Description=YuanHub Backend (Spring Boot)

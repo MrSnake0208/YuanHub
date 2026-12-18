@@ -23,7 +23,7 @@ import java.time.Instant
 /**
  * 广陵账房方案服务(HubBackend.hub_ledger_plan)
  *
- * 数据写入 Hub 库;方案为私有数据,userId 一律取自当前登录用户(JWT),
+ * 方案保存在 Hub 库，使用当前登录用户的 JWT 确定 userId，
  * 查询/更新/删除均带 userId 归属条件,越权与不存在统一 404(不泄露存在性)。
  */
 @Service

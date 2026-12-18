@@ -23,7 +23,7 @@ class HubPostService(
     private val features: FeatureSettings = FeatureSettings.current,
 ) {
     /**
-     * 发布帖子(发帖人取自当前登录用户)
+     * 以当前登录用户的身份发布帖子。
      */
     fun create(userId: String, request: HubPostCreateRequest): HubPostResponse {
         features.require(Feature.SAMPLE_POSTS)

@@ -100,7 +100,7 @@ screenshot mode directly without loading the share snapshot or generating a PNG.
 lead to `/tools/battle-images`, which uses the shared Beta route gate; guests may
 enter when the campaign is open. Losing eligibility closes the workspace without
 deleting local drafts. Cloud draft APIs require authentication, Beta eligibility,
-and the existing account authorization. The work-system switch is independent.
+and the existing account authorization.
 
 `battlePanel` enables the separate entry-phase calculator only in Vite development.
 Production hides its navigation entry and redirects direct visits to `/tools/battle-images`.

@@ -45,7 +45,7 @@ strategy 默认页面选择 keep；冲突保留，明确 update 才更新。条�
 
 ## 发布与恢复
 
-草稿可以不完整，玩家完全不可见。预览要求保存当前编辑；发布重新验证重复 ID、合法字段、有效分类和成就名称。条件与奖励不作为必填门槛；提供奖励时严格验证字典和整数数量。target=null 可只记录三态，有目标时必须为正整数；不存在progress_kind/unit。后台不自动填写许可、日期或核验通过状态，也不抓取网页。
+草稿可以不完整，玩家完全不可见。预览要求保存当前编辑；发布重新验证重复 ID、合法字段、有效分类和成就名称。条件与奖励不作为必填门槛；提供奖励时严格验证字典和整数数量。target=null 可只记录三态，有目标时必须为正整数；不存在progress_kind/unit。后台不自动填写许可、日期或核验通过状态，外部链接仅按文本保存。
 
 目录无有效条目自动标记 empty，非空默认 partial；coverage 可省略并自动生成说明。只有管理员明确选择 complete 才声明完整收录，条目数量不会推断完整程度。已有非空但仍标 empty 的草稿在预览/发布时自动修正，无需重新导入。页面展示预览后另点确认发布。服务按预览时修订确认，过期409。公共接口无进程缓存，后续刷新立即查新发布快照，无需改 JSON、构建或重启。玩家个人完成状态、进度、关注和备注继续独立保存。
 
@@ -59,22 +59,18 @@ strategy 默认页面选择 keep；冲突保留，明确 update 才更新。条�
 
 集成测试复用本机 Mongo 服务，仅使用 `TestMongo` 分配并注册的随机测试库，不依赖容器，不访问 MaaBackend/HubBackend 或生产数据。fixture 仅在 test；禁止把测试成就作为真实资料发布。真实 UI/触控由用户人工验收，未授权不运行浏览器自动化。
 
-## 十字段与兼容处理（2026-10-19）
+## 十字段与兼容处理
 
 `AchievementEntry` 只包含 achievement_id/game/category_id/name/condition/sort/is_hidden/rewards/target/linked_metric。奖励三态及边界见 [成就API](achievement-api.md)。管理页奖励以字典选择＋数量编辑，列表每页50条，筛选和翻页保留草稿；按分类顺序、组内sort、系统ID排序后分页。
 
 数据库读取先检查原始BSON，再转换新模型；不让Mongo把旧小数target截成Long。非空aliases/operators/chapter/reward/method/spoiler/sources/verifiedAt/dataStatus/unit、不兼容progressKind、非法目标及其他未知非空条目字段逐项列入compatibility_issues；整数progressKind配合正整数target可无损解释，空旧字段可忽略。发现问题时目录保持只读，save/add/import/discard/publish/restore一律409。标准导出拒绝可能有损的转换，使用 `GET /export?game=...&scope=legacy` 获取 format=`yuanhub-achievement-catalog-legacy` 原始文档（含永久系统身份、草稿、发布及历史）另行核对；不得把原始导出直接当成新目录上传。没有自动迁移或自动删除旧资料的入口。
 
-新目录保存、发布和所有历史恢复均保留奖励数组、linked_metric与系统ID；目标保护也适用于退役条目。历史快照导致的旧字段问题不能通过放弃草稿绕过。后续真实存量核查和迁移需另获授权，并先保留原文档和个人备份。
+新目录保存、发布和所有历史恢复均保留奖励数组、linked_metric与系统ID；目标保护也适用于退役条目。历史快照导致的旧字段问题不能通过放弃草稿绕过。处理存量记录前，先备份原文档和个人档案。
 
 容量验证使用 AchievementCatalogScaleMongoTest 的合成目录，不读取真实工作簿。真实资料由所有者手动上传，见 [私有资料维护](private-archive-data.md)。
 
-## 玩家投稿审核（K05）
+## 玩家投稿审核
 
-从成就目录管理的“审核玩家投稿”进入 `/achievement/admin/suggestions`。需要 archive:access 与 achievement_catalog:write；活动维护身份不足以审核。查看原稿、来源链接、补充说明，修正分类、名称、条件、奖励和进度规则后采纳；发现重复条目可注明已有条目后不采纳，拒绝原因必填，原单不退回编辑。
-
-“采纳到草稿”只追加该条目，保留目录内其他未完成草稿；系统自动分配稳定ID。采纳成功后点击“到目录查看草稿条目”定位编辑器，再按现有预览→发布流程操作。不会自动发布他人草稿。版本冲突保留修正，可用“刷新审核与目录版本（保留修正）”核对重试。审核人、时间、理由及采纳快照保持审计；当前是否公开按已发布目录动态判断，不将回滚、移除误报为发布成功。
-
-人工验收：提交一条来源明确的候选→管理员修订并采纳→确认其他草稿仍在且玩家提示尚未发布→定位条目→手动预览发布后刷新本人详情。拒绝时核对理由可见。页面在320/390/430/768/1024/1440px及手机横屏下检查表单、分页和长来源/文本；本次不自动运行真实浏览器。
+权限、字段和状态转换见[成就 API](achievement-api.md#成就资料投稿与审核)。采纳只追加草稿条目，不会自动发布。操作与验收见[目录管理](../../frontend/docs/achievement-catalog-admin.md#玩家投稿审核)。
 
 奖励字典、积分档位和筛选设置与目录草稿一起管理，格式及初次切换见 [私有资料维护](private-archive-data.md)。管理响应 reward_items 仅为当前草稿字典；公开目录不包含完整字典。

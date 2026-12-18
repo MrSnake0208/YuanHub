@@ -42,21 +42,17 @@
 
 管理员在帮助中心勾选「关联页面」并发布后，库存的「怎么盘点库存」、密探图鉴的「怎么录入」和招募档案的「怎么记抽卡」会在对应引导中链接到该页排序第一的文章。页面挂载时读取一次，暂无文章或读取失败时隐藏小链接。
 
-## 验证边界
+## 定向检查
 
-本轮为 L2 展示状态与响应式改动；未改 API、权限、归属、计算、OCR 或持久化。已有开发服务通过 `./dev.sh` 管理，本轮直接复用。
-
-Agent 使用 Playwright CLI 的隔离合成组件预览检查状态与布局，并阻止真实业务 API 写入。覆盖 320 / 390 / 430 / 768 / 1024 / 1440px，账房另含 1180px；检查正常/空态、密探登录/账号/错误/筛选无结果、星石同步成功/失败、长账号、帮助、更多、Tabs、筛选、原编辑入口、清单、版本与汇率。这个结果不代表真实登录账号端到端验证。
-
-受影响的最小回归命令（在 `YuanHub` 目录执行）：
+在 `frontend/` 按需检查工具页的布局和交互。
 
 ```sh
 npm run test:behavior -- behavior/compactToolHeader.spec.js behavior/operatorEntryDefaults.spec.js behavior/inventoryStockBaseline.spec.js behavior/starRecoveryUx.spec.js
 ```
 
-真实账号另在 390 / 768 / 1440px 补验账号管理、录入、星石导入和同步；账房在 1180 / 1440px 补验清单与方案。无需默认运行完整 CI 或无关后端检查。
+真实账号另在 390 / 768 / 1440px 补验账号管理、录入、星石导入和同步；账房在 1180 / 1440px 补验清单与方案。
 
-## 游戏账号切换（2026-10-05）
+## 游戏账号切换
 
 `DataAccountContextBar` 展示上下文并接入 `AccountSwitcher`；`GameAccountManager` 共用一组 CRUD，在个人中心以 page 呈现，在工作区以 dialog 呈现。Switcher 按游戏分组，整行选择；当前项显示勾选和“当前”。超过 8 个账号才出现搜索，不建立最近使用存储。底部的新建和管理原地打开 Manager，不导航、不重置 View/Tab/筛选。Switcher 本身不暴露删除/改名；Manager 内部切换列表、新建、编辑、编号和更多视图，只有危险删除与真实 dirty 放弃使用统一确认。底部「账号与连接码 →」才进入 `/user/profile#game-accounts`。
 
@@ -66,7 +62,7 @@ npm run test:behavior -- behavior/compactToolHeader.spec.js behavior/operatorEnt
 
 密探同步清空主数据、编辑器/卡片/导入预览，并自动读取新账号；读请求及导入/导出结果以账号代次失效，文件读取也绑定上下文；切换后不下载旧导出或弹出旧错误。库存沿用同步清空与读请求保护，复用盘点草稿检查及奖励工作台锁；招募沿用 composable 的同步 reset/请求失效，关闭编辑器/备份并保护其草稿。快捷录入复用现有草稿确认；今日一览同步清空账号摘要再读取。星石沿用最新串行同步与本地草稿 flush，准备期间隐藏旧嵌入数据及数量；OCR 进行中仍由嵌入层拒绝切换、保留原账号与解释。不修改生成的嵌入产物、账号模型、持久化或权限。
 
-本次风险为 L3（共享账号上下文与异步隔离）。Agent 仅执行受影响 SFC 的编译与 diff 自检，行为回归和真实浏览器几何由用户/CI 执行：
+切换账号时检查共享上下文与异步请求隔离。
 
 ```sh
 npm run test:behavior -- behavior/accountSwitcher.spec.js behavior/activeAccount.spec.js behavior/compactToolHeader.spec.js behavior/operatorOddityCompletion.spec.js behavior/inventoryStockBaseline.spec.js behavior/rewardEntryWorkspace.spec.js behavior/starRecoveryUx.spec.js behavior/recruitmentPage.spec.js behavior/recruitmentExchange.spec.js behavior/operatorQuickFlow.spec.js behavior/todayActivitySummary.spec.js
@@ -75,7 +71,7 @@ npm run test:behavior -- behavior/accountSwitcher.spec.js behavior/activeAccount
 浏览器补验 320 / 390 / 430 / 768 / 1024 / 1440px 与 767/768px 临界；手机横屏、Safe Area、搜索键盘、长名称、焦点/Escape/恢复、真实账号 A→B→A、OCR 拒绝及数据写入期间切换。静态编译或 jsdom 不证明这些浏览器结果。
 
 
-### 原地账号管理（2026-10-06）
+### 原地账号管理
 
 创建沿用自动设为当前账号的规则，但先经过当前 Workspace 的 `beforeSwitch` 与保存锁；当前账号所属游戏变更和当前账号删除同样检查草稿。确认期间 Context/身份变化时不发送写请求；创建请求期间 Context 变化时接收同用户结果，不抢占后来选择。修改游戏仍是原子 PATCH，后端订阅历史/实质招募档案限制保持。
 
@@ -85,4 +81,4 @@ CRUD 使用身份绑定的 `accountList` 通知同步当前 Workspace 列表，�
 
 最小新增回归：`npm run test:behavior -- behavior/accountSwitcher.spec.js behavior/gameAccountManager.spec.js behavior/accountListUpdates.spec.js behavior/compactToolHeader.spec.js behavior/activityCalendarSubscriptions.spec.js behavior/todayComingSoon.spec.js behavior/profileConnectionsUx.spec.js behavior/starRecoveryUx.spec.js`。真实账号 CRUD、手机软键盘与各 Workspace 数据刷新由用户/CI 补验；无需全量 CI。
 
-账号 API 契约与星石导出副本：`node --test test/contract.test.js test/starArchiveExport.test.js`。本轮已用隔离合成组件预览验证六个宽度、原地 CRUD、焦点/草稿和模拟 VisualViewport 缩小；该预览阻止真实业务 API，不能替代真实账号与手机验收。
+账号 API 契约与星石导出副本：`node --test test/contract.test.js test/starArchiveExport.test.js`。

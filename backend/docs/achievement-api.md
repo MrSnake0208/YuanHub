@@ -46,7 +46,7 @@ preview_token 绑定用户、目标账号、游戏、当前档案版本、目录
 
 `rewards=null` 为资料未补齐，`[]` 为确认无奖励，非空数组项为 `{item_key,name,quantity}`。字典由管理员手动导入目录的 reward_items，随草稿、发布和历史保存；没有资源文件回退。严格验证键、规范名、适用游戏、重复键及正安全整数数量和合计。配置格式和生产操作见 [私有资料维护](private-archive-data.md)。
 
-公共目录额外提供只读 `legacy_rewards`（ID→原文本，通常为空），玩家只在 rewards=null 时回显并标为未结构化，不作为可计算奖励。旧扩展字段、未结构化奖励和不兼容目标会产生管理员 `compatibility_issues`，阻止所有目录变更；原始Mongo文档和个人档案不自动迁移。管理员可用 `scope=legacy` 导出原始目录文档用于核对；这不是十字段目录导入文件。实际开发/生产存量本阶段未连接核查，不能据空种子推断数据库为空。
+公共目录额外提供只读 `legacy_rewards`（ID→原文本，通常为空），玩家只在 rewards=null 时回显并标为未结构化，不作为可计算奖励。旧扩展字段、未结构化奖励和不兼容目标会产生管理员 `compatibility_issues`，阻止所有目录变更；原始Mongo文档和个人档案不自动迁移。管理员可用 `scope=legacy` 导出原始目录文档用于核对；这不是十字段目录导入文件。
 
 ## 羁绊只读指标
 
@@ -62,7 +62,7 @@ preview_token 绑定用户、目标账号、游戏、当前档案版本、目录
 ./gradlew test --tests 'com.lhs.share.hub.service.achievement.AchievementContractTest' integrationTest --tests 'com.lhs.share.hub.service.achievement.AchievementMongoTest'
 ```
 
-## 成就资料投稿与审核（K05）
+## 成就资料投稿与审核
 
 投稿不绑定游戏子账号，不接受 account_id/submitter_id；删除子账号不删除投稿。普通接口要求网站 JWT 与现有 Beta 资格，无需 archive:access；管理接口沿用 archive:access，并在 Controller 与 Service 检查 achievement_catalog:write，需 SUPER_ADMIN、PLATFORM_ADMIN 或 ACHIEVEMENT_CATALOG_EDITOR，且账号已激活。仅活动管理权限不能审核。普通详情始终只允许本人，越权与不存在均404。所有响应 no-store，不加入公开白名单。
 
@@ -78,7 +78,7 @@ preview_token 绑定用户、目标账号、游戏、当前档案版本、目录
 | POST /v1/admin/achievement-catalogs/suggestions/{id}/accept | expected_version、expected_catalog_revision、修正后的 candidate、可选 review_note |
 | POST /v1/admin/achievement-catalogs/suggestions/{id}/reject | expected_version、必填 review_note；REJECTED终态 |
 
-candidate 只收 game/category_id/name/condition/is_hidden/rewards/target/linked_metric，禁止 achievement_id/sort 与已移除扩展字段。名称必填、≤200字，条件≤4000字；奖励null=未知、[]=确认无奖励、列表=已知，按现有奖励字典校验key/name/game、正安全整数数量与总量；target为1..1e12整数，linked_metric沿用目录规则。分类须属于游戏且启用；提交用已发布分类，采纳用当前草稿分类。source_url必填且限2048字符http/https，后端不抓取。submission_note/review_note最多1000字，全部纯文本显示。
+candidate 只收 game/category_id/name/condition/is_hidden/rewards/target/linked_metric，禁止 achievement_id/sort 与已移除扩展字段。名称必填、≤200字，条件≤4000字；奖励null=未知、[]=确认无奖励、列表=已知，按现有奖励字典校验key/name/game、正安全整数数量与总量；target为1..1e12整数，linked_metric沿用目录规则。分类须属于游戏且启用；提交用已发布分类，采纳用当前草稿分类。source_url必填且限2048字符http/https，服务端只保存链接。submission_note/review_note最多1000字，全部纯文本显示。
 
 响应均使用 ApiResult.data：详情/提交/审核为 `{suggestion, currently_published}`；分页为 `{items:[同上], total, page, page_size}`。suggestion包含 id、submitter_id、client_request_id、created_at、original、source_url、submission_note、status、version、reviewed_by/at、review_note、achievement_id、accepted_snapshot。PENDING/ACCEPTED/REJECTED分别表示待审/采纳到草稿/未采纳。currently_published为当前公开投影是否包含系统ID；未采纳或目录不可用为null，不表示曾经发布的永久审计。
 

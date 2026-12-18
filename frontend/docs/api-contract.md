@@ -1,7 +1,6 @@
-# backend API 接口契约（前端接入参考）
+# YuanHub 前端 API 契约
 
-> 2026-10-18 开放接口核对基线：`backend` commit `0b28a4d`。本文含站内与管理员契约，不整体公开；外部接入入口见[开发者中心文档](./developers/index.md)。静态 backend-openapi.json 是历史快照，不代表全部当前接口。
-> 本文覆盖 YuanHub 当前使用的接口，以及同一后端已提供的账号事件、第三方 OpenAPI、密探管理、公共关卡目录和广陵账房接口。
+本文包含站内和管理员接口。第三方应用接入见[公开 API 参考](./developers/api.md)。
 > 后端继续演进后，以源码与 Swagger 为最终依据，并同步更新本文顶部 commit。
 
 ## 1. 基础约定
@@ -18,7 +17,7 @@
 
 - 普通请求使用 `Content-Type: application/json`；头像和反馈附件上传使用 `multipart/form-data`。
 - Jackson 全局采用 `SNAKE_CASE`，普通请求和响应字段使用 `snake_case`。
-- 时间字段为 ISO-8601/RFC 3339 字符串，例如 `2026-08-24T08:00:00Z`。
+- 示例中 `<RFC3339>` 表示带时区的时间戳，`YYYY-MM-DD` 表示日历日期。调用前请替换为实际值。
 - `Instant` 响应通常为 UTC；查询参数 `from`、`to` 接受带时区的 RFC 3339 时间。
 - 密探 v3 交换文档严格使用 [`operator-growth-exchange-v3.schema.json`](./schemas/operator-growth-exchange-v3.schema.json) 中的字段名。
 - 少量历史 DTO 有显式字段名，不遵循全局转换：
@@ -148,11 +147,11 @@ Authorization: Bearer <open-api-token>
 ```json
 {
   "token": "<access-token>",
-  "valid_before": "2026-08-24T14:00:00Z",
-  "valid_after": "2026-08-24T08:00:00Z",
+  "valid_before": "<RFC3339>",
+  "valid_after": "<RFC3339>",
   "refresh_token": "<refresh-token>",
-  "refresh_token_valid_before": "2026-08-31T08:00:00Z",
-  "refresh_token_valid_after": "2026-08-24T08:00:00Z",
+  "refresh_token_valid_before": "<RFC3339>",
+  "refresh_token_valid_after": "<RFC3339>",
   "user_info": {
     "id": "user-id",
     "user_name": "用户名",
@@ -222,7 +221,7 @@ Authorization: Bearer <open-api-token>
 
 ## 3. 统一子账号（/v1/accounts）
 
-> 一个子账号代表一个游戏账号，库存、密探、特别关注、养成目标和 OpenAPI Token 共用。旧地址 `/v1/inventory/accounts`、`/v1/operator/accounts` 已删除。
+> 一个子账号代表一个游戏账号，库存、密探、特别关注、养成目标和 OpenAPI Token 共用。
 
 所有 CRUD 与 SSE 均需 JWT。
 
@@ -244,8 +243,8 @@ Authorization: Bearer <open-api-token>
   "name": "大号",
   "game": "代号鸢",
   "operator_panel_auto_fill": true,
-  "created_at": "2026-08-24T08:00:00Z",
-  "updated_at": "2026-08-24T08:00:00Z"
+  "created_at": "<RFC3339>",
+  "updated_at": "<RFC3339>"
 }
 ```
 
@@ -281,7 +280,7 @@ Authorization: Bearer <open-api-token>
   "observed_status": "valid",
   "warnings": [],
   "blocking_errors": [],
-  "occurred_at": "2026-08-24T08:00:00Z"
+  "occurred_at": "<RFC3339>"
 }
 ```
 
@@ -304,7 +303,7 @@ Authorization: Bearer <open-api-token>
     "acquisition_channel": "派遣-洛阳",
     "entries": [{"id":"baijinbi","count":20}]
   }],
-  "occurred_at": "2026-08-24T08:00:00Z"
+  "occurred_at": "<RFC3339>"
 }
 ```
 
@@ -323,7 +322,7 @@ Authorization: Bearer <open-api-token>
   "consumed": [],
   "operator_revision": 3,
   "inventory_revision": 8,
-  "occurred_at": "2026-08-24T08:00:00Z"
+  "occurred_at": "<RFC3339>"
 }
 ```
 
@@ -331,7 +330,7 @@ Authorization: Bearer <open-api-token>
 
 > 面向第三方开发者的交换规范、Schema 和可复制示例统一见 [`exchange-specs/`](./exchange-specs/README.md)。
 
-除 catalog 外均需 JWT；`user_id` 永远取自 JWT，私有查询必须传 `account_id`。
+除 catalog 外均需 JWT；`user_id` 由 JWT 确定，私有查询必须传 `account_id`。
 
 ### 4.1 查询、导入与导出
 
@@ -362,11 +361,11 @@ Authorization: Bearer <open-api-token>
   "user_id": "user-id",
   "account_id": "acc_xxx",
   "entity_type": "item",
-  "full_baseline_at": "2026-08-24T08:00:00Z",
+  "full_baseline_at": "<RFC3339>",
   "entries": {
     "baijinbi": {"count":100,"listed_baseline_at":null}
   },
-  "updated_at": "2026-08-24T08:00:00Z"
+  "updated_at": "<RFC3339>"
 }
 ```
 
@@ -376,8 +375,8 @@ Authorization: Bearer <open-api-token>
 {
   "account_id": "acc_xxx",
   "entity_type": "item",
-  "from": "2026-08-01T00:00:00Z",
-  "to": "2026-09-01T00:00:00Z",
+  "from": "<RFC3339>",
+  "to": "<RFC3339>",
   "acquired": {"baijinbi":120}
 }
 ```
@@ -392,8 +391,8 @@ Authorization: Bearer <open-api-token>
   "entity_type": "item",
   "acquisition_channel": "派遣-洛阳",
   "stamina_cost": 20,
-  "effective_at": "2026-08-24T08:00:00Z",
-  "received_at": "2026-08-24T08:00:01Z",
+  "effective_at": "<RFC3339>",
+  "received_at": "<RFC3339>",
   "stock_effect": "applied",
   "transaction_id": null,
   "entries": [{"id":"baijinbi","name":"白金币","count":20}]
@@ -424,8 +423,8 @@ Authorization: Bearer <open-api-token>
 {
   "format": "myshare-inventory-exchange",
   "version": 2,
-  "exported_at": "2026-08-24T08:00:00Z",
-  "catalog_version": "2026-08-24",
+  "exported_at": "<RFC3339>",
+  "catalog_version": "catalog-demo",
   "producer": {"platform":"myshare","version":"5"},
   "accounts": [{"id":"acc_xxx","name":"大号"}],
   "records": [{
@@ -435,7 +434,7 @@ Authorization: Bearer <open-api-token>
     "entity_type": "item",
     "acquisition_channel": "派遣-洛阳",
     "stamina_cost": 20,
-    "effective_at": "2026-08-24T08:00:00Z",
+    "effective_at": "<RFC3339>",
     "entries": [{"id":"baijinbi","name":"白金币","count":20}]
   }]
 }
@@ -470,7 +469,7 @@ Authorization: Bearer <open-api-token>
 {
   "format": "myshare-operator-catalog",
   "version": 1,
-  "catalog_version": "2026-08-24",
+  "catalog_version": "catalog-demo",
   "operators": [{
     "id": "char_001_yangxiu",
     "name": "杨修",
@@ -524,7 +523,7 @@ Authorization: Bearer <open-api-token>
   "combat_stats": null,
   "revision": 3,
   "listed_baseline_at": null,
-  "updated_at": "2026-08-24T08:00:00Z"
+  "updated_at": "<RFC3339>"
 }
 ```
 
@@ -630,7 +629,7 @@ preview 返回：
   "operator_revision": 2,
   "inventory_revision": 7,
   "preview_token": "token",
-  "expires_at": "2026-08-24T08:01:00Z"
+  "expires_at": "<RFC3339>"
 }
 ```
 
@@ -939,7 +938,7 @@ ZIP 的 `application/x-zip-compressed` 会归一化为 `application/zip`；TXT/L
 {
   "status_code": 200,
   "data": {
-    "catalog_version": "2026-09-07T14:01:04.991Z",
+    "catalog_version": "<RFC3339>",
     "levels": [{
       "id": "lvl_xxx",
       "game": "代号鸢",
@@ -983,8 +982,8 @@ ZIP 的 `application/x-zip-compressed` 会归一化为 `application/zip`；TXT/L
 ```json
 {
   "revision": 3,
-  "created_at": "2026-09-07T14:01:04.991Z",
-  "updated_at": "2026-09-07T14:30:00Z",
+  "created_at": "<RFC3339>",
+  "updated_at": "<RFC3339>",
   "created_by": "user-or-migration-actor",
   "updated_by": "user-or-migration-actor"
 }
@@ -1068,7 +1067,7 @@ error_count / conflict_count / conflicts / errors / catalog_version
 {
   "format": "yuanhub-level-catalog",
   "version": 1,
-  "catalog_version": "2026-09-07T14:01:04.991Z",
+  "catalog_version": "<RFC3339>",
   "levels": []
 }
 ```
@@ -1225,7 +1224,7 @@ Markdown 正文最多 50000 个字符，发布时须含非空白内容。站内�
   "account_name": "大号",
   "remark": "采集器",
   "scopes": ["operator:scan:write"],
-  "created_at": "2026-08-24T08:00:00Z"
+  "created_at": "<RFC3339>"
 }
 ```
 
@@ -1267,7 +1266,7 @@ Markdown 正文最多 50000 个字符，发布时须含非空白内容。站内�
 
 ### 11.3 日历、历练、星石与其他已实现能力
 
-以[公开 API 参考](./developers/api.md)及其功能分页为准：包含 calendar subscriptions/events、operator annotations/daily-tasks/completion、star inventory-sync（旧 captures/scans 已退役）。招募 V1 使用 JWT 备份恢复，Work V1 已有实际服务端接口；二者没有 OpenAPI Token Scope。详见[支持矩阵](./developers/protocols.md)。
+招募档案支持 JWT 和绑定子账号的 OpenAPI Token，均需 Beta 资格。各能力所需的 Scope、版本和账号限制见[招募 API](./developers/api-recruitment.md)和[支持矩阵](./developers/protocols.md)。
 
 ## 12. 广陵账房方案（/hub/ledger/plan）
 
@@ -1414,9 +1413,9 @@ Markdown 正文最多 50000 个字符，发布时须含非空白内容。站内�
 
 Current/PATCH增加独立huaji，catalog公开huaji_capabilities；完整接口、终点、30/31永久适配、分区/幂等和信息损失见[operator v4协议](./operator-growth-data-exchange-protocol-v4.md)。完整备份默认v4，旧v2/v3继续支持。
 
-## 密探化极历程（2026-10-22）
+## 密探化极历程
 
-名册卡片及密探编辑弹窗均提供「化极 → 历程」入口，使用 JWT 私有接口 `GET/PUT /v1/operator/{operatorId}/milestones?account_id=…&game=…`，响应禁止缓存。PUT 正文为 `{"expected_revision":0,"dates":{"star_1":"2026-06-01","star_2":"2026-07-10"}}`，完整替换该密探的确认日期；缺失／null 清除日期。
+名册卡片及密探编辑弹窗均提供「化极 → 历程」入口，使用 JWT 私有接口 `GET/PUT /v1/operator/{operatorId}/milestones?account_id=…&game=…`，响应禁止缓存。PUT 正文为 `{"expected_revision":0,"dates":{"star_1":"YYYY-MM-DD","star_2":"YYYY-MM-DD"}}`，完整替换该密探的确认日期；缺失／null 清除日期。
 
 响应 data 包含 `account_id/game/operator_id/revision/milestones/first_recruitment`；每项历程含 `key/date/observed_at`（空值可能省略）。star_1 为首次获得，star_2 至 star_5 为适用大星级（3 星密探最多 star_4），awakening 仅对支持觉醒的密探开放。date 为北京时间日历日期，可手动确认或由快速升级自动填写；拒绝无效、未来和逆序日期。observed_at 是校正审计中首次记录到已持有且化极阶段达到或超过对应星级门槛的时间，觉醒仍取首次记录到已觉醒的时间；不自动转换为实际日期，也不回溯旧导入快照。
 
@@ -1430,7 +1429,7 @@ GET/PUT 响应的 `first_recruitment` 可空，存在时为 `{"date":"YYYY-MM-DD
 
 人工验收：在桌面和手机名册打开一位密探的历程，检查时间线、日期输入与底部保存按钮；填写首次获得与二星日期，保存并重新打开应保留日期和天数；清空二星后隐藏无法计算的耗时，清空操作仍可保存。手机端阶段标题与输入纵向排列，确认窄屏无横向溢出且关闭、清空和保存可达。
 
-本次增量人工验收（390px / 1440px）：为有日期招募记录且首次获得为空的密探打开历程，点击“采用”应只产生未保存草稿，保存后重开保留；手填日期后不再显示建议。快速化极升级跨过一个或多个大星级后重开历程，检查空日期补为北京时间当天、已有日期未变、高阶段更早日期阻止逆序补记；觉醒成功补 awakening，重置练度后日期保留。以上运行时交互与布局需人工确认。
+人工验收（390px / 1440px）：为有日期招募记录且首次获得为空的密探打开历程，点击“采用”应只产生未保存草稿，保存后重开保留；手填日期后不再显示建议。快速化极升级跨过一个或多个大星级后重开历程，检查空日期补为北京时间当天、已有日期未变、高阶段更早日期阻止逆序补记；觉醒成功补 awakening，重置练度后日期保留。以上运行时交互与布局需人工确认。
 
 ### 邮箱月卡储备
 

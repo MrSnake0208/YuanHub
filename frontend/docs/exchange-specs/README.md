@@ -1,6 +1,6 @@
 # YuanHub 数据交换规范中心
 
-更新时间：2026-10-18。公开入口：[站内开发者中心](/developers)。
+公开入口：[站内开发者中心](/developers)。
 
 本目录保留协议权威正文、兼容说明、Schema 和示例；统一接入指引及支持状态见[开发者协议矩阵](../developers/protocols.md)，HTTP 接入见[公开 API 参考](../developers/api.md)。内部完整接口契约仍为[api-contract.md](../api-contract.md)，不整体发布。
 

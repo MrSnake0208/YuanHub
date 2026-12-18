@@ -15,9 +15,11 @@ subscriptions 默认从上海时区今天起至30天后，窗口最大180天；f
 
 events 的关卡派生项使用 `source_type=LEVEL`、`source_ref=<levelKey>` 及 `id=level:<game>:<levelKey>`。相同 ID 也作为对应订阅的 `event_id`。
 
+`FROM_DATE`、`TO_DATE` 使用 `YYYY-MM-DD` 格式。
+
 ```bash
 curl --fail-with-body -H "Authorization: Bearer $OPENAPI_TOKEN" \
-  --get --data-urlencode 'from=2026-10-18' --data-urlencode 'to=2026-11-17' \
+  --get --data-urlencode "from=$FROM_DATE" --data-urlencode "to=$TO_DATE" \
   --data-urlencode 'include_completed=false' "$BASE_URL/open-api/calendar/subscriptions"
 curl --fail-with-body -H "Authorization: Bearer $OPENAPI_TOKEN" \
   "$BASE_URL/open-api/calendar/events"
@@ -47,7 +49,7 @@ curl --fail-with-body -H "Authorization: Bearer $OPENAPI_TOKEN" \
 `PUT /open-api/operator/daily-tasks/{entryId}/completion`，需 Token 和 `operator:daily-tasks:write`。请求体必须恰好四个字段：
 
 ```json
-{"date":"2026-10-18","expected_version":0,"expected_schedule_revision":0,"completed":true}
+{"date":"YYYY-MM-DD","expected_version":0,"expected_schedule_revision":0,"completed":true}
 ```
 
 版本数字仅为结构示例；提交时用最近读取的 `version/schedule_revision`。历练用列表中的 ID，6-24 固定用 `stage624`。版本为 0 时，可用候选的 ID 在同一次请求中加入当日日程并勾选该项。版本必须为非负安全整数；额外字段不被接受。

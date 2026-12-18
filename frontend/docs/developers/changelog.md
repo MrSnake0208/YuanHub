@@ -41,9 +41,9 @@
 
 ## 2026-10-18 · 文档基线核对
 
-统一开发者入口，补齐 `calendar:read`、`operator:daily-tasks:write`、`star:capture:write` 及对应 API。修正普通成功响应为 `status_code/message/data`，null 字段可省略。Work V1 已实现；不再沿用总索引里的 Draft 判断。
+统一开发者入口，补齐 `calendar:read`、`operator:daily-tasks:write`、`star:capture:write` 及对应 API。修正普通成功响应为 `status_code/message/data`，null 字段可省略。
 
-完整密探备份推荐 V5；Token export 仍为 V2。本次只整理说明与前端文档，不新增任何后端 API、Scope 或数据迁移。
+完整密探备份推荐 V5；Token export 仍为 V2。
 
 ## 2026-10-17 · 密探 V5
 
@@ -66,8 +66,6 @@ V3–V5 曾允许在主观备份中使用 `growth_state: discarded`。该值现�
 [库存 V2](../exchange-specs/inventory-v2.md)：区分 `reward_delta` 与 `stock_snapshot`，区分快照 `full/listed`，保留稳定 `record_id`。
 
 [招募 V1](./recruitment-v1.md)：完整历史备份，JWT 与 Token 均支持预览/提交、版本控制及抽数风险确认；不覆盖删除目标独有记录。
-
-[Work V1](../exchange-specs/work-v1.md)：原生语义协议、服务端创作与公开读取已实现。Adapter 持续按[兼容规则](../exchange-specs/work-adapters-v1.md)报告 exact/partial/unsupported，不因协议正式而承诺任意 Pipeline 可转换。
 
 ## 后续维护约定
 

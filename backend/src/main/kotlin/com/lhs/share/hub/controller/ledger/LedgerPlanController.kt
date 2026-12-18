@@ -26,7 +26,7 @@ import org.springframework.web.bind.annotation.RestController
  * 广陵账房方案接口(数据存 HubBackend.hub_ledger_plan)
  *
  * 安全:全部接口需登录(路径不在 SecurityConfig 任何放行列表,默认 authenticated),
- * 方案为私有数据,userId 一律取自当前 JWT,绝不由前端传入。
+ * 方案为私有数据，使用当前 JWT 确定 userId，不接受前端指定用户。
  */
 @Tag(name = "广陵账房", description = "广陵账房方案存储(HubBackend.hub_ledger_plan)")
 @RequestMapping("/hub/ledger/plan")

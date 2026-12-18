@@ -48,7 +48,7 @@
 
 菜单路径核对依据：[Chrome Android 安装](https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DAndroid&hl=zh-Hans)、[Firefox Android 安装](https://support.mozilla.org/en-US/kb/use-web-apps-firefox-android)、[Apple Safari 添加到主屏幕](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/ios)。系统菜单名称仍需按真实版本核对。
 
-本次安装变更的最小回归命令（在 `YuanHub` 执行）：
+在 `frontend/` 可按需检查安装流程。
 
 ```bash
 node --test test/pwaInstall.test.js test/pwaInstallResponsive.test.js test/pwaInstallExperience.test.js
@@ -59,14 +59,14 @@ npm run test:behavior -- behavior/pwaInstallPrompt.spec.js behavior/installPage.
 
 ## 最小验收
 
-在本 worktree 根目录执行以下受影响测试；本轮未代跑回归测试或完整构建。
+在 `frontend/` 可按需检查分享、演示、安装与权限恢复。
 
 ```bash
 node --test test/operatorShare.test.js test/demoScenario.test.js test/todayPage.test.js test/recruitmentAccess.test.js test/routeAccess.test.js test/betaAccess.test.js test/pwaInstallExperience.test.js
 npm run test:behavior -- behavior/authStartupGuard.spec.js behavior/forbiddenPage.spec.js behavior/operatorSharePage.spec.js behavior/demoPage.spec.js behavior/installPage.spec.js behavior/pwaInstallPrompt.spec.js
 ```
 
-手动验收使用授权的有效 BOX：查看、返回纠错、复制链接，以及撤销/重新生成后的旧码访问。撤销和重新生成会写账号数据，需要使用授权测试账号；本轮没有执行。手机验收覆盖支持/不支持原生安装、取消、独立启动和权限设置后返回；至少检查 390px、768px、1440px 下本次修改区域，另检查安装标签的键盘焦点。开发服务仍由工作区根目录 `./dev.sh` 管理，不重复启动或擅自重启现有服务。
+使用测试账号检查 BOX 查看、返回纠错、复制链接和撤销或重新生成后的旧码访问。手机端检查安装、取消、独立启动及从权限设置返回，确认安装标签可用键盘聚焦。
 
 
 ### 查看他人 BOX 人工验收
@@ -74,7 +74,7 @@ npm run test:behavior -- behavior/authStartupGuard.spec.js behavior/forbiddenPag
 - 桌面 1440px、平板 768px：先选择名册标签和筛选并滚动，再打开查看弹窗；粘贴有效链接，搜索/筛选、刷新、重新输入后关闭，确认 URL、标签、筛选和滚动保留，原「分享 BOX」管理弹窗仍可独立使用。
 - 手机 390px（另抽查 320px 及横屏）：全屏窗口内输入、打开软键盘、浏览长卡片列表并切换攻血/等级；标题、关闭入口和输入操作可达，无横向溢出或双层滚动，关闭后回到原名册位置。
 - 输入错误、失效、未授权、有效空 BOX 和网络失败均有对应提示和恢复入口；加载期间重新输入换码或关闭再打开，旧请求不得覆盖结果。粘贴星石链接只提供新标签入口。
-- 在未登录窗口直接打开 `/operator/share/:token?`，确认公开页仍展示完整只读卡片，刷新与重新输入的 URL 行为保留。本轮仅执行非浏览器定向验证，真实视觉、触控、安全区和系统软键盘由人工验收。
+- 在未登录窗口直接打开 `/operator/share/:token?`，确认公开页仍展示完整只读卡片，刷新与重新输入的 URL 行为保留。
 
 查看输入区按自己的内容容器宽度排列：超过 480px 时输入与查看按钮同行，480px 及以下才上下排列；与结果卡片的 600px 断点分开。输入阶段仅保留一条只读说明，星石链接的新标签提示在识别后展示。独立公开分享页不应用这些嵌入样式。
 

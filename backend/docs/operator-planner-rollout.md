@@ -1,8 +1,8 @@
 # 当前养成规划接入与发布
 
-行为依据是 YuanHub 当前养成规划页面，不沿用早期规划文档。完整 API 见 [operator-planner-api.md](operator-planner-api.md)。
+工作区字段与并发写入规则见[养成规划云端 API](operator-planner-api.md)。
 
-## 批次与现状
+## 工作区与日程
 
 1. 工作区、完整日程、revision、原子移除与毕业、幂等本机迁移及账号删除清理。
 2. 前端云端保存、每个清单独立日程、迁移预览、待保存草稿与冲突恢复。
@@ -12,7 +12,7 @@
 
 ## 新增心纸统计
 
-`GET /v1/inventory/acquired-summary?account_id=...&entity_type=agent&from_date=2026-08-15&to_date=2026-09-14&timezone=Asia%2FShanghai`
+`GET /v1/inventory/acquired-summary?account_id=...&entity_type=agent&from_date=YYYY-MM-DD&to_date=YYYY-MM-DD&timezone=Asia%2FShanghai`
 
 使用 JWT 和既有子账号归属校验。日期区间左闭右开，按给定 IANA 时区转换为真实时间边界，支持夏令时。ApiResult.data 返回 `account_id,entity_type,from,to,timezone,items`；items 为密探 ID → `{acquired,active_days}`。
 
@@ -35,13 +35,4 @@
 
 ## 部署顺序和验证
 
-先部署后端，再部署前端。MongoDB 必须支持事务（项目现有库存导入与升级也依赖此条件）；现有 auto-index-creation 配置负责新集合索引。不需要改写已有记录。前端 `operatorGrowthTracking` 的生产功能开关保持默认关闭，验收后再按仓库功能开关规范开放。
-
-测试包含真实 MongoDB 的并发首写/更新、跨集合回滚、超过 5000 条奖励的完整聚合、时区边界及夏令时，以及事务提交前不发事件。`browser-fixed-schedule.json` 来自实际 Vue 页面编辑后的请求，用于后端完整快照往返验证。
-
-```bash
-PLANNER_TEST_MONGO_URI='mongodb://127.0.0.1:27017/?replicaSet=rs0&serverSelectionTimeoutMS=3000' \
-  ./gradlew test --tests '*Operator*Test' --tests '*Inventory*Test' --tests '*AccountEventServiceTest' --tests '*SubAccountServiceTest'
-```
-
-此改造不自动启动或部署运行中的后端，也不向真实用户账号写入测试数据。
+先部署后端再发布前端。MongoDB 必须支持事务，启用自动建索引时由应用创建集合索引。`operatorGrowthTracking` 默认开启，发布前核对[前端功能开关](../../frontend/docs/standards/feature-flags.md)。检查并发写入、跨集合回滚、时区边界和事务提交后通知。定向命令见[规划 API](operator-planner-api.md#事件与验证)。

@@ -6,8 +6,6 @@
 
 格式标识：`myshare-operator-exchange`  
 协议版本：`3`  
-更新时间：2026-08-24
-
 机器 Schema：[`schemas/operator-growth-exchange-v3.schema.json`](./schemas/operator-growth-exchange-v3.schema.json)  
 有效样例：[`examples/operator-growth-exchange-v3/full-backup.valid.json`](./examples/operator-growth-exchange-v3/full-backup.valid.json)、[`examples/operator-growth-exchange-v3/scan-sp.valid.json`](./examples/operator-growth-exchange-v3/scan-sp.valid.json)
 
@@ -39,8 +37,8 @@
 {
   "format": "myshare-operator-exchange",
   "version": 3,
-  "exported_at": "2026-08-21T10:30:00+08:00",
-  "catalog_version": "operators-2026-08-21",
+  "exported_at": "<RFC3339>",
+  "catalog_version": "operators-YYYY-MM-DD",
   "producer": {
     "platform": "yuanhub",
     "version": "3"
@@ -106,7 +104,7 @@
   "record_id": "scan:01J6YABC",
   "record_type": "operator_snapshot",
   "game": "如鸢",
-  "effective_at": "2026-08-21T10:21:32+08:00",
+  "effective_at": "<RFC3339>",
   "snapshot_scope": "listed",
   "source_kind": "scan",
   "coverage": {
@@ -131,7 +129,7 @@
 {
   "operator_id": "char_121_menghuo",
   "name": "孟获",
-  "observed_at": "2026-08-21T10:21:32+08:00",
+  "observed_at": "<RFC3339>",
   "level": 93,
   "elite": 14,
   "star_level": 3,
@@ -192,7 +190,7 @@ v2/v3 `star_level`保留旧标量编码：普通0未拥有、1..30旧星级节�
 
 服务端通过统一适配器写入独立huaji：普通1..24对应stage，25..30全部五星stage25（包括26..29，30永久接收）；缺失觉醒字段保留已确认true/false。31只确认觉醒，保留已知stage，否则stage=null并保raw/source，不推25或26。隐密rarity3的25..31为异常候选，保原值复核，不映射合法进度；同批合法项继续处理。SP仅映射0/1..5到0/1/7/13/19/25，觉醒/材料仍未开放。
 
-化极与觉醒独立；五星没有第五颗星的小节点，隐密24终点。v3单标量不能无损表达独立事实，export warnings会提示具体信息损失，完整备份用[v5](./operator-growth-data-exchange-protocol-v5.md)。独立化极的字段与兼容规则见[v4](./operator-growth-data-exchange-protocol-v4.md)。
+V3 的单一数值无法无损表达化极和觉醒，导出时请检查 warnings。阶段上限与兼容处理见[化极兼容规则](../../backend/docs/operator-huaji-compatibility.md)，完整备份使用 [V5](./operator-growth-data-exchange-protocol-v5.md)。
 
 ### 4.5 奇闻和攻生
 
@@ -208,7 +206,7 @@ v2/v3 `star_level`保留旧标量编码：普通0未拥有、1..30旧星级节�
       "hp": "manual"
     },
     "source": "scan",
-    "observed_at": "2026-08-21T10:21:32+08:00",
+    "observed_at": "<RFC3339>",
     "observed_status": "valid",
     "combat_input_signature": "sha256:...",
     "oddities": {
@@ -318,10 +316,10 @@ v2 原生记录没有 `combat_stats`，不承诺小数奇闻可无损降级为 v
 ```json
 {
   "account_id": "account_1",
-  "record_id": "backup:annotations:20260821",
+  "record_id": "backup:annotations:example",
   "record_type": "operator_annotation_snapshot",
   "game": "如鸢",
-  "effective_at": "2026-08-21T10:30:00+08:00",
+  "effective_at": "<RFC3339>",
   "snapshot_scope": "listed",
   "source_kind": "backup",
   "entries": [

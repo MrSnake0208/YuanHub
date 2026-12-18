@@ -71,6 +71,8 @@ docker run --rm -v "$PWD:/src" -w /src \
 
 ## 部署步骤（与现有灰度体系兼容）
 
+使用 `deploy.sh stage` 或 `deploy.sh upgrade` 时，暂存目录必须是调用账号主目录下的 `.cache/yuanhub-fast-proxy.<标识>`。标识仅允许英文字母、数字、下划线和连字符，至少一位。通过 `sudo` 调用时按原账号的 UID 查询主目录，直接执行时按有效 UID 查询。系统须提供 `getent`，账号查询失败时停止部署。
+
 1. **备份现状**：在目标机确认当前 API Nginx vhost 的 symlink、文件哈希、属主和权限，并制作 root 所有的只读备份。
 2. **配置源站并安装服务**：使用版本匹配的二进制与服务单元。先创建仅 root 可读的 `/etc/yuanhub-fast-proxy.env`，写入 `YUANHUB_ORIGIN_ADDR=<源站地址>:<端口>`（替换占位符）。手动启动时也可用 `-origin-addr` 覆盖；未配置时服务拒绝启动。
    ```bash

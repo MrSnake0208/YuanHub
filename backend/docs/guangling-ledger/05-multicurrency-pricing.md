@@ -1,4 +1,4 @@
-# Personal pricing extension (2026-10-22)
+# Personal pricing and currency conversion
 
 This addendum supersedes the legacy game-bound price restriction when `pricing` and an explicit price pair are supplied. Existing endpoints, ownership checks, quota, private storage collection and legacy fields remain in place.
 

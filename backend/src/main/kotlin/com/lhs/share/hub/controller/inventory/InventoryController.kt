@@ -51,7 +51,7 @@ import java.time.OffsetDateTime
  * 库存与奖励接口(数据存 HubBackend.inventory_current / inventory_records)
  *
  * 安全:/v1/inventory/catalog 公开(见 SecurityConfig.URL_PERMIT_ALL);
- * 其余接口需登录,userId 一律取自当前 JWT(authenticateHelper.requireUserId()),
+ * 其余接口需登录，使用 authenticateHelper.requireUserId() 确定当前 JWT 对应的 userId，
  * 库存为私有数据,绝不由前端传入用户身份。
  *
  * 协议:规范/5.0 后端设计、规范/5.1 交换协议 v2。

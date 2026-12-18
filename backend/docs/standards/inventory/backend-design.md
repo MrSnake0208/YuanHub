@@ -53,7 +53,7 @@
   _id: "<user-id>:item",
   user_id: ObjectId("..."),
   entity_type: "item",
-  full_baseline_at: ISODate("2026-08-16T02:30:00Z"),
+  full_baseline_at: ISODate("<RFC3339>"),
   entries: {
     baijinbi: {
       count: NumberLong(103),
@@ -61,10 +61,10 @@
     },
     baimozhijiu: {
       count: NumberLong(25),
-      listed_baseline_at: ISODate("2026-08-16T03:00:00Z")
+      listed_baseline_at: ISODate("<RFC3339>")
     }
   },
-  updated_at: ISODate("2026-08-16T03:00:01Z")
+  updated_at: ISODate("<RFC3339>")
 }
 ```
 
@@ -92,8 +92,8 @@
   record_type: "reward_delta",
   entity_type: "agent",
   acquisition_channel: "派遣",
-  effective_at: ISODate("2026-08-16T02:10:00Z"),
-  received_at: ISODate("2026-08-16T02:10:03Z"),
+  effective_at: ISODate("<RFC3339>"),
+  received_at: ISODate("<RFC3339>"),
   producer: {
     platform: "myshare",
     version: "5"
@@ -323,7 +323,7 @@ DELETE /v1/inventory/records/{recordId}/entries/{entryId}?account_id=...&expecte
 
 ## 连接来源与首次同步验证
 
-`inventory_records.sourceConnectionId` 是可空的服务端连接编号，取自已通过 `inventory:write` 验证的 Open API 连接，随真实流水在原库存事务内落库。交换正文不能声明该字段；JWT 导入及旧记录默认无来源。幂等重传不更新来源，不改变库存基线、数量或 revision 语义。
+`inventory_records.sourceConnectionId` 是可空的服务端连接编号，由通过 `inventory:write` 验证的 Open API 连接确定，随真实流水在原库存事务内落库。交换正文不能声明该字段；JWT 导入及旧记录默认无来源。幂等重传不更新来源，不改变库存基线、数量或 revision 语义。
 
 本人 JWT `GET /user/open-api/tokens/{tokenId}/first-sync` 先校验 token 归属，再按 userId/accountId/sourceConnectionId/stockEffect=applied 查询已有流水。只返回记录编号与服务端接收时间等证据，不返回库存全量或 token 明文；无缓存、无写入。history_only/superseded、手工记录与普通更新时间均不是成功证据。删除记录或撤销连接后，以重新查询结果为准，不信任客户端历史完成标记。
 
@@ -378,7 +378,7 @@ resource_delta在删除/恢复时按每项基准应用有符号变动，同毫�
 
 补记仍按普通交换格式保存/导出，不新增 stock_effect 输入或永久不入库的流水类型。删除或恢复旧盘点沿用现有按时间重放：先重放奖励时 stock_effect 可变为 applied，较晚盘点再校准数量；不能据此认为恢复后标记必回到 history_only。“只补记录”保证本次提交在覆盖基线下不重复入库，不排除日后历史重算。
 
-## 邮箱储备历史与统计读取（2026-10-29）
+## 邮箱储备历史与统计读取
 
 `mailbox_reserve_history` 独立保存服务端归属、version、effectiveAt、kind（baseline/adjustment/claim）、完整邮件分组、符传封数及可选领取 recordId。唯一索引 `(userId, accountId, version)`，时段索引 `(userId, accountId, effectiveAt, version)`，均按现有实体索引配置创建。金额折算使用 Long；不混入库存交换记录、导出或奖励获得量。
 
@@ -391,7 +391,7 @@ resource_delta在删除/恢复时按每项基准应用有符号变动，同毫�
 删除／恢复领取奖励维持现有语义：修正背包、不退还／再次扣邮箱。历史按关联已删除记录批量标注 claim_deleted，避免 N+1 查询。子账号删除在原事务内清理新集合；当前无单独的用户注销业务入口。前端先部署需新接口可用，建议后端先发布；回退旧后端将中断历史，不能删除新集合或宣称中断期间数据完整。
 
 
-## 邮件自动累计与日常领取联动（2026-10-31）
+## 邮件自动累计与日常领取联动
 
 `MailboxReserve`新增可空`whiteCoinSchedule`/`fuChuanSchedule`，默认null保持旧数据。配置`startDate`/`endDate`为YYYY-MM-DD，白金币配置`coinsPerMail`为正整数；`throughDate`仅服务端持有。站内业务日固定Asia/Shanghai 05:00。首次日期不能回溯，结束包含当天，最多未来10年。修改金额不重写已有邮件分组；开启或续期按每天收到估算，无游戏登录判断。到期后延长先补齐原有效期，再从当前业务日继续，不补停发期间。
 
@@ -409,4 +409,4 @@ resource_delta在删除/恢复时按每项基准应用有符号变动，同毫�
 
 新前端须在读取邮件/报表前调用sync，再使用现有version/inventory_revision/inventory_record_count栅栏。后端先发布；旧客户端GET不触发补算，其修改若遇到待补算版本变化会被拒绝，需新版客户端重新读取。不得删除凭据集合来回退功能。
 
-验证：`MailboxAccrualServiceTest`覆盖日期/配置/补算/校正；`MailboxAccrualMongoTest`覆盖独立Mongo事务、重复/并发、双入口领取、隔离、失败回滚；原邮件契约与领取集成测试保留。当前 Mongo 自动测试复用本机服务，仅使用 TestMongo 分配并注册的随机测试库，不依赖容器，不得访问共享开发库或生产数据；本地调试可按根规则使用开发数据。
+邮件储备的定向检查覆盖补算、手动校正、并发领取、账号隔离与失败回滚。测试环境见[测试说明](../../../../docs/development/testing.md)。

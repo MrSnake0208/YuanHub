@@ -6,7 +6,7 @@
 
 历史工单、公开字段、支持记录及开发目标关联保留。管理员的发布、取消公开和公开状态接口沿用原权限。网页工作台移除了这些入口，结案继续使用原默认值。
 
-## MaaYuan 独立诊断中心（2026-11-11）
+## MaaYuan 独立诊断中心
 
 接收端仍为 `POST /open-api/maayuan/diagnostics`，v1/v2 协议、连接码鉴权、配额、图片解码、返回体及事件回执不变，详见 [开发者 API](../../frontend/docs/developers/api.md) 的同名章节。接收不再调用 `FeedbackReportService.createDiagnostic`：图片预算、媒体元数据、新事件、问题组和随机事件回执在原 Hub Mongo 事务内提交，不生成工单、不发逐条通知、不提供上报用户沟通入口。`createDiagnostic` 保留供旧工单兼容，普通反馈路径不变。
 
@@ -42,9 +42,9 @@
 
 全局图片预算仍为 10 GiB；不足时保存无图事件及 manifest。接收事务失败只清理未被已提交事件引用的本次媒体，并保持原有预算回滚及孤儿文件回收。问题组并发写冲突会回滚整个事件，由客户端使用相同 eventId 重试，避免丢失或重复累计。
 
-前端 `/maayuan-diagnostics` 与反馈管理路由同级鉴权，以桌面表格/手机卡片承载问题组，右侧抽屉（手机全屏）提供结论、处理、环境、最近事件、完整证据及原始数据；反馈页只保留次级入口，旧详情图片也改为 contain。现有 MaayuanDiagnosticServiceMongoTest 与 feedbackPages.spec.js 中直接冲突的断言已静态更新，未运行检查；新中心的权限、事务、聚合及运行时 UI 均待另行授权验证。
+前端 `/maayuan-diagnostics` 与反馈管理路由同级鉴权，以桌面表格/手机卡片承载问题组，右侧抽屉（手机全屏）提供结论、处理、环境、最近事件、完整证据及原始数据；反馈页只保留次级入口，旧详情图片也改为 contain。
 
-### 背包漏扫与数量可疑诊断（2026-11-13）
+### 背包漏扫与数量可疑诊断
 
 `schema_version=1` 新增 `feature=inventory_bag_scan`，使用原 intents → 逐张 PUT → complete 流程。解析器按 feature 隔离：背包仅接受 builtin catalog、outcome=data_review；issues 为 1～2 项、每种 code 最多一次，可含 bag_item_missing（stage=bag_tab1、count=1，reason 仅 tianjifuchuan_missing / fuchuan_missing / both_missing）和 bag_count_suspect；两条同时出现时 stage 必须一致。其余 issue 字段为空或省略（仍拒绝 null）；images 为 1～12 张连续 index 的 bag_page，禁止 operator_id/trace_index/node_roi。每张为物品格区域的原始 JPEG，≤512 KiB，ROI/尺寸检查、可选 trace 和脱敏日志沿用。密探场景拒绝新 code/role 和 bag_cells，原有校验、三图上限及响应不变；旧 multipart 不扩容。
 
@@ -56,9 +56,9 @@
 
 诊断中心沿用列表、原因筛选和事件证据入口，新增「背包识别」「背包漏扫」「天机符传未识别 / 符传未识别 / 两种符传均未识别」中文标签。bag_page 显示「背包页面 · 第 N 页」，按扫描页序逐张放大，不显示「未识别密探」。可选 trace 的 bag_tab1 显示「背包物品页」，图片状态、过期提示与重试沿用。
 
-必须先部署 YuanHub，再发布 MaaYuan；旧 Hub 拒绝新 feature（422），客户端须吞掉诊断失败，不影响库存任务。本次只实现并静态审查 diff，验证预算为 0，未运行测试、构建或浏览器验收。
+必须先部署 YuanHub，再发布 MaaYuan；旧 Hub 拒绝新 feature（422），客户端须吞掉诊断失败，不影响库存任务。
 
-### 可选运行日志（2026-11-12）
+### 可选运行日志
 
 直传 intents 新增可选 `log:{size,content_md5}`，每事件最多一份脱敏 UTF-8 gzip 日志，压缩大小 1～262144 字节，解压最多 1048576 字节。MD5 沿用图片规则；日志与图片合计消耗 packet 字节配额和 10 GiB 全局预算。仅 accepted 且请求有 log 时返回 `log_upload:{method,url,headers,expires_in}`，签名 headers 为 Content-Type: application/gzip、Content-MD5、Content-Length；预算不足仍返回 accepted_without_images 且不提供日志地址。无 log 的旧请求、multipart 通道和 Integration Token 结构化响应保持原样。
 
@@ -66,7 +66,7 @@
 
 仅管理端事件详情新增可选 `log:{asset_id,status,size,expired}`；`GET /v1/admin/maayuan-diagnostics/events/{eventId}/log` 与 media 共用 authorized / requireAccess，返回解压文本 `text/plain; charset=utf-8`，no-store/private、nosniff；无日志、未完成、missing/invalid、过期或资产归属不符均为真实 HTTP 404，临时 COS 故障为 503。日志不增加 AI 接口或签发 GET URL。前端证据区有日志才显示「运行日志」，ready 时按需加载查看、下载 `<eventId>.log`、复制；图片与 Trace 保留原布局和行为。
 
-部署前须为同一私有桶的 `diagnostics/logs/*` 配置与图片相同的 PutObject/GetObject/DeleteObject/HeadObject 最小权限，并核对两个前缀的生命周期。调整旧的 15 天兜底规则，避免早于首次收件后 30 天覆盖仍有效的对象，另核非当前版本与分片。先部署 YuanHub，再发布 MaaYuan；旧服务端收到带 log 的 intent 返回 400 时客户端去掉 log 重试一次，退回 multipart 不带日志。详细协议见 [开发者 API](../../frontend/docs/developers/api.md#可选运行日志)。本次不修改远端权限或生命周期。
+部署前须为同一私有桶的 `diagnostics/logs/*` 配置与图片相同的 PutObject/GetObject/DeleteObject/HeadObject 最小权限，并核对两个前缀的生命周期。确保对象至少保留到首次收件后 30 天，另核非当前版本与分片。先部署 YuanHub，再发布 MaaYuan；旧服务端收到带 log 的 intent 返回 400 时客户端去掉 log 重试一次，退回 multipart 不带日志。详细协议见 [开发者 API](../../frontend/docs/developers/api.md#可选运行日志)。
 
 ### 识别轨迹、失败画面与节点分组（schema_version=1）
 
@@ -77,16 +77,7 @@
 - 问题组 nodes 最近去重保留 10 个；管理端问题组非空时返回 nodes，事件详情额外返回 trace、summary.issues[].node 和 images[].trace_index/node_roi（实体字段为 camelCase，JSON 沿用 snake_case）。旧事件不补写。保留期、配额、幂等、事务和权限规则不变。
 - 管理抽屉新增识别轨迹时间线，展示时间、中文阶段、节点、算法、结果、折叠次数、最高分和短 OCR 文本；突出当前组相关 issue.node 在同阶段最后一个未命中 reco，last_frame 引用的步骤标「对应画面」。缩略图与放大图均叠加黄色虚线节点 ROI 和绿/红识别框，按 resolution、图片 roi 及 contain 实际内容区定位，并随尺寸变化重算。原列表、备注、证据过期提示与重试路径保留，手机沿用全屏抽屉。
 
-`/open-api/maayuan-diagnostics/*` 保持既有请求与结构化响应字段，包括内联 manifest 的原字段投影，不透出本次新增节点/轨迹字段；读取完整 manifest 附件仍返回实际保存的协议文件。该兼容投影在共享读取服务完成，Integration Token Controller、`PUT /issues/{id}/analysis` 及分析实现未改动。
-
-交给后端验证会话运行（本次实现会话未运行 Gradle）：
-
-```bash
-cd backend
-./gradlew ktlintCheck
-./gradlew test --tests 'com.lhs.share.openapi.diagnostics.*' --tests 'com.lhs.share.openapi.*Feedback*ContractTest'
-./gradlew integrationTest --tests 'com.lhs.share.openapi.diagnostics.MaayuanDiagnosticServiceMongoTest'
-```
+`/open-api/maayuan-diagnostics/*` 的结构化响应仅包含公开的 manifest 字段，不展开节点和轨迹。读取完整附件时返回实际保存的协议文件。
 
 ## 反馈查询范围
 
@@ -104,7 +95,7 @@ cd backend
 
 反馈客户端使用 `POST /v1/media/upload?feedback=true`，图片也写入现有私有文件目录，上传响应 `url=null`。新消息图片返回 `private_storage=true` 和空 URL，由 `GET /v1/reports/{id}/attachments/{mediaId}` 鉴权读取；私有图片和文件都须是工单实际引用的未删除资产。普通非反馈图片上传保持原行为。新件须在上传起 24 小时内由上传者绑定一次，旧私有件缺少明确用途时需要重新上传。处置范围见[私有材料留存与盘点](../private-retention.md)。
 
-历史公开图只提示旧链接可能仍可访问，不再把地址送到详情或直接加载。**历史限制：旧图片原先位于公开 `/media/`，本次没有移动、删除文件或撤销既有 URL。已有静态地址仍具有原来的可访问性，不能视为已经完成隐私迁移。** 如需收紧旧图片访问，需另行确认资产共享关系和 URL 兼容方案后实施迁移。没有对现有开发/生产数据库运行迁移。
+旧图片的静态地址可能仍可访问。工单详情不返回或加载原地址。限制旧链接前须核对资产共享关系与 URL 兼容性，不能仅凭详情隐藏就认定访问已撤销。
 
 ## 附件数量
 
@@ -166,7 +157,7 @@ cd backend
 
 前后端应一起切换：旧前端仍调用已删除的分工接口；新前端依赖后台按板块判断操作权限。OpenAPI 调用可继续使用旧队列别名，应停止读取已删除的分工字段。
 
-## 2026-10-16：取消可见反馈类型，保留底层兼容
+## 反馈类型兼容
 
 普通反馈表单向 `POST /v1/reports` 发送 `type=OTHER`、动态 `category` 和 `public_consent=false`，省略标题。兼容请求使用 `public_consent=true` 时仍要求非空标题。客户端信息同意独立，默认 false。请求/响应字段、全部旧类型枚举、FEEDBACK 解析及内部类型筛选接口保留；不迁移历史类型或授权。前端工作台不发送类型筛选。
 
@@ -180,7 +171,6 @@ cd backend
 
 数组顺序直接持久化到现有目录，不新增字段或迁移数据。排序保留 key、名称、builtin_key、hidden、历史工单和授权。隐藏项仍参与排序，可见选项仅过滤隐藏项并保留相对顺序；新板块仍追加末尾。相同顺序不写库、不重复审计。实际变更在 hub 事务内记录 `FEEDBACK_CATEGORY_REORDERED`，`feedback_category_order` 前后快照为板块名称数组，供审计页面按当时名称显示。
 
-用户执行下方已有目录测试命令即可覆盖排序新增用例。
 
 ## 板块隐藏与恢复
 

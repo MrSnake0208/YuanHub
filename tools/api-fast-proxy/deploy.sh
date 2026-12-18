@@ -16,6 +16,13 @@ flock -w 10 9
 
 sha() { sha256sum "$1" | cut -d ' ' -f1; }
 
+check_stage() {
+  local uid=${SUDO_UID:-$EUID} home
+  [[ "$uid" =~ ^[0-9]+$ ]] || return 1
+  home=$(getent passwd "$uid" | cut -d: -f6) || return 1
+  [[ "$home" == /* && "$home" != / && "$1" =~ ^"$home"/\.cache/yuanhub-fast-proxy\.[a-zA-Z0-9_-]+$ ]]
+}
+
 site_check() {
   test "$(readlink "$link")" = "$site"
   test ! -L "$site"
@@ -175,7 +182,7 @@ case "${1:-}" in
     stage=$2
     marker=$3
     shift 3
-    [[ "$stage" =~ ^/srv/example/\.cache/yuanhub-fast-proxy\.[a-zA-Z0-9_-]+$ ]]
+    check_stage "$stage"
     [[ "$marker" =~ ^[a-f0-9]{32}$ ]]
     site_check
     test "$(sha "$site")" = "$initial"
@@ -290,7 +297,7 @@ PY
       writes=$1
       shift
     fi
-    [[ "$stage" =~ ^/srv/example/\.cache/yuanhub-fast-proxy\.[a-zA-Z0-9_-]+$ ]]
+    check_stage "$stage"
     [[ "$pct" =~ ^(0|5|10|20|30|50|100)$ ]]
     [[ "$priv" =~ ^(0|1)$ ]]
     [[ "$writes" =~ ^(0|1)$ ]]

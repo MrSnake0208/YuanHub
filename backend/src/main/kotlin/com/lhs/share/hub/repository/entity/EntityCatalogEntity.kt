@@ -27,7 +27,7 @@ data class EntityCatalogEntity(
     @Indexed
     val entityType: String,
     /**
-     * 跨平台稳定 id(operators.json 的 formal id 或 items.json 的 id)
+     * 跨平台稳定的密探或物品 ID。
      */
     val entityId: String,
     /**
@@ -35,11 +35,11 @@ data class EntityCatalogEntity(
      */
     val name: String,
     /**
-     * 可选目录分类；item 使用 MaaYuan 道具目录分类，agent 当前不提供。
+     * 可选分类，仅适用于 item。
      */
     val category: String? = null,
     /**
-     * 目录版本(来源于加载时的 catalog_version,便于排查)
+     * 加载目录时的 catalog_version，便于排查版本差异。
      */
     val catalogVersion: String,
     val createdAt: Instant = Instant.now(),

@@ -48,16 +48,16 @@ PUT 提交整个快照内容，将响应的 `account_id`、`revision` 去掉，�
 
 ## 验证
 
-在当前 Monorepo 的 `backend/` 目录执行单元/HTTP 契约测试；Agent 按根规则选择受影响的必要定向验证，全量回归由用户或 CI 执行：
+在 `backend/` 目录使用 JDK 21 运行以下定向检查。
 
 ```sh
-JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home ./gradlew test --tests '*OperatorOrganizationServiceTest' --tests '*OperatorOrganizationControllerTest' --tests '*SubAccountServiceTest' --offline --console=plain
+./gradlew test --tests '*OperatorOrganizationServiceTest' --tests '*OperatorOrganizationControllerTest' --tests '*SubAccountServiceTest' --offline --console=plain
 ```
 
 Mongo CAS 创建/更新竞争、用户/账号隔离及级联删除检查只使用 TestMongo 随机自有测试库，须先确保本机 MongoDB 副本集可用：
 
 ```sh
-JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home ./gradlew integrationTest --tests '*OperatorOrganizationMongoTest' --offline --console=plain
+./gradlew integrationTest --tests '*OperatorOrganizationMongoTest' --offline --console=plain
 ```
 
-Agent 仅检查代码和编译，未执行上述测试。真实页面与跨设备 SSE 由用户验收。发布顺序为后端在先、前端在后，无需迁移旧标注或采集数据。
+先发布后端再发布前端，无需迁移旧标注或采集数据。

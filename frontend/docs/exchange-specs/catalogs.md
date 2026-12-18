@@ -14,7 +14,7 @@
 {
   "format": "myshare-entity-catalog",
   "version": 1,
-  "catalog_version": "2026-08-24",
+  "catalog_version": "catalog-demo",
   "entities": [
     {"entity_type":"item","id":"baijinbi","name":"白金币"},
     {"entity_type":"agent","id":"char_001_yangxiu","name":"杨修"}
@@ -47,7 +47,7 @@
 {
   "format": "myshare-operator-catalog",
   "version": 1,
-  "catalog_version": "2026-08-24",
+  "catalog_version": "catalog-demo",
   "operators": [
     {
       "id": "char_001_yangxiu",
@@ -103,7 +103,7 @@
   }],
   "PROFESSIONS": [{"id":"阳","name":"阳","name_en":"阳","sub":[{"id":"shenji","name":"神纪","name_en":"神纪"}]}],
   "catalog_schema_version": 1,
-  "catalog_version": "2026-11-10T00:00:00Z"
+  "catalog_version": "catalog-demo"
 }
 ```
 

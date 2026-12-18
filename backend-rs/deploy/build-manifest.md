@@ -1,8 +1,8 @@
 # Rust 离线交付清单
 
-正式构建不得启用 `parity-clock` feature，禁止交付加速调度的比对二进制。按 D83，发布脚本在就绪轮询期限内遇到连接拒绝应视为未就绪并继续轮询，只接受 HTTP 200 且状态为 UP，超过总期限才判就绪超时。
+正式构建禁止启用 `parity-clock`。交付前核对功能列表、目标平台和二进制摘要。就绪探测与切流条件见[切换顺序](cutover-checklist.md#切换顺序)。
 
-后续由受信 CI 在干净的完整仓库中从同一提交构建，保留 Cargo.lock。在 backend-rs 下使用 `cargo build --locked --release -p yuanhub-server --bin yuanhub-server`，从本次独立输出目录取件。交付目录根放置二进制、UTF-8 的 `build-manifest.json` 和 `feature-settings.tsv`。部署方从受信 CI 记录独立取得清单摘要，先验清单再验每个文件。服务器不重新构建。[独立 Rust CI](../../.github/workflows/backend-rs-ci.yml) 和 [Linux 复测镜像](Dockerfile) 仅验证编译与二进制，不生成正式交付清单。
+由受信 CI 在干净的完整仓库中从同一提交构建，保留 Cargo.lock。在 backend-rs 下使用 `cargo build --locked --release -p yuanhub-server --bin yuanhub-server`，从独立输出目录取件。交付目录根放置二进制、UTF-8 的 `build-manifest.json` 和 `feature-settings.tsv`。部署方从受信 CI 记录独立取得清单摘要，先验清单再验每个文件。服务器不重新构建。[独立 Rust CI](../../.github/workflows/backend-rs-ci.yml) 和 [Linux 构建镜像](Dockerfile) 仅验证编译与二进制，不生成正式交付清单。
 
 | 字段 | 值与校验 |
 |---|---|
@@ -19,6 +19,6 @@
 
 ## 部署输入
 
-1. 已有实例按[安装与预检](cutover-checklist.md#安装与预检)安装守卫与独立服务模板。新机按[搬迁即切换](cutover-checklist.md#搬迁即切换)使用 `bootstrap-blue-green.sh new-site` 安装两套模板，先完成 provision 和离线初始化。部署账号设置 `PREBUILT_DIR` 为交付目录的规范绝对路径。独立导出 `EXPECTED_MANIFEST_SHA256`、`RELEASE_COMMIT`、`RELEASE_VERSION`、`PRODUCT_VERSION`、`BUILD_RUN_ID`、`BUILD_ATTEMPT`、`EXPECTED_TARGET` 和 `EXPECTED_RUNTIME`，不得从待验包给这些变量赋值。平台与运行库兼容性须先在目标环境核实。
+1. 已有实例按[安装与预检](cutover-checklist.md#安装与预检)安装守卫与独立服务模板。新实例按[迁移与首次切换](cutover-checklist.md#迁移与首次切换)使用 `bootstrap-blue-green.sh new-site` 安装两套模板，先完成 provision 和离线初始化。部署账号设置 `PREBUILT_DIR` 为交付目录的规范绝对路径。独立导出 `EXPECTED_MANIFEST_SHA256`、`RELEASE_COMMIT`、`RELEASE_VERSION`、`PRODUCT_VERSION`、`BUILD_RUN_ID`、`BUILD_ATTEMPT`、`EXPECTED_TARGET` 和 `EXPECTED_RUNTIME`，不得从待验包给这些变量赋值。平台与运行库兼容性须先在目标环境核实。
 2. [blue-green-deploy.sh](blue-green-deploy.sh) 的 prepare、release 调用 [feature-guard.py](feature-guard.py)，只安装清单内的交付物，先在同卷临时目录复验再原子改名为 `rust-releases/<版本>`。已存在的版本只接受同一清单和内容。保留两个槽位引用的全部目录。每次启动由服务账号重新核验。
 3. 复用已离线准备的 `state/portrait-runtime` 缓存，按系统 Python 路径、版本、平台、ABI 和 requirements.txt 原文定位环境。安装时生成指向固定环境的 .venv，检查 PIL、numpy、onnxruntime 和模型摘要。缺失时中止，不在服务器下载。

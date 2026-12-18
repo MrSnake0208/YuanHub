@@ -60,21 +60,19 @@ MongoDB 新增 `operator_training_workspace`、`operator_stamina_schedule`、`op
 
 ```json
 {"monthly_card":{"tier":"zhaoyang","daily_enabled":true,"shop_enabled":true,
- "daily_amount":60,"shop_amount":20,"start_date":"2026-10-17","end_date":"2026-11-16"},
+ "daily_amount":60,"shop_amount":20,"start_date":"YYYY-MM-DD","end_date":"YYYY-MM-DD"},
  "fixed_sources":[{"id":"event","label":"每日活动","value":30,"enabled":true}]}
 ```
 
 `tier`允许none/yinghuo/xingguang/yuehua/zhaoyang/custom；数值为0..99999整数，日期可为空字符串，日期范围包含首尾，开关须为boolean。fixed_sources最多32个，ID唯一且1..96字符，名称1..32字符；禁止buy、reserve、求解器内部required-extra/diagnostic-budget/planner-reserve-*及两个月卡专用ID（购买沿用次数，储备为一次性）。
 
-日程根preferences与schedule.context.preferences可包含 `source_periods:[{"from_date":"2026-10-17","sources":{...}}]`，sources结构同stamina_sources，from_date严格递增且唯一。前端根据日期取最后生效规则；同一开始日重复应用替换旧规则，不逐日复制模板。标准月卡体力ID分别为 `monthly-card-daily` 和 `monthly-card-shop`。
+日程根preferences与schedule.context.preferences可包含 `source_periods:[{"from_date":"YYYY-MM-DD","sources":{...}}]`，sources结构同stamina_sources，from_date严格递增且唯一。前端根据日期取最后生效规则；同一开始日重复应用替换旧规则，不逐日复制模板。标准月卡体力ID分别为 `monthly-card-daily` 和 `monthly-card-shop`。
 
 旧数据缺少可选字段时按原规则读取，不增加月卡；旧客户端编辑工作区未携带stamina_sources时保留原配置，不让其删掉新设置。已有source_periods的日程若收到省略此字段的旧客户端写入，返回409 `stamina_sources_client_outdated`，要求更新页面；不静默移除规则。revision冲突和不可变历史检查仍按原逻辑运行。
 
 账号配置保存与当前清单应用是两个revision作用域，非跨文档原子操作：配置保存成功、日程应用失败时，保留配置并由用户重试日程，不回滚或覆盖其他设备。仅按新规则实现可选字段支持，schema_version=1与rules_version=13不变；不迁移或重算已保存快照，不影响库存v2协议。
 
 先发布后端可选字段支持，再发布前端。后端回退前需评估已有扩展日程：旧后端会拒绝新字段写入；不得自动清除扩展数据来绕过校验。
-
-在当前 Monorepo 的 `backend/` 目录执行定向验证：`./gradlew test --tests '*OperatorPlannerServiceTest' --tests '*OperatorPlannerControllerContractTest' --tests '*InventoryServiceTest' --console=plain`。CAS 的 Mongo 验证：`./gradlew integrationTest --tests '*OperatorPlannerMongoTest' --console=plain`。自动测试复用本机 MongoDB 副本集，仅使用 TestMongo 分配并注册的随机测试库，不依赖容器，不访问共享开发库或生产数据。Agent 按根规则选择受影响的必要定向验证，全量回归由用户或 CI 执行。
 
 ### 日程读写
 
@@ -137,29 +135,13 @@ schedules 是 planId → 日程 PUT 正文，包含各自 expected_revision。�
 
 成功提交后通过现有账号 SSE 发布 `operator_training_workspace`、`operator_stamina_schedule`；组合毕业另发 `operator_annotation`。data 含 account_id/revision 和日程的 plan_id。事件用于触发重新读取，不携带敏感快照；重连仍需要 GET 补齐状态。
 
-单元及 HTTP 契约测试：
+定向检查覆盖工作区并发保存、修订冲突、日程快照往返和跨集合事务回滚。在 `backend/` 运行 `./gradlew test --tests '*OperatorPlanner*'`，数据库检查使用 `./gradlew integrationTest --tests '*OperatorPlannerMongoTest'`，遵守[测试隔离要求](../../docs/development/testing.md)。
 
-```bash
-./gradlew test --tests '*OperatorPlanner*' --tests '*SubAccountServiceTest'
-```
-
-测试资源 `src/test/resources/operator-planner/frontend-fixed-schedule.json` 由当前前端模拟器直接生成，用于固定日程往返验证。可用本地 replica set 验证实际并发 CAS 和跨集合回滚：
-
-```bash
-PLANNER_TEST_MONGO_URI='mongodb://127.0.0.1:27017/?replicaSet=rs0&serverSelectionTimeoutMS=3000' \
-  ./gradlew test --tests '*OperatorPlannerMongoTest'
-```
-
-集成测试仅创建并删除自己的随机 `planner_test_*` 数据库，不读取或修改应用数据库。
-
-### SP 星级目标（2026-10-05）
+### SP 星级目标
 
 规划 workspace 的星级目标按目录识别：旧字段普通密探保留0..31兼容编码（25..30均五星，31只确认觉醒），SP保留0..5直接星级；新huaji使用独立owned/stage/awakened，不以31作为新阶段；超出对应范围拒绝保存。默认养成目标及 v3 annotation targets 使用相同约束。各形态保留独立目标，客户端在单个清单中按本体关联组合并等级/修为的最大目标，材料只计一次。
 
-## 独立化极（本次兼容更新）
-
-新Current/PATCH/目标使用huaji owned/stage/awakened；普通终点25、隐密24、SP稀疏stage且材料422保护。level/elite共享只计一次，stage/awake目标独立。旧25..30永久适配五星，31仅确认觉醒且stage可未知，历史异常不批量清理。无损交换使用operator-only v4；旧v2 camelCase/v3字段及幂等契约保留，旧观测不伪造新验证。详情见[化极兼容规范](./operator-huaji-compatibility.md)。
-
+化极字段、能力与旧标量的兼容规则见[独立化极](operator-huaji-compatibility.md)。
 
 ## 大账号常用支出与持续每日安排
 
@@ -174,7 +156,7 @@ PLANNER_TEST_MONGO_URI='mongodb://127.0.0.1:27017/?replicaSet=rs0&serverSelectio
 日程 preferences 新增可选 `custom_spend_rules`，按当前子账号及培养清单保存，每项保留独立版本和项目副本：
 
 ```json
-{"custom_spend_rules":[{"id":"custom-spend-lantai","versions":[{"from_date":"2026-10-27","enabled":true,"count":10,"item":{"label":"兰台扫荡","cost_per":10,"yield":{"__xp__":1000}}},{"from_date":"2026-11-01","enabled":false}]}]}
+{"custom_spend_rules":[{"id":"custom-spend-lantai","versions":[{"from_date":"YYYY-MM-DD","enabled":true,"count":10,"item":{"label":"兰台扫荡","cost_per":10,"yield":{"__xp__":1000}}},{"from_date":"YYYY-MM-DD","enabled":false}]}]}
 ```
 
 最多32项，每项1–366个有序且日期唯一的版本，次数0–9999整数；停用版本通常只有 from_date/enabled；取消尚未开始的规则时可另存 item/count 副本用于恢复，仍不计成本或产出。日期沿用北京时间05:00业务日。改动从指定日期替换该项目后续版本，历史版本及其他项目保留。模板改名/删除不暗改规则副本；规则无需模板仍存在即可计算。启用或修改前端校验当前90天全部预算（包含备齐后的手工日），失败不部分提交；后端校验结构及所有权，继续允许一般手工超支草稿存档。

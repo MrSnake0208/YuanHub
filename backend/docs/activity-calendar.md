@@ -2,15 +2,13 @@
 
 提供手工目录、招募卡池及关卡聚合、管理员 JSON 批量导入，以及独立的用户建议和维护成员审核；不提供物理删除。
 
-## 招募 UP 名称（2026-10-12）
+## 招募 UP 名称
 
 公开及管理日历项新增只读 `up_agent_names: string[]`，手工项和缺少有效名单的旧目录返回 `[]`。仅从公共 `recruitment_catalog` 读取：池 `up_status=verified/partial`，槽 `active=true`、`operator_id` 非空且名称非空时返回修剪后的名称，保序去重。`partial` 只返回其中已正式绑定的槽；未映射占位、停用槽、`unknown/selection` 池不表示已确认 UP，不填入名单。`source_up_agent_names` 是独立来源资料，不作为正式名单回退，也不输出候选名称。
 
 例如 `{"title":"卡池名","source_type":"RECRUITMENT_POOL","up_agent_names":["甲","乙"]}`；标题、ID、来源、游戏、类型和日期保持原义，hidden/enabled 过滤不变。不读取个人档案、账号或出货记录，不增加持久化字段，不接受手工/建议/导入写入。旧客户端可忽略新增字段，新客户端应兼容旧接口缺字段。
 
-最小验证（仓库根）：`./gradlew test --tests '*ActivityCalendarServiceTest' --tests '*ActivityCalendarControllerContractTest' --tests '*ActivityCalendarSubscriptionServiceTest' --console=plain`。
-
-## 两级分类与兼容代码（2026-10-29）
+## 两级分类与兼容代码
 
 展示一级为活动、常驻、卡池、其他，存储 category 和查询参数仍为 ACTIVITY/RECRUITMENT/LOGIN/SHOP/MAINTENANCE/OTHER，不迁移旧记录。
 
@@ -45,39 +43,7 @@ classification:null 为 SKIPPED；相同展示分类为 UNCHANGED，不规范化
 
 每行 `row` 为活动数组条目序号（从 1 起，不是文本物理行号），`status` 为 `READY / EXISTS / DUPLICATE / INVALID / CONFLICT / CREATED / FAILED`；`title/game` 用于定位，`data` 为规范化预览（非法行为空），`issues` 为 `{field,message}` 列表，`event_id` 为匹配或创建的记录。JSON 语法错误另提供文本行列位置；单行业务错误指出字段。
 
-推荐文件格式，可直接复制（两条均为本地验收示例）：
-
-```json
-{
-  "schema_version": 1,
-  "items": [
-    {
-      "game": "代号鸢",
-      "title": "导入验收示例活动",
-      "category": "ACTIVITY",
-      "start_date": "2026-10-10",
-      "end_date": "2026-10-20",
-      "start_time": null,
-      "end_time": null,
-      "time_zone": "Asia/Shanghai",
-      "description": "仅用于本地验收，请调整日期和标题。",
-      "source_url": "https://example.com/notice",
-      "source_note": "管理员内部备注",
-      "enabled": true
-    },
-    {
-      "game": "如鸢",
-      "title": "导入验收示例登录活动",
-      "category": "LOGIN",
-      "start_date": "2026-10-12",
-      "end_date": "2026-10-15",
-      "start_time": "05:00",
-      "end_time": "23:59",
-      "enabled": false
-    }
-  ]
-}
-```
+可下载[活动导入示例](../../frontend/public/examples/activity-calendar-v1.json)，按目标游戏调整标题和日期。
 
 兼容纯顶层数组；包裹格式必须为整数 `schema_version=1`，不支持未知版本。UTF-8 文件及 JSON 原文最多 **1 MiB（1,048,576 字节）**，每批 **1–200 条**。请求包因 JSON 字符串转义允许最多 `6 MiB + 4096` 字节，不能绕过原文 1 MiB 校验。服务端只接收文本，不接受本地文件路径。拒绝重复对象字段、尾随 JSON、未知字段、错误类型和隐式数值/布尔转文本。
 
@@ -98,15 +64,6 @@ classification:null 为 SKIPPED；相同展示分类为 UNCHANGED，不规范化
 
 提交采用**部分成功**，不依赖 Mongo 事务：HTTP 200 也可能含 `failed>0`，必须查看逐行结果，不可只看 HTTP 状态。错误/超时可能意味着写入未确认；重新预览原 JSON，再确认导入即可安全重试，已创建行跳过。第二次导入相同原文显示已存在（文件内重复行仍显示文件内重复），不创建新记录。成功项复用单条创建审计字段及版本初始化；公共查询仍仅展示启用活动。
 
-最小定向验证（不接触现有数据库）：
-
-```bash
-./gradlew test --tests '*ActivityCalendarImportServiceTest' --tests '*ActivityCalendarImportContractTest' --tests '*ActivityCalendarServiceTest' --tests '*ActivityCalendarControllerContractTest' --tests '*ActivityCalendarSecurityTest' --console=plain
-./gradlew integrationTest --tests '*ActivityCalendarImportMongoTest' --tests '*ActivityCalendarMongoTest' --console=plain
-```
-
-第二条需要本机 MongoDB 副本集，由 TestMongo 创建并清理随机测试库。
-
 ## 内测用户查询
 
 `GET /v1/activity-calendar` 需要 JWT 与全站内测资格，不要求管理能力。未登录返回 401；无资格/维护返回对应 `beta_*` 403，资格查询失败返回 503，业务服务不执行。前端请求绑定当前身份。管理写入/审核仍独立要求 `activity_calendar:write`。可选参数：
@@ -125,8 +82,8 @@ classification:null 为 SKIPPED；相同展示分类为 UNCHANGED，不规范化
   "game": "如鸢",
   "title": "活动名称",
   "category": "ACTIVITY",
-  "start_date": "2026-10-03",
-  "end_date": "2026-10-17",
+  "start_date": "YYYY-MM-DD",
+  "end_date": "YYYY-MM-DD",
   "start_time": null,
   "end_time": null,
   "time_zone": "Asia/Shanghai",
@@ -162,8 +119,8 @@ classification:null 为 SKIPPED；相同展示分类为 UNCHANGED，不规范化
   "game": "如鸢",
   "title": "活动名称",
   "category": "ACTIVITY",
-  "start_date": "2026-10-03",
-  "end_date": "2026-10-17",
+  "start_date": "YYYY-MM-DD",
+  "end_date": "YYYY-MM-DD",
   "time_zone": "Asia/Shanghai",
   "enabled": true,
   "expected_version": 0
@@ -197,8 +154,8 @@ POST 示例需去掉 expected_version。必填 game/title/category/start_date；
   "game": "如鸢",
   "title": "活动名称",
   "category": "ACTIVITY",
-  "start_date": "2026-10-03",
-  "end_date": "2026-10-17",
+  "start_date": "YYYY-MM-DD",
+  "end_date": "YYYY-MM-DD",
   "source_url": "https://example.com/announcement",
   "submission_note": "给审核员的私人说明",
   "client_request_id": "unique-client-request-id"
@@ -220,8 +177,8 @@ POST 示例需去掉 expected_version。必填 game/title/category/start_date；
     "game": "如鸢",
     "title": "核对后的活动名称",
     "category": "ACTIVITY",
-    "start_date": "2026-10-03",
-    "end_date": "2026-10-17",
+    "start_date": "YYYY-MM-DD",
+    "end_date": "YYYY-MM-DD",
     "source_url": "https://example.com/announcement",
     "source_note": "仅管理端可见的来源备注"
   },
@@ -235,30 +192,11 @@ event 使用既有手工活动写入字段，采纳同样要求来源链接必�
 
 未登录401，缺少维护权限403，字段无效422 `schema_validation_failed`，状态/版本或提交标识资料冲突409 `activity_calendar_suggestion_conflict`。沿用日历领域错误结构。
 
-定向验证（用户/CI执行）：
+## 访问控制
 
-```bash
-./gradlew test --tests '*ActivityCalendarSuggestionServiceTest' --tests '*ActivityCalendarSuggestionControllerContractTest' --tests '*ActivityCalendarSecurityTest' --tests '*ActivityCalendarServiceTest' --tests '*ActivityCalendarControllerContractTest' --console=plain
-./gradlew integrationTest --tests '*ActivityCalendarSuggestionMongoTest' --tests '*ActivityCalendarMongoTest' --console=plain
-```
+日历读取、活动建议、订阅和私人事项均检查登录及内测资格。管理目录和审核写入还需要相应权限。测试隔离要求见[测试说明](../../docs/development/testing.md)。
 
-integrationTest 只使用 本机副本集上 TestMongo 自有、可销毁的随机测试库，验证唯一重试索引、所有权/分页、事务回滚及并发审核；不访问开发或生产数据库。
-
-
-## 内测准入验证（2026-10-12）
-
-风险 L3；日历读取、建议、订阅及私人事项统一使用 Beta 准入，取消管理员测试门禁。安全链测试覆盖未登录、无内测资格、维护、资格查询失败、普通内测用户可用，以及管理目录/审核写权限保留。账号隔离、字段与持久化语义不变。
-
-回归由用户/CI执行（cwd backend；此组不使用容器）：
-
-```bash
-./gradlew test --tests '*ActivityCalendarSecurityTest' --tests '*ActivityCalendarControllerContractTest' --tests '*ActivityCalendarSuggestionControllerContractTest' --console=plain
-```
-
-本轮回归由用户/CI 执行；未启动或重启后端服务。
-
-
-## 私人本期订阅（2026-10-05）
+## 私人本期订阅
 
 所有 `/v1/activity-calendar/subscriptions` 接口要求 JWT 与全站内测资格，通过认证用户校验本人子账号；共享 Token 不能访问，普通内测用户可使用。活动必须与账号游戏一致；不存在或不属于本人的账号返回404。公共响应不包含私人进度。
 
@@ -273,7 +211,7 @@ integrationTest 只使用 本机副本集上 TestMongo 自有、可销毁的随�
 
 请求严格拒绝缺失/未知字段、错误类型、负数/溢出版本；缺失必需查询参数与输入不合法返回422。checklist最多50项，每项id/title/completed必填；id为1–80位字母数字下划线或连字符且不重复，title去首尾空白后1–80字。未传manual_completed的旧协议仍要求非空清单completed=false，响应活动级完成统一按manualCompleted明确true判断。Checklist与旧completed不再推导整期完成；详见下文兼容契约。新项目默认未勾选，允许主动勾选。
 
-私人备忘字段（2026-10-09）：响应使用snake_case `memo_title`（默认“本期备忘”）及 `memo_note`（默认空串），Mongo沿用camelCase `memoTitle`/`memoNote`，实体默认值兼容历史缺字段记录；读取不触发写入或迁移。PUT省略任一新字段时保留服务器现值；显式null/错误类型拒绝422，memo_title空白拒绝422、原始文本最多60字、保存时trim；memo_note原样多行纯文本最多1000字，空字符串表示清空。旧客户端继续保存checklist/completed，不会抹掉新客户端备忘。标题与备注不参与isCompleted、仅未完成筛选或首页摘要；所有字段同一次@Version/CAS写入。取消/恢复保留整份备忘，权属仍为(userId,accountId,eventId)。先升级后端再启用发送备忘字段的前端，旧后端严格decoder会拒绝新字段。
+私人备忘字段：响应使用snake_case `memo_title`（默认“本期备忘”）及 `memo_note`（默认空串），Mongo沿用camelCase `memoTitle`/`memoNote`，实体默认值兼容历史缺字段记录；读取不触发写入或迁移。PUT省略任一新字段时保留服务器现值；显式null/错误类型拒绝422，memo_title空白拒绝422、原始文本最多60字、保存时trim；memo_note原样多行纯文本最多1000字，空字符串表示清空。旧客户端继续保存checklist/completed，不会抹掉新客户端备忘。标题与备注不参与isCompleted、仅未完成筛选或首页摘要；所有字段同一次@Version/CAS写入。取消/恢复保留整份备忘，权属仍为(userId,accountId,eventId)。先升级后端再启用发送备忘字段的前端，旧后端严格decoder会拒绝新字段。
 
 存储集合 `activity_calendar_subscriptions`，唯一键(userId,accountId,eventId)，使用@Version和expected_version防覆盖；重复创建、旧版本和事务写冲突返回409。取消只切换subscribed，保留进度；列表只包含活跃订阅，详情可读取已取消记录用于恢复。来源只保存稳定eventId，手工活动与 `recruitment:<poolId>` 通过既有公开投影批量解析，读请求不写库，无活动资料复制或管理备注泄露。
 
@@ -281,25 +219,7 @@ integrationTest 只使用 本机副本集上 TestMongo 自有、可销毁的随�
 
 订阅及进度写入复用Hub事务和子账号fence。账号删除在同一事务中清理全部订阅（包括取消记录），并发写入不能留下孤儿。存在订阅历史时更换游戏返回409 activity_calendar_game_locked，重命名不受影响。无历史账号保持原行为。
 
-风险L3。已新增Service/Contract/Mongo测试并更新Security、SubAccountService测试；仅完成源码及测试编译、15个受影响文件严格ktlint，尚未执行业务回归。最小后端回归（cwd backend，JDK21，由用户/CI执行）：
-
-```bash
-./gradlew test --tests '*ActivityCalendarSubscriptionServiceTest' --tests '*ActivityCalendarSubscriptionControllerContractTest' --tests '*ActivityCalendarSecurityTest' --tests '*ActivityCalendarServiceTest' --tests '*ActivityCalendarControllerContractTest' --tests '*SubAccountServiceTest' --console=plain
-./gradlew integrationTest --tests '*ActivityCalendarSubscriptionMongoTest' --tests '*AccountIndexMongoTest' --console=plain
-```
-
-Mongo测试必须使用项目 TestMongo 管理的随机测试库，共享本机服务但不访问开发/生产数据。integrationTest验证唯一约束、CAS、故障回滚、取消历史清理及账号删除竞争；普通test通过不能替代它。先发布兼容后端再发布前端；本次未部署、未改变开放范围。
-
-细分类别变更的最小隔离验证（cwd backend）：
-
-```bash
-./gradlew test --tests '*ActivityCalendarServiceTest' --tests '*ActivityCalendarImportServiceTest' --tests '*ActivityCalendarSuggestionServiceTest' --tests '*ActivityCalendarControllerContractTest' --tests '*ActivityCalendarSuggestionControllerContractTest' --tests '*ActivityCalendarImportContractTest' --console=plain
-./gradlew integrationTest --tests '*ActivityCalendarMongoTest' --tests '*ActivityCalendarSuggestionMongoTest' --tests '*ActivityCalendarImportMongoTest' --console=plain
-```
-
-第二条要求本机 MongoDB 副本集，由测试创建随机自有数据库，绝不能访问开发/生产数据。新增测试覆盖字段缺失的旧文档、枚举 BSON 往返、原始建议/采纳快照及公开响应、独立记录计数；既有导入隔离测试覆盖重复、并发与预览过期。不会因为本机服务未运行而跳过有效断言。
-
-## 活动级完成与Checklist兼容（2026-10-12）
+## 活动级完成与Checklist兼容
 
 `completed` 响应只取 `manualCompleted == true`，与Checklist完全独立。Mongo字段/JSON字段仍为manualCompleted/manual_completed，不新增集合、唯一索引或批量迁移；缺失/null/false均未完成，旧completed与全勾选清单不构成整期完成证据。保留明确历史manualCompleted=true、全部旧备注、清单ID/标题/顺序/勾选。新订阅默认未完成。
 
@@ -313,31 +233,15 @@ Mongo测试必须使用项目 TestMongo 管理的随机测试库，共享本机�
 
 升级先后端再前端。回退前端保留存储，回退旧后端可能重新按清单解释completed；不建议只回退后端语义。无数据库迁移或回填。
 
-最小验证（cwd backend；integrationTest仅使用TestMongo 随机自有测试库）：
+## 私人日历事项 API
 
-```bash
-./gradlew test --tests '*ActivityCalendarSubscriptionServiceTest' --tests '*ActivityCalendarSubscriptionControllerContractTest' --tests '*ActivityCalendarSecurityTest' --console=plain
-./gradlew integrationTest --tests '*ActivityCalendarSubscriptionMongoTest' --console=plain
-```
-
-## 私人日历事项 API（2026-10-10）
-
-### 提醒设置（2026-10-15）
+### 提醒设置
 
 POST／PUT 可选新增 `reminder_on: "START" | "END" | null`（开始日／截止日／关闭）、`reminder_days_before: 0 | 1`（仅当天／提前一天并在当天再次提醒）；响应始终返回这两个 snake_case 字段。只接受对应字符串／整数；未知目标、数字字符串、浮点数、布尔、越界天数和显式 `reminder_days_before:null` 返回422。具体时间仍仅代表开始日时刻，提醒按 Asia/Shanghai 日历日触发。
 
 Mongo 对应可空 `reminderOn` 和整数 `reminderDaysBefore`。历史文档缺字段默认 null／0，读取不回写、不自动开启；旧 POST 省略时默认关闭。新前端表单明确提交 START／0 为新事项开启当天提醒。PUT 分别按字段是否出现决定更新，省略任一字段都保留已有值；显式 `reminder_on:null` 关闭，不清除其它私人数据。沿用原版本 CAS、账号归属校验、事务、级联删除和索引，无迁移／新定时任务。
 
 前端用既有 GET 列表查询今天至明天的重叠事项，筛选目标日为今天或开启提前一天的明天；长跨度事项可按结束日触发，不推断完成状态。关闭记忆属于浏览器本地状态，不写入服务端通知集合。**升级顺序：后端→前端**；旧后端严格解码会拒绝新提醒字段，不能先上前端。
-
-新增单元／契约／随机测试库 Mongo 用例覆盖提醒字段校验、默认值、持久化、旧客户端更新保留、显式关闭、CAS及他人账号隔离。用户执行：
-
-```bash
-./gradlew test --tests '*CalendarPrivateItemServiceTest' --tests '*CalendarPrivateItemControllerContractTest' --console=plain
-./gradlew integrationTest --tests '*CalendarPrivateItemMongoTest' --console=plain
-```
-
-Mongo 用例只使用 TestMongo 在本机副本集上创建的随机测试库；不得访问开发／生产数据库。
 
 ### 基础接口
 
@@ -357,18 +261,9 @@ Mongo 用例只使用 TestMongo 在本机副本集上创建的随机测试库；
 
 创建/修改/删除在既有 Mongo 事务中先获取账号写fence；更新使用 `@Version`，删除使用版本条件，过期版本或事务竞争返回409 `private_item_conflict`。账号重命名不影响事项；存在事项时变更游戏409 `calendar_private_game_locked`。账号删除在原事务级联删除私人事项，后续失败整体回滚，与创建共享账号fence避免孤儿记录。公开数据、管理员活动维护权限和订阅TODO结构/历史字段均不变。
 
-最小定向验证（Mongo仅使用TestMongo 随机自有测试库，连接本机副本集，不访问开发/生产数据）：
+范围查询包含 `endDate=null` 或未写入结束日期的持续活动。日期按 ISO 日期字符串比较。
 
-```bash
-./gradlew test --tests '*CalendarPrivateItemServiceTest' --tests '*CalendarPrivateItemControllerContractTest' --tests '*ActivityCalendarSecurityTest' --tests '*SubAccountServiceTest' --tests '*ActivityCalendarSubscriptionServiceTest' --tests '*ActivityCalendarSubscriptionControllerContractTest' --console=plain
-./gradlew integrationTest --tests '*CalendarPrivateItemMongoTest' --tests '*ActivityCalendarSubscriptionMongoTest' --console=plain
-```
-
-覆盖HTTP/JWT新旧契约、跨用户/账号CRUD、起止范围/闰日/长度校验、旧文档无回写读取和保留内容的更新、跨月跨年重叠/相邻窗口/长区间、真实持久化与唯一索引、CAS并发更新/删除、事务回滚、重命名/删除级联与删除竞争。升级时先兼容后端再前端；本次不部署、不重启服务。实际结果见根任务 `10-10-activity-calendar-private-items/verification.md`。
-
-日期属性转换器同时处理空值查询条件。带 from 的范围查询包含 `endDate=null`（含缺失字段）的持续活动，ISO日期字符串保持不变；无数据库 QueryMapper 回归覆盖真实查询映射路径。
-
-## 全量导出与按 ID 更新分类（2026-10-18）
+## 全量导出与按 ID 更新分类
 
 活动目录提供“导出全部”和“导入更新分类”；原“批量导入”仍只新增活动。导出不受页面筛选、游戏或日期范围限制，包含全部手工活动（历史、停用也包含）及当前可派生的只读卡池和关卡参考。它是分类整理文件，不替代数据库备份，不包含用户个人事项或订阅资料。
 
@@ -394,7 +289,7 @@ Mongo 用例只使用 TestMongo 在本机副本集上创建的随机测试库；
 
 生产使用步骤：先部署匹配的前后端，再从生产管理页导出并保留原文件；复制一份只改classification，上传预览、核对差异、勾选确认后提交；重新导出核对结果。代码发布本身不自动批改生产记录。旧后端不认识新增subtype，回滚版本前需评估已写入的新编码。上线前核实生产条数、文件体积、代理限制和Mongo事务能力。
 
-## 月度私人事项扩展（2026-10-29）
+## 月度私人事项扩展
 
 `POST/PUT /v1/activity-calendar/private-items` 新增可选 `recurrence: "NONE" | "MONTHLY"`，创建缺省为NONE，更新缺省保留原规则；非法值（含null）返回422。旧文档缺少规则/例外字段时分别按NONE/空集合读取，无批量迁移。仍使用现有账号归属、事务写入fence和乐观锁。
 

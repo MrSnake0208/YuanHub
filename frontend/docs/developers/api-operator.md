@@ -134,7 +134,7 @@ curl --fail-with-body -H 'Authorization: Bearer REPLACE_WITH_USER_JWT' \
 
 整十级有两档合法突破而记录缺失时，面板按未突破估算，不写回养成。结果仍为 `calculated`，额外返回 `assumed_fields`（例如 `["level_breakthrough_stage","loadout.main1"]`）；无估算时省略。
 
-### 觉醒默认值（2026-10-22）
+### 觉醒默认值
 
 觉醒是五星后的可选阶段。面板请求中 `huaji.awakened` 省略、null 或 false 均按未觉醒计算；只有 true 叠加觉醒加成。前端仅在五星显示可选开关，默认关闭，不要求用户确认未觉醒。普通 stage25 和 SP 的第5星对应同一前置阶段。
 

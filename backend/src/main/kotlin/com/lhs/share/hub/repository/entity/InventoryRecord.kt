@@ -62,7 +62,7 @@ data class InventoryRecord(
      */
     val recordId: String,
     /**
-     * 记录归属用户 id(引用 MaaBackend.maa_user.userId),取自 JWT,绝不由前端传入
+     * 记录归属用户 id(引用 MaaBackend.maa_user.userId),由 JWT 确定,绝不由前端传入
      */
     @Indexed
     val userId: String,
@@ -140,8 +140,7 @@ data class ProducerInfo(
  */
 data class RecordEntry(
     /**
-     * 跨平台稳定 id(operators.json 的 formal id 或 items.json 的 id),身份主键为
-     * (entity_type, id)。
+     * 跨平台稳定 ID，与 entity_type 共同标识密探或物品。
      *
      * 显式 @Field("id"):Spring Data 对属性名 id 有默认映射为 _id 的约定,
      * 但协议 4.2 要求 entries 元素使用 id 字段,且时段获得量聚合按

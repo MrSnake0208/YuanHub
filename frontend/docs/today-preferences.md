@@ -32,7 +32,7 @@
 统一 `ApiResult` 成功数据：
 
 ```json
-{"layout_mode":"desktop","schema_version":1,"version":1,"hidden_modules":["daily_rewards","private_items"],"shown_modules":["recent_harvest"],"module_columns":[["activities","training","checklist"],["redeem_codes","recent_harvest","private_items"]],"updated_at":"2026-10-16T00:00:00Z"}
+{"layout_mode":"desktop","schema_version":1,"version":1,"hidden_modules":["daily_rewards","private_items"],"shown_modules":["recent_harvest"],"module_columns":[["activities","training","checklist"],["redeem_codes","recent_harvest","private_items"]],"updated_at":"<RFC3339>"}
 ```
 
 `hidden_modules` 仍必填，只接受默认开启的模块 ID：`daily_rewards`、`highlights`、`checklist`、`activities`、`redeem_codes`、`training`、`private_items`。`shown_modules` 是可选字段，只接受默认关闭的模块 ID，目前为 `recent_harvest`。PUT 省略此字段会保留已保存的开启项，传 `[]` 会清空。成功响应始终返回 `shown_modules`；无记录、旧记录缺字段或前端读取到旧后端响应时，均按空列表处理。
@@ -60,12 +60,12 @@
 现有测试覆盖偏好配置、用户隔离和双端乐观锁；数据库竞争测试使用 `TestMongo` 分配的随机隔离库，禁止连接开发或生产库。
 
 ```bash
-# 由用户执行，真实Mongo唯一性/CAS与跨用户、双端隔离
+# 在隔离库检查唯一性、CAS 与跨用户、双端隔离
 cd backend
 ./gradlew integrationTest --tests '*TodayPreferencesMongoTest' --console=plain
 ```
 
-真实浏览器视觉和触控尚未验证，人工验收：
+## 跨设备人工验收
 
 1. 在电脑端（1440px）试拖拽跨列和「移到另一列」按钮，把养成排在待办之前并保存；确认活动和刷取待办都跟随「今日待办」。把游戏活动和兑换码放到不同列，在平板（820px）用同账号核对同步。
 2. 在手机端（390px）用手柄及上移／下移调整单列，隐藏一个模块后再显示，确认回到原位置。切换配置标签或未保存关闭，确认草稿按选择保留或放弃；恢复默认并保存后，同时恢复顺序和显示开关。

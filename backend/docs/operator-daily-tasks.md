@@ -19,7 +19,7 @@ OpenAPI 投影日程待办，不含储备补足；6-24 正式待办和候选分�
 
 ```json
 {
-  "account_id":"a", "plan_id":"p", "date":"2026-10-16", "version":1,
+  "account_id":"a", "plan_id":"p", "date":"YYYY-MM-DD", "version":1,
   "source":{
     "status":"ready", "revision":3,
     "items":[{"id":"ds-10","group_id":"ds","stage_level":10,"count":1,"cost_per":20,"completed_count":0}],
