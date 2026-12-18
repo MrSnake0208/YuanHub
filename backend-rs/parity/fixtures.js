@@ -782,6 +782,9 @@ function main() {
             return present.length;
         case "rehearsalList":
             return present.filter(n => /^parity_/.test(n)).length;
+        case "benchConnections":
+            if (!own.every(owned)) throw Error("ownership");
+            return db.serverStatus().connections.current;
         case "rehearsal": {
             if (!own.every(owned)) throw Error("ownership");
             const [maa, hub] = names("kt").map(name => db.getSiblingDB(name));
