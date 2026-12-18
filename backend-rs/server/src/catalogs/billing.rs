@@ -29,6 +29,32 @@ impl Catalogs {
             Err(e) => Err(e),
         }
     }
+    async fn seed_rows(&self, table: &str, rows: Vec<Document>) -> Result<()> {
+        if rows.is_empty() {
+            return Ok(());
+        }
+        // An ordered insert stops at the first error. Only a definite duplicate
+        // allows processing the remaining rows, in the original order.
+        let Err(error) = self.rows(table).insert_many(&rows).ordered(true).await else {
+            return Ok(());
+        };
+        let ErrorKind::InsertMany(batch) = error.kind.as_ref() else {
+            return Err(mongo(error));
+        };
+        let Some([duplicate]) = batch.write_errors.as_deref() else {
+            return Err(storage());
+        };
+        if batch.write_concern_error.is_some()
+            || !matches!(duplicate.code, 11000 | 11001 | 12582)
+            || duplicate.index >= rows.len()
+        {
+            return Err(storage());
+        }
+        for row in rows.into_iter().skip(duplicate.index + 1) {
+            self.insert_missing(table, row).await?;
+        }
+        Ok(())
+    }
     pub(super) async fn seed(&self) -> Result<()> {
         let mut data: Value = serde_json::from_str(include_str!(
             "../../../../backend/src/main/resources/ledger/catalog-v1.json"
@@ -38,10 +64,12 @@ impl Catalogs {
             ("packages", PACKAGE, "LedgerCatalogPackage"),
             ("campaigns", CAMPAIGN, "LedgerCampaign"),
         ] {
+            let mut rows = Vec::new();
             for row in data[k].as_array_mut().ok_or_else(storage)? {
                 ledger::fill(row, true);
-                self.insert_missing(t, write(row, class)?).await?
+                rows.push(write(row, class)?);
             }
+            self.seed_rows(t, rows).await?;
         }
         let settings = &mut data["settings"];
         settings["id"] = json!("default");

@@ -61,6 +61,7 @@ impl Diagnostics {
             media_limit,
         };
         if auto {
+            let mut indexes = crate::store::Indexes::default();
             for (table, name, keys, unique) in [
                 (EVENTS, "createdAt", doc! {"createdAt":1}, false),
                 (EVENTS, "signatures", doc! {"signatures":1}, false),
@@ -79,11 +80,9 @@ impl Diagnostics {
                     .name(name.to_owned())
                     .unique(unique.then_some(true))
                     .build();
-                s.rows(table)
-                    .create_index(IndexModel::builder().keys(keys).options(opts).build())
-                    .await
-                    .map_err(|_| "cannot initialize diagnostic indexes")?;
+                indexes.add(table, IndexModel::builder().keys(keys).options(opts).build());
             }
+            indexes.create(&s.db).await.map_err(|_| "cannot initialize diagnostic indexes")?;
         }
         Ok(s)
     }

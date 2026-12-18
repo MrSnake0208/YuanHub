@@ -25,21 +25,15 @@ impl Tokens {
     ) -> std::result::Result<Self, &'static str> {
         let s = Self(admin);
         if auto {
-            for (name, unique) in [("ownerUserId", false), ("tokenHash", true)] {
+            let indexes = [("ownerUserId", false), ("tokenHash", true)].map(|(name, unique)| {
                 let opts = IndexOptions::builder()
                     .name(name.to_owned())
                     .unique(unique.then_some(true))
                     .build();
-                s.collection()
-                    .create_index(
-                        IndexModel::builder()
-                            .keys(doc! {(name):1})
-                            .options(opts)
-                            .build(),
-                    )
-                    .await
-                    .map_err(|_| "cannot initialize integration indexes")?;
-            }
+                IndexModel::builder().keys(doc! {(name):1}).options(opts).build()
+            });
+            s.collection().create_indexes(indexes).await
+                .map_err(|_| "cannot initialize integration indexes")?;
         }
         Ok(s)
     }

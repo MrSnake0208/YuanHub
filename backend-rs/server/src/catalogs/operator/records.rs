@@ -116,10 +116,16 @@ impl Catalogs {
                 }
             }
         }
-        let mut tx = self.begin().await?;
+        // Read current entries and catalog at the same snapshot without a
+        // commit. Imports still pass their own transaction to records_in_session.
+        let mut session = if c.op == Current {
+            self.db.client().start_session().snapshot(true).await.map_err(mongo)?
+        } else {
+            self.begin().await?
+        };
         let mut cache = RecordCatalog::default();
         let (value, changed) = self
-            .records_in_session(c, &mut tx, &mut cache)
+            .records_in_session(c, &mut session, &mut cache)
             .await
             .map_err(|e| {
                 if c.op == Patch && e.0 == 409 {
@@ -128,7 +134,9 @@ impl Catalogs {
                     e
                 }
             })?;
-        tx.commit_transaction().await.map_err(mongo)?;
+        if c.op != Current {
+            session.commit_transaction().await.map_err(mongo)?;
+        }
         if changed {
             self.operator_event(c, "operator_current_changed", json!({}))
                 .await;

@@ -101,6 +101,10 @@ impl Authorization {
 
     pub async fn admin_capability(&self, user: &str) -> Result<bool> {
         if !self.0.active(user).await? { return Ok(false); }
+        self.active_admin_capability(user).await
+    }
+
+    pub(crate) async fn active_admin_capability(&self, user: &str) -> Result<bool> {
         Ok(management(&self.0.roles(user).await?) || self.0.grant(user, false).await?.management())
     }
 

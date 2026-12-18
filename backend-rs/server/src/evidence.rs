@@ -113,17 +113,20 @@ pub(crate) struct Scope {
 }
 
 impl Scope {
-    async fn find(&mut self, collection: &str, filter: Document) -> Result<Option<Document>> {
+    async fn find(
+        &mut self, collection: &str, filter: Document, projection: Option<Document>,
+    ) -> Result<Option<Document>> {
         let table: Collection<Document> = self.db.collection(collection);
         let action = table.find_one(filter);
+        let action = if let Some(fields) = projection { action.projection(fields) } else { action };
         match &mut self.session {
             Some(s) => action.session(s).await,
             None => action.await,
         }.map_err(write)
     }
 
-    async fn read(&mut self, table: &str, filter: Document) -> Result<Option<Document>> {
-        self.find(table, filter).await.map_err(|_| Error::Unavailable)
+    async fn exists(&mut self, table: &str, filter: Document) -> Result<bool> {
+        Ok(self.find(table, filter, Some(doc! { "_id": 1 })).await?.is_some())
     }
 }
 
@@ -131,16 +134,21 @@ impl Scope {
 impl Work for Scope {
     async fn record(&mut self, user: &str, owner: &str) -> Result<Choice> {
         let filter = doc! { "_id": user_id(user), "status": { "$gt": 0 } };
-        if self.read("maa_user", filter).await?.is_none() { return Err(Error::Unavailable); }
-        if let Some(row) = self.read(CHOICES, doc! { "_id": owner }).await? {
+        let unavailable = |_| Error::Unavailable;
+        if !self.exists("maa_user", filter).await.map_err(unavailable)? {
+            return Err(Error::Unavailable);
+        }
+        if let Some(row) = self.find(CHOICES, doc! { "_id": owner }, None).await.map_err(unavailable)? {
             return choice(&row);
         }
-        if self.read(EVENTS, doc! { "owner": owner }).await?.is_some() { return Err(Error::Unavailable); }
+        if self.exists(EVENTS, doc! { "owner": owner }).await.map_err(unavailable)? {
+            return Err(Error::Unavailable);
+        }
         Ok(Choice { id: owner.into(), existing_account: true, ..Default::default() })
     }
 
     async fn previous(&mut self, id: &str, owner: &str) -> Result<Option<(String, Option<i64>)>> {
-        self.find(EVENTS, doc! { "_id": id }).await?.map(|row| {
+        self.find(EVENTS, doc! { "_id": id }, None).await?.map(|row| {
             if row.get_str("owner").ok() != Some(owner) { return Err(Error::Conflict); }
             let digest = row.get_str("requestDigest").map_err(storage)?.to_owned();
             Ok((digest, row.get_datetime("at").ok().map(|t| t.timestamp_millis())))
@@ -175,7 +183,7 @@ impl Work for Scope {
     }
 
     async fn name_exists(&mut self, name: &str) -> Result<bool> {
-        Ok(self.find("maa_user", doc! { "userName": name }).await?.is_some())
+        self.exists("maa_user", doc! { "userName": name }).await
     }
 
     async fn insert(&mut self, name: &str, email: &str, password: String) -> Result<User> {

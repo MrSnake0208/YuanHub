@@ -122,6 +122,7 @@ impl Catalogs {
             public_recruitment: crate::cache::Cache::new(ttl, 2),
             public_ledger: crate::cache::Cache::new(ttl, 1),
         };
+        let mut indexes = crate::store::Indexes::default();
         for (table, name, keys, unique, conditional) in [
             ("operator_match_connection","userId",doc!{"userId":1},false,true),
             ("operator_match_connection","token",doc!{"token":1},true,true),
@@ -329,12 +330,9 @@ impl Catalogs {
                 .name(name.to_string())
                 .unique(unique)
                 .build();
-            store
-                .rows(table)
-                .create_index(IndexModel::builder().keys(keys).options(options).build())
-                .await
-                .map_err(|_| "catalog index unavailable")?;
+            indexes.add(table, IndexModel::builder().keys(keys).options(options).build());
         }
+        indexes.create(&store.db).await.map_err(|_| "catalog index unavailable")?;
         if auto { store.recruit_sync_indexes().await.map_err(|_| "recruitment sync index unavailable")?; }
         store.star_indexes(auto, !config.active("test")).await.map_err(|_| "star indexes unavailable")?;
         if auto { store.operator_indexes().await.map_err(|_| "operator index unavailable")?; }
@@ -421,7 +419,7 @@ impl Catalogs {
         tx: Option<&mut ClientSession>,
     ) -> Result<String> {
         let accounts = self.rows("sub_accounts");
-        let find = accounts.find_one(owner_filter(user, id));
+        let find = accounts.find_one(owner_filter(user, id)).projection(doc! {"_id":0,"game":1});
         let a = match tx {
             Some(t) => find.session(t).await,
             None => find.await,

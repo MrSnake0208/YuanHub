@@ -217,7 +217,11 @@ impl Service {
     }
 
     async fn active(&self, user: &str) -> Result<()> {
-        if !self.authorization.active(user).await? {
+        Self::check_active(self.authorization.active(user).await?)
+    }
+
+    fn check_active(active: bool) -> Result<()> {
+        if !active {
             return Err(Error::Business(401, "账号不可用，请重新登录或联系管理员".into()));
         }
         Ok(())
@@ -231,7 +235,11 @@ impl Service {
     }
 
     async fn bypass(&self, user: &str) -> Result<bool> {
-        if !self.authorization.admin_capability(user).await? { return Ok(false); }
+        self.detach_if_admin(user, self.authorization.admin_capability(user).await?).await
+    }
+
+    async fn detach_if_admin(&self, user: &str, admin: bool) -> Result<bool> {
+        if !admin { return Ok(false); }
         // Detachment is best effort only after the capability check succeeds.
         if self.store.entry(user).await?.is_some_and(|e| e.status != Status::Withdrawn)
             && self.store.cached().await?.ready()
@@ -242,10 +250,24 @@ impl Service {
         Ok(true)
     }
 
+    // Only for the incoming request. Rechecks on a live stream, token-based
+    // access and writes continue to look up the account by ID.
+    pub async fn require_read_access(&self, principal: &crate::auth::Principal) -> Result<()> {
+        let user = principal.user();
+        Self::check_active(user.status > 0)?;
+        self.check_access(&user.id, self.authorization.active_admin_capability(&user.id)).await
+    }
+
     pub async fn require_access(&self, user: &str) -> Result<()> {
         self.active(user).await?;
+        self.check_access(user, self.authorization.admin_capability(user)).await
+    }
+
+    async fn check_access(
+        &self, user: &str, capability: impl Future<Output = crate::admin::Result<bool>>,
+    ) -> Result<()> {
         let c = self.store.cached().await?;
-        if c.access_mode == Mode::Open || self.bypass(user).await? { return Ok(()); }
+        if c.access_mode == Mode::Open || self.detach_if_admin(user, capability.await?).await? { return Ok(()); }
         if !c.started(Utc::now()) {
             return Err(fail(403, "beta_service_closed", "内测功能暂未开放或正在维护，账号和反馈入口仍可使用。"));
         }

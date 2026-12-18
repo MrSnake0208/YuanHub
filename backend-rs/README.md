@@ -31,7 +31,8 @@
 
 - 编译内置 resources/application.yml，默认 dev。利用 SPRING_PROFILES_ACTIVE 指定逗号分隔的 profile，按顺序叠加。local 与 template 有内置覆盖文件，template 不会随 dev 自动启用。工作目录及 config/ 下的 application 与 application-对应环境 文件支持 .yaml、.yml 和简单 .properties。可用 SPRING_CONFIG_ADDITIONAL_LOCATION 追加逗号分隔、以斜杠结尾的本地目录。
 - 同名环境变量高于 YAML。支持点转下划线、连字符移除或转下划线、全大写，支持行内多个 `${变量:默认值}`、嵌套变量名和默认值。SPRING_APPLICATION_JSON 优先级更高，最后应用 `--键=值`。敏感配置只通过受保护的配置源提供。后端与产品版本分别使用 YUANHUB_BACKEND_VERSION、YUANHUB_PRODUCT_VERSION。功能预设、发布凭据和文档摘要直接读取进程环境。
-- 主连接 SPRING_DATA_MONGODB_URI 在 dev 下须显式提供。SHARE_MONGO_HUB_URI 为空时复用主客户端并选 HubBackend，等于主 URI 时保留 URI 的库名，其他 URI 建独立池。未指定库名分别回退 MaaBackend、HubBackend。SPRING_DATA_REDIS_URL 优先，否则绑定 HOST、PORT、DATABASE、USERNAME、PASSWORD 同前缀键。Redis 连接按需建立。
+- 主连接 SPRING_DATA_MONGODB_URI 在 dev 下须显式提供。SHARE_MONGO_HUB_URI 为空时复用主客户端并选 HubBackend，等于主 URI 时保留 URI 的库名，其他 URI 建独立池。未指定库名分别回退 MaaBackend、HubBackend。Mongo 消息默认不压缩，带宽受限时可在对应连接串中显式设置 `compressors=zlib`。密探现状使用 MongoDB 5.0 及以上的会话快照，部署前需核对副本集版本。
+- SPRING_DATA_REDIS_URL 优先，否则绑定 HOST、PORT、DATABASE、USERNAME、PASSWORD 同前缀键。Redis 连接按需建立。
 - HTTP 使用 server.address、server.port（SERVER_ADDRESS、SERVER_PORT），缺省绑定所有 IPv4 接口的 8080 端口。仅本机使用时显式设置 localhost。前端表单 30 KiB，multipart 总量 50 MiB、单文件 12 MiB、最多 50 个 part。业务媒体另有 10 MiB 配置。日志只记录方法、路由模板、耗时和状态。收到停机信号后默认最多等待 30 秒。
 - 常用布尔值支持 true/false、yes/no、on/off 和 1/0，大小写不限。配置兼容范围及限制见[迁移账本](MIGRATION.md)。无隔离适配器时运行入口拒绝 test、agent-test 和启用 share.agent-test.enabled。
 
@@ -46,7 +47,7 @@
 ## 身份与版本
 
 - 所有环境须通过 SHARE_JWT_SECRET 或外部 share.jwt.secret 提供非空签名密钥，local 无内置密钥。非 local 或 prod 同时检查长度、占位值和发信配置。share.jwt.header 默认 Authorization，share.jwt.expire 与 share.jwt.refresh-expire 分别为 21600 和 604800 秒。登录来源限流只从可信代理向前解析 X-Forwarded-For，默认仅本机，覆盖项为 server.tomcat.remoteip.internal-proxies。
-- POST /user/login 接收 email、password，仅匿名可用。POST /user/refresh 和 /user/logout 接收 refresh_token。主库读 maa_user，Hub 库写 login_session 并按需建 expires TTL 索引，Redis 执行固定窗口限流。路由用 Authenticated 或 Option<Authenticated> 读取已经验证的主体。高风险操作须额外调用 fresh_user。
+- POST /user/login 接收 email、password，仅匿名可用。POST /user/refresh 和 /user/logout 接收 refresh_token。主库读 maa_user，Hub 库写 login_session 并按需建 expires TTL 索引，Redis 执行固定窗口限流。路由用 Authenticated 或 Option<Authenticated> 读取已经验证的主体。GET 请求的 Beta 检查复用该请求已核验的账号状态。非 GET、外部令牌和 SSE 后续复查仍重新查询账号。高风险操作须额外调用 fresh_user。
 - server/build.rs 只读取本地 Git 的分支、提交和时间。GET /version 仅在 X-Release-Metadata 匹配 YUANHUB_RELEASE_METADATA_TOKEN 时输出构建信息。GET /version/clients 还要求登录并通过账号选择检查。
 
 ## 注册、文档和邮件
@@ -80,7 +81,7 @@
 
 仅在另行授权的隔离比对轮次使用。先在 backend/ 运行 `./gradlew bootJar`，再在 backend-rs/ 运行 `cargo build --release -p yuanhub-server` 和 `python3 -B parity/run.py`。需要 JDK 21、Python 3、mongosh、redis-cli 和本机 Mongo、Redis。报告在 `parity/reports/<runid>.md`。仅剩工具精确核实的 b 类差异时仍列出差异并返回 0。其他差异、运行中断或清理失败均返回非零。详见[双端比对](MIGRATION.md#双端比对)。
 
-获基准授权后，使用 Python 3.11+ 运行 `python3 -B parity/bench.py --kotlin-jar <干净 bootJar>`。先构建标准 Rust release，确保本机 Redis DB 12、11 均为空。脚本读取部署示例 D 组参数，顺序运行 Kotlin、Rust，对照相同初始数据的两份合成夹具。每项默认预热 3 秒、采样 20 秒，可用 `--warmup` 和 `--seconds` 调整。输出就绪时间、进程 RSS、成功吞吐、延迟分位数和错误数，详见 MIGRATION.md 第 49 轮。
+获基准授权后，使用 Python 3.11+ 运行 `python3 -B parity/bench.py --kotlin-jar <干净 bootJar>`。先构建标准 Rust release，确保本机 Redis DB 12、11 均为空。脚本读取部署示例 D 组参数，顺序运行 Kotlin、Rust，对照相同初始数据的两份合成夹具。每项默认预热 3 秒、采样 20 秒，可用 `--warmup` 和 `--seconds` 调整。输出就绪时间、进程 RSS、成功吞吐、延迟分位数和错误数，方法及前后对照见 MIGRATION.md 第 49、50 轮。
 
 公开读取使用 `python3 -B parity/run.py public`。默认从 backend/build/libs 选唯一 bootJar，也可用 `--kotlin-jar <路径>` 指定干净副本的 bootJar。库存和密探目录严格比较正文、重算弱 ETag，并交换标签检查单值及重复条件头的 304。目录图片字段待同步期间可加 `--skip-pending-catalog` 排除这两条路径及其变体。公开读取按 D71–D75 和 D85 标注已登记差异，Beta 仅归一请求时间窗内的 `server_now`。
 
@@ -125,7 +126,7 @@ python3 -B parity/run.py runtime
 
 B1、H1、H5 另用同一专用构建。将上方复制命令的目标改为 `target/release/parity-matrix`，同样恢复标准构建后运行 `python3 -B parity/run.py matrix`。加 `--panel-off` 比较关闭入战面板的路由表。仅 matrix 读取临时目录的业务时钟和 Spring、Axum 实际注册表。比对本地应用控制器，排除目录、框架资源和管理探针。额外启动一个 Rust 进程复用本轮 Kotlin 隔离库，检查索引和 TTL。年度分区故障只通过本轮代理拒绝指定读取。
 
-runtime 每端两进程共用本端随机库、Redis 代理和受管状态，仅主进程开启定时器。以 HEAD 的 feature-guard 在临时目录核对两槽受保护版本信息、发布、排空和恢复。Mongo 回环代理只丢弃目标招募事务的成功提交应答，另测依赖不可用和停机。无真实部署、系统单元或外部存储操作。
+runtime 每端两进程共用本端随机库、Redis 代理和受管状态，仅主进程开启定时器。传入 --kotlin-jar 时，模拟发布与服务启动共用该 JAR。以 HEAD 的 feature-guard 在临时目录核对两槽受保护版本信息、发布、排空和恢复。Mongo 回环代理只丢弃目标招募事务的成功提交应答，另测依赖不可用和停机。无真实部署、系统单元或外部存储操作。
 
 邮件用 `python3 -B parity/run.py mail`。只有本套件开启 SMTP，两个独立的回环监听端口只接收合成邮件。核对 MIME、模板、失败重试、退出排空和超时。SES 使用 bootJar 的应用拦截器与 Rust 的离线请求构造，核对两种模板及 TC3，不访问外部服务。
 

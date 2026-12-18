@@ -11,11 +11,14 @@ from isolation import BACKEND, HERE, clean_env
 from replay import send
 
 
-def prepare(root):
+def prepare(root, kotlin_jar=None):
     source = root/"guard.py"
     source.write_bytes(subprocess.check_output(["git", "show", "HEAD:backend/deploy/feature-guard.py"], cwd=HERE))
     guard = runpy.run_path(str(source))
-    jar, = [p for p in (BACKEND/"build/libs").glob("*.jar") if not p.name.endswith("-plain.jar")]
+    if kotlin_jar is None:
+        jar, = [p for p in (BACKEND/"build/libs").glob("*.jar") if not p.name.endswith("-plain.jar")]
+    else:
+        jar = kotlin_jar.resolve(strict=True)
     for side in ("kt", "rs"):
         work = root/side
         initial = work/"history/initial"

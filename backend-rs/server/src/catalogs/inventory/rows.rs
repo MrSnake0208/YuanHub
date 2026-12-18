@@ -163,6 +163,7 @@ pub(super) fn dto(
 }
 impl Catalogs {
     pub(in crate::catalogs) async fn inventory_indexes(&self) -> Result<()> {
+        let mut indexes = crate::store::Indexes::default();
         for (table, name, keys, unique) in [
             (
                 DELIVERIES,
@@ -277,15 +278,9 @@ impl Catalogs {
                     .collect::<Document>();
                 let mut backup = options.clone();
                 backup.name = Some(format!("record.{name}"));
-                self.rows(TRASH)
-                    .create_index(IndexModel::builder().keys(nested).options(backup).build())
-                    .await
-                    .map_err(failure)?;
+                indexes.add(TRASH, IndexModel::builder().keys(nested).options(backup).build());
             }
-            self.rows(table)
-                .create_index(IndexModel::builder().keys(keys).options(options).build())
-                .await
-                .map_err(failure)?;
+            indexes.add(table, IndexModel::builder().keys(keys).options(options).build());
         }
         for table in [STOCK, LOG, TRASH, FAV, ITEMS] {
             let key = match table {
@@ -293,19 +288,9 @@ impl Catalogs {
                 TRASH => "record.userId",
                 _ => "userId",
             };
-            let mut keys = Document::new();
-            keys.insert(key, 1);
-            self.rows(table)
-                .create_index(
-                    IndexModel::builder()
-                        .keys(keys)
-                        .options(IndexOptions::builder().name(key.to_string()).build())
-                        .build(),
-                )
-                .await
-                .map_err(failure)?;
+            indexes.add(table, crate::store::ascending(key));
         }
-        Ok(())
+        indexes.create(&self.db).await.map_err(failure)
     }
 }
 

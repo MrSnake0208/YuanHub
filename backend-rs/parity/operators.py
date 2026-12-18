@@ -13,7 +13,7 @@ from inventory import ACCOUNTS, KEYS, LOG, REV, STOCK, hashed, owned, revision, 
 from isolation import ICON
 from ledger import outcome, response_label, result, status
 from media import MEDIA, Media, files, multipart
-from replay import Confirmed, compare, first_diff, send, upload_84, upload_difference_84
+from replay import Confirmed, compare, first_diff, receipt_difference_80, send, upload_84, upload_difference_84
 
 TABLES = dict(current="operator_current", records="operator_records", tags="operator_organization",
               corrections="operator_correction_records", audit="operator_v3_import_records",
@@ -555,7 +555,16 @@ class Operators:
             else:
                 delta.extend(http)
             if step.get("race"):
-                known = not delta and race_diff == ["race outcome"] and difference_80(step,self.routes[route],replies,other)
+                known = False
+                if not delta and race_diff == ["race outcome"]:
+                    if route in ("reset", "sync", "consume"):
+                        table = TABLES["receipt" if route == "consume" else route]
+                        receipts = owned(states[1], table, step["account"])
+                        known = receipt_difference_80(step, self.routes[route], replies, other, receipts)
+                        if known:
+                            concurrent[route] = other[1]
+                    else:
+                        known = difference_80(step,self.routes[route],replies,other)
                 self.compare(other,race_diff,True)
                 if known:
                     # Keep the failure blocking unless the next cross-store replay confirms the full result.

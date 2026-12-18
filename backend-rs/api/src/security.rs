@@ -492,7 +492,12 @@ async fn dispatch(chain: &Security, route: &str, req: Request, next: Next) -> Re
         }
     }
     if requires_beta(req.method(), route) {
-        chain.beta.require_access(principal.ok_or(ApiError::Unauthorized)?.user_id()).await?;
+        let p = principal.ok_or(ApiError::Unauthorized)?;
+        if req.method() == Method::GET {
+            chain.beta.require_read_access(p.principal()).await?;
+        } else {
+            chain.beta.require_access(p.user_id()).await?;
+        }
     }
     if let Some((by_ip, times, seconds)) = limit(req.method(), route) {
         let token = (!by_ip&&route.starts_with("/open-api/")).then(|| req.headers().get(header::AUTHORIZATION)

@@ -284,6 +284,52 @@ def replay(suite, ports, share, key, after_write):
             yield route["id"], groups[label], label, delta
 
 
+def receipt_difference_80(step, route, first, second, receipts):
+    """Only the three same-request races with a single owned, committed receipt."""
+    targets = {
+        "reset": ("/v1/operator/resets/execute",
+                  dict(account="sample", case="execute", key="refund", change="current corrections stock reset fence"),
+                  [dict(code="reset_state_conflict", message="数据已变化，请重新预览",
+                        record_id=None, entry_id=None, operator_id=None, field_path=None)]),
+        "sync": ("/open-api/star/inventory-sync",
+                 dict(account="sync", case="first", stages=[0], change="fence stars slots points sync"),
+                 [dict(code="star_state_revision_conflict", message="背包或账号已变化，请重新读取后再同步")]),
+        "consume": ("/v1/star-state/completions",
+                    dict(account="bottles", case="debit", balance=1, change="stock stars fence receipt"),
+                    # StarCompletionService re-reads star and stock revisions in order after rollback.
+                    [dict(code="star_state_revision_conflict", message="Star revision changed"),
+                     dict(code="inventory_state_stale", message="Inventory revision changed")]),
+    }
+    key = step["route"]
+    if key not in targets or len(receipts) != 1:
+        return False
+    path, fields, errors = targets[key]
+    kt, rs = second
+    if (route != ["POST", path] or step != dict(route=key, race=200, **fields)
+            or (first[0][0], first[1][0], kt[0], rs[0]) != (200, 200, 409, 200)
+            or kt[1] != rs[1] or rs != first[1]):
+        return False
+    try:
+        conflict, reply = json.loads(kt[2]), json.loads(rs[2])
+    except (ValueError, UnicodeError):
+        return False
+    if not any(conflict == dict(error=error) for error in errors) or not isinstance(reply, dict):
+        return False
+    data = reply.get("data")
+    if reply.get("status_code") != 200 or not isinstance(data, dict) or data.get("account_id") != step["account"]:
+        return False
+    receipt = receipts[0]
+    if key == "reset":
+        return receipt.get("idempotencyKey") == step["key"] and data.get("id") == receipt["_id"]
+    if key == "sync":
+        return (data.get("status") == "synced"
+                and data.get("scan_id") == receipt.get("scanId") == "00000000-0000-4000-8000-000000000011"
+                and data.get("recovery_point_id") == receipt.get("recoveryPointId")
+                and all(receipt.get(k) == {"$numberLong": str(data.get(k))} for k in ("generation", "revision")))
+    return (data.get("operation_id") == receipt.get("operationId") == "debit"
+            and data.get("request_identity") == receipt["requestIdentity"])
+
+
 def boundary_84(phase, name, checks):
     """Match the entire response sequence, including independent replay checks on each side."""
     ok = "200 (200)"

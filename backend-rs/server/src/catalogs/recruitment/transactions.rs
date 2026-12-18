@@ -101,6 +101,7 @@ struct Hub {
 impl Catalogs {
     pub(in crate::catalogs) async fn recruit_sync_indexes(&self) -> Result<()> {
         use mongodb::{IndexModel, options::IndexOptions};
+        let mut indexes = crate::store::Indexes::default();
         for (table, name, keys, unique) in [
             (
                 PAIRS,
@@ -175,12 +176,9 @@ impl Catalogs {
             if name.ends_with("_expiry") {
                 options.expire_after = Some(std::time::Duration::ZERO)
             }
-            self.rows(table)
-                .create_index(IndexModel::builder().keys(keys).options(options).build())
-                .await
-                .map_err(mongo)?;
+            indexes.add(table, IndexModel::builder().keys(keys).options(options).build());
         }
-        Ok(())
+        indexes.create(&self.db).await.map_err(mongo)
     }
     async fn sync_read<T: DeserializeOwned>(
         &self,

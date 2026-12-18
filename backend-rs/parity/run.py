@@ -178,7 +178,9 @@ def main(root, name, legacy=False, panel_off=False, missing=False, skip_pending_
     errors = []
     try:
         check_interrupt()
-        if name in managed or name in ("rules", "mail"):
+        if name == "runtime":
+            business.prepare(kotlin_jar)
+        elif name in managed or name in ("rules", "mail"):
             business.prepare()
         summary.append("创建 " + ", ".join(mongo(root, run, "seed", share, auth.fixture if auth else None)))
         check_interrupt()

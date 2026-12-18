@@ -56,11 +56,11 @@ class Runtime:
         env.update(PARITY_SUITE="runtime", YUANHUB_JAR="parity", YUANHUB_BETA_LOCAL_TEST="true",
                    YUANHUB_BETA_CAMPAIGN_ID=cfg["campaign"])
 
-    def prepare(self):
+    def prepare(self, kotlin_jar=None):
         self.commands[1] = [TARGET/"release/parity-runtime"]
         if not self.commands[1][0].is_file():
             raise RuntimeError("build the isolated parity-clock binary first")
-        runtime_publish.prepare(self.root)
+        runtime_publish.prepare(self.root, kotlin_jar)
         for _ in range(2):
             self.proxies.append(MongoRelay())
 

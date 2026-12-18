@@ -83,6 +83,7 @@ impl Catalogs {
         self.operators.seeded.initialized()
     }
     pub(super) async fn operator_indexes(&self) -> Result<()> {
+        let mut indexes = crate::store::Indexes::default();
         for (table, name, keys, unique) in [
             (
                 contribution::SUBMISSIONS,
@@ -243,22 +244,10 @@ impl Catalogs {
             (CORRECTIONS, "userId", doc! {"userId":1}, false),
             (ANNOTATIONS, "userId", doc! {"userId":1}, false),
         ] {
-            self.rows(table)
-                .create_index(
-                    IndexModel::builder()
-                        .keys(keys)
-                        .options(
-                            IndexOptions::builder()
-                                .name(name.to_owned())
-                                .unique(unique)
-                                .build(),
-                        )
-                        .build(),
-                )
-                .await
-                .map_err(mongo)?;
+            let options = IndexOptions::builder().name(name.to_owned()).unique(unique).build();
+            indexes.add(table, IndexModel::builder().keys(keys).options(options).build());
         }
-        Ok(())
+        indexes.create(&self.db).await.map_err(mongo)
     }
     async fn operator_event(&self, c: &Command, kind: &str, mut payload: Value) {
         payload["account_id"] = json!(c.account);

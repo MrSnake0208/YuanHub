@@ -1,6 +1,6 @@
 use crate::config::Databases;
 use async_trait::async_trait;
-use mongodb::{Client, Database, IndexModel, bson::doc, options::{ClientOptions, Compressor, IndexOptions}};
+use mongodb::{Client, Database, IndexModel, bson::doc, options::{ClientOptions, IndexOptions}};
 use redis::{IntoConnectionInfo, RedisConnectionInfo, RedisResult, aio::ConnectionManager, cmd};
 use std::time::Duration;
 use yuanhub_application::clients::{MAX_VERSIONS, VersionStore};
@@ -9,6 +9,36 @@ pub struct Stores {
     pub maa: Database,
     pub hub: Database,
     pub redis: ConnectionManager,
+}
+
+// Each batch belongs to one startup phase. Never overlap legacy cleanup,
+// seeding or readiness with unfinished index builds.
+#[derive(Default)]
+pub(crate) struct Indexes(indexmap::IndexMap<&'static str, Vec<IndexModel>>);
+
+impl Indexes {
+    pub fn add(&mut self, table: &'static str, index: IndexModel) {
+        self.0.entry(table).or_default().push(index);
+    }
+
+    pub async fn create(self, db: &Database) -> mongodb::error::Result<()> {
+        let build = async |(table, indexes): (&str, Vec<IndexModel>)| {
+            db.collection::<mongodb::bson::Document>(table).create_indexes(indexes).await
+        };
+        // Limit concurrent Mongo builds to two independent collections. Await
+        // both even on error, then propagate failures in declaration order.
+        let mut batches = self.0.into_iter();
+        while let Some(first) = batches.next() {
+            if let Some(second) = batches.next() {
+                let (a, b) = tokio::join!(biased; build(first), build(second));
+                a?;
+                b?;
+            } else {
+                build(first).await?;
+            }
+        }
+        Ok(())
+    }
 }
 
 // Spring @Indexed uses the property path, including the parent of an embedded field.
@@ -22,9 +52,8 @@ async fn mongo(uri: &str) -> Result<Client, &'static str> {
     let max = options.max_pool_size.filter(|&n| n > 0).unwrap_or(100);
     options.min_pool_size.get_or_insert(max.min(5));
     options.max_idle_time.get_or_insert(Duration::from_secs(300));
-    if options.compressors.as_ref().is_none_or(Vec::is_empty) {
-        options.compressors = Some(vec![Compressor::Zlib { level: None }]);
-    }
+    // Keep compression opt-in via the URI. Most authenticated reads exchange
+    // multiple small messages where per-message zlib costs more than it saves.
     Client::with_options(options).map_err(|_| "cannot initialize Mongo client")
 }
 

@@ -33,6 +33,7 @@ pub(super) fn response(a: &str, state: &Value, wear: &Value, p: &Value, summary:
 impl Catalogs {
     pub(in crate::catalogs) async fn star_indexes(&self, auto: bool, cleanup: bool) -> Result<()> {
         if auto {
+            let mut indexes = crate::store::Indexes::default();
             for (t, name, keys, unique) in [
                 (
                     STATE,
@@ -87,11 +88,9 @@ impl Catalogs {
                     .name(name.to_string())
                     .unique(unique)
                     .build();
-                self.rows(t)
-                    .create_index(IndexModel::builder().keys(keys).options(options).build())
-                    .await
-                    .map_err(mongo)?;
+                indexes.add(t, IndexModel::builder().keys(keys).options(options).build());
             }
+            indexes.create(&self.db).await.map_err(mongo)?;
         }
         if cleanup {
             let rows = self.rows(COMPLETION);

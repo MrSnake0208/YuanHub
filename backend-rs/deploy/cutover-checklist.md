@@ -33,10 +33,14 @@ TRAFFIC_FROZEN=yes ROLLBACK_RECONCILED=yes ./blue-green-deploy.sh rollback-kotli
 
 [切换脚本](blue-green-deploy.sh)先核对停机前保存的 Kotlin 快照。若 Rust 在运行，同步排空并停止它，重新核对各槽停机后启动原 Kotlin 槽，按相同就绪、受保护版本、Beta 与代理探测切回。回退后仍需回读并人工解除维护。脚本不还原数据库，不自动切回。代理检查或重载失败时还原上游文件，另核实际生效状态。
 
-**D82 停机判定。** TERM 发给整个控制组。Rust 默认 30 秒供 HTTP、SSE、当前维护和邮件共用，外层 TimeoutStopSec 为 65 秒，改动须共同核对。记录原主进程、控制组、停止命令结果、ActiveState、Result、ExecMainPID、ExecMainCode、ExecMainStatus、MainPID 和 ControlPID。只有本次进程正常退出 0、inactive、success 且控制组排空才记作 Rust 已停止。退出 1、failed、信号终止、状态缺失或残留进程均阻断。启动或探测失败时尝试同步停下仍存活的新槽，保留失败状态，禁止强行标为已停止。Rust 禁用自动重启。出现未完成停机标记时先核账、查日志和进程，禁止跳过失败检查。
+**D82 停机判定。** TERM 发给整个控制组。Rust 默认 30 秒供 HTTP、SSE、当前维护和邮件共用，外层 TimeoutStopSec 为 65 秒，改动须共同核对。记录原主进程、控制组、停止命令结果、ActiveState、Result、ExecMainPID、ExecMainCode、ExecMainStatus、MainPID 和 ControlPID。只有本次进程正常退出 0、inactive、success 且控制组排空才记作 Rust 已停止。退出 1、failed、信号终止、状态缺失或残留进程均阻断。启动或探测失败时尝试同步停下仍存活的新槽，保留失败状态，禁止强行标为已停止。服务模板对异常退出 5 秒后自动重启，脚本经 systemctl stop 停机不触发重启。出现未完成停机标记时先核账、查日志和进程，禁止跳过失败检查。
 
 ## 功能和分享保护
 
 [feature-guard.py](feature-guard.py)按 Rust 编译内置的 TSV 核验所有键、类型、顺序依赖、策略、可见性和保护声明，重新计算受控预设、输入指纹与完整及公开修订。验证批准文档、分享代次、关闭视图、摘要和历史下限。启动时核对选中槽、清单摘要、可执行文件、功能快照与进程环境。原 `state/active-slot` 保留 Kotlin 回退槽，切换期以 `state/rust-selected` 和实际进程、代理三者核对，选中标记本身不证明就绪。
 
 每条命令在同一把 `state/feature-deploy.lock` 上持非阻塞排他 flock。命令间的备份窗口由运维冻结其他发布。切换只接受已初始化且未过渡的批准状态，拒绝 applying 或分享过渡日志，不做初始化、功能升级或配置发布。原有配置变更须独立走冻结输入、seal、核验、advance 排空 POSIX 读租约、再核验、promote、unseal 协议。只允许匹配批准指纹的 resume，摘要异常保持封锁，禁止清日志、替换锁或回写旧代次。独立配置发布、历史回收和自动恢复仍待另行适配与演练。
+
+## Mongo 前提
+
+第 50 轮起密探现状 GET 使用 Mongo 快照会话（`snapshot(true)`），要求 MongoDB 5.0 及以上的副本集。切换前只读核对生产 Mongo 版本与拓扑；若为多成员副本集，另核写入默认 writeConcern 为 majority，避免用户写后立即读不到自己的修改。不满足时阻断切换，改回只读事务后再比对。
