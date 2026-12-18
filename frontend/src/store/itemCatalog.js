@@ -54,20 +54,34 @@ function staticItemIconUrl(id) {
   return `${import.meta.env?.BASE_URL || '/'}inventory-icons/items/${encodeURIComponent(id)}.webp`
 }
 
-export function itemIconUrl(id, iconUrl = getItem(id)?.icon_url) {
-  return iconUrl ? avatarUrl(iconUrl) : staticItemIconUrl(id)
+export function itemIconUrl(id, iconUrl, iconLink) {
+  const item = iconUrl === undefined || iconLink === undefined ? getItem(id) : null
+  const link = iconLink === undefined ? item?.icon_link : iconLink
+  const upload = iconUrl === undefined ? item?.icon_url : iconUrl
+  // 图片地址可能被多个道具共用，片段只供本地回退识别，不发给图片服务器。
+  if (link) return link.split('#')[0] + '#yh-item=' + id
+  return upload ? avatarUrl(upload) : staticItemIconUrl(id)
 }
 
-export function fallbackItemIcon(event) {
-  const img = event.currentTarget
-  const id = img?.getAttribute('src')?.match(/\/v1\/inventory\/catalog\/icons\/([a-z0-9_]+)\/[^/]+\.png$/)?.[1]
+export function fallbackItemIcon(event, upload) {
+  return tryNextItemIcon(event.currentTarget, upload)
+}
+
+export function tryNextItemIcon(img, upload) {
+  const src = img?.getAttribute('src') || ''
+  const linked = src.match(/#yh-item=([a-z0-9_]+)$/)
+  if (linked) {
+    img.src = itemIconUrl(linked[1], upload, null)
+    return true
+  }
+  const id = src.match(/\/v1\/inventory\/catalog\/icons\/([a-z0-9_]+)\/[^/]+\.png$/)?.[1]
   if (!id) return false
   img.src = staticItemIconUrl(id)
   return true
 }
 
-export function hideFailedItemIcon(event) {
-  if (!fallbackItemIcon(event)) event.currentTarget.style.visibility = 'hidden'
+export function hideFailedItemIcon(event, upload) {
+  if (!fallbackItemIcon(event, upload)) event.currentTarget.style.visibility = 'hidden'
 }
 
 export function showItemIcon(event) {

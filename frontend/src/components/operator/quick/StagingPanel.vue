@@ -73,8 +73,8 @@
       <ul v-else class="staging-list" aria-label="修改前后对比列表">
         <li v-for="item in diffs" :key="item.id" class="staging-item">
           <div class="staging-item-top">
-            <span v-if="item.op.avatarSrc && !brokenAvatars[item.id]" class="staging-avatar">
-              <img :src="item.op.avatarSrc" :alt="item.op.name" loading="lazy" @error="brokenAvatars[item.id] = true" />
+            <span v-if="(item.op.avatarSrc || getOperator(item.op.id)?.avatarLink) && !brokenAvatars[item.id]" class="staging-avatar">
+              <OperatorImage :operator-id="item.op.id" :src="item.op.avatarSrc" :alt="item.op.name" loading="lazy" @error="brokenAvatars[item.id] = true" />
             </span>
             <span v-else class="staging-monogram">{{ monogram(item.op) }}</span>
 
@@ -233,8 +233,8 @@
         <ul v-else class="staging-list" aria-label="修改前后对比列表">
           <li v-for="item in diffs" :key="item.id" class="staging-item">
             <div class="staging-item-top">
-              <span v-if="item.op.avatarSrc && !brokenAvatars[item.id]" class="staging-avatar">
-                <img :src="item.op.avatarSrc" :alt="item.op.name" loading="lazy" @error="brokenAvatars[item.id] = true" />
+              <span v-if="(item.op.avatarSrc || getOperator(item.op.id)?.avatarLink) && !brokenAvatars[item.id]" class="staging-avatar">
+                <OperatorImage :operator-id="item.op.id" :src="item.op.avatarSrc" :alt="item.op.name" loading="lazy" @error="brokenAvatars[item.id] = true" />
               </span>
               <span v-else class="staging-monogram">{{ monogram(item.op) }}</span>
               <div class="staging-item-info">
@@ -280,6 +280,8 @@
 </template>
 
 <script setup>
+import OperatorImage from '@/components/operator/OperatorImage.vue'
+import { getOperator } from '@/store/operatorCatalog.js'
 import { onBeforeUnmount, reactive, ref, watch } from 'vue'
 import {
   ArrowRight,

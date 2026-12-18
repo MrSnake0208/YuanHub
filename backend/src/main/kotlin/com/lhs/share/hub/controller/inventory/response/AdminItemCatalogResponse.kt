@@ -15,4 +15,5 @@ data class AdminItemCatalogEntry(
     val iconUrl: String?,
     val updatedBy: String?,
     val updatedAt: Instant?,
+    val iconLink: String? = null,
 )

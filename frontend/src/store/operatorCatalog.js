@@ -1,6 +1,7 @@
 import { computed, shallowRef } from 'vue'
 import { subscribeCatalog } from '../api/catalogCache.js'
 import { getOperatorCatalog } from '../api/operator.js'
+import { xinzhiIconUrl as resolveXinzhiIcon } from '../api/request.js'
 import { AGENT_CATALOG } from '../data/inventory/catalog.js'
 
 // 密探图鉴 store（Vue shallowRef 单例，无 pinia）
@@ -26,6 +27,10 @@ function normalizeOperator(entry, base = fallbackOperators.get(entry.id)) {
   const subProfs = valueList(entry.subProf ?? entry.sub_prof).length ? valueList(entry.subProf ?? entry.sub_prof) : base?.subProfs || []
   return {
     ...entry,
+    avatarLink: entry.avatarLink ?? entry.avatar_link,
+    avatarCrop: entry.avatarCrop ?? entry.avatar_crop,
+    portraitLink: entry.portraitLink ?? entry.portrait_link,
+    portraitCrop: entry.portraitCrop ?? entry.portrait_crop,
     prof: profs[0] || '',
     profs,
     subProf: subProfs[0] || '',
@@ -68,6 +73,11 @@ export function useOperatorCatalog() {
 export function getOperator(id) {
   requestOnFirstUse()
   return byId.value.get(id)
+}
+
+export function xinzhiIconUrl(operatorId) {
+  const entry = operatorId && getOperator(operatorId)
+  return resolveXinzhiIcon(operatorId, entry?.xinzhiLink || entry?.xinzhi_link)
 }
 
 export function operatorName(id, fallback = id) {

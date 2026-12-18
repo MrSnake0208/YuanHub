@@ -58,7 +58,7 @@
 .xinzhi-icon[data-rarity="5"]{--xinzhi-bg:url(/assets/quality-bg/q5.webp)}
 .xinzhi-icon[data-rarity="4"]{--xinzhi-bg:url(/assets/quality-bg/q4.webp)}
 .xinzhi-icon[data-rarity="3"]{--xinzhi-bg:url(/assets/quality-bg/q3.webp)}
-.xinzhi-icon[src*="/xinzhi/"],.xinzhi-icon[src^="blob:"]{background:var(--xinzhi-bg, none) center / 100% 100% no-repeat}
+.xinzhi-icon[src*="/xinzhi/"]:not([src*="#yh-"]),.xinzhi-icon[src^="blob:"]{background:var(--xinzhi-bg, none) center / 100% 100% no-repeat}
 html{scroll-behavior:smooth}
 body{
   background-color:var(--paper);color:var(--ink);font-family:var(--font-b);-webkit-font-smoothing:antialiased;

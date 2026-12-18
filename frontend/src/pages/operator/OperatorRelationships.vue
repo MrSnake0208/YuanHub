@@ -121,8 +121,9 @@
           <button type="button" class="rel-card-trigger" :disabled="!ready || !!preview"
             :aria-label="'编辑' + operator.name + '的信赖与传闻进度'" aria-haspopup="dialog" @click="edit(operator.id, $event.currentTarget)">
             <span class="rel-avatar" :class="'rarity-r' + (operator.rarity || 3)">
-              <img v-if="operator.avatar" v-fade-in="operator.avatar" :src="avatarUrl(operator.avatar)" alt="" loading="lazy" />
-              <span v-else class="rel-avatar-ph">{{ operator.name?.slice(0, 1) }}</span>
+              <OperatorImage fade-in :operator-id="operator.id" :src="avatarUrl(operator.avatar)">
+                <span class="rel-avatar-ph">{{ operator.name?.slice(0, 1) }}</span>
+              </OperatorImage>
               <span v-if="profIcon(operator.prof)" class="rel-prof-dot" :title="operator.prof">
                 <img :src="profIcon(operator.prof)" alt="" />
               </span>
@@ -221,9 +222,9 @@
 import { hideFailedItemIcon, itemIconUrl, itemName, showItemIcon } from '../../store/itemCatalog.js'
 import { computed, ref, watch } from 'vue'
 import { CircleAlert, CircleCheck, Link2, SearchX, Star } from '@lucide/vue'
+import OperatorImage from '@/components/operator/OperatorImage.vue'
 import { avatarUrl } from '../../api/request.js'
 import OperatorRelationshipDialog from '../../components/operator/OperatorRelationshipDialog.vue'
-import { operatorImageFade as vFadeIn } from '../../utils/operatorImageFade.js'
 import DataExchangeDialog from '../../components/DataExchangeDialog.vue'
 import ImportMoreOptions from '../../components/ImportMoreOptions.vue'
 import { downloadBlob } from '../../utils/downloadFile.js'

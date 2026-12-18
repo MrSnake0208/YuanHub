@@ -7,6 +7,7 @@ import com.lhs.share.hub.controller.inventory.response.EntityCatalogItemDto
 import com.lhs.share.hub.controller.inventory.response.InventoryCatalogResponse
 import com.lhs.share.hub.repository.EntityCatalogRepository
 import com.lhs.share.hub.repository.entity.EntityCatalogEntity
+import com.lhs.share.hub.service.CatalogImageLinks
 import com.lhs.share.hub.service.operator.OperatorCatalogService
 import io.github.oshai.kotlinlogging.KotlinLogging
 import org.springframework.core.io.Resource
@@ -32,6 +33,7 @@ class EntityCatalogService(
     private val objectMapper: ObjectMapper,
     private val operatorCatalogService: OperatorCatalogService,
     private val reads: PublicCatalogReads = PublicCatalogReads(0),
+    private val imageLinks: CatalogImageLinks = CatalogImageLinks(objectMapper),
 ) {
     /**
      * 目录版本(默认取当次播种日期;部署方可转储后覆盖)。
@@ -78,6 +80,7 @@ class EntityCatalogService(
         name = entity.name,
         category = entity.category ?: seedCategories[entity.entityId] ?: UNCATEGORIZED,
         aliases = entity.aliases.filterNot { it == entity.name }.takeIf { it.isNotEmpty() },
+        iconLink = imageLinks.visible(entity.iconLink),
         iconUrl = entity.iconRevision?.let { "/v1/inventory/catalog/icons/${entity.entityId}/$it.png" },
     )
 
@@ -165,6 +168,7 @@ class EntityCatalogService(
                 name = name,
                 category = category,
                 catalogVersion = version,
+                iconLink = imageLinks.initial("items", id),
             )
         }
         val duplicate = entities.groupingBy { it.entityId }.eachCount().entries.firstOrNull { it.value > 1 }?.key
@@ -174,15 +178,18 @@ class EntityCatalogService(
         return entities
     }
 
-    /** 只插入缺项；旧行缺分类时只在读取时应用默认值。 */
+    /** 旧行只补未维护的图标链接，投影查询不含图标文件，不能整行保存。 */
     private fun insertMissing(entities: List<EntityCatalogEntity>) {
         entities.forEach { entity ->
-            if (repository.findByEntityTypeAndEntityId(entity.entityType, entity.entityId) == null) {
+            val existing = repository.findByEntityTypeAndEntityId(entity.entityType, entity.entityId)
+            if (existing == null) {
                 try {
                     repository.save(entity)
                 } catch (_: DuplicateKeyException) {
                     // 另一个实例已插入此 ID。
                 }
+            } else if (existing.iconLink == null && entity.iconLink != null) {
+                repository.fillIconLink(entity.entityId, entity.iconLink)
             }
         }
     }

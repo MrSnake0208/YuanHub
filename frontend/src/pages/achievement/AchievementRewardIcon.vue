@@ -8,7 +8,8 @@ import { xinzhiRarity } from '../../utils/xinzhiRarity.js'
 import { computed, ref } from 'vue'
 import { fallbackItemIcon, itemIconUrl } from '../../store/itemCatalog.js'
 import { achievementRewardItem, rewardImagePath } from './rewardImages.js'
-import { xinzhiIconUrl, onXinzhiLoad, fallbackXinzhiIcon } from '../../api/request.js'
+import { onXinzhiLoad, fallbackXinzhiIcon } from '../../api/request.js'
+import { xinzhiIconUrl } from '../../store/operatorCatalog.js'
 
 const props = defineProps({ reward: { type: Object, required: true } })
 const failedSrc = ref(null)
@@ -17,7 +18,7 @@ const src = computed(() => {
   const path = rewardImagePath(props.reward)
   if (agentId.value) return xinzhiIconUrl(agentId.value)
   const item = achievementRewardItem(props.reward)
-  if (item && (item.icon_url || !path || path.startsWith('inventory-icons/items/'))) return itemIconUrl(item.id, item.icon_url)
+  if (item && (item.icon_link || item.icon_url || !path || path.startsWith('inventory-icons/items/'))) return itemIconUrl(item.id, item.icon_url)
   return path ? `${import.meta.env.BASE_URL}${path}` : null
 })
 </script>

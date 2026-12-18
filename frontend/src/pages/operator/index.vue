@@ -532,18 +532,12 @@
                   :title="slotTitle(e)"
                 >
                   <div class="slot-ic is-agent">
-                    <img
-                      v-if="e.avatar"
-                      v-fade-in="e.avatar"
-                      class="slot-avatar"
-                      :src="avatarUrl(e.avatar)"
-                      :alt="e.name"
-                      loading="lazy"
-                    />
-                    <div v-else class="slot-ph">
-                      <span class="ph-seal">密</span>
-                      <span class="ph-mono">{{ monogram(e) }}</span>
-                    </div>
+                    <OperatorImage fade-in class="slot-avatar" :operator-id="e.id" :src="avatarUrl(e.avatar)" :alt="e.name">
+                      <div class="slot-ph">
+                        <span class="ph-seal">密</span>
+                        <span class="ph-mono">{{ monogram(e) }}</span>
+                      </div>
+                    </OperatorImage>
                     <template v-if="e.id === 'char_085_shizimiaosp'">
                       <span
                         class="operator-rune-layer rune-ring-outer"
@@ -1568,7 +1562,7 @@ import ContributionEntry from "../../components/operator/contribution/Contributi
 import { useContributionPage } from "../../components/operator/contribution/useContributionPage.js";
 import { contributionIdentity, contributionView, contributionWindow } from "../../store/operatorContribution.js";
 import OperatorSkeleton from "../../components/operator/OperatorSkeleton.vue";
-import { operatorImageFade as vFadeIn } from "../../utils/operatorImageFade.js";
+import OperatorImage from '@/components/operator/OperatorImage.vue'
 import StarLoadoutEditor from "../../components/operator/StarLoadoutEditor.vue";
 import OperatorEditorNav from "./OperatorEditorNav.vue";
 import OperatorEditorHead from "../../components/operator/OperatorEditorHead.vue";

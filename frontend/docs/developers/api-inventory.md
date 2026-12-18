@@ -10,7 +10,7 @@
 | `GET /v1/inventory/catalog/icons/{id}/{revision}.png` | 公共 / 无 | 使用实体条目的 `icon_url` | PNG 图片（无 JSON 包装） |
 | `GET /v1/operator/catalog` | 公共 / 无 | 无 | `{format,version,catalog_version,entries}` |
 
-目录版本不是 API 版本。结构与用途见[公共目录](../exchange-specs/catalogs.md)。道具条目可能附带 `category`、`aliases`、`icon_url`；库存身份仍由 `entity_type` 与 `id` 决定。
+目录版本不是 API 版本。结构与用途见[公共目录](../exchange-specs/catalogs.md)。道具条目可能附带 `category`、`aliases`、`icon_url` 和 `icon_link`。库存身份仍由 `entity_type` 与 `id` 决定。
 
 ## Token 接口
 

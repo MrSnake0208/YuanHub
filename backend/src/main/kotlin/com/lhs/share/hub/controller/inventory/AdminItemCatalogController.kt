@@ -7,6 +7,7 @@ import com.lhs.share.controller.response.ApiResult.Companion.success
 import com.lhs.share.hub.controller.inventory.request.ItemCatalogWriteRequest
 import com.lhs.share.hub.controller.inventory.response.AdminItemCatalogEntry
 import com.lhs.share.hub.controller.inventory.response.AdminItemCatalogResponse
+import com.lhs.share.hub.service.CatalogImageLinks
 import com.lhs.share.hub.service.admin.AdminAuthorizationService
 import com.lhs.share.hub.service.admin.AdminPermission
 import com.lhs.share.hub.service.inventory.InventoryApiException
@@ -29,7 +30,14 @@ class AdminItemCatalogController(
     private val service: ItemCatalogAdminService,
     private val helper: AuthenticationHelper,
     private val authorization: AdminAuthorizationService,
+    private val imageLinks: CatalogImageLinks,
 ) {
+    @GetMapping("/image-hosts")
+    fun imageHosts(): ApiResult<Set<String>> {
+        requireEditor()
+        return success(imageLinks.allowedHosts)
+    }
+
     @GetMapping
     fun list(): ApiResult<AdminItemCatalogResponse> {
         requireEditor()

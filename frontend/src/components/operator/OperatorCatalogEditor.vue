@@ -2,8 +2,10 @@
   <section v-if="editing" ref="editorPanel" class="adm-pane adm-pane-detail editor-panel" aria-labelledby="catalog-editor-title" :aria-busy="busy">
     <button class="adm-back" type="button" :disabled="locked" @click="backToList"><ArrowLeft :size="18" aria-hidden="true" />返回列表</button>
     <header class="adm-pane-head operator-editor-head">
-      <img v-if="headerAvatarSrc && headerAvatarSrc !== failedAvatarSrc" :src="headerAvatarSrc" class="editor-head-avatar" alt="" width="56" height="56" @error="failedAvatarSrc = $event.target.getAttribute('src')" />
-      <span v-else class="editor-head-avatar" aria-hidden="true">{{ monogram(form) }}</span>
+      <img v-if="form.avatarPreview" :src="form.avatarPreview" class="editor-head-avatar" alt="待上传头像预览" />
+      <OperatorImage v-else :operator-id="isNew ? '' : form.id" :src="localAvatar(form)" class="editor-head-avatar">
+        <span class="editor-head-avatar" aria-hidden="true">{{ monogram(form) }}</span>
+      </OperatorImage>
       <div class="editor-heading">
         <h2 id="catalog-editor-title" tabindex="-1">{{ isNew ? '新增密探' : (form.name || form.id) }}</h2>
         <p v-if="!isNew" class="adm-pane-sub" :title="selectedRow?.catalogVersion ? '目录版本：' + selectedRow.catalogVersion : undefined">{{ form.id + ' · ' + form.rarity + '星' + (selectedRow?.createdAt ? ' · 更新于 ' + fmtTime(selectedRow.createdAt) : '') }}</p>
@@ -11,22 +13,22 @@
       <div v-if="!isNew && selectedRow" class="adm-pane-tools">
         <button class="adm-btn adm-btn-sm adm-btn-quiet touch-target catalog-delete" type="button" :disabled="locked" @click="onDelete(selectedRow)"><Trash2 :size="15" aria-hidden="true" />删除密探</button>
       </div>
-      <div class="avatar-actions operator-editor-assets" title="头像、心纸与立绘单独上传，上传后立即生效，无需点保存">
+      <div class="avatar-actions operator-editor-assets" title="上传文件单独保存，链接图优先显示">
         <input ref="avatarInput" type="file" accept="image/jpeg,image/png,image/webp" class="avatar-file" :disabled="locked" @change="onAvatarPick" />
         <button class="editor-text-button" type="button" :disabled="locked" @click="pickAvatar">{{ avatarOptimizing ? '优化中…' : '更换头像' }}</button>
-        <button v-if="form.avatar" class="editor-text-button danger" type="button" :disabled="locked" @click="removeAvatar">删除头像</button>
+        <button v-if="form.avatar" class="editor-text-button danger" type="button" :disabled="locked" @click="removeAvatar">删除头像文件</button>
         <template v-if="form.avatarPick">
           <button class="editor-text-button" type="button" :disabled="locked" @click="uploadAvatar">{{ avatarUploading ? '上传中…' : '上传新头像' }}</button>
           <button class="editor-text-button" type="button" :disabled="locked" @click="discardAvatar">放弃</button>
         </template>
         <span v-if="avatarNotice" class="avatar-notice" :class="{ err: avatarNoticeError }" :role="avatarNoticeError ? 'alert' : 'status'">{{ avatarNotice }}</span>
-        <img v-if="headerXinzhiSrc && headerXinzhiSrc !== failedXinzhiSrc" :src="headerXinzhiSrc" class="editor-xinzhi-preview xinzhi-icon" :data-rarity="form.rarity" alt="心纸预览" width="36" height="36" @error="failedXinzhiSrc = $event.target.getAttribute('src')" />
+        <img v-if="headerXinzhiSrc && headerXinzhiSrc !== failedXinzhiSrc" :src="headerXinzhiSrc" class="editor-xinzhi-preview xinzhi-icon" :data-rarity="form.rarity" alt="心纸上传文件预览" width="36" height="36" @error="failedXinzhiSrc = $event.target.getAttribute('src')" />
         <input ref="xinzhiInput" type="file" accept="image/png" class="avatar-file" :disabled="locked || isNew" @change="onXinzhiPick" />
-        <button class="editor-text-button" type="button" :disabled="locked || isNew" @click="pickXinzhi">{{ xinzhiUploading ? '处理中…' : '更换心纸' }}</button>
-        <button v-if="form.xinzhi" class="editor-text-button danger" type="button" :disabled="locked" @click="removeXinzhi">删除心纸</button>
+        <button class="editor-text-button" type="button" :disabled="locked || isNew" @click="pickXinzhi">{{ xinzhiUploading ? '处理中…' : '上传心纸文件' }}</button>
+        <button v-if="form.xinzhi" class="editor-text-button danger" type="button" :disabled="locked" @click="removeXinzhi">删除心纸文件</button>
         <input ref="portraitInput" type="file" accept="image/png" class="avatar-file" :disabled="locked || isNew" aria-label="选择密探立绘" @change="onPortraitPick" />
         <button class="editor-text-button" type="button" :disabled="locked || isNew" @click="pickPortrait">{{ portraitUploading ? '处理中…' : '更换立绘' }}</button>
-        <button v-if="form.portrait" class="editor-text-button danger" type="button" :disabled="locked" @click="removePortrait">删除立绘</button>
+        <button v-if="form.portrait" class="editor-text-button danger" type="button" :disabled="locked" @click="removePortrait">删除立绘文件</button>
         <span v-if="isNew" class="avatar-notice">保存密探后可上传心纸与立绘</span>
         <span v-if="xinzhiNotice" class="avatar-notice" :class="{ err: xinzhiNoticeError }" :role="xinzhiNoticeError ? 'alert' : 'status'">{{ xinzhiNotice }}</span>
       </div>
@@ -35,12 +37,15 @@
       <button v-for="section in ['基础', '奇闻', '命盘', '星石']" :key="section" type="button" :aria-current="activeSection === section ? 'true' : undefined" @click="scrollToSection(section)">{{ section }}{{ section === '命盘' ? ' ' + form.discs.length : section === '星石' ? ' ' + form.starStones.length : '' }}</button>
     </nav>
     <fieldset ref="editorBody" class="adm-pane-body editor-body" :class="{ 'adm-form-busy': busy }" aria-label="密探资料" :disabled="locked" @focusin="onEditorFocus">
+      <CatalogImageLinkField v-model="form.xinzhiLink" label="心纸图片链接" :disabled="locked" />
+      <OperatorImageLinkField v-for="kind in ['portrait', 'avatar']" :key="kind" :kind="kind" :operator-id="form.id"
+        v-model:link="form[kind + 'Link']" v-model:crop="form[kind + 'Crop']" :disabled="locked" />
       <section ref="portraitPanel" class="editor-portrait-panel" aria-label="立绘预览">
         <div class="editor-portrait-previews">
           <figure>
-            <figcaption>当前生效立绘 · 来源：{{ portraitSource }}</figcaption>
+            <figcaption>本地立绘 · {{ portraitSource }}</figcaption>
             <div class="editor-portrait-cover">
-              <img v-if="currentPortrait && currentPortrait !== failedPortraitSrc" :src="currentPortrait" alt="当前立绘封面预览" @error="failedPortraitSrc = $event.target.getAttribute('src')" />
+              <img v-if="currentPortrait && currentPortrait !== failedPortraitSrc" :src="currentPortrait" alt="本地立绘封面预览" @error="failedPortraitSrc = $event.target.getAttribute('src')" />
               <span v-else>{{ currentPortrait ? '立绘加载失败' : '暂无立绘' }}</span>
             </div>
           </figure>
@@ -106,8 +111,9 @@
             <div class="sp-picker-control">
               <button ref="spTrigger" class="sp-picker-trigger" :class="{ 'sp-missing': form.spOf && !spSelectedRow }" type="button" :disabled="locked" aria-haspopup="listbox" :aria-expanded="spOpen" aria-controls="catalog-sp-options" aria-labelledby="catalog-sp-label catalog-sp-value" @click="toggleSpPicker" @keydown.down.prevent="openSpPicker(1)" @keydown.up.prevent="openSpPicker(-1)">
                 <template v-if="spSelectedRow">
-                  <img v-if="spAvatar(spSelectedRow) && !spAvatarFailures.has(spAvatar(spSelectedRow))" class="sp-picker-avatar" :src="spAvatar(spSelectedRow)" alt="" width="30" height="30" @error="spAvatarFailures.add($event.target.getAttribute('src'))" />
-                  <span v-else class="sp-picker-avatar sp-picker-placeholder" aria-hidden="true">{{ monogram(spSelectedRow) }}</span>
+                  <OperatorImage :operator-id="spSelectedRow.id" class="sp-picker-avatar" :src="localAvatar(spSelectedRow)">
+                    <span class="sp-picker-avatar sp-picker-placeholder" aria-hidden="true">{{ monogram(spSelectedRow) }}</span>
+                  </OperatorImage>
                   <span id="catalog-sp-value" class="sp-picker-identity"><b>{{ spSelectedRow.name || spSelectedRow.id }}</b><small>{{ spSelectedRow.id }}</small></span>
                 </template>
                 <span v-else id="catalog-sp-value" :class="{ 'sp-picker-empty': !form.spOf }">{{ form.spOf ? form.spOf + '（目录中未找到）' : '不是 SP 形态' }}</span>
@@ -221,8 +227,9 @@
         <div id="catalog-sp-options" ref="spOptionsPanel" class="operator-sp-picker-options" role="listbox" aria-labelledby="catalog-sp-label">
           <div v-for="(row, index) in spOptions" :id="'catalog-sp-option-' + index" :key="row?.id || '__none__'" class="operator-sp-picker-option" :class="{ active: spActiveIndex === index }" role="option" :aria-selected="form.spOf === (row?.id || '')" @pointerdown.prevent @click="chooseSp(row?.id || '')">
             <template v-if="row">
-              <img v-if="spAvatar(row) && !spAvatarFailures.has(spAvatar(row))" class="sp-picker-avatar" :src="spAvatar(row)" alt="" width="30" height="30" @error="spAvatarFailures.add($event.target.getAttribute('src'))" />
-              <span v-else class="sp-picker-avatar sp-picker-placeholder" aria-hidden="true">{{ monogram(row) }}</span>
+              <OperatorImage :operator-id="row.id" class="sp-picker-avatar" :src="localAvatar(row)">
+                <span class="sp-picker-avatar sp-picker-placeholder" aria-hidden="true">{{ monogram(row) }}</span>
+              </OperatorImage>
               <span class="sp-picker-identity"><b>{{ row.name || row.id }}</b><small>{{ row.id }}</small></span>
               <span class="operator-sp-picker-rarity">{{ row.rarity || 5 }}星</span>
             </template>
@@ -242,6 +249,11 @@ import { onBeforeRouteLeave } from 'vue-router'
 import { Plus, Trash2, ArrowLeft, Check, ChevronDown, LoaderCircle, TriangleAlert } from '@lucide/vue'
 import { createAdminOperatorCatalog, updateAdminOperatorCatalog, deleteAdminOperatorCatalog, uploadAdminOperatorAvatar, deleteAdminOperatorAvatar, uploadXinzhi, deleteXinzhi, previewOperatorPortrait, uploadOperatorPortrait, deleteOperatorPortrait } from '../../api/operator.js'
 import { xinzhiUrl } from '../../api/request.js'
+import OperatorImage from './OperatorImage.vue'
+import OperatorImageLinkField from './OperatorImageLinkField.vue'
+import { cropError, defaultCrop } from './operatorImageCrop.js'
+import CatalogImageLinkField from '../CatalogImageLinkField.vue'
+import { readOperatorCatalog } from '../../store/operatorCatalog.js'
 import { resolveOperatorPortrait } from '../../utils/operatorPortrait.js'
 import { dialog } from '../../utils/dialog.js'
 import { IMAGE_UPLOAD_PROFILES, prepareImageUpload } from '../../utils/imageUpload.js'
@@ -297,8 +309,6 @@ const avatarOptimizing = ref(false)
 const avatarInput = ref(null)
 const avatarNotice = ref('')
 const avatarNoticeError = ref(false)
-const failedAvatarSrc = ref('')
-const headerAvatarSrc = computed(function () { return form.value.avatarPreview || (form.value.avatar ? props.avatarSrc(form.value.avatar) : '') })
 const xinzhiUploading = ref(false)
 const xinzhiInput = ref(null)
 const xinzhiNotice = ref('')
@@ -329,7 +339,6 @@ const spOpen = ref(false)
 const spSearch = ref('')
 const spActiveIndex = ref(0)
 const spPosition = ref({})
-const spAvatarFailures = ref(new Set())
 const spSelectedRow = computed(function () { return props.rows.find(function (row) { return row.id === form.value.spOf }) })
 const spOptions = computed(function () {
   const q = spSearch.value.trim().toLowerCase()
@@ -340,7 +349,7 @@ const spOptions = computed(function () {
   }))
 })
 
-function spAvatar(row) {
+function localAvatar(row) {
   return row.avatar ? props.avatarSrc(row.avatar) : ''
 }
 
@@ -480,9 +489,14 @@ function blankForm() {
     specialOddityCustomName: '',
     odditySchema: normalizeOperatorOdditySchema(),
     avatar: '',
+    avatarLink: '',
+    avatarCrop: defaultCrop('avatar'),
+    portraitLink: '',
+    portraitCrop: defaultCrop('portrait'),
     avatarPick: null,
     avatarPreview: '',
     xinzhi: '',
+    xinzhiLink: '',
     xinzhiSha256: '',
     portrait: '',
     portraitSha256: '',
@@ -509,9 +523,14 @@ function fillForm(r) {
     specialOddityCustomName: usesPreset ? '' : specialOddityName,
     odditySchema: normalizeOperatorOdditySchema(r.odditySchema),
     avatar: r.avatar || '',
+    avatarLink: r.avatarLink || '',
+    avatarCrop: { ...defaultCrop('avatar'), ...r.avatarCrop },
+    portraitLink: r.portraitLink || '',
+    portraitCrop: { ...defaultCrop('portrait'), ...r.portraitCrop },
     avatarPick: null,
     avatarPreview: '',
     xinzhi: r.xinzhi || '',
+    xinzhiLink: r.xinzhiLink || '',
     xinzhiSha256: r.xinzhiSha256 || '',
     portrait: r.portrait || '',
     portraitSha256: r.portraitSha256 || r.portrait_sha256 || '',
@@ -794,7 +813,7 @@ async function uploadAvatar() {
     emit('avatar-updated', path)
     revokeAvatarPreview()
     form.value.avatarPick = null
-    avatarNotice.value = '头像已上传，即时对公共图鉴生效'
+    avatarNotice.value = '头像文件已上传，有链接时优先显示链接图'
   } catch (err) {
     if (await leaveIfForbidden(err)) return
     avatarNotice.value = humanErr(err, '头像上传失败')
@@ -809,7 +828,7 @@ async function removeAvatar() {
   if (busy.value || checkingLeave.value) return
   checkingLeave.value = true
   try {
-    if (!await dialog.confirm({ type: 'danger', title: '删除「' + (form.value.name || form.value.id) + '」的头像？', message: '删除后立即生效，无需保存表单。', confirmText: '删除头像' })) return
+    if (!await dialog.confirm({ type: 'danger', title: '删除「' + (form.value.name || form.value.id) + '」的头像？', message: '立即删除上传文件，图片链接不受影响。', confirmText: '删除头像' })) return
   } finally { checkingLeave.value = false }
   avatarUploading.value = true
   avatarNotice.value = ''
@@ -821,7 +840,7 @@ async function removeAvatar() {
     form.value.avatar = ''
     revokeAvatarPreview()
     form.value.avatarPick = null
-    avatarNotice.value = '头像已删除'
+    avatarNotice.value = '头像文件已删除'
   } catch (err) {
     if (await leaveIfForbidden(err)) return
     avatarNotice.value = humanErr(err, '头像删除失败')
@@ -859,7 +878,7 @@ async function onXinzhiPick(event) {
   xinzhiUploading.value = true
   try {
     applyXinzhi(await uploadXinzhi(form.value.id, file))
-    xinzhiNotice.value = '心纸已上传，即时生效'
+    xinzhiNotice.value = '心纸文件已上传。有图片链接时优先显示链接图。'
   } catch (err) {
     if (await leaveIfForbidden(err)) return
     xinzhiNotice.value = humanErr(err, '心纸上传失败')
@@ -873,14 +892,14 @@ async function removeXinzhi() {
   if (busy.value || checkingLeave.value) return
   checkingLeave.value = true
   try {
-    if (!await dialog.confirm({ type: 'danger', title: '删除「' + (form.value.name || form.value.id) + '」的心纸？', message: '删除后立即生效，展示将回退到旧静态成品（如有）。', confirmText: '删除心纸' })) return
+    if (!await dialog.confirm({ type: 'danger', title: '删除「' + (form.value.name || form.value.id) + '」的心纸文件？', message: '立即删除上传文件，图片链接和静态图不受影响。', confirmText: '删除心纸文件' })) return
   } finally { checkingLeave.value = false }
   xinzhiUploading.value = true
   xinzhiNotice.value = ''
   xinzhiNoticeError.value = false
   try {
     applyXinzhi(await deleteXinzhi(form.value.id))
-    xinzhiNotice.value = '心纸已删除'
+    xinzhiNotice.value = '心纸文件已删除'
   } catch (err) {
     if (await leaveIfForbidden(err)) return
     xinzhiNotice.value = humanErr(err, '心纸删除失败')
@@ -971,7 +990,7 @@ async function uploadPortrait() {
   try {
     applyPortrait(await uploadOperatorPortrait(form.value.id, portraitFile.value))
     discardPortrait()
-    portraitNotice.value = '立绘已上传，即时生效'
+    portraitNotice.value = '立绘文件已上传，有链接时优先显示链接图'
   } catch (err) {
     if (await leaveIfForbidden(err)) return
     portraitNotice.value = humanErr(err, '立绘上传失败')
@@ -985,7 +1004,7 @@ async function removePortrait() {
   if (busy.value || checkingLeave.value || isNew.value) return
   checkingLeave.value = true
   try {
-    if (!await dialog.confirm({ type: 'danger', title: '删除「' + (form.value.name || form.value.id) + '」的立绘？', message: '删除后端立绘后立即生效，将回退到静态立绘（若有）。后端原图无法恢复，需重新上传。', confirmText: '删除立绘' })) return
+    if (!await dialog.confirm({ type: 'danger', title: '删除「' + (form.value.name || form.value.id) + '」的立绘？', message: '立即删除上传文件，图片链接和静态图不受影响。', confirmText: '删除立绘' })) return
   } finally { checkingLeave.value = false }
   portraitUploading.value = true
   portraitNotice.value = ''
@@ -993,7 +1012,7 @@ async function removePortrait() {
   try {
     applyPortrait(await deleteOperatorPortrait(form.value.id))
     discardPortrait()
-    portraitNotice.value = currentPortrait.value ? '后端立绘已删除，已回退到静态立绘' : '后端立绘已删除，当前无静态立绘可回退'
+    portraitNotice.value = currentPortrait.value ? '立绘文件已删除，保留静态立绘' : '后端立绘已删除，当前无静态立绘可回退'
   } catch (err) {
     if (await leaveIfForbidden(err)) return
     portraitNotice.value = humanErr(err, '立绘删除失败')
@@ -1013,6 +1032,7 @@ function buildBody() {
     subProf: form.value.subProfs.slice(),
     games: form.value.games,
     specialOddityName: resolvedSpecialOddityName(),
+    xinzhiLink: isNew.value || form.value.xinzhiLink !== selectedRow.value?.xinzhiLink ? form.value.xinzhiLink.trim() : undefined,
     discs: form.value.discs
       .filter(function (d) { return d.ot_name && d.ot_name.trim() })
       .map(function (d) {
@@ -1030,6 +1050,14 @@ function buildBody() {
       .map(function (s) { return { name: s.name.trim(), type: s.type } }),
     spOf: form.value.spOf.trim() || null
   }
+  for (const kind of ['portrait', 'avatar']) {
+    const link = kind + 'Link'
+    const crop = kind + 'Crop'
+    const value = form.value[link].trim()
+    if (isNew.value || value !== selectedRow.value?.[link]) body[link] = value
+    if (value && (body[link] !== undefined || Object.keys(form.value[crop]).some(key =>
+      form.value[crop][key] !== selectedRow.value?.[crop]?.[key]))) body[crop] = form.value[crop]
+  }
   return body
 }
 
@@ -1044,6 +1072,15 @@ function validateBody(body) {
     notice.value = specialOddityError.value
     noticeError.value = true
     return false
+  }
+  for (const kind of ['portrait', 'avatar']) {
+    const crop = body[kind + 'Crop']
+    const error = crop && cropError(kind, crop)
+    if (error) {
+      notice.value = (kind === 'portrait' ? '立绘' : '头像') + '裁切有误，' + error
+      noticeError.value = true
+      return false
+    }
   }
   if (!body.games.length) { notice.value = '至少选择一个游戏版本'; noticeError.value = true; return false }
   const discNames = body.discs.map(function (d) { return d.ot_name })
@@ -1099,6 +1136,7 @@ async function save() {
     } else {
       await updateAdminOperatorCatalog(body.id, body)
     }
+    if (['xinzhiLink', 'portraitLink', 'portraitCrop', 'avatarLink', 'avatarCrop'].some(key => body[key] !== undefined)) void readOperatorCatalog().catch(() => {})
     isNew.value = false
     selectedId.value = body.id
     form.value.discs.forEach(function (disc) { disc._persisted = Boolean(disc.ot_name.trim()) })

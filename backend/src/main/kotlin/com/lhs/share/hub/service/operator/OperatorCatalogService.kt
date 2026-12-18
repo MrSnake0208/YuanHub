@@ -9,9 +9,12 @@ import com.lhs.share.hub.controller.operator.response.AdminOperatorCatalogRespon
 import com.lhs.share.hub.controller.operator.response.OperatorCatalogEntryResponse
 import com.lhs.share.hub.controller.operator.response.OperatorCatalogResponse
 import com.lhs.share.hub.repository.OperatorCatalogRepository
+import com.lhs.share.hub.repository.entity.AvatarCrop
 import com.lhs.share.hub.repository.entity.OperatorCatalogEntity
 import com.lhs.share.hub.repository.entity.OperatorDiscCatalog
 import com.lhs.share.hub.repository.entity.OperatorStarStoneCatalog
+import com.lhs.share.hub.repository.entity.PortraitCrop
+import com.lhs.share.hub.service.CatalogImageLinks
 import org.springframework.core.io.ClassPathResource
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
@@ -33,6 +36,7 @@ class OperatorCatalogService(
     private val portraitStorage: PortraitStorage,
     private val gameLinks: com.lhs.share.hub.service.operator.CatalogGameLinkService,
     private val reads: PublicCatalogReads = PublicCatalogReads(0),
+    private val imageLinks: CatalogImageLinks = CatalogImageLinks(objectMapper),
 ) {
     @Volatile private var seeded = false
 
@@ -103,7 +107,15 @@ class OperatorCatalogService(
         return reads.operators.get(Unit) {
             OperatorCatalogResponse(
                 catalogVersion = currentCatalogVersion(),
-                operators = repository.findAllByOrderByOperatorIdAsc().map { OperatorCatalogEntryResponse.of(it) },
+                operators = repository.findAllByOrderByOperatorIdAsc().map {
+                    OperatorCatalogEntryResponse.of(
+                        it.copy(
+                            xinzhiLink = imageLinks.visible(it.xinzhiLink),
+                            portraitLink = imageLinks.visible(it.portraitLink),
+                            avatarLink = imageLinks.visible(it.avatarLink),
+                        ),
+                    )
+                },
             )
         }
     }
@@ -221,7 +233,7 @@ class OperatorCatalogService(
             ?.let(::requireSpecialOddityName)
             ?: existing.specialOddityName
         val version = nextCatalogVersion()
-        // 图片不在写请求内，普通编辑整条覆盖时保留已上传资源。
+        // 普通编辑保留上传文件，旧客户端省略链接时保留原值。
         return saveOperator(
             normalized.toEntity(
                 id = existing.id,
@@ -229,9 +241,14 @@ class OperatorCatalogService(
                 catalogVersion = version,
                 specialOddityName = specialOddityName,
             ).copy(
+                avatarLink = request.avatarLink?.trim() ?: existing.avatarLink,
+                avatarCrop = request.avatarCrop ?: existing.avatarCrop,
+                portraitLink = request.portraitLink?.trim() ?: existing.portraitLink,
+                portraitCrop = request.portraitCrop ?: existing.portraitCrop,
                 avatar = existing.avatar,
                 avatarSha256 = existing.avatarSha256,
                 xinzhi = existing.xinzhi,
+                xinzhiLink = request.xinzhiLink?.trim() ?: existing.xinzhiLink,
                 xinzhiSha256 = existing.xinzhiSha256,
                 portrait = existing.portrait,
                 portraitSha256 = existing.portraitSha256,
@@ -338,6 +355,13 @@ class OperatorCatalogService(
     }
 
     private fun validate(request: OperatorCatalogWriteRequest) {
+        val links = listOfNotNull(request.xinzhiLink, request.portraitLink, request.avatarLink)
+        if (links.any { it.isNotBlank() && !imageLinks.allowed(it.trim()) }) {
+            throw OperatorApiException(HttpStatus.UNPROCESSABLE_ENTITY, "invalid_image_link", "请填写允许域名下的 HTTPS 图片链接")
+        }
+        if (request.portraitCrop?.valid() == false || request.avatarCrop?.valid() == false) {
+            throw OperatorApiException(HttpStatus.UNPROCESSABLE_ENTITY, "invalid_image_crop", "请检查图片裁切宽高、留白、羽化和遮罩")
+        }
         if (request.games.any { it !in SUPPORTED_GAMES }) {
             throw OperatorApiException(HttpStatus.UNPROCESSABLE_ENTITY, "invalid_game", "Unsupported game")
         }
@@ -492,6 +516,11 @@ class OperatorCatalogService(
         discs = discs.map { OperatorDiscCatalog(it.otName, it.abbreviation, it.color, it.desp, it.aliases, it.despAliases) },
         starStones = starStones.map { OperatorStarStoneCatalog(it.name, it.type) },
         spOf = spOf,
+        xinzhiLink = xinzhiLink?.trim(),
+        portraitLink = portraitLink?.trim(),
+        portraitCrop = portraitCrop,
+        avatarLink = avatarLink?.trim(),
+        avatarCrop = avatarCrop,
         catalogVersion = catalogVersion,
         createdAt = createdAt,
     )
@@ -514,7 +543,7 @@ class OperatorCatalogService(
                         fromResource(node, version)?.let { saveOperator(it) }
                     }
                 } else {
-                    // 已播种过的老库：只回填后来新增的字段（spOf / specialOddityName），
+                    // 已播种过的老库：只回填后来新增的字段，
                     // 不覆盖管理员改动、不重插被删除的行。约 121 行，仅首次访问执行一次。
                     var specialBackfillVersion: String? = null
                     objectMapper.readTree(resource.inputStream).forEach { node ->
@@ -533,12 +562,28 @@ class OperatorCatalogService(
                         if (merged != existing) {
                             saveOperator(merged)
                         }
+                        if (existing.xinzhiLink == null) {
+                            imageLinks.initial("xinzhi", id)?.let { repository.fillXinzhiLink(id, it) }
+                        }
                     }
                 }
             }
-            catalogVersion = repository.findAllByOrderByOperatorIdAsc()
-                .maxOfOrNull { it.catalogVersion }
-                ?: version
+            val entries = repository.findAllByOrderByOperatorIdAsc()
+            // 包括管理员后续新增的密探，按现有记录补齐，不插入缺失的密探。
+            entries.forEach { entry ->
+                val id = entry.operatorId
+                if (entry.portraitLink == null) {
+                    imageLinks.initial("portrait", id)?.let { link ->
+                        repository.fillPortraitLink(id, link, imageLinks.initialCrop("portrait", id, PortraitCrop::class.java))
+                    }
+                }
+                if (entry.avatarLink == null) {
+                    imageLinks.initial("avatar", id)?.let { link ->
+                        repository.fillAvatarLink(id, link, imageLinks.initialCrop("avatar", id, AvatarCrop::class.java))
+                    }
+                }
+            }
+            catalogVersion = entries.maxOfOrNull { it.catalogVersion } ?: version
             // 存量图片关联与摘要回填，进程内仅首次初始化时执行。
             backfillAvatars()
             backfillXinzhi()
@@ -602,6 +647,8 @@ class OperatorCatalogService(
     internal fun fromResource(node: JsonNode, version: String): OperatorCatalogEntity? {
         val id = node.path("id").asText()
         if (id.isBlank()) return null
+        val portraitLink = imageLinks.initial("portrait", id)
+        val avatarLink = imageLinks.initial("avatar", id)
         return OperatorCatalogEntity(
             operatorId = id,
             name = node.path("name").asText(id),
@@ -625,6 +672,11 @@ class OperatorCatalogService(
                 OperatorStarStoneCatalog(it.path("name").asText(), it.path("type").asText())
             }.ifEmpty { DEFAULT_STONES },
             spOf = node.get("spOf")?.asText(),
+            xinzhiLink = imageLinks.initial("xinzhi", id),
+            portraitLink = portraitLink,
+            portraitCrop = portraitLink?.let { imageLinks.initialCrop("portrait", id, PortraitCrop::class.java) },
+            avatarLink = avatarLink,
+            avatarCrop = avatarLink?.let { imageLinks.initialCrop("avatar", id, AvatarCrop::class.java) },
             catalogVersion = version,
         )
     }

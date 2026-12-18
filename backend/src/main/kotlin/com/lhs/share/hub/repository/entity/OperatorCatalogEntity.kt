@@ -38,7 +38,43 @@ data class OperatorCatalogEntity(
     val portraitSha256: String? = null,
     val catalogVersion: String,
     val createdAt: Instant = Instant.now(),
+    val xinzhiLink: String? = null,
+    val portraitLink: String? = null,
+    val portraitCrop: PortraitCrop? = null,
+    val avatarLink: String? = null,
+    val avatarCrop: AvatarCrop? = null,
 )
+
+// 以整张图为单位，允许裁切窗口越过图边，超出部分留空。
+data class PortraitCrop(
+    @param:JsonProperty("x") val x: Double,
+    @param:JsonProperty("y") val y: Double,
+    @param:JsonProperty("w") val w: Double,
+    @param:JsonProperty("h") val h: Double,
+    @param:JsonProperty("feather") val feather: Double = 0.18,
+    @param:JsonProperty("left") val left: Double = 0.0,
+    @param:JsonProperty("right") val right: Double = 0.0,
+    @param:JsonProperty("clipTop") @get:JsonProperty("clipTop") val clipTop: Double = 0.0,
+    @param:JsonProperty("clipBottom") @get:JsonProperty("clipBottom") val clipBottom: Double = 0.0,
+) {
+    fun valid() = validWindow(x, y, w, h) &&
+        feather in 0.0..0.5 && left >= 0 && right >= 0 && left + right < 1 &&
+        clipTop >= 0 && clipBottom >= 0 && clipTop + clipBottom < 1
+}
+
+data class AvatarCrop(
+    @param:JsonProperty("x") val x: Double,
+    @param:JsonProperty("y") val y: Double,
+    @param:JsonProperty("w") val w: Double,
+    @param:JsonProperty("h") val h: Double,
+    @param:JsonProperty("mask") val mask: String = "228x366",
+    @param:JsonProperty("custom") val custom: Boolean = false,
+) {
+    fun valid() = validWindow(x, y, w, h) && (mask == "228x366" || mask == "192x192")
+}
+
+private fun validWindow(x: Double, y: Double, w: Double, h: Double) =
+    x.isFinite() && y.isFinite() && w.isFinite() && h.isFinite() && w > 0 && h > 0
 
 data class OperatorDiscCatalog(
     val otName: String,

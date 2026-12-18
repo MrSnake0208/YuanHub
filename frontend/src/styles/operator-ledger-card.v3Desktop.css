@@ -48,7 +48,7 @@
     overflow: hidden;
   }
 
-  :is(.agent-ledger-card--editable, .agent-ledger-card--share).agent-ledger-card--v3 .ledger-portrait img {
+  :is(.agent-ledger-card--editable, .agent-ledger-card--share).agent-ledger-card--v3 .ledger-portrait > :is(img, .operator-image) {
     position: absolute;
     top: 0;
     left: calc(43% + 17px);

@@ -460,13 +460,27 @@ rarity 派生：3 星 `300/1560/9`、4 星 `350/1820/11`、5 星 `500/2600/15`�
 首次初始化目录时会将磁盘上已有 PNG 的路径与 SHA-256 回填到对应条目（只补空路径或
 摘要变化，不重插已删除条目）。普通编辑保留心纸字段，删除密探会清理文件；心纸上传、
 删除及回填不改变 `catalogVersion`。
-管理及 v1 公开目录附带 `xinzhi`、`xinzhiSha256`；MaaYuan 的公开
+管理及 v1 公开目录附带 `xinzhi`、`xinzhiSha256` 和可选的 `xinzhiLink`。MaaYuan 的公开
 `/open-api/operator/catalog` 仅对已上传心纸的条目输出 `xinzhi_url` 与 `xinzhi_sha256`，
 URL 为 `/xinzhi/{operatorId}.png?v={sha256前16位}`，ETag 仍由响应字节计算。
-前端管理编辑器在保存密探后可直接更换或删除心纸，上传立即生效；预览及各心纸展示用
-`assets/quality-bg/q{rarity}.webp` 按稀有度垫底：5 为金色、4 为紫色、3 为蓝色。
-优先使用当前目录品质，只有 ID 的展示回退本地目录；未知品质不套金底。
-加载失败移除背景并回退保留的旧静态成品。
+前端管理编辑器在保存密探后可直接更换或删除心纸文件，上传立即生效。
+只有透明上传文件使用 `assets/quality-bg/q{rarity}.webp` 按稀有度垫底，5 为金色、4 为紫色、3 为蓝色。
+优先使用当前目录品质，只有 ID 的展示回退本地目录。未知品质不套金底。
+
+**目录图片链接**可与上传文件并存。管理端随密探资料保存 `xinzhiLink`、`portraitLink` 和 `avatarLink`，随道具资料保存 `icon_link`。
+更新时省略或传 `null` 保留原链接，传空字符串清除。前端依次尝试链接、上传文件、内置静态图。
+心纸链接应指向已带品质底框的成品。分享图要求图片服务器支持匿名跨域读取。
+仅接受 HTTPS，`share.catalog.image-hosts` 配置允许的完整主机名，多个用逗号分隔，默认仅 `patchwiki.biligame.com`。
+`GET /v1/admin/item-catalog/image-hosts` 供两个编辑器预览前读取白名单，要求 `operator_catalog:write` 权限。
+首次使用相应目录时读取 `catalog-image-links.json`，新记录随种子写入，已有记录按 ID 仅补缺失或为 `null` 的链接。
+主动清除的空字符串不会再补回。修改白名单后，不在名单内的链接不再通过公共目录下发。
+
+管理端和 v1 公开图鉴同时提供 `portraitCrop`、`avatarCrop`。裁切框以原图左上为起点，
+`x`、`y`、`w`、`h` 按原图宽高归一化，宽高为正，越界处透明。立绘的 `left`、`right`、
+`clipTop`、`clipBottom` 为四边留白比例，`feather` 为两侧各自的渐变宽度比例，默认 0.18。
+头像的 `mask` 选择 `228x366` 或 `192x192`，`custom` 仅在有对应尺寸专属遮罩时生效。
+更新时省略裁切对象或传 `null` 保留原参数，清除链接不删除参数或上传文件。旧库只为链接为空值的
+已有密探配对补齐链接与缺失的裁切参数，包括初始目录之外的密探。空字符串保持清除状态。
 
 **密探立绘**：已生效的透明 PNG 存放在 `share.portrait.dir`（默认 `./data/portraits`，生产可用
 `SHARE_PORTRAIT_DIR` 覆盖并挂持久卷），文件名固定为 `{operatorId}.png`。服务账号须可读写该
@@ -487,12 +501,11 @@ URL 为 `/xinzhi/{operatorId}.png?v={sha256前16位}`，ETag 仍由响应字节�
 管理及 v1 公开目录返回 `portrait`、`portraitSha256`，URL 为
 `/portraits/{operatorId}.png?v={sha256前16位}`；不向 MaaYuan 的 `/open-api/operator/catalog`
 增加立绘字段。建议先发布后端，再发布前端。
-前端管理编辑器展示当前生效立绘与后端/静态/无的来源。选图后先生成预览，确认上传才生效。
+前端管理编辑器分别预览链接裁切效果与本地立绘。选图后先生成预览，确认上传才生效。
 无人脸、识别置信度不足或有多张人脸时，管理员可以重新选图或显式上传原图。
-删除需确认并提示回退。已接入目录的展示通过 `resolveOperatorPortrait` 优先使用后端
-立绘，无后端路径时回退 `operatorPortraits.json` 与 `public/assets/operator-portraits/`；未持有
-目录数据的图片导出/记录组件保持静态读取，不增加目录请求。资源加载失败沿用组件已有的错误
-处理，不以加载失败判定后端立绘不存在。
+删除上传文件需确认。名册等页面优先显示裁切后的链接图，失败后使用上传文件，再回退到
+`operatorPortraits.json` 与 `public/assets/operator-portraits/`。分享图、战斗图和画布合成
+继续通过本地地址读取立绘与头像。
 
 本地预览复用[批量立绘的 Python 环境与模型](../frontend/scripts/portraits/README.md#安装与运行)。
 蓝绿发布从 JAR 取出脚本、配置和参考图，为候选发行目录安装 Python 依赖并下载校验模型。

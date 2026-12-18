@@ -1,7 +1,7 @@
 <template>
   <section ref="panel" class="scan-review-form" aria-labelledby="scan-review-title" tabindex="-1" @keydown.esc.stop.prevent="!busy && $emit('close')">
     <header>
-      <OperatorAvatar :avatar="catalog.avatar" :name="catalog.name || '未知密探'" :rarity="Number(catalog.rarity) || 3" />
+      <OperatorAvatar :operator-id="catalog.id" :avatar="catalog.avatar" :name="catalog.name || '未知密探'" :rarity="Number(catalog.rarity) || 3" />
       <div><h2 id="scan-review-title">复核 {{ catalog.name || '未知密探' }}</h2><p>{{ accountName }} · {{ review.status === 'rejected' ? '本条采集被拒绝，尚未写入' : '部分内容可能已保存，以下内容仍需核对' }}</p></div>
       <button type="button" class="close" :disabled="busy" aria-label="关闭扫描复核" @click="$emit('close')"><X :size="20" aria-hidden="true" /></button>
     </header>

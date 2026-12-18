@@ -5,6 +5,7 @@ import com.lhs.share.hub.controller.inventory.response.AdminItemCatalogEntry
 import com.lhs.share.hub.controller.inventory.response.AdminItemCatalogResponse
 import com.lhs.share.hub.repository.EntityCatalogRepository
 import com.lhs.share.hub.repository.entity.EntityCatalogEntity
+import com.lhs.share.hub.service.CatalogImageLinks
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.data.mongodb.core.FindAndModifyOptions
@@ -22,6 +23,7 @@ import java.util.UUID
 class ItemCatalogAdminService(
     private val catalog: EntityCatalogService,
     private val repository: EntityCatalogRepository,
+    private val imageLinks: CatalogImageLinks,
     @param:Qualifier("hubMongoTemplate") private val mongo: MongoTemplate,
 ) {
     fun list(): AdminItemCatalogResponse {
@@ -44,6 +46,7 @@ class ItemCatalogAdminService(
                     catalogVersion = now.toString(),
                     iconRevision = icon?.let { UUID.randomUUID().toString() },
                     iconBytes = icon,
+                    iconLink = request.iconLink?.trim(),
                     updatedBy = actor,
                     updatedAt = now,
                 ),
@@ -71,6 +74,7 @@ class ItemCatalogAdminService(
             .set("updatedBy", actor)
             .set("updatedAt", now)
         if (name != existing.name) update.addToSet("aliases", existing.name)
+        request.iconLink?.let { update.set("iconLink", it.trim()) }
         if (icon != null) {
             update.set("iconRevision", UUID.randomUUID().toString()).set("iconBytes", icon)
         }
@@ -90,6 +94,8 @@ class ItemCatalogAdminService(
         if (request.id.length > 64 || !EntityCatalogService.ITEM_ID.matches(request.id)) {
             invalid("道具 ID 只能包含小写字母、数字和下划线，最多 64 字符")
         }
+        val link = request.iconLink?.trim()
+        if (!link.isNullOrEmpty() && !imageLinks.allowed(link)) invalid("请填写允许域名下的 HTTPS 图片链接")
         val name = request.name.trim()
         if (name.isEmpty() || name.length > 80 || name.any(Char::isISOControl)) invalid("道具名称须为 1–80 个字符")
         if (request.category !in catalog.itemCategories()) invalid("请从现有道具分类中选择")
@@ -106,6 +112,7 @@ class ItemCatalogAdminService(
             item.iconUrl,
             row.updatedBy,
             row.updatedAt,
+            item.iconLink,
         )
     }
 

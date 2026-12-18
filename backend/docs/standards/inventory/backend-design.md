@@ -141,11 +141,11 @@ db.inventory_records.createIndex({
 GET /v1/inventory/catalog
 ```
 
-返回目录版本以及 `{ entity_type, id, name }`。道具附分类，改名后附 `aliases`，有上传图标时附 `icon_url`。这些都是展示元数据。
+返回目录版本以及 `{ entity_type, id, name }`。道具附分类，改名后附 `aliases`，有上传图标时附 `icon_url`，有可用图片链接时附 `icon_link`。这些都是展示元数据。
 
-道具保存在 `entity_catalog`。首次使用时从 `inventory/items.json` 只插入缺失 ID；旧行未存分类时在读取时使用默认分类，不回写。管理员可维护名称、现有分类及图标；每次成功保存记录 `updated_by` 与 `updated_at`。图标与元数据写入同一条文档，保存失败时旧图标仍可用。
+道具保存在 `entity_catalog`。首次使用时从 `inventory/items.json` 插入缺失 ID，并按 `catalog-image-links.json` 补齐未维护的图标链接。旧行未存分类时在读取时使用默认分类，不回写。管理员可维护名称、现有分类及图标；每次成功保存记录 `updated_by` 与 `updated_at`。图标与元数据写入同一条文档，保存失败时旧图标仍可用。
 
-管理端点：`GET /v1/admin/item-catalog` 返回分类及条目；`POST /v1/admin/item-catalog` 新增；`PUT /v1/admin/item-catalog/{id}` 修改。均需 JWT 和 `operator_catalog:write`。写请求为 multipart：`item`（JSON，含 `id`、`name`、`category`，更新还需回传上次读取的 `updated_at`，未修改过为 null）及可选 `file`（100 × 100 px 透明 PNG，≤200 KB）。名称与分类可独立保存；省略文件保留图标。重复 ID 或更新版本过期返回 409。
+管理端点：`GET /v1/admin/item-catalog` 返回分类及条目；`POST /v1/admin/item-catalog` 新增；`PUT /v1/admin/item-catalog/{id}` 修改。均需 JWT 和 `operator_catalog:write`。写请求为 multipart：`item`（JSON，含 `id`、`name`、`category`，更新还需回传上次读取的 `updated_at`，未修改过为 null）及可选 `file`（100 × 100 px 透明 PNG，≤200 KB）。`item` 中的 `icon_link` 为可选 HTTPS 链接，省略或传 `null` 保留，空字符串清除。省略文件保留已上传图标。重复 ID 或更新版本过期返回 409。
 
 公开图标地址为 `GET /v1/inventory/catalog/icons/{id}/{revision}.png`。每次替换改变图标地址，成功写入后清除本实例的目录缓存。
 

@@ -26,8 +26,8 @@
           }"
         >
           <div class="row-identity">
-            <span v-if="op.avatarSrc && !brokenAvatars[op.id]" class="row-avatar">
-              <img :src="op.avatarSrc" :alt="op.name" loading="lazy" @error="brokenAvatars[op.id] = true" />
+            <span v-if="(op.avatarSrc || getOperator(op.id)?.avatarLink) && !brokenAvatars[op.id]" class="row-avatar">
+              <OperatorImage :operator-id="op.id" :src="op.avatarSrc" :alt="op.name" loading="lazy" @error="brokenAvatars[op.id] = true" />
             </span>
             <span v-else class="row-monogram">{{ monogram(op) }}</span>
             <div class="row-name-block">
@@ -153,6 +153,8 @@
 </template>
 
 <script setup>
+import OperatorImage from '@/components/operator/OperatorImage.vue'
+import { getOperator } from '@/store/operatorCatalog.js'
 import { reactive, ref } from 'vue'
 import { Link2, RotateCcw } from '@lucide/vue'
 import {

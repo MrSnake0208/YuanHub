@@ -26,4 +26,5 @@ data class EntityCatalogItemDto(
     val category: String? = null,
     val aliases: List<String>? = null,
     val iconUrl: String? = null,
+    val iconLink: String? = null,
 )

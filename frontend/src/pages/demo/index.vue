@@ -57,7 +57,7 @@
 
               <article class="demo-mini-plan">
                 <div class="demo-panel-head"><div><span class="demo-kicker">RESOURCE MAP</span><h3>资源总账</h3></div><button type="button" class="demo-text-button" @click="setView('materials')">展开总账 <ArrowRight :size="14" aria-hidden="true" /></button></div>
-                <div class="demo-material-preview"><div v-for="material in previewMaterials" :key="material.id" class="demo-material-row"><span class="demo-material-icon"><img :src="itemIcon(material.id)" alt="" @error="hideBrokenImage"></span><span class="demo-material-name"><b>{{ material.name }}</b><small>{{ material.category }}</small></span><span class="demo-material-values"><b v-if="material.gap">缺 {{ material.gap }}</b><b v-else class="is-ready"><CircleCheck :size="14" aria-hidden="true" />已备齐</b><small>{{ material.etaDays ? formatEta(material.etaDays) : '暂无速度样本' }}</small></span></div></div>
+                <div class="demo-material-preview"><div v-for="material in previewMaterials" :key="material.id" class="demo-material-row"><span class="demo-material-icon"><img :src="itemIcon(material.id)" alt="" @load="showItemIcon" @error="hideFailedItemIcon"></span><span class="demo-material-name"><b>{{ material.name }}</b><small>{{ material.category }}</small></span><span class="demo-material-values"><b v-if="material.gap">缺 {{ material.gap }}</b><b v-else class="is-ready"><CircleCheck :size="14" aria-hidden="true" />已备齐</b><small>{{ material.etaDays ? formatEta(material.etaDays) : '暂无速度样本' }}</small></span></div></div>
               </article>
             </div>
           </div>
@@ -79,7 +79,7 @@
             <div class="demo-section-heading"><div><span class="demo-kicker">03 · MATERIALS</span><h2 id="materials-title">资源缺口总账</h2><p>共享材料只抵扣一次；心纸按密探分别计算，避免把同一份库存重复使用。</p></div><div class="demo-periods" role="group" aria-label="流水统计周期"><span class="active">近 30 日</span><span>近 7 日</span></div></div>
             <div class="demo-ledger-head"><span>资源</span><span>当前拥有</span><span>目标需求</span><span>实际缺口</span><span>收集速度</span><span>预计完成</span></div>
             <div class="demo-ledger">
-              <div v-for="material in materialPlans" :key="material.id" class="demo-ledger-row"><div class="demo-ledger-name"><span class="demo-material-icon"><img :src="itemIcon(material.id)" alt="" @error="hideBrokenImage"></span><span><b>{{ material.name }}</b><small>{{ material.category }}</small></span></div><strong>{{ material.owned }}</strong><strong>{{ material.required }}</strong><strong :class="{ 'is-ready': !material.gap }">{{ material.gap ? '−' + material.gap : '已备齐' }}</strong><span class="demo-rate"><b>{{ material.rate30d ? formatRate(material.rate30d) : '—' }}</b><small>{{ material.rate30d ? '份/日' : '无流水' }}</small></span><span class="demo-eta" :class="{ ready: !material.gap }">{{ material.gap ? formatEta(material.etaDays) : '已完成' }}</span></div>
+              <div v-for="material in materialPlans" :key="material.id" class="demo-ledger-row"><div class="demo-ledger-name"><span class="demo-material-icon"><img :src="itemIcon(material.id)" alt="" @load="showItemIcon" @error="hideFailedItemIcon"></span><span><b>{{ material.name }}</b><small>{{ material.category }}</small></span></div><strong>{{ material.owned }}</strong><strong>{{ material.required }}</strong><strong :class="{ 'is-ready': !material.gap }">{{ material.gap ? '−' + material.gap : '已备齐' }}</strong><span class="demo-rate"><b>{{ material.rate30d ? formatRate(material.rate30d) : '—' }}</b><small>{{ material.rate30d ? '份/日' : '无流水' }}</small></span><span class="demo-eta" :class="{ ready: !material.gap }">{{ material.gap ? formatEta(material.etaDays) : '已完成' }}</span></div>
               <div class="demo-ledger-row demo-heart-row"><div class="demo-ledger-name"><span class="demo-material-icon demo-heart-icon"><HeartIcon :size="17" aria-hidden="true" /></span><span><b>心纸</b><small>按密探分别核算</small></span></div><strong>{{ totalHeartOwned }}</strong><strong>{{ totalHeartRequired }}</strong><strong>−{{ totalHeartGap }}</strong><span class="demo-rate"><b>{{ formatRate(summary.acquiredHeartPaper / summary.periodDays) }}</b><small>张/日</small></span><span class="demo-eta">{{ formatEta(heartEta) }}</span></div>
             </div>
             <div class="demo-ledger-footer"><span><TrendingUp :size="16" aria-hidden="true" />总缺口 {{ summary.totalGap + totalHeartGap }} 份</span><span>五铢钱需求仅展示，不参与 ETA</span></div>
@@ -104,6 +104,7 @@ import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowRight, BookOpen, ChevronRight, CircleCheck, Clock3, Heart as HeartIcon, Info, PackageOpen, RotateCcw, Sparkles, Target, TrendingUp, UserRound, Zap } from '@lucide/vue'
 import IslandSidebar from '../../components/IslandSidebar.vue'
+import { itemIconUrl as itemIcon, hideFailedItemIcon, showItemIcon } from '../../store/itemCatalog.js'
 import { DEMO_SCENARIO, calculateDemoPriorityEstimate, calculateDemoSummary, calculateEtaDays, calculateMaterialPlans, calculateOperatorProgress, createDemoState, normalizeDemoView, updateDemoTarget } from '../../data/demoScenario.js'
 import { operatorShareStarLabel } from '../../utils/operatorShare.js'
 
@@ -180,9 +181,7 @@ function starLabel(value) { return operatorShareStarLabel(value, false) }
 function formatEta(days) { return days == null ? '暂无收集记录，无法估算' : days <= 30 ? `${days} 天` : `${Math.ceil(days / 30)} 个月` }
 function formatRate(rate) { return Number(rate).toFixed(1) }
 function materialName(id) { return materialPlans.value.find(item => item.id === id)?.name || (id === 'heart-paper' ? '心纸' : id) }
-function itemIcon(id) { return id === 'heart-paper' ? '' : `/inventory-icons/items/${id}.webp` }
 function profIcon(prof) { const files = { 阳: 'yang.webp', 阴: 'yin.webp', 火: 'fire.webp', 风: 'wind.webp', 水: 'water.webp', 地: 'earth.webp', 混沌: 'chaos.webp' }; return `/assets/prof-icons/${files[prof] || 'yang.webp'}` }
-function hideBrokenImage(event) { event.target.style.display = 'none' }
 </script>
 
 <style scoped>

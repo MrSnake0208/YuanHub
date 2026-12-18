@@ -495,6 +495,7 @@ Authorization: Bearer <open-api-token>
 
 - 公共图鉴不返回用户养成，也不返回目录 `star_stones` 模板。
 - `avatar` 是相对路径，前端需拼接 API base URL。
+- `xinzhiLink` 是可选的 HTTPS 心纸成品图。加载失败时使用 `xinzhi` 对应的透明 PNG 和品质底框，再失败则使用内置成品。
 - `special_oddity_name` 可在存量迁移期为 null；此时 `incomplete_fields` 含 `special_oddity_name`。
 - 奇闻稳定键始终为 `attack`、`hp`、`special`。上限：3 星 `300/1560/9`、4 星 `350/1820/11`、5 星 `500/2600/15`。
 
@@ -905,6 +906,7 @@ ZIP 的 `application/x-zip-compressed` 会归一化为 `application/zip`；TXT/L
 
 - `id` 必须匹配 `char_[A-Za-z0-9_]+`，PUT 时 path id 与 body id 必须一致。
 - `rarity` 只允许 3..5。
+- `xinzhiLink` 随目录保存，省略或为 null 时保留，空字符串清除链接。文件上传、删除独立生效。密探和道具编辑器通过 `GET /v1/admin/item-catalog/image-hosts` 读取可用域名，链接须使用 HTTPS。
 - `specialOddityName` 新建必填，trim 后长度 1..32；更新时缺失或 null 表示保留旧值。
 - `games` 必须来自 `代号鸢`、`如鸢`。
 - 头像只接受非空 WebP，最大 500KB；上传同 id 会覆盖。

@@ -24,22 +24,10 @@
     :aria-busy="identity.submitState === 'submitting' || identity.annotationBusy"
     role="listitem"
   >
-    <picture
-      v-if="hasPortrait"
-      class="ledger-portrait"
-      aria-hidden="true"
-    >
-      <img
-        :key="portrait"
-        v-batch-image.eager="portrait"
-        v-fade-in="true"
-        alt=""
-        width="480"
-        height="350"
-        decoding="async"
-        @error="emit('portrait-error', e.id)"
-      />
-    </picture>
+    <div v-if="hasPortrait" class="ledger-portrait" aria-hidden="true">
+      <OperatorImage portrait batch fade-in :operator-id="e.id" :src="portrait"
+        width="480" height="350" @error="emit('portrait-error', e.id)" />
+    </div>
     <header class="ledger-card-head" :class="{ 'has-notice': identity.notice }">
       <label
         v-if="batchSelectMode"
@@ -57,7 +45,7 @@
         />
       </label>
       <div class="ledger-name-tab">
-        <OperatorAvatar fade-in :avatar="identity.catalog?.avatar || ''" :name="e.name || e.id" :rarity="Number(e.rarity) || 3">
+        <OperatorAvatar fade-in :operator-id="e.id" :avatar="identity.catalog?.avatar || ''" :name="e.name || e.id" :rarity="Number(e.rarity) || 3">
           <button
             class="ledger-favorite"
             :class="{ on: identity.favorite }"
@@ -1165,8 +1153,8 @@ import OperatorOrganizationCard from "./OperatorOrganizationCard.vue";
 import OperatorUpgradeUndo from "./OperatorUpgradeUndo.vue";
 import ShareCardStats from "./ShareCardStats.vue";
 import { auth } from "../../store/auth.js";
-import { operatorImageFade as vFadeIn } from "../../utils/operatorImageFade.js";
-import { batchImageDirective as vBatchImage } from "../../utils/batchImage.js";
+import OperatorImage from "./OperatorImage.vue";
+import { getOperator } from "../../store/operatorCatalog.js";
 import { resolveOperatorPortrait } from "../../utils/operatorPortrait.js";
 import { OPERATOR_STATUS_OPTIONS, operatorAnnotationStatusLabel } from "../../utils/operatorAnnotations.js";
 import { operatorHuaji, operatorHuajiAction, operatorHuajiDisplayLabel, operatorHuajiMax, operatorAwakeningSupported, operatorAwakeningUpgradeSupported } from "../../utils/operatorHuaji.js";
@@ -1206,7 +1194,7 @@ onBeforeUnmount(() => emit("register-element", e.value.id, null));
 
 const identity = computed(() => readCardIdentity(e.value));
 const portrait = computed(() => resolveOperatorPortrait(e.value.id, identity.value.catalog));
-const hasPortrait = computed(() => Boolean(ledgerCardIsV3 && portrait.value && !identity.value.portraitFailed));
+const hasPortrait = computed(() => Boolean(ledgerCardIsV3 && (portrait.value || getOperator(e.value.id)?.portraitLink) && !identity.value.portraitFailed));
 const statusOpen = ref(false);
 const nameLength = computed(() => Array.from(e.value.name || e.value.id).length);
 const selected = computed(() => isCardSelected(e.value.id));

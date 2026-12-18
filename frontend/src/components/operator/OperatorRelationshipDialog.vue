@@ -16,8 +16,9 @@
         <header class="rel-sheet-head">
           <div class="rel-sheet-identity">
             <div class="rel-mini-avatar" :class="'rarity-r' + (operator.rarity || 3)">
-              <img v-if="operator.avatar" :src="avatarUrl(operator.avatar)" alt="" />
-              <span v-else class="rel-mini-ph">{{ operator.name.slice(0, 1) }}</span>
+              <OperatorImage :operator-id="operator.id" :src="avatarUrl(operator.avatar)">
+                <span class="rel-mini-ph">{{ operator.name.slice(0, 1) }}</span>
+              </OperatorImage>
             </div>
             <div class="rel-sheet-title-wrap">
               <div class="rel-sheet-title-row">
@@ -308,6 +309,7 @@
 <script setup>
 import { computed, nextTick, onScopeDispose, ref, useId, watch } from 'vue'
 import { BookOpen, ChevronDown, ChevronRight, CircleAlert, CircleCheck, Info, Link2, Minus, Plus, X } from '@lucide/vue'
+import OperatorImage from '@/components/operator/OperatorImage.vue'
 import { avatarUrl } from '../../api/request.js'
 import { useBackdropClose } from '../../composables/useBackdropClose.js'
 import { useModalFocus } from '../../composables/useModalFocus.js'

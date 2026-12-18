@@ -40,7 +40,7 @@
                 <li v-for="row in filteredRows" :key="row.id">
                   <button class="adm-catalog-row item-admin-row adm-return-target" type="button" :data-item-id="row.id" :aria-pressed="draft?.original?.id === row.id" :disabled="busy || loading" @click="edit(row)">
                     <span class="item-admin-icon">
-                      <img :key="row.icon_url" :src="itemIconUrl(row.id, row.icon_url)" alt="" width="36" height="36" loading="lazy" @error="hideFailedItemIcon" />
+                      <img :key="`${row.icon_link}-${row.icon_url}`" :src="itemIconUrl(row.id, row.icon_url ?? null, row.icon_link ?? null)" alt="" width="36" height="36" loading="lazy" @error="hideFailedItemIcon($event, row.icon_url ?? null)" />
                     </span>
                     <span class="item-admin-copy">
                       <strong class="adm-trunc" :title="row.name">{{ row.name }}</strong>
@@ -69,10 +69,13 @@
                 <SoftSelect v-model="draft.category" aria-label="分类" :options="categories" :disabled="busy" />
               </div>
               <div class="item-editor-field">
-                <span>图标</span>
+                <CatalogImageLinkField v-model="draft.iconLink" label="图片链接" :disabled="busy" />
+              </div>
+              <div class="item-editor-field">
+                <span>上传文件</span>
                 <div class="item-editor-upload">
                   <span class="item-admin-icon">
-                    <img v-if="previewUrl || draft.original" :key="previewUrl || draft.original?.icon_url" :src="previewUrl || itemIconUrl(draft.id, draft.original?.icon_url)" alt="" width="48" height="48" @error="hideFailedItemIcon" />
+                    <img v-if="previewUrl || draft.original" :key="previewUrl || draft.original?.icon_url" :src="previewUrl || itemIconUrl(draft.id, draft.original?.icon_url ?? null, null)" alt="" width="48" height="48" @error="hideFailedItemIcon" />
                   </span>
                   <div>
                     <input ref="fileInput" type="file" accept="image/png,image/webp" hidden @change="chooseIcon" />
@@ -111,6 +114,7 @@ import { LoaderCircle, Plus, RefreshCw, Search } from '@lucide/vue'
 import IslandSidebar from '@/components/IslandSidebar.vue'
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue'
 import SoftSelect from '@/components/ui/SoftSelect.vue'
+import CatalogImageLinkField from '@/components/CatalogImageLinkField.vue'
 import { useViewportTier } from '@/composables/useViewportTier.js'
 import { listAdminItems, saveAdminItem } from '@/api/itemCatalogAdmin.js'
 import { hideFailedItemIcon, itemIconUrl } from '@/store/itemCatalog.js'
@@ -144,8 +148,8 @@ const filteredRows = computed(() => {
 })
 const dirty = computed(() => {
   if (!draft.value) return false
-  const { id, name, category, original } = draft.value
-  return !!file.value || (original ? name !== original.name || category !== original.category : !!(id || name || category !== '未分类'))
+  const { id, name, category, iconLink, original } = draft.value
+  return !!file.value || iconLink !== (original?.icon_link || '') || (original ? name !== original.name || category !== original.category : !!(id || name || category !== '未分类'))
 })
 
 async function load() {
@@ -185,7 +189,7 @@ async function edit(row) {
   setIcon(null)
   notice.value = ''
   writeError.value = ''
-  draft.value = { id: row?.id || '', name: row?.name || '', category: row?.category || '未分类', original: row }
+  draft.value = { id: row?.id || '', name: row?.name || '', category: row?.category || '未分类', iconLink: row?.icon_link || '', original: row }
   await nextTick()
   editorTitle.value?.focus({ preventScroll: true })
   if (isPhone.value) window.scrollTo({ top: 0, behavior: 'instant' })
@@ -252,7 +256,7 @@ async function save() {
   if (busy.value || !dirty.value) return
   busy.value = true
   writeError.value = ''
-  const { id, name, category, original } = draft.value
+  const { id, name, category, iconLink, original } = draft.value
   let saved
   let forbidden = false
   try {
@@ -261,7 +265,9 @@ async function save() {
       writeError.value = '无法读取 WebP，请选择 100 × 100 px 的透明图标。'
       return
     }
-    saved = await saveAdminItem({ id, name, category, updated_at: original?.updated_at ?? null }, icon, !original)
+    const item = { id, name, category, updated_at: original?.updated_at ?? null }
+    if (iconLink !== (original?.icon_link || '')) item.icon_link = iconLink.trim()
+    saved = await saveAdminItem(item, icon, !original)
     if (original) rows.value = rows.value.map(row => row.id === saved.id ? saved : row)
     else rows.value = [...rows.value, saved].sort((a, b) => a.id.localeCompare(b.id))
     returnedId.value = saved.id

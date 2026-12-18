@@ -46,8 +46,9 @@
                 <ul v-else-if="filteredRows.length" class="adm-catalog-list">
                   <li v-for="r in filteredRows" :key="r.id">
                     <button class="adm-catalog-row operator-catalog-row adm-return-target" type="button" :aria-pressed="editing && !isNew && selectedId === r.id" :disabled="loading || busy || checkingLeave" @click="openEdit(r)">
-                      <img v-if="r.avatar && !failedAvatars.has(catalogAvatarSrc(r.avatar))" class="operator-list-avatar" :src="catalogAvatarSrc(r.avatar)" alt="" loading="lazy" width="40" height="40" @error="failedAvatars.add($event.target.getAttribute('src'))" />
-                      <span v-else class="operator-list-avatar operator-list-placeholder" :class="'s' + Math.min(5, r.rarity || 5)" aria-hidden="true">{{ monogram(r) }}</span>
+                      <OperatorImage :operator-id="r.id" class="operator-list-avatar" :src="r.avatar ? catalogAvatarSrc(r.avatar) : ''">
+                        <span class="operator-list-avatar operator-list-placeholder" :class="'s' + Math.min(5, r.rarity || 5)" aria-hidden="true">{{ monogram(r) }}</span>
+                      </OperatorImage>
                       <span class="operator-row-content">
                         <span class="adm-catalog-title">
                           <strong class="adm-trunc" :title="r.name">{{ r.name || r.id }}</strong>
@@ -86,6 +87,7 @@ import GrowthInference from '@/components/operator/growth/GrowthInference.vue'
 import { auth } from '@/store/auth.js'
 import OperatorCatalogEditor from '../../components/operator/OperatorCatalogEditor.vue'
 import { listAdminOperatorCatalog } from '../../api/operator.js'
+import OperatorImage from '@/components/operator/OperatorImage.vue'
 import { avatarUrl } from '../../api/request.js'
 import { adminCatalogEntries, compareOperatorIdDesc } from '../../utils/operatorAdmin.js'
 import { normalizeOperatorOdditySchema } from '../../utils/operatorCombatStats.js'
@@ -101,7 +103,6 @@ const editor = ref(null)
 const editorReady = ref(false)
 const listPanel = ref(null)
 const newButton = ref(null)
-const failedAvatars = ref(new Set())
 const avatarVersions = ref(new Map())
 const { isPhone } = useViewportTier()
 const dirty = computed(() => editor.value?.dirty || false)
@@ -136,7 +137,12 @@ function normalizeRow(r) {
     odditySchema: odditySchema,
     incompleteFields: Array.isArray(r.incomplete_fields) ? r.incomplete_fields : (Array.isArray(r.incompleteFields) ? r.incompleteFields : []),
     avatar: r.avatar || '',
+    avatarLink: r.avatarLink || r.avatar_link || '',
+    avatarCrop: r.avatarCrop || r.avatar_crop,
+    portraitLink: r.portraitLink || r.portrait_link || '',
+    portraitCrop: r.portraitCrop || r.portrait_crop,
     xinzhi: r.xinzhi || '',
+    xinzhiLink: r.xinzhiLink || r.xinzhi_link || '',
     xinzhiSha256: r.xinzhiSha256 || r.xinzhi_sha256 || '',
     portrait: r.portrait || '',
     portraitSha256: r.portraitSha256 || r.portrait_sha256 || '',
@@ -173,7 +179,6 @@ function catalogAvatarSrc(path) {
 }
 
 function refreshAvatar(path) {
-  failedAvatars.value.delete(catalogAvatarSrc(path))
   avatarVersions.value.set(path, Date.now())
 }
 

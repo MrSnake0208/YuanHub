@@ -7,4 +7,5 @@ data class ItemCatalogWriteRequest(
     val name: String,
     val category: String,
     val updatedAt: Instant? = null,
+    val iconLink: String? = null,
 )

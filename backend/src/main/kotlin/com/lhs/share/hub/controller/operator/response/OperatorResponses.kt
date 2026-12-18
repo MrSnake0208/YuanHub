@@ -2,6 +2,7 @@ package com.lhs.share.hub.controller.operator.response
 
 import com.fasterxml.jackson.annotation.JsonProperty
 import com.lhs.share.hub.controller.inventory.request.ProducerDto
+import com.lhs.share.hub.repository.entity.AvatarCrop
 import com.lhs.share.hub.repository.entity.OperatorCatalogEntity
 import com.lhs.share.hub.repository.entity.OperatorCombatStats
 import com.lhs.share.hub.repository.entity.OperatorCurrent
@@ -11,6 +12,7 @@ import com.lhs.share.hub.repository.entity.OperatorDiscLoadout
 import com.lhs.share.hub.repository.entity.OperatorRecordEntry
 import com.lhs.share.hub.repository.entity.OperatorStarStone
 import com.lhs.share.hub.repository.entity.OperatorStarStoneCatalog
+import com.lhs.share.hub.repository.entity.PortraitCrop
 import com.lhs.share.hub.repository.entity.normalized
 import com.lhs.share.hub.service.operator.OperatorHuajiRules
 import io.swagger.v3.oas.annotations.media.Schema
@@ -144,6 +146,11 @@ data class OperatorCatalogEntryResponse(
     @get:JsonProperty("xinzhiSha256") val xinzhiSha256: String? = null,
     val portrait: String? = null,
     @get:JsonProperty("portraitSha256") val portraitSha256: String? = null,
+    @get:JsonProperty("xinzhiLink") val xinzhiLink: String? = null,
+    @get:JsonProperty("portraitLink") val portraitLink: String? = null,
+    @get:JsonProperty("portraitCrop") val portraitCrop: PortraitCrop? = null,
+    @get:JsonProperty("avatarLink") val avatarLink: String? = null,
+    @get:JsonProperty("avatarCrop") val avatarCrop: AvatarCrop? = null,
 ) {
     companion object {
         fun of(e: OperatorCatalogEntity) = OperatorCatalogEntryResponse(
@@ -169,6 +176,11 @@ data class OperatorCatalogEntryResponse(
             ),
             xinzhi = e.xinzhi,
             xinzhiSha256 = e.xinzhiSha256,
+            xinzhiLink = e.xinzhiLink?.ifBlank { null },
+            portraitLink = e.portraitLink?.ifBlank { null },
+            portraitCrop = e.portraitCrop,
+            avatarLink = e.avatarLink?.ifBlank { null },
+            avatarCrop = e.avatarCrop,
             portrait = e.portrait?.let { path -> e.portraitSha256?.let { "$path?v=${it.take(16)}" } ?: path },
             portraitSha256 = e.portraitSha256,
         )
@@ -212,6 +224,11 @@ data class AdminOperatorCatalogResponse(
     @get:JsonProperty("xinzhiSha256") val xinzhiSha256: String? = null,
     val portrait: String? = null,
     @get:JsonProperty("portraitSha256") val portraitSha256: String? = null,
+    @get:JsonProperty("xinzhiLink") val xinzhiLink: String? = null,
+    @get:JsonProperty("portraitLink") val portraitLink: String? = null,
+    @get:JsonProperty("portraitCrop") val portraitCrop: PortraitCrop? = null,
+    @get:JsonProperty("avatarLink") val avatarLink: String? = null,
+    @get:JsonProperty("avatarCrop") val avatarCrop: AvatarCrop? = null,
 ) {
     companion object {
         fun of(e: OperatorCatalogEntity) = AdminOperatorCatalogResponse(
@@ -234,6 +251,11 @@ data class AdminOperatorCatalogResponse(
             createdAt = e.createdAt,
             xinzhi = e.xinzhi,
             xinzhiSha256 = e.xinzhiSha256,
+            xinzhiLink = e.xinzhiLink?.ifBlank { null },
+            portraitLink = e.portraitLink?.ifBlank { null },
+            portraitCrop = e.portraitCrop,
+            avatarLink = e.avatarLink?.ifBlank { null },
+            avatarCrop = e.avatarCrop,
             portrait = e.portrait?.let { path -> e.portraitSha256?.let { "$path?v=${it.take(16)}" } ?: path },
             portraitSha256 = e.portraitSha256,
         )

@@ -5,6 +5,10 @@ import { auth } from '../store/auth.js'
 
 const PATH = '/v1/admin/item-catalog'
 
+export function getCatalogImageHosts() {
+  return request(PATH + '/image-hosts', { auth: true })
+}
+
 export function listAdminItems() {
   return request(PATH, { auth: true, cache: 'no-store' })
 }

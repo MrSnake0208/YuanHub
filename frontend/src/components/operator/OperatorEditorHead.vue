@@ -1,6 +1,6 @@
 <template>
   <header class="agent-editor-hero">
-    <div class="hero-portrait"><img v-if="portrait" :src="portrait" alt="" /></div>
+    <div class="hero-portrait"><OperatorImage portrait :operator-id="editingId" :src="portrait" :position-y="12" /></div>
     <div class="hero-id">
       <p class="hero-account">{{ currentAccountName }}</p>
       <div class="hero-name">
@@ -80,6 +80,7 @@ import { computed, nextTick, ref, shallowRef } from "vue";
 import { Calculator, Check, ChevronDown, CircleAlert, Pencil, RotateCcw, SlidersHorizontal, Star } from "@lucide/vue";
 import { automaticPanelSourceLabel } from "../../utils/operatorCombatStats.js";
 import { operatorPanelHint } from "../../utils/operatorPanelRequest.js";
+import OperatorImage from '@/components/operator/OperatorImage.vue'
 import { resolveOperatorPortrait } from "../../utils/operatorPortrait.js";
 
 const props = defineProps({ editorContext: { type: Object, required: true } });

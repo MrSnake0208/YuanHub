@@ -3,6 +3,7 @@ package com.lhs.share.hub.repository
 import com.lhs.share.hub.repository.entity.EntityCatalogEntity
 import org.springframework.data.mongodb.repository.MongoRepository
 import org.springframework.data.mongodb.repository.Query
+import org.springframework.data.mongodb.repository.Update
 
 /**
  * 对象目录仓储(HubBackend.entity_catalog)
@@ -14,6 +15,10 @@ import org.springframework.data.mongodb.repository.Query
  * (entityType, entityId) 由唯一复合索引保证；目录读取不加载图标二进制。
  */
 interface EntityCatalogRepository : MongoRepository<EntityCatalogEntity, String> {
+    @Query("{ 'entityType': 'item', 'entityId': ?0, 'iconLink': null }")
+    @Update("{ '\$set': { 'iconLink': ?1 } }")
+    fun fillIconLink(entityId: String, link: String)
+
     /**
      * 按对象类型 + 稳定 id 查询;不存在时返回 null(导入校验用)
      */

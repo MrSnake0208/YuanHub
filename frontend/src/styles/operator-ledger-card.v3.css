@@ -47,7 +47,7 @@
     user-select: none;
   }
 
-  :is(.agent-ledger-card--editable, .agent-ledger-card--share).agent-ledger-card--v3 .ledger-portrait img {
+  :is(.agent-ledger-card--editable, .agent-ledger-card--share).agent-ledger-card--v3 .ledger-portrait > :is(img, .operator-image) {
     opacity: .94;
     filter: saturate(.88);
   }
@@ -243,7 +243,7 @@
     background: var(--cream);
   }
 
-  .agent-ledger-card--v3 .ledger-portrait img {
+  .agent-ledger-card--v3 .ledger-portrait > :is(img, .operator-image) {
     /* Scale with card height so wider screens do not push faces below the controls. */
     opacity: .9;
     filter: saturate(.88);

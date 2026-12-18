@@ -48,4 +48,5 @@ data class EntityCatalogEntity(
     val iconBytes: ByteArray? = null,
     val updatedBy: String? = null,
     val updatedAt: Instant? = null,
+    val iconLink: String? = null,
 ) : Serializable

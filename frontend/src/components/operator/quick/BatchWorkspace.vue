@@ -191,7 +191,7 @@
             />
             <!-- 横版小卡：头像带品质色边，右侧名字 + 一行状态；只在勾选时出现勾标 -->
             <span class="op-tile-avatar" :class="`ring-${rarityBadgeClass(op)}`" :title="rarityText(op)">
-              <img v-if="op.avatarSrc && !brokenAvatars[op.id]" :src="op.avatarSrc" alt="" loading="lazy" @error="brokenAvatars[op.id] = true" />
+              <OperatorImage :operator-id="op.id" v-if="(op.avatarSrc || getOperator(op.id)?.avatarLink) && !brokenAvatars[op.id]" :src="op.avatarSrc" alt="" loading="lazy" @error="brokenAvatars[op.id] = true" />
               <span v-else class="op-tile-monogram">{{ monogram(op) }}</span>
             </span>
             <span class="op-tile-text">
@@ -210,6 +210,8 @@
 </template>
 
 <script setup>
+import OperatorImage from '@/components/operator/OperatorImage.vue'
+import { getOperator } from '@/store/operatorCatalog.js'
 import { computed, reactive, ref, watch } from 'vue'
 import { Check, Plus, TriangleAlert } from '@lucide/vue'
 import {

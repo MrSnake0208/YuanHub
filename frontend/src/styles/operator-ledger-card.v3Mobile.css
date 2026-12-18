@@ -22,7 +22,7 @@
     overflow: hidden;
   }
 
-  .agent-ledger-card--v3 .ledger-portrait img {
+  .agent-ledger-card--v3 .ledger-portrait > :is(img, .operator-image) {
     position: absolute;
     top: 0;
     right: 25px;
@@ -33,7 +33,7 @@
     object-position: center top;
   }
 
-  .agent-ledger-card--editable.agent-ledger-card--v3 .ledger-portrait img {
+  .agent-ledger-card--editable.agent-ledger-card--v3 .ledger-portrait > :is(img, .operator-image) {
     transform: translateX(60px);
   }
 
@@ -534,7 +534,7 @@
     padding-inline: 3px;
   }
 
-  .agent-ledger-card--v3 .ledger-portrait img {
+  .agent-ledger-card--v3 .ledger-portrait > :is(img, .operator-image) {
     right: calc(10px - 12%);
   }
 }

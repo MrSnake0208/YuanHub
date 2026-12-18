@@ -2,6 +2,8 @@ package com.lhs.share.hub.controller.operator.request
 
 import com.fasterxml.jackson.annotation.JsonAlias
 import com.fasterxml.jackson.annotation.JsonProperty
+import com.lhs.share.hub.repository.entity.AvatarCrop
+import com.lhs.share.hub.repository.entity.PortraitCrop
 import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Max
@@ -43,6 +45,12 @@ data class OperatorCatalogWriteRequest(
     val starStones: List<OperatorCatalogStarStoneRequest> = emptyList(),
     @JsonProperty("spOf")
     val spOf: String? = null,
+    @JsonProperty("xinzhiLink")
+    val xinzhiLink: String? = null,
+    @JsonProperty("portraitLink") val portraitLink: String? = null,
+    @JsonProperty("portraitCrop") val portraitCrop: PortraitCrop? = null,
+    @JsonProperty("avatarLink") val avatarLink: String? = null,
+    @JsonProperty("avatarCrop") val avatarCrop: AvatarCrop? = null,
 )
 
 data class OperatorCatalogDiscRequest(
