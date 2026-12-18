@@ -143,7 +143,8 @@ pub(crate) async fn filter(State(chain): State<Security>, mut req: Request, next
         (_, None) => {}
     }
     let route = req.extensions().get::<MatchedPath>().map(MatchedPath::as_str);
-    if public && let Some(route) = route && !acceptable(&req, route) {
+    if let Some(route) = route && (public || subtree(route, "/v1/admin/operator-growth"))
+        && !acceptable(&req, route) {
         if route == "/error" { return StatusCode::INTERNAL_SERVER_ERROR.into_response(); }
         let mut response = StatusCode::NOT_ACCEPTABLE.into_response();
         // Controllers without a produces condition set these before conversion fails.
@@ -172,6 +173,7 @@ fn acceptable(req: &Request, route: &str) -> bool {
         path if path.starts_with("/documents/") => "text/html",
         "/v1/operator/share/view" | "/v1/star/share/view" | "/user/registration/result"
             if req.method() == Method::POST => "application/json",
+        path if subtree(path, "/v1/admin/operator-growth") => "application/json",
         _ if req.method() == Method::POST => return true,
         "/" | "/error" | "/version" | "/ready" | "/demo" | "/demo/{id}" | "/user/info" | "/user/open-api/permissions"
         | "/v3/api-docs" | "/v1/beta/status" | "/v1/public/config" | "/v1/public/documents"
@@ -259,6 +261,8 @@ fn business_allowed(route: &str) -> bool {
         | "/v1/operator/resets/{id}/undo"
         | "/v1/operator/annotations" | "/v1/operator/annotations/{operatorId}" | "/v1/operator/organization"
         | "/v1/operator/relationships" | "/v1/operator/relationships/catalog" | "/v1/operator/{operatorId}/milestones"
+        | "/v1/admin/operator-growth/context" | "/v1/admin/operator-growth/resolve"
+        | "/v1/admin/operator-growth/preview" | "/v1/admin/operator-growth/export"
         | "/v1/admin/operator-catalog" | "/v1/admin/operator-catalog/{operatorId}" | "/v1/admin/operator-catalog/portrait/preview"
         | "/v1/admin/operator-catalog/{operatorId}/avatar" | "/v1/admin/operator-catalog/{operatorId}/xinzhi"
         | "/v1/admin/operator-catalog/{operatorId}/portrait") { return true; }
@@ -367,6 +371,10 @@ fn limit(method: &Method, route: &str) -> Option<(bool, i64, u64)> {
         ("POST", "/open-api/recruitment/sync/ack") => Some((false,60,60)),
         ("POST", "/open-api/recruitment/commands" | "/open-api/recruitment/import/preview" | "/open-api/recruitment/import/commit" | "/open-api/star/inventory/ops") => Some((false,100,60)),
         ("GET" | "HEAD", "/v1/operator/share/view/{shareCode}" | "/v1/star/share/view/{code}") | ("POST", "/v1/operator/share/view" | "/v1/star/share/view") => Some((true,30,60)),
+        ("POST","/v1/admin/operator-growth/context")=>Some((false,20,60)),
+        ("POST","/v1/admin/operator-growth/resolve")=>Some((false,40,60)),
+        ("POST","/v1/admin/operator-growth/preview")=>Some((false,60,60)),
+        ("POST","/v1/admin/operator-growth/export")=>Some((false,3,60)),
         ("GET"|"HEAD","/v1/operator/panel/battle/catalog")=>Some((false,60,60)),
         ("POST","/v1/operator/panel/battle/preview")=>Some((false,120,60)),
         ("POST","/v1/operator/panel/preview" | "/open-api/operator/panel/preview")=>Some((false,60,60)),

@@ -15,6 +15,7 @@ use yuanhub_application::{
 type App = (Arc<dyn Store>, Arc<Authorization>);
 pub(super) mod training;
 mod panels;
+mod inference;
 pub fn routes<S: Clone + Send + Sync + 'static>(app: App) -> Router<S> {
     use operator::Image::*;
     macro_rules! route {
@@ -26,7 +27,7 @@ pub fn routes<S: Clone + Send + Sync + 'static>(app: App) -> Router<S> {
             )
         };
     }
-    Router::new().merge(panels::routes())
+    Router::new().merge(panels::routes()).merge(inference::routes())
         .route("/v1/operator/catalog", route!(get, Public))
         .route(
             "/v1/admin/operator-catalog",

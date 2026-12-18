@@ -82,6 +82,8 @@
 
 公开读取使用 `python3 -B parity/run.py public`。默认从 backend/build/libs 选唯一 bootJar，也可用 `--kotlin-jar <路径>` 指定干净副本的 bootJar。库存和密探目录严格比较正文、重算弱 ETag，并交换标签检查单值及重复条件头的 304。目录图片字段待同步期间可加 `--skip-pending-catalog` 排除这两条路径及其变体。公开读取按 D71–D75 和 D85 标注已登记差异，Beta 仅归一请求时间窗内的 `server_now`。
 
+本机反代比对使用 `python3 -B parity/run.py proxy --proxy-part streams --kotlin-jar <bootJar>`，另两组将 `streams` 换为 `http` 和 `growth`。需要 Docker Desktop 和已拉取的官方 `nginx:alpine`。仅发布回环随机端口，应用和管理分口，按本次名称及容器 ID 回收。三组分别核对真实心跳与 300 秒轮换、媒体与请求大小、合成成长模型与审计。配置见 [proxy.conf](parity/proxy.conf)，生产侧待核对项见[切换清单](deploy/cutover-checklist.md)。
+
 登录与权限比对使用 `python3 -B parity/run.py auth`，另需 htpasswd。运行时生成两个用户与签名材料，核对登录限流、会话、角色、选择和跨账号拒绝。只用本轮随机 Mongo 库和从 Redis DB 1–12 选出的两个空库。登录尝试超限时按 PTTL 向下取整到秒，至少返回 1 秒。
 
 内容写入使用 `python3 -B parity/run.py content`，沿用相同的隔离与登录工具。用四个合成用户、隔离内测活动和本地图片验证 demo、帖子、导航与首页偏好、通知、公告和帮助。每次写后比对规范 EJSON 和索引，再交换限定集合的文档，按同一写入结果逐方向比对 HTTP 回读。拒绝与回滚也检查存储。
@@ -193,6 +195,12 @@ SSE 用 `python3 -B parity/run.py sse`。在两端隔离进程开启原生调度
 - 站内 /v1/inventory/mailbox-reserve 要求本人登录、Beta 权限与 account_id。GET 当前储备、GET /history、GET /daily-status 均只读，POST /sync 显式补算后重读。业务日按上海时间 05:00 切换，无独立定时器。
 - PUT 按 expected_version 覆盖储备。自动累计配置省略保留、null 关闭，手动包含当日邮件时用 manual_today_included 指明 coins 或 tickets。保存和补算不增加库存。
 - POST /claim 接受 expected_version、operation_id 和可选 selection。并发冲突后按归属和选择摘要核对流水与领取历史，命中返回当前储备。超时按原文重试，已删除的领取流水须显式恢复。批量领取和标准月卡导入均在各自的 Hub 事务中同步处理邮件、历史和库存。详见[第十五轮迁移账本](MIGRATION.md#第十五轮--mailbox)。
+
+## 管理端成长反推
+
+四个 POST 均在 `/v1/admin/operator-growth/`，仅激活的超级管理员可用。按用户及接口每分钟限 `context` 20、`resolve` 40、`preview` 60、`export` 3 次。前三者审计只记操作名。导出还需用户 ID 在 `share.growth.export-users`（`SHARE_GROWTH_EXPORT_USERS`，逗号分隔，默认空）中，服务端重新匹配并核对图鉴后才返回单个 camelCase 规则，成功时审计记录图鉴 ID。禁止缓存，禁止把模型、请求样本和导出内容写入日志或交付物。
+
+沿用 `share.mongo.hub-uri` 指定的私有 Hub。维护者独立安装版本，服务端每次读取 `operator_growth_model_states` 中的 `active`，按 version 读取 `operator_growth_models`，核对 payload 原文 SHA-256 后在进程内缓存一个版本。没有文件回退、安装或切换接口。模型缺失或摘要无效返回 503，旧会话返回 409，须重新获取 context。请求使用 snake_case，最多 110 条不同等级及突破阶段组合，业务输入无效返回 422。
 
 ## 密探目录和基础档案
 

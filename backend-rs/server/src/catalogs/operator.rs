@@ -44,6 +44,8 @@ fn discard<T>(_: T) -> Error {
     storage()
 }
 pub(super) struct State {
+    exporters: HashSet<String>,
+    model: Mutex<Option<(String, Arc<inference::Model>)>>,
     previews: growth::Previews,
     files: files::Files,
     seeded: OnceCell<()>,
@@ -63,6 +65,9 @@ impl State {
         .map_err(|_| "invalid relationship rules")?;
         profile::validate_rules(&rules).map_err(|_| "invalid relationship rules")?;
         Ok(Self {
+            exporters: config.get("share.growth.export-users").split(',').map(str::trim)
+                .filter(|s| !s.is_empty()).map(str::to_owned).collect(),
+            model: Mutex::new(None),
             previews: Default::default(),
             files: files::Files::new(config)?,
             seeded: OnceCell::new(),
@@ -270,6 +275,44 @@ impl Catalogs {
 }
 #[async_trait::async_trait]
 impl Store for Catalogs {
+    fn can_export_growth(&self, user: &str) -> bool {
+        self.operators.exporters.contains(user)
+    }
+    async fn audit_growth(&self, user: &str, action: &str, target: &str) -> Result<()> {
+        let mut log = crate::admin::audit(user, action, target, doc! {}, doc! {}, chrono::Utc::now());
+        log.remove("before");
+        log.remove("after");
+        self.rows(crate::admin::LOGS).insert_one(log).await.map_err(mongo)?;
+        Ok(())
+    }
+    async fn growth_entry(&self, id: &str) -> Result<Value> {
+        self.ensure_operators().await?;
+        Ok(self.one(CATALOG, doc! {"operatorId":id}).await?.unwrap_or_default())
+    }
+    async fn active_growth(&self, expected: Option<&str>) -> Result<(String, Arc<inference::Model>)> {
+        use inference::unavailable;
+        let state = self.rows("operator_growth_model_states").find_one(doc! {"_id":"active"})
+            .await.map_err(mongo)?.ok_or_else(unavailable)?;
+        let version = state.get_str("version").map_err(|_| unavailable())?;
+        if expected.is_some_and(|v| v != version) {
+            return Err(err(409, "growth_changed", "模型已切换，请重新载入"));
+        }
+        let mut cache = self.operators.model.lock().await;
+        if let Some(hit) = cache.as_ref().filter(|(v, _)| v == version) {
+            return Ok(hit.clone());
+        }
+        let row = self.rows("operator_growth_models").find_one(doc! {"_id":version})
+            .await.map_err(mongo)?.ok_or_else(unavailable)?;
+        let payload = row.get_str("payload").map_err(|_| unavailable())?;
+        if row.get_str("sha256").ok() != Some(files::digest(payload.as_bytes()).as_str()) {
+            return Err(unavailable());
+        }
+        // Parser diagnostics may contain private data.
+        let model = serde_json::from_str(payload).map_err(|_| unavailable())?;
+        let loaded = (version.to_owned(), Arc::new(model));
+        *cache = Some(loaded.clone());
+        Ok(loaded)
+    }
     async fn panel(&self, user: &str, r: panel::Request) -> Result<Value> {
         self.panel_request(user, r).await
     }

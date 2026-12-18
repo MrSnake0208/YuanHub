@@ -1,0 +1,6 @@
+{
+  "fixture": "proxy",
+  "image": "nginx:alpine",
+  "readiness": "/actuator/health/readiness",
+  "first_seconds": 2
+}

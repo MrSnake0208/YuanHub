@@ -150,6 +150,7 @@ impl Properties {
     fn build(env: &Map, mut cli: Map, read: impl Fn(&str) -> Result<Option<String>>) -> Result<Self> {
         let mut packaged = Map::new();
         yaml(&mut packaged, BASE)?;
+        packaged.entry("share.growth.export-users".to_owned()).or_default();
         for (key, default) in [("yuanassist-recruitment-paused","true"),("yuanassist-recruitment-sync-write","false")] {
             packaged.entry(format!("share.openapi.{key}")).or_insert_with(|| default.into());
         }

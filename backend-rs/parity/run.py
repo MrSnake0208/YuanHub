@@ -96,7 +96,7 @@ def report(run, summary, rows, complete, auth, signatures=False):
     print(*summary[:-2], sep="\n")
 
 
-def main(root, name, legacy=False, panel_off=False, missing=False, skip_pending_catalog=False, kotlin_jar=None):
+def main(root, name, legacy=False, panel_off=False, missing=False, skip_pending_catalog=False, kotlin_jar=None, proxy_part=None):
     suite = json.loads((HERE / f"{name}.json").read_text())
     if suite["fixture"] != name:
         raise ValueError("unknown fixture")
@@ -124,6 +124,9 @@ def main(root, name, legacy=False, panel_off=False, missing=False, skip_pending_
         business = Rules(auth, env, suite, root, run, commands[0], missing)
     elif name == "redis":
         business = Redis(auth, env, suite, root, check_interrupt)
+    elif name == "proxy":
+        from proxy import Proxy
+        business = Proxy(auth, env, suite, run, check_interrupt, root, children, proxy_part)
     elif name == "sse":
         business = Sse(auth, env, suite, run, check_interrupt)
     elif name == "signatures":
@@ -199,8 +202,13 @@ def main(root, name, legacy=False, panel_off=False, missing=False, skip_pending_
                 check_interrupt()
                 sock.close()
                 smtp = business.sites[len(children)] if name == "mail" else None
-                children[side] = launch(root, side, command, run, cache, env, port, smtp)
-            ready(root, children, ports)
+                management = None
+                if name == "proxy":
+                    with reserve() as admin:
+                        management = admin.getsockname()[1]
+                        business.admin.append(management)
+                children[side] = launch(root, side, command, run, cache, env, port, smtp, management=management)
+            ready(root, children, business.admin if name == "proxy" else ports)
 
         def after_write():
             delta = []
@@ -276,7 +284,7 @@ def main(root, name, legacy=False, panel_off=False, missing=False, skip_pending_
                 errors.append(side + " 本地卷未清理")
             else:
                 summary.append(side + " 临时数据卷已复查不存在。")
-        report(run, summary + errors, rows, complete, auth, name in managed or name in ("signatures", "sse", "redis", "rules", "mail"))
+        report(run, summary + errors, rows, complete, auth, name in managed or name in ("proxy", "signatures", "sse", "redis", "rules", "mail"))
         if errors:
             raise RuntimeError(errors)
     return int(any(not isinstance(diff, Confirmed) for row in rows for diff in row[-1]))
@@ -300,13 +308,16 @@ if __name__ == "__main__":
     for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(sig, interrupt)
     parser = argparse.ArgumentParser()
-    parser.add_argument("suite", choices=["public", "auth", "content", "account", "media", "ledger", "inventory", "operator", "recruitment", "drafts", "beta", "openapi", "edges", "signatures", "sse", "redis", "rules", "mail", "runtime", "boundaries", "matrix"], default="public", nargs="?")
+    parser.add_argument("suite", choices=["proxy", "public", "auth", "content", "account", "media", "ledger", "inventory", "operator", "recruitment", "drafts", "beta", "openapi", "edges", "signatures", "sse", "redis", "rules", "mail", "runtime", "boundaries", "matrix"], default="public", nargs="?")
     parser.add_argument("--panel-off", action="store_true", help="关闭面板路由，drafts 另关闭自动索引")
     parser.add_argument("--legacy", action="store_true", help="recruitment 旧追加和撤销模式")
     parser.add_argument("--missing", action="store_true", help="rules 启动时缺少入战规则文件")
     parser.add_argument("--skip-pending-catalog", action="store_true", help="public 排除待同步的库存和密探目录")
     parser.add_argument("--kotlin-jar", type=Path, help="指定 Kotlin bootJar，默认从 backend/build/libs 选择")
+    parser.add_argument("--proxy-part", choices=["streams", "http", "growth"])
     args = parser.parse_args()
+    if (args.suite == "proxy") != bool(args.proxy_part):
+        parser.error("proxy requires --proxy-part streams|http|growth")
     if args.skip_pending_catalog and args.suite != "public":
         parser.error("--skip-pending-catalog requires public")
     if args.missing and args.suite != "rules":
@@ -318,4 +329,4 @@ if __name__ == "__main__":
     TARGET.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=TARGET) as directory:
         raise SystemExit(main(Path(directory), args.suite, args.legacy, args.panel_off, args.missing,
-                              args.skip_pending_catalog, args.kotlin_jar))
+                              args.skip_pending_catalog, args.kotlin_jar, args.proxy_part))

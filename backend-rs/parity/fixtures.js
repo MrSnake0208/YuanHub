@@ -69,7 +69,7 @@ function seed(maa, hub) {
             hub.admin_role_bindings.insertOne({_id: author, roles: ["SUPER_ADMIN"], grantedAt: time,
                 grantedBy: author, updatedAt: time, updatedBy: author, version: Long(0)});
             // Reject the final campaign save, after the enrollment and notification inserts.
-            hub.createCollection("hub_beta_campaign", {validator: {grantedCount: {$ne: 1}}});
+            if (!auth.proxy) hub.createCollection("hub_beta_campaign", {validator: {grantedCount: {$ne: 1}}});
             hub.createCollection("sub_accounts", {validator: {name: {$ne: "回滚"}}});
             const profile = (userId, accountId) => ({_id: userId + "-" + accountId, userId, accountId,
                 name: accountId, game, createdAt: time, updatedAt: time});
@@ -78,6 +78,15 @@ function seed(maa, hub) {
             const {current, expires, id} = auth.sse;
             hub.login_session.insertOne({_id: id, user: "second", start: Long(String(current)),
                 current: Long(String(current)), expires: new Date(expires)});
+            if (auth.proxy === "growth") {
+                maa.maa_user.insertOne({_id:"third", userName:"third", status:1, pwdUpdateTime:time,
+                    email:contact.replace(author,"third"), password:auth.hash});
+                hub.admin_role_bindings.insertOne({_id:"third", roles:["SUPER_ADMIN"], grantedAt:time,
+                    grantedBy:author, updatedAt:time, updatedBy:author, version:Long(0)});
+                hub.operator_catalog.insertOne({_id:"sample", operatorId:"char_test", name:"示例", rarity:4,
+                    prof:[], subProf:["sample"], games:[game], discs:[], starStones:[], catalogVersion:"test", createdAt:time});
+            }
+            if (auth.proxy) return;
             // 512 independent groups of eight and an unused key for the overflow request.
             const keys = Array.from({length: 513}, (_, i) => "stream" + i);
             maa.maa_user.insertMany(keys.map(userName => ({_id: userName, userName, status: 1,
@@ -817,6 +826,34 @@ function main() {
                         requestId:1, requestHash:1, archiveRevision:1}).sort({archiveRevision:1}).toArray()
                         .map(row => ({...row, archiveRevision:Number(row.archiveRevision)}))
                 };
+            });
+        case "growthBad":
+        case "growthActive":
+        case "growthSwitch":
+        case "growthAudit":
+            if (!own.every(owned)) throw Error("ownership");
+            return ["kt","rs"].map(side => {
+                const hub = db.getSiblingDB(names(side)[1]);
+                const action = process.env.PARITY_ACTION;
+                if (action === "growthAudit") {
+                    return hub.admin_audit_logs.find({action:/^OPERATOR_GROWTH_/}).sort({_id:1}).toArray().map(r => {
+                        const keys = Object.keys(r).sort().join(" ");
+                        if (keys !== "_class _id action actorUserId occurredAt targetResource" ||
+                            r._class !== "com.lhs.share.hub.repository.entity.AdminAuditLog" ||
+                            !(r.occurredAt instanceof Date) || !(r._id instanceof ObjectId)) return null;
+                        return [r.actorUserId, r.action, r.targetResource];
+                    });
+                }
+                const curve = n => ({plan:[2], level:[[0,0],[n,1]], br:[[0,0]], potential:[[1,1]],
+                    star:[[2,3,1000]], alternate:[4]});
+                const payload = JSON.stringify({tiers:{4:{base:{sample:[10,20]},curves:[curve(1),curve(2)]}},
+                    refs:[{name:"ref", job:"sample", rarity:4, index:1, alternate:false, sparse:false}],
+                    extras:{1:[1000,0]}, awake:[0,0]});
+                const version = action === "growthBad" ? "bad" : action === "growthActive" ? "test" : "next";
+                const sha256 = version === "bad" ? "invalid" : require("crypto").createHash("sha256").update(payload).digest("hex");
+                hub.operator_growth_models.insertOne({_id:version, payload, sha256});
+                hub.operator_growth_model_states.replaceOne({_id:"active"}, {version}, {upsert:true});
+                return version;
             });
         case "sse":
         case "sseRecover":

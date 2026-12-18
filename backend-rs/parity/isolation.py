@@ -404,7 +404,7 @@ def documents(root):
     return digest
 
 
-def launch(root, side, command, run, cache, secrets_env, port, smtp=None, *, runtime=None):
+def launch(root, side, command, run, cache, secrets_env, port, smtp=None, *, runtime=None, management=None):
     work = root / side
     work.mkdir(exist_ok=True)
     for name in ("media", "avatar", "portraits", "xinzhi"):
@@ -426,6 +426,8 @@ def launch(root, side, command, run, cache, secrets_env, port, smtp=None, *, run
         "share.media.cos.contribution-direct-upload": False, "share.scheduling.enabled": False,
         "share.battle-panel.enabled": False, "share.info.public-base-url": "http://localhost",
     }
+    if management is not None:
+        config.update({"management.server.port": management, "management.server.address": HOST})
     if runtime:
         peer = side in ("kt-peer", "rs-peer")
         if not re.fullmatch(r"(kt|rs)(-peer)?", side) or not re.fullmatch("[0-9a-f]{24}", run):

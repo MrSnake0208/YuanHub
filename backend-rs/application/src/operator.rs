@@ -123,8 +123,44 @@ pub async fn contribute(
     }
     store.contribute(c).await
 }
+pub async fn infer(
+    store: &dyn Store,
+    auth: &Authorization,
+    user: &str,
+    action: inference::Action,
+    body: Value,
+) -> Result<Value> {
+    use inference::{Action, Request};
+    let export = store.can_export_growth(user);
+    if user.is_empty() || !auth.roles(user).await.map_err(|_| storage())?.contains(crate::admin::SUPER)
+        || action == Action::Export && !export
+    {
+        return Err(err(403, "forbidden", "没有该操作的访问权限"));
+    }
+    if action != Action::Export {
+        store.audit_growth(user, "OPERATOR_GROWTH_QUERY", action.name()).await?;
+    }
+    let request = Request::parse(action, body)?;
+    let (version, model) = store.active_growth(request.expected()?).await?;
+    match request {
+        Request::Context => Ok(model.context(&version, export)),
+        Request::Resolve(q) => model.resolve(&q),
+        Request::Preview(p) => model.preview(&p),
+        Request::Export(e) => {
+            let rule = model.export(&e)?;
+            e.check_catalog(&store.growth_entry(&e.operator_id).await?)?;
+            store.audit_growth(user, "OPERATOR_GROWTH_EXPORT", &e.operator_id).await?;
+            Ok(rule)
+        }
+    }
+}
+
 #[async_trait::async_trait]
 pub trait Store: Send + Sync {
+    fn can_export_growth(&self, user: &str) -> bool;
+    async fn audit_growth(&self, user: &str, action: &str, target: &str) -> Result<()>;
+    async fn active_growth(&self, expected: Option<&str>) -> Result<(String, std::sync::Arc<inference::Model>)>;
+    async fn growth_entry(&self, id: &str) -> Result<Value>;
     async fn panel(&self, user: &str, request: panel::Request) -> Result<Value>;
     async fn contribute(&self, c: Contribution) -> Result<Value>;
     async fn training(&self, c: Training) -> Result<Value>;
