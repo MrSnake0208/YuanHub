@@ -58,7 +58,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { CalendarClock, ChevronRight, Layers, Minus, Plus } from '@lucide/vue'
 import { normalizePlannerPreferences, PLANNER_RULES, PURCHASE_CUMULATIVE } from '../../data/cultivationPlanner.js'
 import { normalizeTrainingLevels, TRAINING_GROUPS } from '../../data/operatorTraining.js'
-import { addCalendarClock } from '../../utils/businessDay.js'
+import { addCalendarDays } from '../../utils/businessDay.js'
 import { DISPATCH_HOURS_MAX, DISPATCH_HOURS_MIN, dispatchCostPer, routineForDate, withRoutineRange } from '../../data/plannerRoutinePeriods.js'
 import PlannerSelect from './PlannerSelect.vue'
 import PlannerDateField from './PlannerDateField.vue'
@@ -105,7 +105,7 @@ function open(type) {
 function selectPeriod(index) {
   const period = props.preferences.routinePeriods[index], next = props.preferences.routinePeriods[index + 1]
   fromDate.value = period.fromDate < props.today ? props.today : period.fromDate
-  endDate.value = next ? addCalendarClock(next.fromDate, -1) : ''
+  endDate.value = next ? addCalendarDays(next.fromDate, -1) : ''
   if (endDate.value > props.lastDate) endDate.value = props.lastDate
   draftPreferences.value = normalizePlannerPreferences(routineForDate(props.preferences, fromDate.value))
 }

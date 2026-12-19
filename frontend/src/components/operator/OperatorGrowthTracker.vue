@@ -437,7 +437,7 @@
               </li>
             </ol>
           </nav>
-          <div ref="overlayBody" class="edit-grid" :class="{ 'has-roster': plannerStep === 'conditions' }">
+          <div ref="overlayBody" class="edit-grid" :class="{ 'has-roster': plannerStep === 'conditions' }" :tabindex="isPhone && plannerStep === 'conditions' ? -1 : null">
             <aside v-show="plannerStep === 'conditions'" class="planner-sidebar panel" :class="{ 'roster-expanded': mobileRosterOpen }">
               <button class="roster-toggle" type="button" :aria-expanded="mobileRosterOpen" aria-controls="planner-roster-content" @click="mobileRosterOpen = !mobileRosterOpen">
                 <span class="roster-toggle-label">培养清单 <small>{{ orderedPlanRows.length }} 位</small></span>
@@ -2343,7 +2343,8 @@ async function setPlannerStep(step, validate = true) {
   closeSpendMenu(false); addMenu.value = ''
   plannerStep.value = step
   await nextTick()
-  const panel = { conditions: plannerConditionsRef, comparison: plannerComparisonRef, daily: plannerDailyRef }[step]
+  // 手机端清单在条件区上方，聚焦条件区会触发弹窗自动滚过清单。
+  const panel = { conditions: isPhone.value ? overlayBody : plannerConditionsRef, comparison: plannerComparisonRef, daily: plannerDailyRef }[step]
   panel.value?.focus({ preventScroll: true })
   if (overlayBody.value) overlayBody.value.scrollTop = 0
 }
