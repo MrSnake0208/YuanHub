@@ -1,29 +1,42 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import Picker from '../src/components/operator/OperatorTrainingPlanPicker.vue'
 import { operatorFixture } from '../test-support/factories.js'
 import { installViewport } from '../test-support/viewport.js'
 const a = operatorFixture({ id: 'char_1_a', name: '阿蝉', prof: ['阳'] })
 const b = operatorFixture({ id: 'char_2_b', name: '颜良', prof: ['水'] })
-const plan = { id: 'plan-a', name: '第一张清单', source: 'custom' }
+const plan = { id: 'plan-a', name: '第一张清单', source: 'custom', operatorIds: [a.id], excludedOperatorIds: [] }
 function render(overrides = {}) {
   return mount(Picker, { attachTo: document.body, props: { accountId: 'a', plans: [plan], activePlan: plan, catalogEntries: [a, b], memberIds: new Set([a.id]), ...overrides } })
 }
 async function open(wrapper) { await wrapper.get('[aria-label="管理清单"]').trigger('click'); await flushPromises() }
+async function discard(wrapper) {
+  const confirm = wrapper.get('.plan-discard-confirm')
+  const dialog = confirm.element.closest('dialog')
+  expect(dialog.open).toBe(true)
+  // jsdom 的 close 替身不记录 returnValue。
+  Object.defineProperty(dialog, 'close', { value(result) {
+    this.returnValue = result
+    HTMLDialogElement.prototype.close.call(this)
+  } })
+  await confirm.trigger('click')
+  await flushPromises()
+}
 it('原生弹窗点击遮罩后询问是否放弃名称和成员草稿', async () => {
   const wrapper = render(); await open(wrapper)
   await wrapper.get('#plan-name-input').setValue('未保存名称')
   await wrapper.get('input[type="checkbox"]').setValue(true)
   const mask = wrapper.get('dialog')
   for (const type of ['pointerdown', 'pointerup', 'click']) mask.element.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: -100, clientY: -100, detail: 1 }))
-  expect(wrapper.get('.plan-discard-dialog').element.open).toBe(true)
-  await wrapper.get('.plan-discard-dialog .plan-cancel').trigger('click')
+  expect(wrapper.get('.plan-discard-dialog:not(.plan-delete-dialog)').element.open).toBe(true)
+  await wrapper.get('.plan-discard-dialog:not(.plan-delete-dialog) .plan-cancel').trigger('click')
   await flushPromises()
   expect(wrapper.get('dialog').element.open).toBe(true)
   expect(wrapper.get('#plan-name-input').element.value).toBe('未保存名称')
   expect(wrapper.get('input[type="checkbox"]').element.checked).toBe(true)
   expect(wrapper.emitted('save')).toBeUndefined()
   await wrapper.get('.plan-dialog-close').trigger('click')
+  await discard(wrapper)
   expect(wrapper.get('dialog').element.open).toBe(false)
 })
 it.each(['custom', 'favorites'])('已有 %s 清单时，新建清单提示填写名称，填名后即可提交', async source => {
@@ -35,7 +48,7 @@ it.each(['custom', 'favorites'])('已有 %s 清单时，新建清单提示填写
   const submit = wrapper.get('button[type="submit"]')
   expect(name.element.readOnly).toBe(false)
   expect(submit.element.disabled).toBe(true)
-  expect(wrapper.get('.plan-dialog-actions').text()).toContain('请先填写清单名称')
+  expect(wrapper.get('.plan-dialog-actions').text()).toContain('请填写清单名称')
   expect(name.attributes('aria-describedby')).toBe('plan-name-hint')
   await name.setValue('   ')
   expect(submit.element.disabled).toBe(true)
@@ -43,10 +56,10 @@ it.each(['custom', 'favorites'])('已有 %s 清单时，新建清单提示填写
   await name.setValue('  第二张清单  ')
   expect(submit.element.disabled).toBe(false)
   expect(wrapper.find('#plan-name-hint').exists()).toBe(false)
-  await wrapper.get('input[type="checkbox"]').setValue(true)
+  await wrapper.findAll('.plan-candidate').find(row => row.text().includes('颜良')).get('input').setValue(true)
   await wrapper.get('form').trigger('submit')
   const [payload, onSaved] = wrapper.emitted('save')[0]
-  expect(payload).toEqual({ id: null, name: '第二张清单', source: 'custom', operatorIds: [b.id] })
+  expect(payload).toEqual({ id: null, status: 'active', startDate: '', name: '第二张清单', source: 'custom', operatorIds: [b.id] })
   expect(existing).toEqual({ ...plan, source })
   onSaved()
   expect(wrapper.get('dialog').element.open).toBe(false)
@@ -62,7 +75,7 @@ it.each([false, true])('没有特别关注清单且有标星时提供来源选�
   await wrapper.get('input[name="plan-source"][value="favorites"]').setValue(true)
   expect(wrapper.get('#plan-name-input').element.value).toBe('特别关注')
   await wrapper.get('form').trigger('submit')
-  expect(wrapper.emitted('save')[0][0]).toEqual({ id: null, name: '特别关注', source: 'favorites', operatorIds: [a.id] })
+  expect(wrapper.emitted('save')[0][0]).toEqual({ id: null, status: 'active', startDate: '', name: '特别关注', source: 'favorites', operatorIds: [a.id] })
 })
 it.each(['existing-favorites', 'no-favorites', 'unknown-favorites'])('已有特别关注清单或没有有效标星时不显示来源选择：%s', async mode => {
   const favorites = { ...plan, id: 'favorites', source: 'favorites' }
@@ -85,8 +98,8 @@ it('候选项通过实际勾选更新草稿，保存事件携带完整成员且�
   expect(members).toEqual(new Set([a.id]))
 })
 it('特别关注与养成状态提供可读语义，不依赖桌面或手机 CSS 实现', async () => {
-  const wrapper = render({ favoriteIds: new Set([a.id]), growthStates: { [a.id]: 'graduated', [b.id]: 'inactive' } }); await open(wrapper)
-  expect(wrapper.find('[aria-label="养成状态：已毕业，特别关注"]').exists()).toBe(true)
+  const wrapper = render({ favoriteIds: new Set([a.id]), currentEntries: [a, b].map(entry => ({ ...entry, starLevel: 1 })), growthStates: { [a.id]: 'graduated', [b.id]: 'inactive' } }); await open(wrapper)
+  expect(wrapper.find('[aria-label="养成状态：已毕业 · 特别关注"]').exists()).toBe(true)
   expect(wrapper.find('[aria-label="养成状态：养老中"]').exists()).toBe(true)
   expect(wrapper.find('[aria-label="特别关注"]').exists()).toBe(true)
   expect(wrapper.text()).toContain('阿蝉'); expect(wrapper.text()).toContain('颜良')
@@ -101,10 +114,12 @@ it('切换子账号立即关闭旧清单编辑器，不等待刷新页面', asyn
 it('删除必须二次确认，保留清单不会发出删除事件', async () => {
   const wrapper = render(); await open(wrapper)
   await wrapper.findAll('button').find(node => node.text() === '删除清单').trigger('click')
-  expect(wrapper.get('[role="alert"]').text()).toContain('删除')
+  const confirmation = wrapper.get('.plan-delete-dialog')
+  expect(confirmation.element.open).toBe(true)
+  expect(confirmation.text()).toContain('删除「第一张清单」')
   expect(wrapper.emitted('remove')).toBeUndefined()
-  await wrapper.findAll('button').find(node => node.text() === '保留清单').trigger('click')
-  expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+  await confirmation.get('.plan-cancel').trigger('click')
+  expect(confirmation.element.open).toBe(false)
   expect(wrapper.emitted('remove')).toBeUndefined()
 })
 it('清单菜单按用户选择发出新 id，重复选择当前项不发出写操作', async () => {
@@ -196,21 +211,22 @@ it('顶部添加密探可将非星标成员加入特别关注清单，保留隐�
   expect(members).toEqual(new Set([a.id]))
 })
 
-it.each([390, 1440])('添加视图隐藏清单管理字段，并按打开时视口设置焦点：%ipx', async width => {
+it.each([390, 1440])('添加视图隐藏清单管理字段，并跨视口打开时聚焦弹窗：%ipx', async width => {
   const viewport = installViewport(width)
   const wrapper = render()
+  const focus = vi.spyOn(wrapper.get('.plan-editor').element, 'focus')
   await wrapper.get('.plan-member-add').trigger('click')
   await flushPromises()
   expect(wrapper.get('#plan-editor-title').text()).toBe('添加密探')
   expect(wrapper.get('.plan-picker-help').text()).toContain(plan.name)
   expect(wrapper.find('#plan-name-input').exists()).toBe(false)
   expect(wrapper.find('.plan-inline-delete').exists()).toBe(false)
-  expect(document.activeElement).toBe(wrapper.get(width <= 700 ? '#plan-editor-title' : '#plan-search-input').element)
+  expect(focus).toHaveBeenCalledTimes(1)
   await wrapper.get('.plan-cancel').trigger('click')
   viewport.resize(width <= 700 ? 1440 : 390)
   await wrapper.get('.plan-member-add').trigger('click')
   await flushPromises()
-  expect(document.activeElement).toBe(wrapper.get(width <= 700 ? '#plan-search-input' : '#plan-editor-title').element)
+  expect(focus).toHaveBeenCalledTimes(2)
 })
 
 it('添加人数只计本次新增，筛选中保留已有成员且不能移除，未新增不能保存', async () => {
@@ -243,10 +259,11 @@ it('取消添加不保存草稿，重新管理仍能改名和移除成员', asyn
   await flushPromises()
   await wrapper.get('input[type="checkbox"]').setValue(true)
   await wrapper.get('.plan-cancel').trigger('click')
+  await discard(wrapper)
   expect(wrapper.get('dialog').element.open).toBe(false)
   expect(wrapper.emitted('save')).toBeUndefined()
   await open(wrapper)
-  expect(wrapper.get('#plan-editor-title').text()).toBe('编辑培养清单')
+  expect(wrapper.get('#plan-editor-title').text()).toBe('管理养成清单')
   expect(wrapper.find('.plan-inline-delete').exists()).toBe(true)
   await wrapper.get('#plan-name-input').setValue('新的清单名')
   const existing = wrapper.findAll('.plan-candidate').find(row => row.text().includes('阿蝉')).get('input')
@@ -306,7 +323,7 @@ it('新建清单与添加成员区分，空工作区仍可创建且忙碌时禁�
   expect(wrapper.get('.plan-heading-actions').text()).toBe('新建清单')
   await wrapper.get('.plan-heading-actions button').trigger('click')
   expect(wrapper.get('dialog').element.open).toBe(true)
-  expect(wrapper.get('#plan-editor-title').text()).toBe('建立培养清单')
+  expect(wrapper.get('#plan-editor-title').text()).toBe('新建养成清单')
   await wrapper.setProps({ disabled: true })
   expect(wrapper.get('.plan-heading-actions button').attributes('disabled')).toBeDefined()
   expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeDefined()
@@ -314,9 +331,9 @@ it('新建清单与添加成员区分，空工作区仍可创建且忙碌时禁�
 
 it('旧状态显示为养成中，保留未知状态、清单成员和特别关注', async () => {
   const members = new Set([a.id]), favorites = new Set([a.id])
-  const wrapper = render({ memberIds: members, favoriteIds: favorites, growthStates: { [a.id]: 'discarded', [b.id]: 'future' } })
+  const wrapper = render({ memberIds: members, favoriteIds: favorites, currentEntries: [a, b].map(entry => ({ ...entry, starLevel: 1 })), growthStates: { [a.id]: 'discarded', [b.id]: 'future' } })
   await open(wrapper)
-  expect(wrapper.find('[aria-label="养成状态：养成中，特别关注"]').exists()).toBe(true)
+  expect(wrapper.find('[aria-label="养成状态：养成中 · 特别关注"]').exists()).toBe(true)
   expect(wrapper.text()).toContain('不支持的养成状态：future')
   await wrapper.get('form').trigger('submit')
   expect(wrapper.emitted('save')[0][0].operatorIds).toEqual([a.id])

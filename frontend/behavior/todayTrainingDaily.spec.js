@@ -96,7 +96,10 @@ it.each([409, 500])('a failed save (%s) blocks further changes until explicit re
 it.each(['no_schedule', 'no_day', 'invalid', 'needs_recalculation', 'unsupported'])('source %s has a clear non-actionable state', async status => {
   api.getOperatorDailyTasks.mockResolvedValue(dailyTrainingResponse({ source: { status, revision: 3, items: [] } }))
   render(); await flushPromises()
-  expect(preview.querySelector('.daily-hint').textContent.length).toBeGreaterThan(5)
+  if (status === 'no_schedule') {
+    expect(preview.querySelector('.daily-unsaved').textContent).toContain('尚未保存体力日程')
+    expect(preview.querySelector('.daily-details').textContent).toContain('去保存日程')
+  } else expect(preview.querySelector('.daily-hint').textContent.length).toBeGreaterThan(5)
   expect(preview.querySelector('.daily-adopt')).toBeNull()
   expect(todos.querySelector('section')).toBeNull()
 })

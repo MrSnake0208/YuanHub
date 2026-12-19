@@ -73,19 +73,19 @@ it('校验拦截无效字段，保存中禁止关闭，错误保留表单并可�
 
 it('旧面板的放弃确认不能关闭重新打开的面板；未保存时拦截页面卸载', async () => {
   let answer
-  vi.spyOn(dialog, 'confirm').mockImplementation(() => new Promise(resolve => { answer = resolve }))
+  vi.spyOn(dialog, 'choose').mockImplementation(() => new Promise(resolve => { answer = resolve }))
   const wrapper = mount(PlannerSettingsPanel, { attachTo: document.body, props: { open: true, title: '账号A', dirty: true }, global: { stubs: { teleport: false } } })
   const event = new Event('beforeunload', { cancelable: true })
   window.dispatchEvent(event); expect(event.defaultPrevented).toBe(true)
   await body.get('[aria-label="关闭设置"]').trigger('click')
   await wrapper.setProps({ open: false }); await wrapper.setProps({ open: true, title: '账号B' })
-  answer(true); await flushPromises()
+  answer({ value: 'discard' }); await flushPromises()
   expect(wrapper.emitted('close')).toBeUndefined()
   expect(body.get('h3').text()).toBe('账号B')
 })
 
 it('浏览器返回/站内离开路由同样确认草稿，继续编辑留在原页', async () => {
-  const confirm = vi.spyOn(dialog, 'confirm').mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+  const confirm = vi.spyOn(dialog, 'choose').mockResolvedValueOnce({ value: 'edit' }).mockResolvedValueOnce({ value: 'discard' })
   const Page = defineComponent({ setup: () => () => h(PlannerSettingsPanel, { open: true, dirty: true, title: '未保存的日常设置' }) })
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: Page }, { path: '/other', component: { template: '<p>另一页</p>' } }] })
   await router.push('/'); await router.isReady()

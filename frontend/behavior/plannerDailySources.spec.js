@@ -10,7 +10,10 @@ const button = (wrapper, text) => wrapper.findAll('button').find(button => butto
 const open = async (wrapper, index = 0) => { await wrapper.findAll('.condition-summary-card')[index].trigger('click'); await flushPromises() }
 const save = async wrapper => { const previews = wrapper.get('.settings-save').text() === '预览影响'; await wrapper.get('form').trigger('submit'); await flushPromises(); if (previews && wrapper.find('.source-preview[role="status"]').exists()) { await wrapper.get('form').trigger('submit'); await flushPromises() } }
 const preview = { fromDate: '2026-10-18', throughDate: '2027-01-14', affectedDates: 3, preservedManualDates: 1 }
-beforeEach(() => { vi.spyOn(dialog, 'confirm').mockResolvedValue(true) })
+beforeEach(() => {
+  vi.spyOn(dialog, 'confirm').mockResolvedValue(true)
+  vi.spyOn(dialog, 'choose').mockResolvedValue({ value: 'discard' })
+})
 
 it.each([390, 768, 1440])('月卡保存60+20、自定义与单独商店，摘要仅显示已保存数据，跨宽度保留草稿 %ipx', async width => {
   const viewport = installViewport(width), wrapper = setup()
@@ -104,7 +107,7 @@ it('取消先确认，继续编辑保留草稿，放弃后再次打开保留已�
   Object.assign(sources.monthlyCard, { tier: 'custom', dailyAmount: 37, shopAmount: 11, dailyEnabled: true, shopEnabled: false, startDate: '2026-10-01', endDate: '2026-10-31' })
   const wrapper = setup({ sources }); await open(wrapper)
   await wrapper.get('[aria-label="月卡每日奖励体力"]').setValue(99)
-  dialog.confirm.mockResolvedValueOnce(false)
+  dialog.choose.mockResolvedValueOnce({ value: 'edit' })
   await button(wrapper, '取消').trigger('click'); await flushPromises()
   expect(wrapper.get('[aria-label="月卡每日奖励体力"]').element.value).toBe('99')
   await button(wrapper, '取消').trigger('click'); await flushPromises()

@@ -20,7 +20,7 @@ vi.mock('../src/api/operatorPlanner.js', async importOriginal => {
   return Object.fromEntries(Object.keys(actual).map(key => [key, vi.fn()]))
 })
 vi.mock('../src/api/operator.js', () => ({ getOperatorGrowthTargets: vi.fn(), putOperatorGrowthTarget: vi.fn() }))
-vi.mock('../src/api/inventory.js', () => ({ getCurrent: vi.fn(), listRecords: vi.fn() }))
+vi.mock('../src/api/inventory.js', () => ({ getCatalog: async () => ({ entities: [] }), getCurrent: vi.fn(), listRecords: vi.fn() }))
 vi.mock('../src/store/accountEvents.js', () => ({ subscribeAccountEvents: () => () => {} }))
 
 // 仅模拟拖拽库边界；真实节点移动、Vue 更新和保存仍由挂载的组件完成。
@@ -61,6 +61,17 @@ async function openStrategy(wrapper) {
   await flushPromises()
 }
 
+async function editDay(wrapper) {
+  await wrapper.get('.gp-run-head button').trigger('click')
+  await wrapper.findAll('.gp-quick-adds button').find(button => button.text() === '其他支出或获取').trigger('click')
+  await flushPromises()
+}
+async function saveDay(wrapper) {
+  await wrapper.get('.editor-actions .primary').trigger('click')
+  await wrapper.get('.gp-edit-foot .gp-primary').trigger('click')
+  await flushPromises()
+}
+
 async function mountRoster() {
   const ids = ['op', 'op2', 'op3']
   plannerApi.getTrainingWorkspace.mockResolvedValue({
@@ -96,7 +107,7 @@ it('新建第三张培养清单后仍可切回特别关注和已有自定义清�
   expect(wrapper.get('.plan-title-trigger').text()).toBe('备战阴泰山')
   for (const name of ['特别关注', '备战地泰山']) {
     await wrapper.get('.plan-title-trigger').trigger('click')
-    const item = wrapper.findAll('[role="menuitemradio"]').find(button => button.text() === name)
+    const item = wrapper.findAll('[role="menuitemradio"]').find(button => button.get('.plan-switcher-name').text() === name)
     await item.trigger('pointerdown')
     item.element.focus()
     await flushPromises()
@@ -141,6 +152,10 @@ it.each(['Escape', 'touchcancel', 'unchanged'])('培养清单拖动 %s 不保存
   if (reason === 'Escape') document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }))
   else sortable.drop(new Event(reason === 'unchanged' ? 'mouseup' : reason))
   await flushPromises()
+  if (reason === 'Escape') {
+    expect(wrapper.find('.gp-overlay-panel').exists()).toBe(false)
+    await openStrategy(wrapper)
+  }
   expect(rosterIds(wrapper)).toEqual(['op', 'op2', 'op3'])
   expect(plannerApi.putStaminaSchedule).not.toHaveBeenCalled()
 })
@@ -149,7 +164,7 @@ it('拖动时离开规划条件会取消；卸载清理拖拽实例', async () =
   const wrapper = await mountRoster()
   const sortable = previewRosterMove(0, 2)
   const destroy = vi.spyOn(sortable, 'destroy')
-  await wrapper.vm.editSchedule('daily')
+  await wrapper.get('[aria-controls="planner-step-comparison"]').trigger('click')
   await flushPromises()
   expect(rosterIds(wrapper)).toEqual(['op', 'op2', 'op3'])
   expect(plannerApi.putStaminaSchedule).not.toHaveBeenCalled()
@@ -159,6 +174,7 @@ it('拖动时离开规划条件会取消；卸载清理拖拽实例', async () =
 
 it('规划首页仅保留三模块，按需保存策略/偏好/关卡；两种模式及原培养清单、后两步保留', async () => {
   vi.spyOn(dialog, 'confirm').mockResolvedValue(true)
+  vi.spyOn(dialog, 'choose').mockResolvedValue({ value: 'discard' })
   plannerApi.putTrainingWorkspace.mockImplementation(async (_account, body) => ({ ...body, account_id: 'acc', revision: body.expected_revision + 1 }))
   plannerApi.putStaminaSchedule.mockImplementation(async (_account, _plan, body) => {
     const saved = { ...body, account_id: 'acc', plan_id: 'plan', revision: body.expected_revision + 1 }
@@ -230,6 +246,8 @@ it('规划首页仅保留三模块，按需保存策略/偏好/关卡；两种�
   expect(wrapper.get('#planner-step-conditions').isVisible()).toBe(false)
   expect(plannerApi.putStaminaSchedule.mock.calls.at(-1)[2]).toMatchObject({ strategy: 'priority', preferences: { routine_periods: [expect.objectContaining({ luoyang: 2, shouchun: 1, purchase_count: 3 })] } })
   await click('编辑当前日程')
+  expect(wrapper.get('.gp-edit-foot').isVisible()).toBe(true)
+  await click('其他支出或获取')
   expect(wrapper.get('#planner-step-daily').isVisible()).toBe(true)
 })
 
@@ -310,9 +328,10 @@ it('A→B→A 时旧来源保存完成不能污染新会话的预测', async () 
   await wrapper.setProps({ accountId: 'b' }); await flushPromises()
   await wrapper.setProps({ accountId: 'acc' }); await flushPromises()
   finish({ ...sent, account_id: 'acc', plan_id: 'plan', revision: 2 }); await flushPromises()
-  expect(sources.findAll('.condition-summary-card')[0].text()).toContain('未启用月卡')
+  expect(wrapper.find('.gp-overlay-panel').exists()).toBe(false)
+  expect(wrapper.vm.workspace.staminaSources).toBeUndefined()
   expect(plannerApi.putStaminaSchedule).not.toHaveBeenCalled()
-  expect(wrapper.getComponent({ name: 'PlannerExactOptimizer' }).props('input').preferences.sourcePeriods).toBeUndefined()
+  expect(wrapper.vm.exactPlannerInput.preferences.sourcePeriods).toBeUndefined()
 })
 
 it('切换子账号清空未保存的期限与储备独立试算', async () => {
@@ -331,6 +350,7 @@ it('切换子账号清空未保存的期限与储备独立试算', async () => {
   await wrapper.get('#goal-initial-extra').setValue(42)
   await wrapper.get('[aria-label="添加储备"]').trigger('click')
   await wrapper.setProps({ accountId: 'b' }); await flushPromises()
+  await openStrategy(wrapper)
   await mode().trigger('click')
   expect(wrapper.get('#goal-days').element.value).toBe('10')
   expect(wrapper.get('#goal-initial-extra').element.value).toBe('0')
@@ -375,10 +395,10 @@ it('追踪页通过密探进度添加密探，并将真实拥有状态传入养�
   await flushPromises()
   expect(wrapper.get('.plan-heading').text()).not.toContain('添加密探')
   expect(wrapper.find('.plan-management-actions').exists()).toBe(false)
-  await wrapper.get('.planner-tools-trigger').trigger('click')
+  await wrapper.get('[aria-controls="planner-tools-actions"]').trigger('click')
   const tools = wrapper.get('#planner-tools-actions')
-  expect(tools.classes()).toContain('is-open')
-  expect(tools.text()).toContain('规划设置')
+  expect(tools.isVisible()).toBe(true)
+  expect(tools.text()).toContain('排期策略')
   for (const label of ['新建清单', '管理清单']) {
     expect(tools.text()).not.toContain(label)
   }
@@ -389,14 +409,15 @@ it('追踪页通过密探进度添加密探，并将真实拥有状态传入养�
   await wrapper.get('.plan-title-trigger').trigger('click')
   expect(wrapper.findAll('button').some(button => button.text() === '查看体力日程')).toBe(false)
   const today = wrapper.get('[aria-controls="planner-daily-view"]')
+  expect(wrapper.findAll('.gp-tabs button').map(tab => tab.text())).toEqual(['今日', '密探 1', '总体'])
   await today.trigger('click')
   expect(today.attributes('aria-pressed')).toBe('true')
   expect(wrapper.get('#planner-daily-view').isVisible()).toBe(true)
-  expect(wrapper.get('.status-metrics').text()).toContain('刷取材料备齐度')
-  expect(wrapper.get('.status-metrics').text()).not.toContain('清单心纸库存')
-  await wrapper.get('[aria-controls="planner-roster-view"]').trigger('click')
+  expect(wrapper.get('.gp-summary').text()).toContain('材料备齐')
+  expect(wrapper.get('.gp-summary').text()).not.toContain('心纸库存')
+  await wrapper.get('[aria-controls="planner-roster-view"]').trigger('click'); await flushPromises()
   expect(wrapper.get('#planner-roster-view').isVisible()).toBe(true)
-  expect(wrapper.get('#planner-roster-view .status-metric-heart').text()).toContain('清单心纸库存')
+  expect(wrapper.get('.gp-member-meta span').text()).toContain('心纸库存')
   await wrapper.get('.roster-heading button').trigger('click')
   await flushPromises()
   await wrapper.findAll('.plan-selection-tabs button').find(button => button.text().startsWith('养成中')).trigger('click')
@@ -404,7 +425,7 @@ it('追踪页通过密探进度添加密探，并将真实拥有状态传入养�
   expect(wrapper.findAll('input[type="checkbox"]')).toHaveLength(1)
   expect(wrapper.get('.plan-candidates').text()).toContain('测试密探')
   expect(wrapper.get('.plan-candidates').text()).not.toContain('未拥有密探')
-  expect(wrapper.text()).toContain('此日程暂不支持交给 Maa 自动执行')
+  expect(wrapper.findAll('#planner-daily-view button').some(button => button.text().includes('交给 MaaYuan'))).toBe(false)
   expect(plannerApi.putTrainingWorkspace).not.toHaveBeenCalled()
   expect(plannerApi.putStaminaSchedule).not.toHaveBeenCalled()
 })
@@ -438,20 +459,22 @@ it.each(['level', 'elite', 'star'])('快捷提升弹层仅打开%s时计算内�
     props: { accountId: 'acc', isLoggedIn: true,
       currentEntries: [{ id: 'op', level: 1, elite: 1, starLevel: 1 }],
       catalogEntries: [{ id: 'op', name: '测试密探', rarity: 3 }],
-      growthActionTargetLabel, growthActionBreakthrough },
+      growthActionTargetLabel, growthActionBreakthrough, growthActionTargetInput: (_row, key) => key === 'level' ? { min: 2, max: 100, value: 2 } : null },
     global: { stubs: { PlannerExactOptimizer: true, teleport: true } },
   })
   await flushPromises()
+  await wrapper.get('[aria-controls="planner-roster-view"]').trigger('click'); await flushPromises()
   expect(growthActionTargetLabel).not.toHaveBeenCalled()
   expect(growthActionBreakthrough).not.toHaveBeenCalled()
   await wrapper.setProps({ growthActionPopoverKey: 'op:' + field })
-  expect(wrapper.findAll('.growth-action-popover')).toHaveLength(1)
-  expect(wrapper.get('.growth-action-popover').text()).toContain('测试提升目标')
+  const panel = field === 'level' ? '.level-panel' : '.growth-action-popover'
+  expect(wrapper.findAll(panel)).toHaveLength(1)
+  expect(wrapper.get(panel).text()).toContain(field === 'level' ? '测试密探在游戏里升到了' : '测试提升目标')
   expect(growthActionTargetLabel).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'op' }), field)
   growthActionTargetLabel.mockClear()
   growthActionBreakthrough.mockClear()
   await wrapper.setProps({ growthActionPopoverKey: '' })
-  expect(wrapper.find('.growth-action-popover').exists()).toBe(false)
+  expect(wrapper.find(panel).exists()).toBe(false)
   expect(growthActionTargetLabel).not.toHaveBeenCalled()
   expect(growthActionBreakthrough).not.toHaveBeenCalled()
 })
@@ -614,6 +637,7 @@ it('日程保存的迟到响应不更新另一个账号，也不显示旧账号�
   await settings.get('form').trigger('submit'); await flushPromises()
   await wrapper.setProps({ accountId: 'b' }); await flushPromises()
   finish({ ...sent, account_id: 'acc', plan_id: 'plan', revision: 1 }); await flushPromises()
+  await openStrategy(wrapper)
   expect(wrapper.getComponent(PlannerDailySources).props('accountId')).toBe('b')
   expect(wrapper.getComponent(PlannerDailySources).findAll('.condition-summary-card')[0].text()).toContain('未启用月卡')
   expect(wrapper.text()).not.toContain('已同步当前方案')
@@ -646,9 +670,12 @@ it('每日账本月卡直达已有设置，6-24范围安排走原云端保存并
   const wrapper = mount(Tracker, { attachTo: document.body,
     props: { accountId: 'acc', isLoggedIn: true, currentEntries: [{ id: 'op', level: 1, elite: 1, starLevel: 1 }], catalogEntries: [{ id: 'op', name: '测试密探', rarity: 3 }] },
     global: { stubs: { PlannerExactOptimizer: true, teleport: true } } })
-  await flushPromises(); await wrapper.vm.editSchedule('daily'); await flushPromises()
+  await flushPromises(); await editDay(wrapper)
   const click = async text => { const target = wrapper.findAll('button').find(button => button.text() === text); expect(target).toBeTruthy(); await target.trigger('click'); await flushPromises() }
-  await click('添加获取'); await click('月卡每日奖励')
+  const gain = wrapper.get('.add-wrap .add-button')
+  gain.element.focus()
+  await gain.trigger('click')
+  await click('月卡每日奖励')
   await click('设置每日月卡')
   expect(wrapper.find('[aria-label="月卡权益档位"]').exists()).toBe(true)
   expect(wrapper.get('#planner-step-conditions').isVisible()).toBe(true)
@@ -659,6 +686,8 @@ it('每日账本月卡直达已有设置，6-24范围安排走原云端保存并
   expect(wrapper.get('.fixed-ledger').element.open).toBe(false)
   await click('添加支出'); await click('6-24')
   await wrapper.get('[aria-label="6-24次数"]').setValue(6); await flushPromises()
+  await saveDay(wrapper)
+  await editDay(wrapper)
   await click('设为每日安排')
   expect(wrapper.get('[aria-label="每日6-24次数"]').element.value).toBe('6')
   await wrapper.get('.settings-panel-form').trigger('submit'); await flushPromises()
@@ -667,7 +696,11 @@ it('每日账本月卡直达已有设置，6-24范围安排走原云端保存并
   expect(plans).toHaveLength(7)
   expect(plans.every(plan => plan.spends.filter(spend => spend.kind === 'stage624').length === 1 && plan.spends.find(spend => spend.kind === 'stage624').fixed === true && plan.spends.find(spend => spend.kind === 'stage624').value === 6)).toBe(true)
   expect(wrapper.find('[aria-label="每日6-24次数"]').exists()).toBe(false)
+  await click('返回当天')
+  await wrapper.get('.gp-edit-foot button:nth-child(2)').trigger('click')
+  await editDay(wrapper)
   await click('解除当天固定')
+  await saveDay(wrapper)
   const released = Object.values(plannerApi.putStaminaSchedule.mock.calls.at(-1)[2].manual_plans)
   expect(released.filter(plan => plan.spends.some(spend => spend.fixed))).toHaveLength(6)
 })
@@ -684,33 +717,32 @@ it('编辑当日直达每日步骤，按原账号和日期保存，返回保留�
   await flushPromises()
   const date = wrapper.vm.plannerDates[1]
   expect(date).toBeTruthy()
-  await wrapper.get(`.planner-display [data-date="${date}"]`).trigger('click')
-  await wrapper.get('.day-plan-actions button').trigger('click'); await flushPromises()
+  await wrapper.get(`#planner-daily-view [data-date="${date}"]`).trigger('click')
+  await editDay(wrapper)
   expect(wrapper.get('#planner-step-daily').isVisible()).toBe(true)
   expect(wrapper.get('#planner-step-conditions').isVisible()).toBe(false)
   expect(wrapper.vm.selectedDate).toBe(date)
   expect(plannerApi.putStaminaSchedule).not.toHaveBeenCalled()
   await wrapper.get('#gain-value-0').setValue(300); await flushPromises()
+  expect(plannerApi.putStaminaSchedule).not.toHaveBeenCalled()
+  await saveDay(wrapper)
   const [account, plan, body] = plannerApi.putStaminaSchedule.mock.calls.at(-1)
   expect([account, plan]).toEqual(['acc', 'plan'])
   expect(body.manual_plans[date].gains[0].value).toBe(300)
-  const writesBeforeReturn = plannerApi.putStaminaSchedule.mock.calls.length
-  await wrapper.findAll('button').find(button => button.text() === '返回日程').trigger('click'); await flushPromises()
-  expect(plannerApi.putStaminaSchedule).toHaveBeenCalledTimes(writesBeforeReturn)
+  expect(plannerApi.putStaminaSchedule).toHaveBeenCalledTimes(1)
   expect(wrapper.vm.selectedDate).toBe(date)
-  expect(wrapper.get('.planner-display [data-date][aria-pressed="true"]').attributes('data-date')).toBe(date)
-  expect(document.activeElement).toBe(wrapper.get('.day-plan-actions button').element)
+  expect(wrapper.get('#planner-daily-view [data-date][aria-pressed="true"]').attributes('data-date')).toBe(date)
+  expect(document.activeElement).toBe(wrapper.get('.gp-run-head button').element)
   await openStrategy(wrapper)
   expect(wrapper.get('#planner-step-conditions').isVisible()).toBe(true)
-  await wrapper.findAll('button').find(button => button.text() === '返回日程').trigger('click'); await flushPromises()
-  await wrapper.findAll('button').find(button => button.text() === '方案对比').trigger('click'); await flushPromises()
+  await wrapper.get('[aria-controls="planner-step-comparison"]').trigger('click'); await flushPromises()
   expect(wrapper.get('#planner-step-comparison').isVisible()).toBe(true)
   expect(wrapper.vm.selectedDate).toBe(date)
 })
 
 it('历史日期仍为回顾模式，编辑每日快捷路径不改写历史或切到其他日期', async () => {
   const wrapper = await mountRoster()
-  await wrapper.vm.openPlanner('display'); await flushPromises()
+  await wrapper.get('.gp-overlay-head button').trigger('click'); await flushPromises()
   const date = wrapper.vm.plannerToday
   // 建立原有固定快照，再模拟业务日界线跨过当前所选日。
   wrapper.vm.updatePlanValue('gains', 0, { target: { value: 300 } }); await flushPromises()
@@ -718,9 +750,10 @@ it('历史日期仍为回顾模式，编辑每日快捷路径不改写历史或�
   wrapper.vm.plannerToday = wrapper.vm.plannerDates[1]
   await wrapper.vm.$nextTick()
   expect(wrapper.vm.reviewingHistory).toBe(true)
-  expect(wrapper.find('.day-plan-actions button').exists()).toBe(false)
+  expect(wrapper.find('.gp-run-head button').exists()).toBe(false)
   const writes = plannerApi.putStaminaSchedule.mock.calls.length
-  await wrapper.vm.editSchedule('daily'); await flushPromises()
+  wrapper.vm.beginInlineEdit(); await flushPromises()
+  expect(wrapper.find('.gp-edit-foot').exists()).toBe(false)
   expect(wrapper.vm.selectedDate).toBe(date)
   expect(wrapper.vm.viewMode).toBe('display')
   expect(plannerApi.putStaminaSchedule).toHaveBeenCalledTimes(writes)
@@ -731,13 +764,13 @@ it('同步中的材料及心纸统计明确显示状态，不把未取得的库�
   let finish
   getCurrent.mockImplementation(({ entityType }) => entityType === 'item' ? new Promise(resolve => { finish = resolve }) : Promise.resolve([]))
   const wrapper = await mountRoster()
-  await wrapper.vm.openPlanner('display'); await flushPromises()
-  await wrapper.get('[aria-controls="planner-roster-view"]').trigger('click')
-  const material = wrapper.get('.status-metrics .status-metric:nth-child(2)')
-  const heart = wrapper.get('#planner-roster-view .status-metric-heart')
-  expect(material.text()).toContain('同步中')
+  await wrapper.get('.gp-overlay-head button').trigger('click'); await flushPromises()
+  await wrapper.get('[aria-controls="planner-roster-view"]').trigger('click'); await flushPromises()
+  const material = wrapper.get('.gp-summary-ready')
+  const heart = wrapper.get('.gp-member-meta span')
+  expect(material.text()).toContain('—')
   expect(material.text()).not.toContain('%')
-  expect(heart.text()).toContain('同步中')
+  expect(heart.text()).toContain('—')
   expect(heart.text()).not.toContain('0 张')
   finish([]); await flushPromises()
   expect(material.text()).toContain('%')
@@ -747,10 +780,12 @@ it('同步中的材料及心纸统计明确显示状态，不把未取得的库�
 
 it.each(['display', 'edit'])('首次推荐在 %s 模式不改收支即可保存，重复点击只写一次且等服务器确认', async mode => {
   const wrapper = await mountRoster()
-  if (mode === 'display') await wrapper.vm.openPlanner('display')
-  else await wrapper.vm.editSchedule('daily')
+  if (mode === 'edit') {
+    await wrapper.get('[aria-label="直接编辑每日"]').trigger('click'); await flushPromises()
+    await wrapper.get('.gp-edit-foot button:nth-child(2)').trigger('click')
+  } else await wrapper.get('.gp-overlay-head button').trigger('click')
   await flushPromises()
-  expect(wrapper.get('.cloud-status').text()).toContain('推荐预览')
+  expect(wrapper.get('.next-step-message').text()).toContain('还没保存')
   let finish, sent
   plannerApi.putStaminaSchedule.mockImplementation((_a, _p, body) => { sent = body; return new Promise(resolve => { finish = resolve }) })
   const save = wrapper.findAll('button').find(b => b.text() === '生成并保存日程')
@@ -761,7 +796,7 @@ it.each(['display', 'edit'])('首次推荐在 %s 模式不改收支即可保存�
   expect(sent.manual_plans).toEqual({})
   expect(sent.schedule.result.timeline.length).toBeGreaterThan(0)
   expect(sent.schedule.context.plan_baselines).toBeTruthy()
-  expect(wrapper.get('.cloud-status').text()).toContain('正在保存日程')
+  expect(wrapper.get('.planner-save-toast').text()).toContain('正在保存日程')
   expect(wrapper.text()).not.toContain('日程已保存到云端')
   finish({ ...sent, account_id: 'acc', plan_id: 'plan', revision: 1 }); await flushPromises()
   expect(wrapper.find('.cloud-status').exists()).toBe(false)
@@ -780,7 +815,7 @@ it.each(['network', 'null', 'incomplete', 'wrong-plan', 'old-revision'])('首次
       ...(failure === 'null' ? { schedule: null } : failure === 'incomplete' ? { schedule: {} } : {}) }
   })
   wrapper.vm.generateAndSaveSchedule(); await flushPromises()
-  expect(wrapper.get('.cloud-status').text()).toContain('尚未确认保存')
+  expect(wrapper.get('#planner-cloud-recovery-schedule').text()).toContain('尚未确认保存')
   expect(wrapper.text()).not.toContain('日程已保存到云端')
   const draft = JSON.parse(localStorage.getItem('yuanhub:planner-cloud-draft:v1:acc:schedule:plan'))
   expect(draft.pending.schedule.result.timeline.length).toBeGreaterThan(0)
@@ -820,7 +855,7 @@ it.each(['account', 'plan'])('首次保存中切换 %s，迟到成功不能污�
   await flushPromises()
   finish({ ...sent, account_id: 'acc', plan_id: 'plan', revision: 1 }); await flushPromises()
   expect(wrapper.vm.fixedSchedule).toBeNull()
-  expect(wrapper.get('.cloud-status').text()).toContain('推荐预览')
+  expect(wrapper.get('.next-step-message').text()).toContain('还没保存')
   expect(wrapper.text()).not.toContain('日程已保存到云端')
   plannerApi.putStaminaSchedule.mockImplementation(async (account, plan, body) => ({ ...body, account_id: account, plan_id: plan, revision: 1 }))
   wrapper.vm.generateAndSaveSchedule(); await flushPromises()
@@ -832,14 +867,14 @@ it('只保存规划条件仍显示推荐未保存，不弹出日程成功提示'
   const wrapper = await mountRoster()
   wrapper.vm.persistPlannerSnapshot(false); await flushPromises()
   expect(plannerApi.putStaminaSchedule.mock.calls.at(-1)[2].schedule).toBeNull()
-  expect(wrapper.get('.cloud-status').text()).toContain('尚未保存日程')
+  expect(wrapper.get('.next-step-message').text()).toContain('还没保存')
   expect(wrapper.find('.planner-save-toast.is-saved').exists()).toBe(false)
 })
 
 it('必要库存未就绪时禁止首次提交并说明原因', async () => {
   const wrapper = await mountRoster()
   wrapper.vm.inventoryReady = false
-  await wrapper.vm.openPlanner('display'); await flushPromises()
+  await wrapper.get('.gp-overlay-head button').trigger('click'); await flushPromises()
   const save = wrapper.findAll('button').find(b => b.text() === '生成并保存日程')
   expect(save.element.disabled).toBe(true)
   expect(wrapper.get('#first-schedule-save-hint').text()).toContain('库存尚未准备好')

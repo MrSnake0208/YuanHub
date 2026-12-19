@@ -17,7 +17,7 @@ vi.mock('../src/api/operator.js', () => ({
   getOperatorGrowthTargets: vi.fn(), putOperatorGrowthTarget: vi.fn(), putOperatorReserveWorkspace: vi.fn(),
   getOperatorReserveWorkspace: vi.fn(async account => ({ schema_version: 1, account_id: account, revision: 0, active_plan_id: null, plans: [] }))
 }))
-vi.mock('../src/api/inventory.js', () => ({ getCurrent: vi.fn(), listRecords: vi.fn() }))
+vi.mock('../src/api/inventory.js', () => ({ getCatalog: async () => ({ entities: [] }), getCurrent: vi.fn(), listRecords: vi.fn() }))
 vi.mock('../src/store/accountEvents.js', () => ({ subscribeAccountEvents: () => () => {} }))
 const wrappers = []
 const huaji = (stage = 25, awakened = null) => ({ owned: true, stage, awakened })
@@ -35,13 +35,17 @@ beforeEach(() => {
 })
 afterEach(() => { wrappers.splice(0).forEach(wrapper => wrapper.unmount()) })
 async function render(facts = huaji(), catalog = {}, extra = {}) {
-  const wrapper = mount(Tracker, { attachTo: document.body, props: { accountId: 'acc', isLoggedIn: true, favoriteIds: new Set(['op']), quickUpgrade: vi.fn(),
+  const wrapper = mount(Tracker, { attachTo: document.body, props: { accountId: 'acc', isLoggedIn: true, reserveAllowed: true, favoriteIds: new Set(['op']), quickUpgrade: vi.fn(),
     catalogEntries: [{ id: 'op', name: '测试密探', rarity: 4, prof: '风', subProf: '神纪', ...catalog }],
     currentEntries: [{ id: 'op', level: 100, elite: 17, starLevel: 25, huaji: facts }], ...extra },
-    global: { stubs: { PlannerExactOptimizer: true } } })
+    global: { stubs: { PlannerExactOptimizer: true, teleport: true } } })
   wrappers.push(wrapper); await flushPromises()
   const rosterView = wrapper.find('[aria-controls="planner-roster-view"]')
-  if (rosterView.exists()) await rosterView.trigger('click')
+  if (rosterView.exists()) {
+    await rosterView.trigger('click')
+    await flushPromises()
+    if (wrapper.find('.gp-done-fold').exists()) await wrapper.get('.gp-done-fold').trigger('click')
+  }
   return wrapper
 }
 async function choose(wrapper, value) {
@@ -64,7 +68,7 @@ it('多密探紧凑列表保留独立目标和完整材料，切换宽度不重�
   const wrapper = await render(huaji(), {}, { catalogEntries,
     currentEntries: ids.map(id => ({ id, level: 90, elite: 15, starLevel: 25, huaji: huaji() })),
   })
-  expect(wrapper.get('.roster-count').text()).toBe('4 位密探')
+  expect(wrapper.get('[aria-controls="planner-roster-view"]').text()).toBe('密探 4')
   const rows = wrapper.findAll('.growth-card')
   expect(rows).toHaveLength(4)
   expect(rows.map(row => row.get('h3').text())).toEqual(catalogEntries.map(row => row.name))
@@ -81,29 +85,27 @@ it('多密探紧凑列表保留独立目标和完整材料，切换宽度不重�
   const details = rows[0].get('.growth-row-materials')
   details.element.open = true
   await details.trigger('toggle')
-  expect(details.get('.experience-chip').text()).toContain('缺')
+  expect(details.get('tbody tr').text()).toContain('经验')
+  expect(details.get('tbody tr .shortage').text()).not.toBe('0')
   viewport.resize(390); await flushPromises()
-  const tools = wrapper.get('.planner-tools-trigger')
+  const tools = wrapper.get('[aria-controls="planner-tools-actions"]')
   await tools.trigger('click')
   expect(tools.attributes('aria-expanded')).toBe('true')
-  expect(wrapper.get('#planner-tools-actions').classes()).toContain('is-open')
+  expect(wrapper.get('#planner-tools-actions').isVisible()).toBe(true)
   await tools.trigger('keydown', { key: 'Escape' })
   expect(tools.attributes('aria-expanded')).toBe('false')
   expect(document.activeElement).toBe(tools.element)
-  await tools.trigger('click')
-  await wrapper.get('.planner-reserve-entry').trigger('click')
+  await wrapper.get('[aria-controls="planner-reserve-view"]').trigger('click')
   await flushPromises()
-  expect(tools.attributes('aria-expanded')).toBe('false')
-  expect(wrapper.get('#reserve-capacity-view').isVisible()).toBe(true)
-  await wrapper.get('.workspace-return').trigger('click')
+  expect(wrapper.get('#planner-reserve-view .capacity-panel').isVisible()).toBe(true)
+  await wrapper.get('[aria-controls="planner-roster-view"]').trigger('click')
   await flushPromises()
-  expect(document.activeElement).toBe(tools.element)
   expect(rows[0].get('[aria-label="陈登的目标等级"]').element).toBe(input.element)
   expect(input.element.value).toBe('95')
   expect(details.element.open).toBe(true)
-  await wrapper.get('[aria-controls="planner-daily-view"]').trigger('click')
+  await wrapper.get('[aria-controls="planner-daily-view"]').trigger('click'); await flushPromises()
   expect(wrapper.get('#planner-roster-view').isVisible()).toBe(false)
-  await wrapper.get('[aria-controls="planner-roster-view"]').trigger('click')
+  await wrapper.get('[aria-controls="planner-roster-view"]').trigger('click'); await flushPromises()
   expect(wrapper.get('[aria-controls="planner-roster-view"]').attributes('aria-pressed')).toBe('true')
   expect(wrapper.get('#planner-roster-view').isVisible()).toBe(true)
   expect(input.element.value).toBe('95')
@@ -116,33 +118,42 @@ it('多密探紧凑列表保留独立目标和完整材料，切换宽度不重�
 })
 
 it.each([
-  [90, 15, '先提升等级', '经验不足，修为暂受限'],
-  [70, 10, '补齐养成材料', '经验与养成材料不足'],
-  [100, 17, '已达养成目标', '可调整目标，继续追踪养成'],
-])('清单按真实进度给出下一步：等级%i／修为%i', async (level, elite, title, description) => {
+  [90, 15, '升到 Lv91 缺材料'],
+  [70, 10, '升到 Lv71 缺材料'],
+  [100, 17, '已达目标'],
+])('清单按真实进度给出下一步：等级%i／修为%i', async (level, elite, title) => {
+  const quickUpgrade = vi.fn()
   const wrapper = await render(huaji(25, true), {}, {
-    currentEntries: [{ id: 'op', level, elite, starLevel: 25, huaji: huaji(25, true) }],
+    quickUpgrade, currentEntries: [{ id: 'op', level, elite, starLevel: 25, huaji: huaji(25, true) }],
   })
   expect(wrapper.get('.growth-next-step strong').text()).toBe(title)
-  expect(wrapper.get('.growth-next-step p').text()).toBe(description)
+  if (level < 100) expect(wrapper.get('.growth-next-step p').text()).toContain('经验')
   expect(wrapper.get('.growth-overview-progress').findAll('.growth-track')).toHaveLength(3)
   const input = wrapper.get('[aria-label="测试密探的目标等级"]')
-  await wrapper.get('.growth-primary-action').trigger('click')
+  await wrapper.get('.growth-overview-actions .ledger-popover-trigger').trigger('click')
+  if (level < 100) {
+    expect(quickUpgrade).toHaveBeenCalledWith(expect.objectContaining({ id: 'op' }), 'level', level + 1)
+    await wrapper.get('.growth-details-toggle').trigger('click')
+  }
   expect(wrapper.get('.growth-row-detail').isVisible()).toBe(true)
   expect(wrapper.get('[aria-label="测试密探的目标等级"]').element).toBe(input.element)
-  if (level < 100) expect(wrapper.get('.growth-row-materials').element.open).toBe(true)
+  if (level < 100) expect(wrapper.get('.growth-row-materials summary').text()).toContain('缺')
   expect(plannerApi.putTrainingWorkspace).not.toHaveBeenCalled()
   expect(putOperatorGrowthTarget).not.toHaveBeenCalled()
 })
 
 it('主操作复用修为升级预览，备注或提升保存期间不能收起详情', async () => {
   const quickUpgrade = vi.fn()
+  const items = calculateXiuweiRequirements(15, 17, 'fh').items
+  getCurrent.mockImplementation(async ({ entityType }) => entityType === 'item'
+    ? [{ account_id: 'acc', entity_type: 'item', entries: Object.fromEntries(Object.entries(items).map(([id, count]) => [id, { count }])) }]
+    : [])
   const wrapper = await render(huaji(25, true), {}, {
     currentEntries: [{ id: 'op', level: 100, elite: 15, starLevel: 25, huaji: huaji(25, true) }],
     quickUpgrade, quickUpgradeState: (_row, _field, _target, label) => ({ visible: true, disabled: false, className: 'is-ready', label }),
   })
   expect(wrapper.get('.growth-next-step strong').text()).toBe('可提升修为')
-  await wrapper.get('.growth-primary-action').trigger('click')
+  await wrapper.get('.growth-overview-actions .ledger-popover-trigger').trigger('click')
   expect(wrapper.get('.growth-row-detail').isVisible()).toBe(true)
   expect(quickUpgrade).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'op' }), 'elite', 17)
   await wrapper.setProps({ isRemarkSaving: () => true })
@@ -162,12 +173,12 @@ it('库存失败和待补齐的觉醒材料均不显示已备齐', async () => {
     quickUpgradeState: (_row, _field, _step, label) => ({ visible: true, disabled: false, className: 'is-ready', label }),
   })
   expect(wrapper.get('.planner-state.is-error').text()).toContain('库存读取失败')
-  expect(wrapper.find('.growth-primary-action.is-ready').exists()).toBe(false)
+  expect(wrapper.find('.growth-next-step.is-ready').exists()).toBe(false)
   getCurrent.mockResolvedValue([])
   plannerApi.getTrainingWorkspace.mockResolvedValue(workspace('custom', huaji(25, true)))
   const missing = await render()
-  expect(missing.get('.growth-next-step strong').text()).toBe('补齐养成材料')
-  expect(missing.get('.growth-primary-action').classes()).not.toContain('is-ready')
+  expect(missing.get('.growth-next-step strong').text()).toContain('缺装金玻璃')
+  expect(missing.get('.growth-next-step').classes()).not.toContain('is-ready')
 })
 
 it('库存读取未完成时不把材料缺口当作已备齐', async () => {
@@ -177,21 +188,19 @@ it('库存读取未完成时不把材料缺口当作已备齐', async () => {
   expect(wrapper.get('.growth-row-actions').text()).toContain('库存同步中')
   expect(wrapper.get('.growth-row-actions').text()).not.toContain('材料已备齐')
   resolveInventory([]); await flushPromises()
-  expect(wrapper.get('.growth-row-materials').text()).toContain('查看缺口')
+  expect(wrapper.get('.growth-row-materials').text()).toContain('材料缺口')
 })
 
 it('已备齐材料的修为总需求仍保留完整数量，不伪装成库存缺口', async () => {
   const items = calculateXiuweiRequirements(16, 17, 'fh').items
   getCurrent.mockImplementation(async ({ entityType }) => entityType === 'item'
-    ? [{ entity_type: 'item', entries: Object.fromEntries(Object.entries(items).map(([id, count]) => [id, { count }])) }]
+    ? [{ account_id: 'acc', entity_type: 'item', entries: Object.fromEntries(Object.entries(items).map(([id, count]) => [id, { count }])) }]
     : [])
   const wrapper = await render(huaji(), {}, { currentEntries: [{ id: 'op', level: 100, elite: 16, starLevel: 25, huaji: huaji() }] })
-  const requirements = wrapper.get('.growth-xiuwei-materials')
-  await requirements.get('summary').trigger('click')
-  expect(requirements.element.open).toBe(true)
-  expect(requirements.findAll('.growth-material-chip em').map(item => item.text())).toEqual(Object.values(items).filter(count => count > 0).map(count => count.toLocaleString('zh-CN')))
-  expect(requirements.text()).toContain('未扣除库存')
-  expect(wrapper.get('.growth-row-actions').text()).toBe('当前目标材料已备齐')
+  const requirements = wrapper.get('.growth-row-materials')
+  expect(requirements.get('summary').text()).toContain('已备齐')
+  expect(requirements.findAll('tbody tr').map(row => row.findAll('td').map(cell => cell.text()))).toEqual(
+    Object.values(items).filter(count => count > 0).map(count => [count.toLocaleString('zh-CN'), count.toLocaleString('zh-CN'), '0']))
 })
 
 it('特别关注清单仍可添加其他密探', async () => {
@@ -206,15 +215,16 @@ it('特别关注清单仍可添加其他密探', async () => {
 
 })
 
-it('材料备齐独立于实际目标完成，零缺口不显示空展开入口', async () => {
+it('材料备齐独立于实际目标完成，零缺口仍可查看已够的用料', async () => {
   const items = calculateXiuweiRequirements(16, 17, 'fh').items
   getCurrent.mockImplementation(async ({ entityType }) => entityType === 'item'
-    ? [{ entity_type: 'item', entries: Object.fromEntries(Object.entries(items).map(([id, count]) => [id, { count }])) }]
+    ? [{ account_id: 'acc', entity_type: 'item', entries: Object.fromEntries(Object.entries(items).map(([id, count]) => [id, { count }])) }]
     : [])
   const wrapper = await render(huaji(25, true), {}, { currentEntries: [{ id: 'op', level: 100, elite: 16, starLevel: 25, huaji: huaji(25, true) }] })
   expect(wrapper.get('.growth-card').classes()).not.toContain('complete')
-  expect(wrapper.get('.growth-row-actions').text()).toBe('当前目标材料已备齐')
-  expect(wrapper.find('.growth-row-materials').exists()).toBe(false)
+  expect(wrapper.get('.growth-row-materials summary').text()).toContain('已备齐')
+  expect(wrapper.find('.growth-row-materials .shortage').exists()).toBe(false)
+  expect(wrapper.get('.member-material-group summary').text()).toContain('已够')
   expect(wrapper.find('.heart-progress-note').exists()).toBe(false)
   expect(plannerApi.putTrainingWorkspace).not.toHaveBeenCalled()
 })
@@ -239,9 +249,8 @@ it.each(['custom', 'favorites'])('%s连续目标在保存前不写云端，保�
   expect(wrapper.get('.tracker-star-trigger').text()).toBe('觉醒')
   expect(wrapper.get('.growth-track.rose i').attributes('style')).toContain('96%')
   expect(wrapper.get('.growth-card').classes()).not.toContain('complete')
-  expect(wrapper.get('.status-metric-primary').text()).not.toContain('暂不估算')
-  expect(wrapper.findAll('.status-metric')[1].text()).not.toContain('部分规则未知')
-  expect(wrapper.findAll('.status-metric')[1].text()).toContain('%')
+  expect(wrapper.get('.gp-summary-ready').text()).toContain('%')
+  expect(wrapper.get('.gp-summary-ready').text()).not.toContain('部分规则未知')
   wrapper.unmount()
   const reopened = await render()
   expect(reopened.get('.tracker-star-trigger').text()).toBe('觉醒')
@@ -303,8 +312,9 @@ it('觉醒目标叠加24→25费用，汇总标出估算五铢钱', async () => 
   expect(wrapper.get('.growth-card').text()).toContain('心纸 0 / 180')
   expect(wrapper.get('.growth-card').text()).toContain('装金玻璃 1，估算五铢钱 300,000')
   expect(wrapper.get('.growth-row-materials').text()).toContain('装金玻璃')
-  expect(wrapper.text()).toContain('目标五铢钱需求 460,000（含觉醒估算）')
-  expect(wrapper.get('.status-metric-primary').text()).not.toContain('材料已备齐')
+  expect(wrapper.get('.overall-stats').text()).toContain('五铢钱共需460,000')
+  expect(wrapper.get('.overall-note').text()).toContain('觉醒估算')
+  expect(wrapper.get('.gp-summary-ready').text()).not.toContain('100%')
   expect(wrapper.get('.growth-card').text()).not.toContain('当前目标材料已备齐')
 })
 
@@ -326,7 +336,7 @@ it('目标409保留弹层、同步云端且不自动重试', async () => {
   putOperatorGrowthTarget.mockRejectedValueOnce(Object.assign(new Error('目标冲突'), { status: 409 }))
   const wrapper = await render()
   await choose(wrapper, 'awakening'); await save(wrapper)
-  expect(wrapper.find('.tracker-star-popover').exists()).toBe(true)
+  expect(wrapper.find('.tracker-star-controls').exists()).toBe(true)
   expect(wrapper.text()).toContain('读取云端目标')
   expect(putOperatorGrowthTarget).toHaveBeenCalledTimes(1)
 })
@@ -335,7 +345,7 @@ it('自建计划409保留觉醒草稿，不自动覆盖云端或重试', async (
   plannerApi.putTrainingWorkspace.mockRejectedValueOnce(Object.assign(new Error('云端计划冲突'), { status: 409, code: 'training_workspace_revision_conflict' }))
   const wrapper = await render()
   await choose(wrapper, 'awakening'); await save(wrapper)
-  expect(wrapper.find('.tracker-star-popover').exists()).toBe(true)
+  expect(wrapper.find('.tracker-star-controls').exists()).toBe(true)
   expect(wrapper.get('[aria-label="目标星级"]').element.value).toBe('awakening')
   expect(wrapper.text()).toContain('冲突')
   expect(plannerApi.putTrainingWorkspace).toHaveBeenCalledTimes(1)
@@ -351,7 +361,7 @@ it.each(['custom', 'favorites'])('%s保存期间切账号，旧响应不能覆�
   await choose(wrapper, 'awakening')
   await wrapper.findAll('.tracker-popover-actions button').find(button => /保存目标/.test(button.text())).trigger('click')
   await wrapper.setProps({ accountId: 'other' }); await flushPromises()
-  expect(wrapper.find('.tracker-star-popover').exists()).toBe(false)
+  expect(wrapper.find('.tracker-star-controls').exists()).toBe(false)
   resolve(source === 'custom' ? workspace('custom', huaji(25, true)) : { operator_id: 'op', revision: 4, ...target(huaji(25, true)) })
   await flushPromises()
   expect(wrapper.get('.tracker-star-trigger').text()).toBe('5 星')
