@@ -2,9 +2,22 @@
 
 正式构建禁止启用 `parity-clock`。交付前核对功能列表、目标平台和二进制摘要。就绪探测与切流条件见[切换顺序](cutover-checklist.md#切换顺序)。
 
-由受信 CI 在干净的完整仓库中从同一提交构建，保留 Cargo.lock。在 backend-rs 下使用 `cargo build --locked --release -p yuanhub-server --bin yuanhub-server`，从独立输出目录取件。交付目录根放置二进制、UTF-8 的 `build-manifest.json` 和 `feature-settings.tsv`。部署方从受信 CI 记录独立取得清单摘要，先验清单再验每个文件。服务器不重新构建。
+首次切换使用 [Backend Rust offline cutover](../../.github/workflows/backend-rs-cutover.yml)。仅从 main 手动触发，唯一输入 `commit` 是 main 历史中的完整冻结 SHA。预先设置仓库 Actions 变量 `YUANHUB_CUTOVER_BACKEND_VERSION`（带 v，例如 `v1.2.3`）和 `YUANHUB_PRODUCT_VERSION`（例如 `1.2.3`）。使用未占用的后端版本，重跑时复核两个变量。工作流不访问运行中的服务、不创建标签、不部署。
 
-独立 Rust CI 并行运行 Clippy 和测试。手动触发工作流或调用时传入 `release: true`，release 构建与两项检查并行运行。正式交付清单需另行生成。[独立 Rust CI](../../.github/workflows/backend-rs-ci.yml) · [Linux 构建镜像](Dockerfile)
+构建机为 `ubuntu-22.04`（glibc 2.35），目标 `x86_64-unknown-linux-gnu`，运行要求为 **glibc ≥ 2.34、OpenSSL 3**。工作流按 Cargo.lock 构建标准 release，检查实际编译的四个 crate 的 feature、内嵌提交、ELF 架构、glibc 符号需求和动态链接。JDK 21 在同一检出构建 bootJar，构建版本去掉 v。[打包脚本](package-cutover.py)核对 JAR 内提交、版本、功能表和图像资源，并调用守卫核对 Rust 清单。图像处理模型在构建时按固定摘要核验，目标机不下载模型或重新编译。
+
+成功后只上传 Actions artifact `yuanhub-cutover-<commit>-<run_id>-<attempt>`，保留 90 天，不发布到 GitHub Release。按公开交付物处理，禁止放入凭据或私有配置。下载及备份见[首次切换清单](cutover-checklist.md#冻结与离线取件)。
+
+| Artifact 文件 | 用途 |
+|---|---|
+| `yuanhub-rust.tar.gz` | 解压得到 `yuanhub-rust/`，根目录包含主程序、功能表、清单和图像处理资源。另含 `deploy/`、`deploy/kotlin/` 与 `server/src/indexes.json`，供安装、核对和备用槽使用。 |
+| `build-manifest.json` | 包内同名文件的逐字节副本，方便解包前核对。 |
+| `app.jar`、`deploy-meta.json` | 备用程序和安装元数据，包含 version、commit、builtAt 和 jarSha256。 |
+| `SHA256SUMS` | 以上四个文件的 SHA-256。工作流摘要另存这四项和 SHA256SUMS 本身的摘要。 |
+
+[独立 Rust CI](../../.github/workflows/backend-rs-ci.yml)负责 Clippy、测试和手动完整构建。[Linux 构建镜像](Dockerfile)只作复测。两者均不上传这套交付物。
+
+## 清单字段
 
 | 字段 | 值与校验 |
 |---|---|
@@ -16,8 +29,9 @@
 | binaries | 数组。每项含 name、bytes、sha256，记录最终可执行文件的文件名、字节数与 SHA-256。主程序唯一且名为 yuanhub-server，另行交付的 feedback_retention、panel_rules_maintenance 逐项登记，均不随服务执行 |
 | features.file, features.sha256 | 文件名 feature-settings.tsv 与原始字节的 SHA-256。必须与 domain/src/features.rs 编译包含的 backend/src/main/resources/yuanhub/feature-settings.tsv 同一份，保留顺序、表头、依赖、保护声明及换行 |
 | resources | 每项含 path、bytes、sha256。路径从交付根起算，包含 portrait-normalizer 下的 normalize.py、config.json、requirements.txt、配置列出的全部参考文件及 models/anime-face-v1.4-s.onnx。禁止绝对路径、越界、重复路径及链接 |
+| deploymentFiles | 安装脚本、两套守卫和模板、核对工具与索引清单的相对路径、字节数及 SHA-256。通过独立归档摘要保护，守卫安装运行目录时不复制这些文件 |
 
-全部文件摘要用 64 位小写十六进制。不得把运行时凭据、规则包、环境文件或功能覆盖值写入清单。功能声明摘要与实例配置指纹分别核对。历史目录保存槽位环境与原始清单，其中包含清单摘要、版本、批次、平台和二进制摘要。
+全部文件摘要用 64 位小写十六进制。不得把运行时凭据、规则包、环境文件或功能覆盖值写入清单。功能声明摘要与实例配置指纹分别核对。历史目录保存槽位环境与原始清单。另存受信运行记录与清单摘要。[本机演练](../parity/rehearsal_deploy.py)的固定 local 批次、时间和模拟资源仅供演练，不能用作生产凭据。
 
 ## 部署输入
 

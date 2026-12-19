@@ -1,0 +1,80 @@
+name: Backend Rust offline cutover
+run-name: Offline cutover ${{ inputs.commit }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Frozen main commit (40 lowercase hex characters)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    env:
+      RELEASE_COMMIT: ${{ inputs.commit }}
+      RELEASE_VERSION: ${{ vars.YUANHUB_CUTOVER_BACKEND_VERSION }}
+      PRODUCT_VERSION: ${{ vars.YUANHUB_PRODUCT_VERSION }}
+      RUSTUP_TOOLCHAIN: '1.98.1'
+      TARGET: x86_64-unknown-linux-gnu
+    steps:
+      - name: Check frozen inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == refs/heads/main && "$RELEASE_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$RELEASE_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.]+)?$ ]]
+          [[ "$PRODUCT_VERSION" =~ ^[a-zA-Z0-9._+-]+$ ]]
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.commit }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify main history and build the standard Rust binary
+        working-directory: backend-rs
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$RELEASE_COMMIT" ]]
+          git merge-base --is-ancestor "$RELEASE_COMMIT" origin/main
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target "$TARGET"
+          cargo build --release --locked --no-default-features -p yuanhub-server --bin yuanhub-server \
+            --target "$TARGET" --message-format=json-render-diagnostics > "$RUNNER_TEMP/cargo.jsonl"
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-disabled: true
+      - name: Build the standby Kotlin bootJar
+        working-directory: backend
+        run: YUANHUB_BACKEND_VERSION="${RELEASE_VERSION#v}" ./gradlew bootJar --console=plain
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Fetch the pinned portrait model
+        run: |
+          python -m pip install --only-binary=:all: -r frontend/scripts/portraits/requirements.txt
+          python -I -B frontend/scripts/portraits/normalize.py --fetch-model --model "$RUNNER_TEMP/model.onnx"
+
+      - name: Validate both builds and package offline files
+        run: python -I backend-rs/deploy/package-cutover.py
+
+      - name: Upload the matched pair
+        uses: actions/upload-artifact@v4
+        with:
+          name: yuanhub-cutover-${{ inputs.commit }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/cutover/
+          if-no-files-found: error
+          retention-days: 90
+          compression-level: 0

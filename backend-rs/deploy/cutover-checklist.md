@@ -1,6 +1,6 @@
 # Rust 离线蓝绿切换清单
 
-**Rust 服务尚未开放正式部署。** 使用本清单准备离线交付和切换演练。部署、代理及对象存储变更分别审批。
+**首次切换走单独审批的离线交付流程。** 打包不会启动服务。部署、代理及对象存储变更分别审批。切换稳定且回退期结束后，再把 Rust 接入正式发布链路。
 
 启动、探针或切换失败时先按[日志与排查](troubleshooting.md)定位故障，保持维护并保留现场。
 
@@ -8,12 +8,32 @@
 
 目标实例首次启动 Rust 绿槽，Kotlin 蓝槽仅作备用。切换期间对外保持维护状态，暂停写入、外发、自动清理、TTL 和任务领取，等待在途提交结束。完成账号隔离后，按[独立站停写搬迁](../../backend/deploy/offline-migration.md)交接两个独立库和私有附件。正式切换前先在隔离环境演练。依次在指定实例执行以下命令，任一步失败都应保持维护状态。
 
+### 冻结与离线取件
+
+1. 冻结完整提交和两个版本。冻结提交须手动触发一次完整 Rust 检查。在 Backend Rust CI 选指向冻结提交的分支或标签，核实实际 SHA，保留 Clippy、测试和 release 编译记录。
+2. 按[构建清单](build-manifest.md)核准两个 Actions 变量，在 main 手动触发 **Backend Rust offline cutover**，输入冻结提交的 40 位小写 SHA。核对成功运行的摘要，独立记录输入 SHA、两个版本、run ID、attempt、目标平台、运行库和全部摘要。不要只看工作流所在分支的提交。
+3. 下载同一 run 和 attempt 的 artifact，在本机空目录展开外层 ZIP。把受信运行记录中 `SHA256SUMS`、清单、JAR 三个摘要分别导出为 `EXPECTED_SUMS_SHA256`、`EXPECTED_MANIFEST_SHA256`、`KOTLIN_JAR_SHA256`。在文件所在目录执行下方命令。逐项核对清单中的提交、版本、批次、UTC 时间、空功能列表和平台，确认备用元数据匹配。任何不符都拒收，重跑后整套重新取件。
+4. 将完整 artifact、运行摘要和审批记录另存到**运维离线备份位置**，核对备份可读且摘要一致。Actions 保留 90 天。转运后在目标端重复核验再使用包内脚本。
+5. 切换窗口开始前，人工暂停所有会自动触发 `backend-release` 的发布任务，停止常规 JAR 的人工投递，核实没有排队或执行中的投递。该工作流当前只接受 dispatch，仍须冻结调用方。窗口内不调用常规发布入口，备用 JAR 只通过下文的同目标回退流程启用。
+
+```bash
+set -eu
+printf '%s  SHA256SUMS\n%s  build-manifest.json\n%s  app.jar\n' \
+  "$EXPECTED_SUMS_SHA256" "$EXPECTED_MANIFEST_SHA256" "$KOTLIN_JAR_SHA256" | shasum -a 256 -c -
+shasum -a 256 -c SHA256SUMS
+test ! -e yuanhub-rust
+tar -xzf yuanhub-rust.tar.gz
+cmp build-manifest.json yuanhub-rust/build-manifest.json
+python3 -I -m json.tool build-manifest.json
+python3 -I -m json.tool deploy-meta.json
+```
+
+Linux 上可用 `sha256sum -c` 代替 `shasum -a 256 -c`。目标机须支持 x86_64 Linux、glibc ≥ 2.34、OpenSSL 3，核对 `ldd -r yuanhub-rust/yuanhub-server` 无缺失库或未解析符号。按受信记录导出[部署输入](build-manifest.md#部署输入)，其中 `EXPECTED_TARGET=x86_64-unknown-linux-gnu`、`EXPECTED_RUNTIME='glibc>=2.34, OpenSSL 3'`。将目标端解压后的 `yuanhub-rust/` 规范绝对路径设为 `PREBUILT_DIR`，将其下 `deploy/kotlin/` 设为 `KOTLIN_DEPLOY_DIR`。后续部署脚本从 `$PREBUILT_DIR/deploy` 执行。
+
 ### 1. 目标实例离线安装
 
-冻结提交须手动触发一次完整 Rust 检查。在 Backend Rust CI 选择指向冻结提交的分支或标签，核实实际 SHA，保留 Clippy、测试和 release 编译记录。
-
 1. 按[安装与预检](#安装与预检)准备系统用户、权限和运行环境，设定 `BACKEND_ROOT`、`DEPLOY_USER`、`RUN_USER`、`RUN_GROUP`。另备 Java 21、GNU 工具和同一冻结提交的 Kotlin 部署目录 `KOTLIN_DEPLOY_DIR`。管理员预建空的部署根，导出上述变量，执行 `./bootstrap-blue-green.sh new-site`。只安装两套模板、守卫和目录，不启用服务或更改 sudo 权限。预先保护部署根，禁止运行用户写槽位或历史。新机 Kotlin 模板额外检查选中标记和封存的备用包。
-2. 部署账号按[构建清单](build-manifest.md)准备 Rust 交付物和离线图像环境。另在 `releases/$RELEASE_VERSION/` 放同提交的 `app.jar`、`deploy-meta.json` 和带匹配环境的 `portrait-normalizer/`。元数据沿用 Kotlin 的 version、commit、jarSha256。独立取得并导出 `KOTLIN_JAR_SHA256`，两端版本、产品版本、完整提交一致。不要在新机启动 Kotlin 采集版本。
+2. 部署账号按[构建清单](build-manifest.md)预置离线图像环境。在部署根的 `releases/$RELEASE_VERSION/` 放本批 `app.jar`、`deploy-meta.json` 和包中 `portrait-normalizer/` 的独立副本，为备用副本接好匹配的 `.venv`。两端版本、产品版本、完整提交一致。不要在新机启动 Kotlin 采集版本。
 3. 本路径约定搬迁计划的目标 profile 为已审核的环境文件。把完全相同的字节放入 `shared/backend.env`，从独立审批记录导出 `TARGET_PROFILE_SHA256`。配置仅部署账号和运行组可读，初期不授运行身份写入或外发权限。按下表核对，排除额外的配置文件、命令行和变量别名覆盖。禁止把导出或装载凭据给应用。
 4. 准备批准的文档包、`shared/features.env.next`、`APPROVED_FINGERPRINT` 和经核验的 `SHARE_HANDOFF` 文件路径。按[实例配置手册](../../backend/deploy/instance-features.md)从停机的原站交接分享记录，核对历史摘要，禁止重置代次。旧系统无保护记录时，改用该手册认可的历史证据。部署账号逐行执行下方命令。首次初始化中断保留现场，禁止覆盖重建。
 5. 将目标 nginx upstream 接入部署根下的 `nginx/active.conf`，保持维护和受控探测。初始上游标为 down。按下文检查代理、模型、内存、Mongo 快照前提及独立管理端口。确认目标实例所有旧进程和自动拉起入口均已停用。
