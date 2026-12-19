@@ -2,6 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { EditorContent } from '@tiptap/vue-3'
+import { installViewport } from '../test-support/viewport.js'
 import ChangelogAdmin from '../src/pages/changelog/admin.vue'
 import * as api from '../src/api/changelog.js'
 import { uploadMedia } from '../src/api/media.js'
@@ -54,6 +55,7 @@ async function edit(wrapper) {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  installViewport(1440)
   auth.accessToken = 'session-a'
   auth.userInfo = { id: 'editor-a' }
   auth.adminAccess = { permissions: ['changelog:write'] }
@@ -68,15 +70,15 @@ beforeEach(() => {
 it('拒绝切换、新建、翻页保留完整草稿，确认切换只询问一次', async () => {
   const { wrapper } = await render()
   await edit(wrapper)
-  await wrapper.findAll('.entry-button')[1].trigger('click'); await flushPromises()
-  await button(wrapper, '新建').trigger('click'); await flushPromises()
+  await wrapper.get('#adm-changelog-log-b').trigger('click'); await flushPromises()
+  await wrapper.get('button[aria-label="新建日志"]').trigger('click'); await flushPromises()
   await button(wrapper, '下一页').trigger('click'); await flushPromises()
   expect(titleFor(wrapper).element.value).toBe('未保存标题')
   expect(editorFor(wrapper).getText()).toBe('未保存正文')
   expect(api.listAdminChangelog).toHaveBeenCalledTimes(1)
   expect(dialog.confirm).toHaveBeenCalledTimes(3)
   dialog.confirm.mockClear().mockResolvedValue(true)
-  await wrapper.findAll('.entry-button')[1].trigger('click'); await flushPromises()
+  await wrapper.get('#adm-changelog-log-b').trigger('click'); await flushPromises()
   expect(titleFor(wrapper).element.value).toBe('日志B')
   expect(dialog.confirm).toHaveBeenCalledTimes(1)
 })
@@ -106,11 +108,15 @@ it('保存期间暂停文字和条目切换，重复保存只发一次，成功�
   api.saveChangelogDraft.mockReturnValue(pending.promise)
   await button(wrapper, '保存草稿').trigger('click')
   await flushPromises()
-  expect(titleFor(wrapper).element.disabled).toBe(true)
+  expect(titleFor(wrapper).element.matches(':disabled')).toBe(true)
   expect(editorFor(wrapper).isEditable).toBe(false)
-  expect(wrapper.findAll('.entry-button').every(item => item.element.disabled)).toBe(true)
-  expect(button(wrapper, '新建').element.disabled).toBe(true)
-  await button(wrapper, '处理中…').trigger('click')
+  const rows = wrapper.findAll('.adm-pane-list button.adm-catalog-row')
+  expect(rows).toHaveLength(2)
+  expect(rows.every(item => item.element.disabled)).toBe(true)
+  expect(wrapper.get('button[aria-label="新建日志"]').element.disabled).toBe(true)
+  const saving = wrapper.get('button[aria-label="正在保存"]')
+  expect(saving.element.disabled).toBe(true)
+  await saving.trigger('click')
   expect(api.saveChangelogDraft).toHaveBeenCalledTimes(1)
   expect(api.saveChangelogDraft).toHaveBeenCalledWith('log-a', expect.objectContaining({
     title: '未保存标题', body: body('未保存正文'), expectedVersion: 1
@@ -134,16 +140,20 @@ it.each([500, 409])('保存%s保留草稿，409重载取消/失败保留，成�
     expect(editorFor(wrapper).isEditable).toBe(true)
     return
   }
-  await button(wrapper, '重新加载').trigger('click'); await flushPromises()
-  expect(api.listAdminChangelog).toHaveBeenCalledTimes(1)
+  expect(api.listAdminChangelog).toHaveBeenCalledTimes(2)
+  expect(wrapper.get('[role="alert"]').text()).toContain('本地基于 r1')
+  expect(button(wrapper, '保存草稿').element.disabled).toBe(true)
+  await button(wrapper, '读取最新').trigger('click'); await flushPromises()
+  expect(dialog.confirm).toHaveBeenCalledTimes(1)
+  expect(api.listAdminChangelog).toHaveBeenCalledTimes(2)
   expect(editorFor(wrapper).getText()).toBe('未保存正文')
   dialog.confirm.mockResolvedValue(true)
   api.listAdminChangelog.mockRejectedValueOnce(new Error('重载失败'))
-  await button(wrapper, '重新加载').trigger('click'); await flushPromises()
+  await button(wrapper, '读取最新').trigger('click'); await flushPromises()
   expect(titleFor(wrapper).element.value).toBe('未保存标题')
   expect(editorFor(wrapper).getText()).toBe('未保存正文')
   api.listAdminChangelog.mockResolvedValueOnce({ data: [entry('log-a', '服务器最新标题', 3)], page: 1, hasNext: false })
-  await button(wrapper, '重新加载').trigger('click'); await flushPromises()
+  await button(wrapper, '读取最新').trigger('click'); await flushPromises()
   expect(titleFor(wrapper).element.value).toBe('服务器最新标题')
   await titleFor(wrapper).setValue('再次修改')
   await button(wrapper, '保存草稿').trigger('click'); await flushPromises()
@@ -155,8 +165,8 @@ it('等待确认时重复点击不会同时切换两条日志', async () => {
   await edit(wrapper)
   const confirmation = deferred()
   dialog.confirm.mockReturnValue(confirmation.promise)
-  await wrapper.findAll('.entry-button')[1].trigger('click')
-  await button(wrapper, '新建').trigger('click')
+  await wrapper.get('#adm-changelog-log-b').trigger('click')
+  await wrapper.get('button[aria-label="新建日志"]').trigger('click')
   expect(dialog.confirm).toHaveBeenCalledTimes(1)
   confirmation.resolve(true); await flushPromises()
   expect(titleFor(wrapper).element.value).toBe('日志B')
@@ -173,7 +183,7 @@ it.each(['save', 'confirm', 'load'])('换用户后旧%s响应不能覆盖新用�
       await button(wrapper, '保存草稿').trigger('click')
     } else {
       dialog.confirm.mockReturnValueOnce(old.promise)
-      await wrapper.findAll('.entry-button')[1].trigger('click')
+      await wrapper.get('#adm-changelog-log-b').trigger('click')
     }
   }
   api.listAdminChangelog.mockResolvedValue({ data: [entry('user-b-log', '用户B日志')], page: 1, hasNext: false })
@@ -196,8 +206,9 @@ it('上传期间禁用编辑和保存，换用户后旧上传不能插入新正�
   const fileInput = wrapper.get('input[type="file"]')
   Object.defineProperty(fileInput.element, 'files', { value: [new File(['synthetic'], 'image.png', { type: 'image/png' })] })
   await fileInput.trigger('change'); await flushPromises()
-  expect(titleFor(wrapper).element.disabled).toBe(true)
-  expect(button(wrapper, '保存草稿').element.disabled).toBe(true)
+  expect(titleFor(wrapper).element.matches(':disabled')).toBe(true)
+  expect(uploadMedia).toHaveBeenCalledTimes(1)
+  expect(wrapper.get('.adm-pane-foot .adm-btn-primary').element.disabled).toBe(true)
   expect(editorFor(wrapper).isEditable).toBe(false)
   api.listAdminChangelog.mockResolvedValue({ data: [entry('user-b-log', '用户B日志')], page: 1, hasNext: false })
   auth.userInfo = { id: 'editor-b' }; await flushPromises()
@@ -218,14 +229,21 @@ it('离页放弃后旧保存失败不在其它页面显示错误', async () => {
   expect(wrapper.text()).toBe('离开后的页面')
 })
 
-it('无写入权限不允许编辑，有审核权限仍不能自审', async () => {
+it('无写入权限不允许编辑，只有超级管理员可自审', async () => {
   auth.adminAccess = { permissions: ['changelog:review'] }
   api.listAdminChangelog.mockResolvedValue({ data: [{ ...entry(), workingRevision: { ...entry().workingRevision, state: 'IN_REVIEW' } }], page: 1, hasNext: false })
   const { wrapper } = await render()
-  expect(titleFor(wrapper).element.disabled).toBe(true)
-  expect(button(wrapper, '保存草稿')).toBeUndefined()
-  expect(button(wrapper, '审核通过并发布')).toBeUndefined()
+  expect(titleFor(wrapper).element.matches(':disabled')).toBe(true)
+  expect(button(wrapper, '保存草稿').element.disabled).toBe(true)
+  expect(button(wrapper, '审核并发布')).toBeUndefined()
+  expect(api.saveChangelogDraft).not.toHaveBeenCalled()
   expect(api.approveChangelog).not.toHaveBeenCalled()
+  auth.adminAccess = { permissions: ['changelog:review'], superAdmin: true }
+  await flushPromises()
+  dialog.confirm.mockResolvedValueOnce(true)
+  api.approveChangelog.mockResolvedValueOnce({ ...entry(), workingRevision: null, publishedRevision: { ...entry().workingRevision, state: 'PUBLISHED' } })
+  await button(wrapper, '审核并发布').trigger('click'); await flushPromises()
+  expect(api.approveChangelog).toHaveBeenCalledExactlyOnceWith('log-a', 1)
 })
 
 it('管理身份、对象修订和预览View与审核发布操作保持分层', async () => {
@@ -253,8 +271,7 @@ it('管理身份、对象修订和预览View与审核发布操作保持分层', 
 
 
 it.each([390, 1440])('日志编写在%s起步跨断点保持正文、选区、焦点与唯一实例', async width => {
-  const originalWidth = window.innerWidth
-  Object.defineProperty(window, 'innerWidth', { configurable: true, value: width })
+  const viewport = installViewport(width)
   const { wrapper, router } = await render({ attachTo: document.body })
   try {
     await edit(wrapper)
@@ -264,8 +281,7 @@ it.each([390, 1440])('日志编写在%s起步跨断点保持正文、选区、�
     title.focus()
     const reads = api.listAdminChangelog.mock.calls.length
     for (const nextWidth of [640, 641, 900, 901, 1080, 1081, width]) {
-      Object.defineProperty(window, 'innerWidth', { configurable: true, value: nextWidth })
-      window.dispatchEvent(new Event('resize')); await flushPromises()
+      viewport.resize(nextWidth); await flushPromises()
       expect(titleFor(wrapper).element).toBe(title)
       expect(title.value).toBe('未保存标题')
       expect(document.activeElement).toBe(title)
@@ -280,6 +296,5 @@ it.each([390, 1440])('日志编写在%s起步跨断点保持正文、选区、�
     expect(api.submitChangelog).not.toHaveBeenCalled()
   } finally {
     wrapper.unmount()
-    Object.defineProperty(window, 'innerWidth', { configurable: true, value: originalWidth })
   }
 })

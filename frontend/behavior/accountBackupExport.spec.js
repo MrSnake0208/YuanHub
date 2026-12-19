@@ -14,7 +14,7 @@ it('全部模块读取失败可以重试，部分成功才下载并列出缺项'
   activeAccount.set('main')
   request.mockRejectedValue(new Error('断网'))
   const wrapper = shallowMount(AccountBackupCard, { props: { account: { id: 'main', name: '大号', game: '如鸢' } } })
-  const backup = wrapper.get('button')
+  const backup = wrapper.get('button.btn-backup-export')
   await backup.trigger('click'); await flushPromises()
   expect(downloadBlob).not.toHaveBeenCalled()
   expect(wrapper.get('[role="alert"]').text()).toContain('重试')

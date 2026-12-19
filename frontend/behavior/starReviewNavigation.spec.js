@@ -12,8 +12,8 @@ const fire = (selector, value, type = 'change') => {
 const list = () => root.querySelector('#plan-scroll, #current-scroll')
 const row = key => [...root.querySelectorAll('[data-summary-group-key]')].find(item => item.dataset.summaryGroupKey === key)
 const drill = key => row(key).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
-const back = () => root.querySelector('#view-mode-toggle').click()
-function confirmLevel(value) {
+const back = () => fire('#view-mode-toggle', 'summary')
+async function confirmLevel(value) {
   const field = root.querySelector('[data-current-field="level"]')
   expect(field.readOnly).toBe(true)
   field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
@@ -22,6 +22,8 @@ function confirmLevel(value) {
   const direct = picker.querySelector('[data-level-direct]')
   direct.value = value; direct.dispatchEvent(new Event('input', { bubbles: true }))
   picker.querySelector('[data-level-confirm]').click()
+  await vi.waitFor(() => expect(document.querySelector('.yuanstar-level-picker')).toBeNull())
+  root.querySelector('#save-current-row').click()
 }
 const originalHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight')
 const originalClient = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight')
@@ -57,7 +59,7 @@ async function setup(view) {
     { starInstanceId: 'c', kind: '主星', name: '武曲', quality: '橙', level: 40 }
   ], planTargets: { a: 60, b: 60, c: 60 }, bag: { currentCount: 3, capacity: 100 }, experience: { orange: 1, purple: 2, white: 3 } })
   handle.setActiveTab('review'); await settle()
-  root.querySelector('#view-mode-toggle').click(); await settle()
+  fire('#view-mode-toggle', 'summary'); await settle()
   return account
 }
 
@@ -65,17 +67,17 @@ it.each(['bag', 'plan'])('%s: back restores summary, applied filters, selection 
   await setup(view)
   row('主星|天府').click(); await new Promise(resolve => setTimeout(resolve, 250))
   expect(root.querySelector('.summary-row.is-selected').dataset.summaryGroupKey).toBe('主星|天府')
-  fire('#kind-filter', '主星'); if (view === 'bag') fire('#quality-filter', '橙'); fire('#name-filter', '天府 武曲', 'input')
+  fire('#quality-filter', '橙'); fire('#name-filter', '天府 武曲', 'input')
   root.querySelector('#apply-filter').click(); await settle()
   list().scrollTop = 430; pageY = 510
   drill('主星|武曲'); await settle()
   list().scrollTop = 23; pageY = 75
   if (view === 'plan') { fire('#growth-current-level', '45', 'input'); root.querySelector('#growth-save').click() }
-  else confirmLevel('45')
+  else await confirmLevel('45')
   await settle(); back(); await settle()
-  expect(root.querySelector('#view-mode-toggle').textContent).toBe('名称汇总')
-  expect(root.querySelector('#kind-filter').value).toBe('主星'); if (view === 'bag') expect(root.querySelector('#quality-filter').value).toBe('橙')
-  expect(root.querySelector('#name-filter').value).toBe('天府 武曲'); expect(root.querySelector('#sort-filter').textContent).toBe('名称排序')
+  expect(root.querySelector('#view-mode-toggle').value).toBe('summary')
+  expect(root.querySelector('[data-table-kind][aria-selected="true"]').dataset.tableKind).toBe('主星'); expect(root.querySelector('#quality-filter').value).toBe('橙')
+  expect(root.querySelector('#name-filter').value).toBe('天府 武曲'); expect(root.querySelector(view === 'bag' ? '#sort-filter' : '#bag-fixed-sort').textContent).toBe('名称排序')
   expect(root.querySelector('.summary-row.is-selected').dataset.summaryGroupKey).toBe('主星|武曲')
   expect(list().scrollTop).toBe(430); expect(pageY).toBe(510)
   expect((await handle.getCloudBusinessSnapshot()).inventory.find(star => star.starInstanceId === 'c').level).toBe(45)
@@ -83,11 +85,11 @@ it.each(['bag', 'plan'])('%s: back restores summary, applied filters, selection 
 
 it('bag and plan retain independent navigation, drill origins, lists and route scroll across switching and full renders', async () => {
   await setup('bag'); list().scrollTop = 420; pageY = 460; drill('主星|武曲'); await settle()
-  handle.setReviewView('plan'); await settle(); root.querySelector('#view-mode-toggle').click(); await settle()
+  handle.setReviewView('plan'); await settle(); fire('#view-mode-toggle', 'summary'); await settle()
   list().scrollTop = 670; pageY = 710; root.querySelector('.growth-route-list').scrollTop = 350
   drill('主星|天机'); await settle(); root.querySelector('.growth-route-list').scrollTop = 380
   back(); await settle(); expect(root.querySelector('.growth-route-list').scrollTop).toBe(380)
-  handle.setReviewView('bag'); await settle(); expect(root.querySelector('#view-mode-toggle').textContent).toBe('返回名称汇总')
+  handle.setReviewView('bag'); await settle(); expect(root.querySelector('#view-mode-toggle option[value="summary"]').textContent).toBe('返回名称汇总')
   back(); await settle(); expect(list().scrollTop).toBe(420); expect(pageY).toBe(460)
   expect(root.querySelector('.summary-row.is-selected').dataset.summaryGroupKey).toBe('主星|武曲')
   handle.setReviewView('plan'); await settle(); expect(list().scrollTop).toBe(670); expect(pageY).toBe(710)
@@ -104,7 +106,7 @@ it.each(['bag', 'plan'])('%s: missing group falls back to a valid neighbour and 
   const snapshot = await handle.getCloudBusinessSnapshot()
   await handle.applyCloudBusinessSnapshot({ ...snapshot, inventory: snapshot.inventory.filter(star => star.starInstanceId !== 'c'), planTargets: { a: 60, b: 60 }, bag: { currentCount: 2, capacity: 100 } })
   listExtent = 360; back(); await settle()
-  expect(root.querySelector('#view-mode-toggle').textContent).toBe('名称汇总')
+  expect(root.querySelector('#view-mode-toggle').value).toBe('summary')
   expect(root.querySelector('.summary-row.is-selected')).not.toBeNull()
   expect(root.querySelector('.summary-row.is-selected').dataset.summaryGroupKey).not.toBe('主星|武曲')
   expect(list().scrollTop).toBe(160)
@@ -116,17 +118,18 @@ it.each(['bag', 'plan'])('%s: missing group falls back to a valid neighbour and 
   expect(list()?.scrollTop ?? 0).toBeLessThanOrEqual(160)
 })
 
-it('account switch and replacement generation discard old page positions and drill return origins', async () => {
+it('same-account replacement preserves drill position and origin, switching accounts clears both', async () => {
   await setup('plan'); list().scrollTop = 670; drill('主星|天机'); await settle()
   const snapshot = await handle.getCloudBusinessSnapshot()
   await handle.applyCloudBusinessSnapshot({ ...snapshot, generation: 2 }); await settle()
-  expect(list().scrollTop).toBe(0); expect(root.querySelector('#view-mode-toggle').textContent).not.toBe('返回名称汇总')
-  handle.setReviewView('bag'); await settle(); root.querySelector('#view-mode-toggle').click(); await settle(); list().scrollTop = 470
+  expect(list().scrollTop).toBe(670)
+  expect(root.querySelector('#view-mode-toggle option[value="summary"]').textContent).toBe('返回名称汇总')
+  handle.setReviewView('bag'); await settle(); fire('#view-mode-toggle', 'summary'); await settle(); list().scrollTop = 470
   await handle.setHostAccount({ accountId: 'navigation-new-' + ++serial, displayName: '新账号', gameVersion: '如鸢' })
   await handle.applyCloudBusinessSnapshot(snapshot); await settle()
   expect(list().scrollTop).toBe(0)
   handle.setReviewView('plan'); await settle(); expect(list().scrollTop).toBe(0)
-  expect(root.querySelector('#view-mode-toggle').textContent).not.toBe('返回名称汇总')
+  expect(root.querySelector('#view-mode-toggle option[value="summary"]').textContent).toBe('名称汇总')
 })
 
 it.each([
@@ -140,18 +143,18 @@ it.each([
   const history = async direction => {
     if (control === 'arrow') root.querySelector(direction === 'undo' ? '#undo-workspace' : '#redo-workspace').click()
     else {
-      root.querySelector('#view-mode-toggle').focus({ preventScroll: true })
+      root.querySelector('[data-table-kind][aria-selected="true"]').focus({ preventScroll: true })
       document.dispatchEvent(new KeyboardEvent('keydown', { key: direction === 'undo' ? 'z' : 'y', ctrlKey: true, bubbles: true, cancelable: true }))
     }
     await settle()
   }
   await history('undo')
-  expect(root.querySelector('#view-mode-toggle').textContent).toBe('名称汇总')
+  expect(root.querySelector('#view-mode-toggle').value).toBe('summary')
   expect(root.querySelector('.summary-row.is-selected')?.dataset.summaryGroupKey).toBe('主星|武曲')
   expect(list().scrollTop).toBe(430); expect(pageY).toBe(510)
   if (view === 'plan') expect(root.querySelector('.growth-route-list').scrollTop).toBe(370)
   await history('redo')
-  expect(root.querySelector('#view-mode-toggle').textContent).toBe('返回名称汇总')
+  expect(root.querySelector('#view-mode-toggle option[value="summary"]').textContent).toBe('返回名称汇总')
   expect(list().scrollTop).toBe(25); expect(pageY).toBe(80)
   await history('undo')
   expect(list().scrollTop).toBe(430); expect(pageY).toBe(510)
@@ -164,17 +167,17 @@ it.each([
   const target = from === 'bag' ? 'plan' : 'bag'
   handle.setReviewView(target); await settle(); list().scrollTop = 320; pageY = 360
   if (target === 'plan') root.querySelector('.growth-route-list').scrollTop = 370
-  const before = { view: root.querySelector('#view-mode-toggle').textContent, filter: root.querySelector('#name-filter').value }
+  const before = { view: root.querySelector('#view-mode-toggle').value, filter: root.querySelector('#name-filter').value }
   if (control === 'arrow') root.querySelector('#undo-workspace').click()
-  else { root.querySelector('#view-mode-toggle').focus({ preventScroll: true }); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true })) }
+  else { root.querySelector('[data-table-kind][aria-selected="true"]').focus({ preventScroll: true }); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true })) }
   await settle()
-  expect(root.querySelector('#view-mode-toggle').textContent).toBe(before.view)
+  expect(root.querySelector('#view-mode-toggle').value).toBe(before.view)
   expect(root.querySelector('#name-filter').value).toBe(before.filter)
   expect(root.querySelector('.summary-row.is-selected')).toBeNull()
   expect(list().scrollTop).toBe(320); expect(pageY).toBe(360)
   if (target === 'plan') expect(root.querySelector('.growth-route-list').scrollTop).toBe(370)
   handle.setReviewView(from); await settle(); root.querySelector('#undo-workspace').click(); await settle()
-  expect(root.querySelector('#view-mode-toggle').textContent).toBe('名称汇总')
+  expect(root.querySelector('#view-mode-toggle').value).toBe('summary')
   expect(root.querySelector('.summary-row.is-selected')?.dataset.summaryGroupKey).toBe('主星|武曲')
   expect(list().scrollTop).toBe(430); expect(pageY).toBe(510)
 })
@@ -182,7 +185,7 @@ it.each([
 it('pure navigation undo and redo remain independent across both pages', async () => {
   await setup('bag'); list().scrollTop = 430; pageY = 510; drill('主星|武曲'); await settle()
   root.querySelector('#undo-workspace').click(); await settle()
-  handle.setReviewView('plan'); await settle(); root.querySelector('#view-mode-toggle').click(); await settle()
+  handle.setReviewView('plan'); await settle(); fire('#view-mode-toggle', 'summary'); await settle()
   list().scrollTop = 620; pageY = 680; drill('主星|天机'); await settle()
   handle.setReviewView('bag'); await settle(); root.querySelector('#redo-workspace').click(); await settle()
   expect(root.querySelector('#name-filter').value).toBe('武曲')
@@ -198,14 +201,14 @@ it.each(['bag', 'plan'])('%s business edit still supports undo and redo from the
   const value = async () => { const snapshot = await handle.getCloudBusinessSnapshot(); return from === 'plan' ? snapshot.planTargets.c : snapshot.inventory.find(star => star.starInstanceId === 'c').level }
   const changed = from === 'plan' ? 50 : 45, original = from === 'plan' ? 60 : 40
   if (from === 'plan') { fire('#growth-target-level', '50', 'input'); root.querySelector('#growth-save').click() }
-  else confirmLevel('45')
+  else await confirmLevel('45')
   await settle(); expect(await value()).toBe(changed)
   handle.setReviewView(from === 'plan' ? 'bag' : 'plan'); await settle(); list().scrollTop = 320; pageY = 360
-  const view = root.querySelector('#view-mode-toggle').textContent
+  const view = root.querySelector('#view-mode-toggle').value
   root.querySelector('#undo-workspace').click(); await settle()
   expect(await value()).toBe(original)
-  expect(root.querySelector('#view-mode-toggle').textContent).toBe(view); expect(list().scrollTop).toBe(320); expect(pageY).toBe(360)
+  expect(root.querySelector('#view-mode-toggle').value).toBe(view); expect(list().scrollTop).toBe(320); expect(pageY).toBe(360)
   root.querySelector('#redo-workspace').click(); await settle()
   expect(await value()).toBe(changed)
-  expect(root.querySelector('#view-mode-toggle').textContent).toBe(view)
+  expect(root.querySelector('#view-mode-toggle').value).toBe(view)
 })

@@ -24,6 +24,7 @@ const firstPackageRow = w => w.get('[aria-label="礼包目录列表"] button[typ
 beforeEach(() => {
   vi.resetAllMocks(); auth.userInfo = { id: 'editor' }; auth.accessToken = 'synthetic'; auth.adminAccess = { permissions: ['ledger_catalog:write'] }
   installViewport(1440)
+  vi.stubGlobal('scrollTo', vi.fn())
   api.getAdminLedgerCatalog.mockResolvedValue(ledgerFixture()); dialog.confirm.mockResolvedValue(true)
 })
 
@@ -109,7 +110,7 @@ it('updates default setting with CAS and drops late previous account responses',
   expect(api.saveLedgerSettings).toHaveBeenCalledWith({ exchange_rate: 7.5, expected_version: 0 })
   let resolve
   api.getAdminLedgerCatalog.mockReturnValueOnce(new Promise(ok => { resolve = ok }))
-  await button(w, '刷新').trigger('click')
+  await w.get('button[aria-label="刷新"]').trigger('click')
   auth.userInfo = { id: 'ordinary' }; auth.adminAccess = { permissions: [] }
   await flushPromises(); resolve(ledgerFixture()); await flushPromises()
   expect(w.text()).not.toContain('修改默认汇率')

@@ -169,8 +169,9 @@ it('摘要详情跨断点保留同一草稿与焦点，关闭遵守未保存确�
     viewport.resize(width); await flushPromises()
     expect(document.querySelector('.calendar-detail-dialog')).toBe(panel)
     expect(input.element.value).toBe('未保存公开详情草稿'); expect(document.activeElement).toBe(input.element)
-    expect(wrapper.getComponent(ViewSwitcher).vm.$).toBe(switcher); expect(wrapper.getComponent(AccountSwitcher).vm.$).toBe(account)
-    expect(wrapper.get('.account-switcher').element.closest(width < 768 ? '.calendar-mobile-context' : '.calendar-subscription-toolbar')).not.toBeNull()
+    expect(wrapper.getComponent(ViewSwitcher).vm.$).toBe(switcher)
+    expect(wrapper.get('.calendar-header').getComponent(AccountSwitcher).vm.$).toBe(account)
+    expect(wrapper.findAllComponents(AccountSwitcher)).toHaveLength(1)
     expect(reads()).toEqual(count)
   }
   dialog.confirm.mockResolvedValue(false); await closeDetail()

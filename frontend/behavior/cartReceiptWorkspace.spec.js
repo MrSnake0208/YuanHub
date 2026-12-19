@@ -4,6 +4,9 @@ import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
 import CartPage from '../src/pages/tools/cart.vue'
 import { resetCartDraft } from '../src/store/cartDraft.js'
 import PlanSaveDialog from '../src/components/cart/PlanSaveDialog.vue'
+import ReceiptWorkbench from '../src/components/cart/ReceiptWorkbench.vue'
+import { VIEWPORT_MEDIA, VIEWPORT_WIDTH } from '../src/config/viewport.js'
+import { addFirst } from '../test-support/cartWorkspace.js'
 import ReceiptPanel from '../src/components/cart/ReceiptPanel.vue'
 import html2canvas from 'html2canvas'
 
@@ -11,17 +14,20 @@ vi.mock('../src/api/ledgerCatalog.js', () => ({ getLedgerCatalog: vi.fn(async ()
 vi.mock('../src/store/auth.js', () => ({ auth: { isLoggedIn: false } }))
 vi.mock('html2canvas', () => ({ default: vi.fn() }))
 
-let media, change
+let phone, desktop, change
 beforeEach(() => {
   resetCartDraft()
   vi.resetAllMocks()
+  vi.stubGlobal('scrollTo', vi.fn())
   change = null
-  media = {
-    matches: true,
+  const media = matches => ({
+    matches,
     addEventListener: vi.fn((_event, listener) => { change = listener }),
     removeEventListener: vi.fn(),
-  }
-  vi.stubGlobal('matchMedia', vi.fn(() => media))
+  })
+  phone = media(true)
+  desktop = media(false)
+  vi.stubGlobal('matchMedia', query => query === VIEWPORT_MEDIA.phone ? phone : desktop)
 })
 afterEach(() => { delete document.documentElement.dataset.theme })
 const render = () => mount(CartPage, { attachTo: document.body, global: {
@@ -29,7 +35,7 @@ const render = () => mount(CartPage, { attachTo: document.body, global: {
 } })
 const bodyElement = selector => new DOMWrapper(document.querySelector(selector))
 async function openReceipt(wrapper) {
-  const opener = wrapper.get('.cart-mbar .mbtn.primary')
+  const opener = wrapper.get('.mobile-bar-open')
   opener.element.focus()
   await opener.trigger('click')
   await flushPromises()
@@ -38,36 +44,39 @@ async function openReceipt(wrapper) {
 
 it('one receipt is shared by drawer and desktop while resizing without reload', async () => {
   const wrapper = render()
-  await wrapper.get('.pkg-card .stepper button:last-child').trigger('click')
+  await addFirst(wrapper)
   await openReceipt(wrapper)
-  const drawerTotal = document.querySelector('.receipt .grand-total .v').textContent
-  expect(document.querySelectorAll('.receipt')).toHaveLength(1)
+  const drawerTotal = document.querySelector('.wb-total-amount').textContent
+  expect(document.querySelectorAll('.wb')).toHaveLength(1)
   expect(document.body.style.overflow).toBe('hidden')
-  media.matches = false
+  phone.matches = false
+  desktop.matches = true
   change()
   await flushPromises()
-  expect(wrapper.get('.cart-layout .receipt .grand-total .v').text()).toBe(drawerTotal)
-  expect(document.querySelector('[aria-label="关闭购物清单"]')).toBeNull()
-  expect(document.querySelectorAll('.receipt')).toHaveLength(1)
+  expect(wrapper.get('.cart-receipt-desktop .wb-total-amount').text()).toBe(drawerTotal)
+  expect(document.querySelector('[data-receipt-close]')).toBeNull()
+  expect(document.querySelectorAll('.wb')).toHaveLength(1)
   expect(document.body.style.overflow).toBe('')
-  media.matches = true
+  phone.matches = true
+  desktop.matches = false
   change()
   await flushPromises()
-  expect(wrapper.get('.cart-mbar .mbtn.primary').attributes('aria-expanded')).toBe('false')
+  expect(wrapper.get('.mobile-bar-open').attributes('aria-expanded')).toBe('false')
 })
 
 it('backdrop, explicit close and Escape restore focus and scroll lock', async () => {
   document.body.style.overflow = 'auto'
   const wrapper = render()
   const opener = await openReceipt(wrapper)
-  const close = document.querySelector('[aria-label="关闭购物清单"]')
+  const close = document.querySelector('[data-receipt-close]')
   expect(document.activeElement).toBe(close)
-  await bodyElement('[aria-label="关闭购物清单"]').trigger('keydown', { key: 'Tab', shiftKey: true })
+  await bodyElement('[data-receipt-close]').trigger('keydown', { key: 'Tab', shiftKey: true })
   expect(document.querySelector('.cart-receipt-drawer').contains(document.activeElement)).toBe(true)
   await bodyElement('.cart-receipt-drawer').trigger('keydown', { key: 'Escape' })
   await flushPromises()
   expect(document.activeElement).toBe(opener.element)
   expect(document.body.style.overflow).toBe('auto')
+  expect(window.scrollTo).toHaveBeenCalledWith({ left: 0, top: 0, behavior: 'instant' })
   expect(opener.attributes('aria-expanded')).toBe('false')
   await openReceipt(wrapper)
   const mask = bodyElement('.cart-receipt-mask')
@@ -77,7 +86,7 @@ it('backdrop, explicit close and Escape restore focus and scroll lock', async ()
   expect(document.activeElement).toBe(opener.element)
   expect(document.body.style.overflow).toBe('auto')
   await openReceipt(wrapper)
-  await bodyElement('[aria-label="关闭购物清单"]').trigger('click')
+  await bodyElement('[data-receipt-close]').trigger('click')
   await flushPromises()
   expect(opener.attributes('aria-expanded')).toBe('false')
   expect(document.activeElement).toBe(opener.element)
@@ -88,7 +97,7 @@ it('backdrop, explicit close and Escape restore focus and scroll lock', async ()
 it('nested save dialog owns focus and Escape closes only the top layer', async () => {
   const wrapper = render()
   await openReceipt(wrapper)
-  const saveButton = bodyElement('.cart-receipt-drawer .cart-actions .receipt-save')
+  const saveButton = bodyElement('.cart-receipt-drawer .wb-actions .is-primary')
   saveButton.element.focus()
   await saveButton.trigger('click')
   await flushPromises()
@@ -99,14 +108,15 @@ it('nested save dialog owns focus and Escape closes only the top layer', async (
   await bodyElement('[aria-label="方案名称"]').trigger('keydown', { key: 'Escape' })
   await flushPromises()
   expect(wrapper.findComponent(PlanSaveDialog).exists()).toBe(false)
-  expect(wrapper.get('.cart-mbar .mbtn.primary').attributes('aria-expanded')).toBe('true')
+  expect(wrapper.get('.mobile-bar-open').attributes('aria-expanded')).toBe('true')
   expect(document.activeElement).toBe(saveButton.element)
+  wrapper.unmount()
 })
 
 it('a dark compact drawer exports an isolated light snapshot without changing the page theme', async () => {
   document.documentElement.dataset.theme = 'dark'
   const wrapper = render()
-  await wrapper.get('.pkg-card .stepper button:last-child').trigger('click')
+  await addFirst(wrapper)
   html2canvas.mockImplementationOnce(async element => {
     expect(element).toBe(document.querySelector('.cart-export-view .receipt'))
     expect(element.closest('[data-theme]').dataset.theme).toBe('light')
@@ -116,30 +126,34 @@ it('a dark compact drawer exports an isolated light snapshot without changing th
     expect(document.querySelector('.cart-export-view .cart-actions')).toBeNull()
     return { toDataURL: () => 'data:image/png;base64,AA' }
   })
-  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  const download = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
   await openReceipt(wrapper)
-  await bodyElement('.cart-receipt-drawer .receipt-export').trigger('click')
+  await bodyElement('.cart-receipt-drawer .wb-actions [aria-busy]').trigger('click')
   await flushPromises()
   expect(html2canvas).toHaveBeenCalledTimes(1)
-  expect(wrapper.get('.cart-mbar .mbtn.primary').attributes('aria-expanded')).toBe('true')
-  expect(document.querySelectorAll('.receipt')).toHaveLength(1)
+  expect(download).toHaveBeenCalledOnce()
+  expect(wrapper.get('.mobile-bar-open').attributes('aria-expanded')).toBe('true')
+  expect(document.querySelectorAll('.wb')).toHaveLength(1)
+  expect(document.querySelector('.cart-export-view')).toBeNull()
+  wrapper.unmount()
 })
 
 it('unmount releases media listener and scroll lock; pending export cannot download afterward', async () => {
   const wrapper = render()
-  await wrapper.get('.pkg-card .stepper button:last-child').trigger('click')
+  await addFirst(wrapper)
   await openReceipt(wrapper)
   let finish
   html2canvas.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
   const download = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
-  await bodyElement('.cart-receipt-drawer .receipt-export').trigger('click')
+  await bodyElement('.cart-receipt-drawer .wb-actions [aria-busy]').trigger('click')
   await flushPromises()
   wrapper.unmount()
   finish({ toDataURL: () => 'data:image/png;base64,AA' })
   await flushPromises()
   expect(download).not.toHaveBeenCalled()
   expect(document.body.style.overflow).toBe('')
-  expect(media.removeEventListener).toHaveBeenCalledWith('change', change)
+  expect(phone.removeEventListener).toHaveBeenCalledWith('change', change)
+  expect(desktop.removeEventListener).toHaveBeenCalledWith('change', change)
   expect(document.querySelector('.cart-export-view')).toBeNull()
 })
 
@@ -147,28 +161,30 @@ it('unmount releases media listener and scroll lock; pending export cannot downl
 it.each([390, 1440])('方案草稿在%s起步跨收据布局保持焦点、名称与唯一清单', async width => {
   const originalWidth = window.innerWidth
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: width })
-  media.matches = width <= 1180
+  phone.matches = width <= VIEWPORT_WIDTH.phoneMax
+  desktop.matches = width >= VIEWPORT_WIDTH.desktopMin
   const wrapper = render(); await flushPromises()
   try {
-    await wrapper.get('.pkg-card .stepper button:last-child').trigger('click')
-    if (media.matches) await openReceipt(wrapper)
-    const receipt = wrapper.getComponent(ReceiptPanel).vm.$
-    await bodyElement('.cart-actions .receipt-save').trigger('click'); await flushPromises()
+    await addFirst(wrapper)
+    if (!desktop.matches) await openReceipt(wrapper)
+    const receipt = wrapper.getComponent(ReceiptWorkbench).vm.$
+    await bodyElement('.wb-actions .is-primary').trigger('click'); await flushPromises()
     const input = document.querySelector('[aria-label="方案名称"]')
     await new DOMWrapper(input).setValue('跨布局未保存方案')
     input.focus()
-    const total = document.querySelector('.receipt .grand-total .v').textContent
-    for (const nextWidth of [767, 768, 1080, 1180, 1181, width]) {
+    const total = document.querySelector('.wb-total-amount').textContent
+    for (const nextWidth of [767, 768, 1080, 1199, 1200, width]) {
       Object.defineProperty(window, 'innerWidth', { configurable: true, value: nextWidth })
-      media.matches = nextWidth <= 1180
+      phone.matches = nextWidth <= VIEWPORT_WIDTH.phoneMax
+      desktop.matches = nextWidth >= VIEWPORT_WIDTH.desktopMin
       change()
       window.dispatchEvent(new Event('resize')); await flushPromises()
       expect(document.querySelector('[aria-label="方案名称"]')).toBe(input)
       expect(input.value).toBe('跨布局未保存方案')
       expect(document.activeElement).toBe(input)
-      expect(wrapper.getComponent(ReceiptPanel).vm.$).toBe(receipt)
-      expect(document.querySelectorAll('.receipt')).toHaveLength(1)
-      expect(document.querySelector('.receipt .grand-total .v').textContent).toBe(total)
+      expect(wrapper.getComponent(ReceiptWorkbench).vm.$).toBe(receipt)
+      expect(document.querySelectorAll('.wb')).toHaveLength(1)
+      expect(document.querySelector('.wb-total-amount').textContent).toBe(total)
     }
     expect(localStorage.getItem('yh_ledger_plans')).toBeNull()
     expect(html2canvas).not.toHaveBeenCalled()
@@ -204,17 +220,20 @@ it('budget summary stays visible for an empty cart and exports expanded pricing 
 })
 
 
-it('手机底栏只保留清单入口，导出和清空在清单中可达', async () => {
+it('手机底栏可保存和打开清单，导出和清空在清单中可达', async () => {
   const wrapper = render()
   await flushPromises()
-  expect(wrapper.findAll('.cart-mbar button')).toHaveLength(1)
-  expect(wrapper.get('.cart-mbar button').text()).toContain('查看清单 · 0')
+  expect(wrapper.findAll('.mobile-bar-btns button')).toHaveLength(2)
+  expect(wrapper.get('.mobile-bar-save').element.disabled).toBe(false)
+  expect(wrapper.get('.mobile-bar-open').text()).toContain('清单 · 0')
+  expect(wrapper.get('.mobile-bar').text()).not.toMatch(/导出|清空/)
   await openReceipt(wrapper)
-  expect(bodyElement('.cart-receipt-drawer .receipt-export').attributes('disabled')).toBeDefined()
-  expect(bodyElement('.cart-receipt-drawer .receipt-clear').attributes('disabled')).toBeDefined()
-  await bodyElement('[aria-label="关闭购物清单"]').trigger('click')
-  await wrapper.get('.pkg-card .stepper button:last-child').trigger('click')
+  expect(bodyElement('.cart-receipt-drawer .wb-actions [aria-busy]').attributes('disabled')).toBeDefined()
+  expect(bodyElement('.cart-receipt-drawer .wb-actions .is-icon-text').attributes('disabled')).toBeDefined()
+  await bodyElement('[data-receipt-close]').trigger('click')
+  await addFirst(wrapper)
   await openReceipt(wrapper)
-  expect(bodyElement('.cart-receipt-drawer .receipt-export').attributes('disabled')).toBeUndefined()
-  expect(bodyElement('.cart-receipt-drawer .receipt-clear').attributes('disabled')).toBeUndefined()
+  expect(bodyElement('.cart-receipt-drawer .wb-actions [aria-busy]').attributes('disabled')).toBeUndefined()
+  expect(bodyElement('.cart-receipt-drawer .wb-actions .is-icon-text').attributes('disabled')).toBeUndefined()
+  wrapper.unmount()
 })

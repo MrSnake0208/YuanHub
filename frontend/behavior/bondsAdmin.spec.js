@@ -17,16 +17,22 @@ const catalog = (revision = 2, draft = [row]) => ({ game: '代号鸢', revision,
 let wrapper
 const button = text => wrapper.findAll('button').find(item => item.text().includes(text))
 async function open() {
-  wrapper = mount(BondAdmin, { global: { stubs: { IslandSidebar: true, SiteFooter: true, RouterLink: RouterLinkStub } } })
+  wrapper = mount(BondAdmin, { global: { stubs: { teleport: true, IslandSidebar: true, SiteFooter: true, RouterLink: RouterLinkStub } } })
   await flushPromises()
 }
+async function more() {
+  await wrapper.get('button[aria-label="羁绊目录更多操作"]').trigger('click')
+}
 async function read(document) {
-  const input = wrapper.find('input[type=file]')
+  await more()
+  await button('选择目录 JSON').trigger('click')
+  const input = wrapper.get('[role="dialog"] input[type=file]')
   Object.defineProperty(input.element, 'files', { configurable: true, value: [{ name: 'catalog.json', size: 100, text: async () => JSON.stringify(document) }] })
   await input.trigger('change'); await flushPromises()
 }
 beforeEach(() => {
   vi.clearAllMocks(); auth.accessToken = 'synthetic'; auth.userInfo = { id: 'owner' }; auth.adminAccess = { permissions: ['bond_catalog:write'] }
+  vi.stubGlobal('scrollTo', vi.fn())
   vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
   getBondAdminCatalog.mockResolvedValue(catalog())
   getOperatorCatalog.mockResolvedValue({ operators: [{ id: 'char_a', name: '甲', games: ['代号鸢'] }, { id: 'char_b', name: '乙', games: ['代号鸢'] }] })
@@ -46,6 +52,7 @@ it('转换预览隔离待处理条目，显式保存和发布保持稳定ID', as
   await button('保存草稿').trigger('click'); await flushPromises()
   expect(bondAdminAction).toHaveBeenLastCalledWith('代号鸢', 'owner', 'draft', { expected_revision: 2, entries: [{ ...row, effect: 'negative' }] })
   bondAdminAction.mockResolvedValueOnce({ expected_revision: 3, changes: [{ ...row, effect: 'negative' }], errors: [] })
+  await more()
   await button('预览发布').trigger('click'); await flushPromises()
   expect(bondAdminAction.mock.calls.some(call => call[2] === 'publish')).toBe(false)
   bondAdminAction.mockResolvedValueOnce(catalog(4))
@@ -58,16 +65,19 @@ it('身份冲突整份本地文件不合并，保存版本冲突保留编辑', a
   await read({ format: 'yuanhub-bond-catalog', schema_version: 1, game: '代号鸢', entries: [{ ...row, bond_id: 'other' }] })
   await button('将预览合并').trigger('click'); expect(wrapper.text()).toContain('文件稳定ID与身份冲突')
   expect(button('保存草稿').element.disabled).toBe(true)
-  await wrapper.get('[aria-label="条目维护列表"] button.bond-admin-row').trigger('click')
-  const editor = wrapper.get('[aria-label="条目编辑区"]')
+  await wrapper.get('[role="dialog"] button[aria-label="关闭"]').trigger('click')
+  await wrapper.get('[aria-label="羁绊条目列表"] button.adm-catalog-row').trigger('click')
+  const editor = wrapper.get('[aria-label="羁绊条目编辑"]')
   await editor.get('select').setValue('negative')
   bondAdminAction.mockRejectedValueOnce(Object.assign(new Error('stale'), { status: 409 }))
   await button('保存草稿').trigger('click'); await flushPromises()
-  expect(wrapper.text()).toContain('编辑已保留'); expect(editor.get('select').element.value).toBe('negative')
+  expect(editor.get('[role="alert"]').text()).toContain('本地草稿仍保留'); expect(editor.get('select').element.value).toBe('negative')
+  await more()
   expect(button('预览发布').element.disabled).toBe(true)
 })
 it('发布确认期间身份改变不能以新身份提交旧目录', async () => {
   await open(); bondAdminAction.mockResolvedValueOnce({ expected_revision: 2, changes: [], errors: [] })
+  await more()
   await button('预览发布').trigger('click'); await flushPromises()
   let resolve; dialog.confirm.mockReturnValueOnce(new Promise(r => { resolve = r }))
   await button('确认发布此预览').trigger('click')

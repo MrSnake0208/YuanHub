@@ -54,6 +54,7 @@ beforeEach(() => {
   recruitmentAccess.canAccess = false; recruitmentAccess.setIdentity.mockClear(); recruitmentAccess.refresh.mockClear()
   notificationUnreadState.count = 0; feedbackUnreadState.count = 0
   Object.assign(currentRoute, { path: '/', fullPath: '/', meta: { title: '今日一览 — YuanHub' } })
+  beta.campaign.accessMode = 'BETA'
   beta.personalLoaded = false; beta.mine.canUseBetaFeatures = false; beta.mine.enrollmentStatus = ''
   betaCommunity.open.mockClear()
   subscribeFeedbackUnread.mockReset()
@@ -258,9 +259,17 @@ it('手机导航明确标出当前页，双端在导航顶部按资格显示内�
   expect(toggle.attributes('aria-expanded')).toBe('true')
   expect(toggle.attributes('aria-label')).toBe('关闭导航')
   expect(wrapper.get('#mobile-main-nav').isVisible()).toBe(true)
-  const navs = [wrapper.get('.nav'), wrapper.get('#mobile-main-nav')]
+  const navs = [wrapper.get('.nav'), wrapper.get('.mobile-drawer-nav')]
+  beta.campaign.accessMode = 'OPEN'
+  await flushPromises()
+  for (const nav of navs) expect(nav.find('.beta-enrollment-link').exists()).toBe(false)
+  beta.campaign.accessMode = 'BETA'
+  await flushPromises()
   for (const nav of navs) {
-    const betaLink = nav.findAllComponents(RouterLinkStub)[0]
+    const links = nav.findAllComponents(RouterLinkStub)
+    const betaLink = links.find(link => link.classes().includes('beta-enrollment-link'))
+    expect(betaLink.element).toBe(links[0].element)
+    expect(links.find(link => link.props('to') === '/').attributes('aria-current')).toBe('page')
     expect(betaLink.props('to')).toEqual({ path: '/beta', query: { redirect: '/' } })
     expect(betaLink.text()).toBe('领取内测资格')
     expect(betaLink.find('svg').exists()).toBe(true)
@@ -309,18 +318,17 @@ it('双端按确认方案分组排序，常用入口直达并使用相同图标'
   Object.assign(auth, { accessToken: 'fixture', userInfo: { id: 'navigation-groups' }, adminAccessLoaded: true, adminAccess: { superAdmin: true, permissions: ['archive:access'] } })
   const wrapper = render()
   await wrapper.get('.mobile-menu-button').trigger('click')
-  const expected = ['/', '/operator', '/recruitment', '/inventory', '/star', '/cart', '/tools/battle-images', '/calendar', '/achievement', '/bonds', '/feedback', '/manage', '/help', '/developers', '/changelog', '/install']
+  const direct = ['/', '/operator', '/recruitment', '/inventory', '/star', '/cart', '/stronghold', '/taishan', '/tools/battle-images', '/calendar', '/achievement', '/bonds', '/feedback', '/manage']
+  const services = ['/help', '/developers', '/changelog', '/install']
   const linksIn = selector => wrapper.get(selector).findAllComponents(RouterLinkStub)
-  expect(linksIn('.nav').map(link => link.props('to'))).toEqual(expected)
-  expect(linksIn('.mobile-drawer-nav').map(link => link.props('to'))).toEqual(expected)
   for (const selector of ['.nav', '.mobile-drawer-nav']) {
     expect(wrapper.get(selector).findAll('.nav-group-label').map(label => label.text())).toEqual(selector === '.nav' ? ['玩家工具', '资料与记录', '管理'] : ['玩家工具', '资料与记录', '管理', '外观'])
-    for (const link of linksIn(selector).slice(0, 12)) {
-      expect(link.element.closest('details')).toBeNull()
-      expect(link.find('svg').exists()).toBe(true)
-    }
+    const links = linksIn(selector)
+    expect(links.filter(link => !link.element.closest('details')).map(link => link.props('to'))).toEqual(direct)
+    expect(links.filter(link => link.element.closest('details')).map(link => link.props('to'))).toEqual(services)
   }
-  for (let i = 0; i < expected.length; i++) expect(linksIn('.nav')[i].get('svg').attributes('class')).toBe(linksIn('.mobile-drawer-nav')[i].get('svg').attributes('class'))
+  const icons = selector => Object.fromEntries(linksIn(selector).map(link => [link.props('to'), link.get('svg').attributes('class')]))
+  expect(icons('.nav')).toEqual(icons('.mobile-drawer-nav'))
   expect(wrapper.find('.no').exists()).toBe(false)
   expect(wrapper.findAll('.sidebar-more')).toHaveLength(1)
   expect(wrapper.get('.sidebar-more').element.closest('.nav')).not.toBeNull()
@@ -413,7 +421,7 @@ it('授权异步成功后双端同步显示，刷新与失败时立即隐藏并�
 it('普通功能保持直达，更多默认收起且版本信息不重复跳转', async () => {
   const wrapper = render()
   await wrapper.get('.mobile-menu-button').trigger('click')
-  const expected = ['/', '/operator', '/recruitment', '/inventory', '/star', '/cart', '/calendar', '/feedback']
+  const expected = ['/', '/operator', '/recruitment', '/inventory', '/star', '/cart', '/stronghold', '/taishan', '/calendar', '/feedback']
   for (const selector of ['.nav', '.mobile-drawer-nav']) {
     const links = wrapper.get(selector).findAllComponents(RouterLinkStub).filter(link => !link.element.closest('details'))
     expect(links.map(link => link.props('to'))).toEqual(expected)
@@ -446,18 +454,18 @@ it.each([false, true])('软下线后游客/管理员双端均无大饼入口（�
   wrapper.unmount()
 })
 
-it('访客可从双端更多进入发展规划，当前位置有明确标识', async () => {
+it('访客直达发展规划时双端展开更多并标记分组，不展示已隐藏的规划入口', async () => {
   Object.assign(currentRoute, { path: '/roadmap', fullPath: '/roadmap', meta: { title: '发展规划 — YuanHub' } })
   const wrapper = render()
+  expect(wrapper.get('.mobile-page-title').text()).toBe('发展规划')
   await wrapper.get('.mobile-menu-button').trigger('click')
   for (const selector of ['.sidebar-more', '.mobile-more']) {
     const detail = wrapper.get(selector)
     expect(detail.get('summary').classes()).toContain('in-current-section')
     expect(detail.get('summary').classes()).not.toContain('active')
     expect(detail.attributes('open')).toBeDefined()
-    const link = detail.findAllComponents(RouterLinkStub).find(link => link.props('to') === '/roadmap')
-    expect(link.text()).toBe('发展规划')
-    expect(link.attributes('aria-current')).toBe('page')
+    expect(detail.find('[aria-current="page"]').exists()).toBe(false)
+    expect(detail.findAllComponents(RouterLinkStub).map(link => link.props('to'))).not.toContain('/roadmap')
   }
   wrapper.unmount()
 })

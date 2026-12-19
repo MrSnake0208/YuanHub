@@ -5,9 +5,13 @@ import Roadmap from '../src/pages/roadmap/index.vue'
 import TodayLobby from '../src/components/today/TodayLobby.vue'
 import { routes } from '../src/router/routes.js'
 import { authGuard } from '../src/router/index.js'
+import { getOperatorCatalog } from '../src/api/operator.js'
 import { auth } from '../src/store/auth.js'
 import { beta } from '../src/store/beta.js'
 
+vi.mock('../src/api/operator.js', async original => ({
+  ...await original(), getOperatorCatalog: vi.fn(async () => ({ operators: [] }))
+}))
 vi.mock('../src/store/auth.js', () => ({
   init: vi.fn(),
   auth: { accessToken: '', userInfo: null, isLoggedIn: false, adminAccess: null, refreshAdminAccess: vi.fn() }
@@ -44,7 +48,7 @@ it('展示六个真实规划方向和依赖说明，保留现有页头，未将�
     global: { stubs: { IslandSidebar: true, RouterLink: RouterLinkStub } }
   })
   await flushPromises()
-  expect(wrapper.findAll('h4').map(node => node.text())).toEqual([
+  expect(wrapper.findAll('.roadmap-feature h4').map(node => node.element.firstChild.textContent.trim())).toEqual([
     '成就系统', '羁绊系统', '信赖值 & 传闻', '密探面板自动计算', '入战数据计算', '安卓端小组件'
   ])
   expect(wrapper.get('h1').text()).toBe('发展规划')
@@ -58,5 +62,6 @@ it('展示六个真实规划方向和依赖说明，保留现有页头，未将�
   const destinations = wrapper.findAllComponents(RouterLinkStub).map(link => link.props('to'))
   expect(destinations).toContainEqual({ path: '/feedback', query: { new: '1', type: 'FEATURE' } })
   expect(destinations).toContain('/changelog')
+  expect(getOperatorCatalog).toHaveBeenCalledTimes(1)
   expect(fetch).not.toHaveBeenCalled()
 })

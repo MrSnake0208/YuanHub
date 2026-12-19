@@ -2,8 +2,10 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import BetaAdmin from '../src/pages/admin/beta.vue'
 import { getBetaAdmin, updateBetaAdmin } from '../src/api/beta.js'
+import { dialog } from '../src/utils/dialog.js'
 import { beta } from '../src/store/beta.js'
 
+vi.mock('../src/utils/dialog.js', () => ({ dialog: { confirm: vi.fn() } }))
 vi.mock('../src/api/beta.js', () => ({
   getBetaAdmin: vi.fn(), updateBetaAdmin: vi.fn(), resetLocalBeta: vi.fn()
 }))
@@ -56,7 +58,7 @@ const render = (options = {}) => mount(BetaAdmin, {
   global: { stubs: { IslandSidebar: true, SiteFooter: true, RouterLink: true, teleport: true } },
 })
 const target = wrapper => wrapper.get('#beta-capacity-target')
-const submit = wrapper => wrapper.get('.capacity-panel .admin-btn')
+const submit = wrapper => wrapper.get('.adm-beta-capacity-form button[type="submit"]')
 const setReason = async (wrapper, value = '同步流程稳定，开放下一批候补') => {
   await wrapper.get('#beta-admin-reason').setValue(value)
 }
@@ -65,7 +67,7 @@ beforeEach(() => {
   getBetaAdmin.mockReset().mockResolvedValue(adminPayload())
   updateBetaAdmin.mockReset().mockResolvedValue(adminPayload({ configVersion: 4, campaign: { ...adminPayload().campaign, capacity: 1000 } }))
   beta.refresh.mockReset().mockResolvedValue(null)
-  vi.spyOn(window, 'confirm').mockReturnValue(true)
+  dialog.confirm.mockReset().mockResolvedValue(true)
 })
 
 it('replaces the fixed 150/200 buttons with a real numeric absolute-target input', async () => {
@@ -77,7 +79,7 @@ it('replaces the fixed 150/200 buttons with a real numeric absolute-target input
   expect(input.attributes('inputmode')).toBe('numeric')
   expect(input.attributes('min')).toBe('101')
   expect(input.attributes('max')).toBe('100000')
-  expect(wrapper.get('label[for="beta-capacity-target"]').text()).toContain('目标总容量')
+  expect(input.element.labels[0].textContent).toContain('目标总容量')
   expect(wrapper.text()).toContain('当前容量')
 })
 
@@ -88,7 +90,7 @@ it('keeps submit disabled and shows an inline reason while the target is missing
   await target(wrapper).setValue('100')
   expect(submit(wrapper).attributes('disabled')).toBeDefined()
   expect(wrapper.get('#beta-capacity-error').text()).toBe('目标容量必须大于当前容量')
-  expect(window.confirm).not.toHaveBeenCalled()
+  expect(dialog.confirm).not.toHaveBeenCalled()
 
   await target(wrapper).setValue('100001')
   expect(submit(wrapper).attributes('disabled')).toBeDefined()
@@ -111,14 +113,14 @@ it('confirms the absolute target, share reservation and FIFO in one dialog, then
   const wrapper = render(); await flushPromises()
   await setReason(wrapper)
   await target(wrapper).setValue('1000')
-  await submit(wrapper).trigger('click'); await flushPromises()
+  await wrapper.get('.adm-beta-capacity-form').trigger('submit'); await flushPromises()
 
-  expect(window.confirm).toHaveBeenCalledTimes(1)
-  const message = window.confirm.mock.calls[0][0]
+  expect(dialog.confirm).toHaveBeenCalledTimes(1)
+  const { message } = dialog.confirm.mock.calls[0][0]
   expect(message).toContain('当前容量 100 → 目标容量 1000')
   expect(message).toContain('本次新增 900 个公开名额')
-  expect(message).toContain('扩容不会重新按比例增加 Share 预留')
-  expect(message).toContain('已有候补将按顺序自动递补')
+  expect(message).toContain('Share 预留不变')
+  expect(message).toContain('已有候补按顺序递补')
   expect(updateBetaAdmin).toHaveBeenCalledExactlyOnceWith('capacity', {
     capacity: 1000, reason: '同步流程稳定，开放下一批候补', expected_config_version: 3,
   })
@@ -130,18 +132,18 @@ it('declining the confirmation or omitting the reason never calls the backend', 
   const wrapper = render(); await flushPromises()
   await setReason(wrapper)
   await target(wrapper).setValue('1000')
-  window.confirm.mockReturnValue(false)
-  await submit(wrapper).trigger('click'); await flushPromises()
-  expect(window.confirm).toHaveBeenCalledTimes(1)
+  dialog.confirm.mockResolvedValue(false)
+  await wrapper.get('.adm-beta-capacity-form').trigger('submit'); await flushPromises()
+  expect(dialog.confirm).toHaveBeenCalledTimes(1)
   expect(updateBetaAdmin).not.toHaveBeenCalled()
   expect(target(wrapper).element.value).toBe('1000')
 
-  window.confirm.mockReturnValue(true)
+  dialog.confirm.mockResolvedValue(true)
   await wrapper.get('#beta-admin-reason').setValue('')
-  await submit(wrapper).trigger('click'); await flushPromises()
-  expect(window.confirm).toHaveBeenCalledTimes(1)
+  await wrapper.get('.adm-beta-capacity-form').trigger('submit'); await flushPromises()
+  expect(dialog.confirm).toHaveBeenCalledTimes(1)
   expect(updateBetaAdmin).not.toHaveBeenCalled()
-  expect(wrapper.get('.admin-message.error').text()).toContain('变更原因')
+  expect(wrapper.get('[role="alert"]').text()).toContain('变更原因')
 })
 
 
@@ -149,14 +151,14 @@ it('管理身份和容量、候补数据归属真实运营操作区', async () =
   getBetaAdmin.mockResolvedValue(adminPayload({ waitingCount: 12, campaign: { ...adminPayload().campaign, localTestMode: true } }))
   const wrapper = render(); await flushPromises()
   expect(wrapper.get('main h1').text()).toBe('内测管理')
-  expect(wrapper.get('.page-header-back').attributes('to')).toBe('/manage')
-  expect(wrapper.find('main > header button').exists()).toBe(false)
-  expect(wrapper.get('.capacity-summary').text()).toContain('有效预留25')
-  expect(wrapper.get('.admissions-panel').text()).toContain('候补 12 人')
-  expect(wrapper.get('.local-mode').text()).toContain('本地内测模式')
-  expect(wrapper.get('.access-mode-panel .local-reset').text()).toBe('重置本地内测')
-  const headings = wrapper.findAll('.admin-card h2').map(h => h.text())
-  expect(headings.indexOf('运营操作')).toBeLessThan(headings.indexOf('本地模拟快照'))
+  expect(wrapper.get('header .adm-crumb').attributes('to')).toBe('/manage')
+  expect(wrapper.get('header .adm-context').text()).toContain('配置版本 3')
+  expect(wrapper.get('[aria-label="名额概览"]').text()).toContain('有效预留25')
+  expect(wrapper.get('[aria-labelledby="beta-admissions-title"]').text()).toContain('候补 12 人')
+  expect(wrapper.get('[role="note"]').text()).toContain('本地内测模式')
+  expect(wrapper.get('[aria-labelledby="adm-beta-test-title"] button').text()).toBe('重置本地内测')
+  const headings = wrapper.findAll('.adm-pane h2').map(h => h.text())
+  expect(headings.slice(0, 2)).toEqual(['运营操作', '本地模拟快照'])
   expect(updateBetaAdmin).not.toHaveBeenCalled()
   wrapper.unmount()
 })
@@ -166,12 +168,14 @@ it('读取中和权限失败仍有明确页头与恢复入口，不渲染虚构�
   getBetaAdmin.mockReturnValue(new Promise((_, fail) => { reject = fail }))
   const wrapper = render(); await flushPromises()
   expect(wrapper.get('main h1').text()).toBe('内测管理')
-  expect(wrapper.find('.capacity-panel').exists()).toBe(false)
-  expect(wrapper.get('.beta-state-toolbar button').text()).toContain('正在读取')
+  expect(wrapper.find('.adm-beta-capacity-form').exists()).toBe(false)
+  const refresh = wrapper.get('button[aria-label="刷新内测管理状态"]')
+  expect(refresh.element.disabled).toBe(true)
+  expect(wrapper.get('[role="status"]').text()).toContain('正在读取')
   reject(Object.assign(new Error('没有内测管理权限'), { status: 403 })); await flushPromises()
   expect(wrapper.get('[role="alert"]').text()).toContain('没有内测管理权限')
-  expect(wrapper.get('.beta-state-toolbar button').text()).toBe('刷新管理状态')
-  expect(wrapper.find('.capacity-panel').exists()).toBe(false)
+  expect(refresh.element.disabled).toBe(false)
+  expect(wrapper.find('.adm-beta-capacity-form').exists()).toBe(false)
   wrapper.unmount()
 })
 
@@ -194,7 +198,7 @@ it.each([390, 1440])('内测容量在%s起步跨断点保持目标、原因和�
       expect(wrapper.get('#beta-admin-reason').element.value).toBe('跨布局未提交扩容说明')
       expect(document.activeElement).toBe(input)
       expect(submit(wrapper).element.disabled).toBe(false)
-      expect(wrapper.findAll('.capacity-panel')).toHaveLength(1)
+      expect(wrapper.findAll('.adm-beta-capacity-form')).toHaveLength(1)
     }
     expect(getBetaAdmin).toHaveBeenCalledTimes(reads)
     expect(updateBetaAdmin).not.toHaveBeenCalled()

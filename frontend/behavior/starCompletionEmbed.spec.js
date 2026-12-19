@@ -74,7 +74,10 @@ it('isolated confirmation preserves actual quantity and CAS protocol in the exis
 it('response loss freezes the original command; remount recovers its receipt without a second deduction', async () => {
   await setup(); await openCompletion()
   change('orange', '67'); change('purple', '0'); change('white', '0')
-  root.querySelector('.star-completion-demo-controls button').click()
+  const controls = root.querySelector('.star-completion-demo-controls')
+  const loseResponse = [...controls.querySelectorAll('button')].find(button => button.textContent === '下次模拟响应丢失')
+  loseResponse.click()
+  expect(controls.querySelector('span').textContent).toContain('下次响应丢失')
   dialog().querySelector('[data-completion-confirm]').click(); await settle()
   expect(dialog().querySelector('[data-completion-close]').disabled).toBe(true)
   expect(dialog().querySelector('[data-completion-confirm]').textContent).toBe('重试本次操作')

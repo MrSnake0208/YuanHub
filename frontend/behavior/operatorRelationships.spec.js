@@ -1,5 +1,5 @@
 import { computed, defineComponent, ref } from 'vue'
-import { mount, flushPromises } from '@vue/test-utils'
+import { DOMWrapper, mount, flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useOperatorRelationships } from '../src/composables/useOperatorRelationships.js'
 import OperatorRelationships from '../src/pages/operator/OperatorRelationships.vue'
@@ -216,18 +216,24 @@ it('40-node matrices keep trust selection and rumors in the same form', async ()
   const fullRule = { ...sharedRules.op.trust, max: 10000, milestones: thresholds.map(at => ({ at, rewards: [{ item_key: 'fixture', name: '节点奖励', quantity: at / 100 }] })) }
   getRelationshipCatalog.mockResolvedValue({ game: '如鸢', version: 'test', operators: { op: { trust: fullRule } } })
   getRelationships.mockResolvedValue(remote('a', 1, { op: { trust: 9500 } }))
-  const wrapper = uiMount({ props }); wrappers.push(wrapper); await flushPromises()
+  const wrapper = mount(OperatorRelationships, { props, attachTo: document.body }); wrappers.push(wrapper); await flushPromises()
   await button(wrapper, '编辑进度').trigger('click'); await flushPromises()
-  const editor = wrapper.get('form[role="dialog"]')
+  const form = wrapper.getComponent({ name: 'OperatorRelationshipDialog' })
+  const editor = new DOMWrapper(document.querySelector('form[role="dialog"]'))
   expect(editor.get(`${trustNodes}[value="9500"]`).element.checked).toBe(true)
   const grids = editor.findAll('.rel-tier-grid')
   expect(grids.map(grid => grid.findAll(trustNodes).length)).toEqual([10, 20, 10])
   expect(grids.flatMap(grid => grid.findAll(trustNodes).map(node => Number(node.element.value)))).toEqual(thresholds)
   const maxNode = editor.get(`${trustNodes}[value="10000"]`)
-  await maxNode.setValue(true)
+  maxNode.element.click()
+  await flushPromises()
+  expect(form.emitted('trust')).toEqual([['10000']])
+  expect(form.props('draft').trust).toBe('10000')
   await editor.get(rumorInput).setValue('2')
+  expect(editor.findAll('.rel-tier-cell.is-selected input').map(node => node.element.value)).toEqual(['10000'])
   expect(maxNode.element.checked).toBe(true)
-  expect(editor.find('.rel-preview-done').exists()).toBe(true)
+  expect(editor.get(rumorInput).element.value).toBe('2')
+  expect(editor.get('.rel-preview-done').text()).toContain('无剩余未领奖励')
   expect(patchRelationships).not.toHaveBeenCalled()
   patchRelationships.mockResolvedValueOnce(remote('a', 2, { op: { trust: 10000, rumors: 2 } }))
   await editor.trigger('submit'); await flushPromises()

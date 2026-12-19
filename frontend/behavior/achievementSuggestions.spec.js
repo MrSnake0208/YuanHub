@@ -13,7 +13,7 @@ const options = () => ({ catalog: { categories }, reward_items: rewardItems })
 const reviewOptions = () => ({ revision: 3, draft: { categories }, reward_items: rewardItems, compatibility_issues: [] })
 const row = (status = 'PENDING') => ({ suggestion: { id: 's1', original: { ...newCandidate('代号鸢'), name: '原稿名称', category_id: 'cat_test', condition: '原稿条件' }, status, version: 0, source_url: 'https://example.com', submission_note: '<b>文本</b>', reviewed_at: null }, currently_published: null })
 const list = value => ({ items: value ? [value] : [], total: value ? 1 : 0, page: 1, page_size: 20 })
-const button = (w, label) => w.findAll('button').find(b => b.text() === label)
+const button = (w, label) => w.findAll('button').find(b => (b.attributes('aria-label') || b.text()) === label)
 let wrappers = []
 async function page(review = false, query = '') {
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: Page, props: { review } }, { path: '/mine', component: Page, props: { review: false } }] })
@@ -74,7 +74,7 @@ it('只有活动管理权限不能读取成就审核队列', async () => {
 })
 it('审核版本冲突保留修正，刷新版本后只采纳到草稿', async () => {
   auth.adminAccess = { permissions: ['achievement_catalog:write'] }
-  const w = await page(true); await w.get('.suggestion-list button').trigger('click'); await flushPromises()
+  const w = await page(true); await w.get('[aria-label="投稿列表"] button[data-suggestion-id="s1"]').trigger('click'); await flushPromises()
   await w.get('#candidate-name').setValue('管理员修正')
   api.reviewAchievementSuggestion.mockRejectedValueOnce(Object.assign(new Error('目录版本冲突'), { status: 409 }))
   await button(w, '采纳到草稿').trigger('click'); await flushPromises()
@@ -92,7 +92,7 @@ it('审核版本冲突保留修正，刷新版本后只采纳到草稿', async (
 })
 it('拒绝要求审核原因，不发送空理由', async () => {
   auth.adminAccess = { permissions: ['achievement_catalog:write'] }
-  const w = await page(true); await w.get('.suggestion-list button').trigger('click'); await flushPromises()
+  const w = await page(true); await w.get('[aria-label="投稿列表"] button[data-suggestion-id="s1"]').trigger('click'); await flushPromises()
   await button(w, '不采纳').trigger('click'); await flushPromises()
   expect(w.text()).toContain('请说明不采纳原因'); expect(api.reviewAchievementSuggestion).not.toHaveBeenCalled()
   await w.get('#candidate-review_note').setValue('与已有条目重复')
@@ -114,7 +114,7 @@ it('未知奖励不变为零，奖励与目标校验覆盖边界', () => {
 it('同一页面组件从审核路由切换到本人路由时清空审核详情', async () => {
   auth.adminAccess = { permissions: ['achievement_catalog:write'] }
   const w = await page(true)
-  await w.get('.suggestion-list button').trigger('click'); await flushPromises()
+  await w.get('[aria-label="投稿列表"] button[data-suggestion-id="s1"]').trigger('click'); await flushPromises()
   expect(w.text()).toContain('原稿条件')
   await w.vm.$router.push('/mine'); await flushPromises()
   expect(w.text()).not.toContain('原稿条件')

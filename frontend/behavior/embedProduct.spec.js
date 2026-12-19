@@ -71,7 +71,7 @@ async function mountEmbed(options = {}) {
   return { root, handle }
 }
 
-// 逐行读取养成计划五列；背包整理不再有重复计划表或首列复选框。
+// 逐行读取养成计划当前分类的四列；背包整理不再有重复计划表或首列复选框。
 function planRows(root) {
   const planPanel = root.querySelector('.growth-inventory')
   return [...planPanel.querySelectorAll('tbody tr')].map((row) =>
@@ -92,13 +92,13 @@ describe('vendored YuanStar embed behavior', () => {
     try {
       await handle.applyCloudBusinessSnapshot(businessSnapshot)
       const before = await exported()
-      expect(before.parsed.schemaVersion).toBe(1) // The current panel badge says v2; the committed parser still exports schemaVersion 1.
+      expect(before.parsed.schemaVersion).toBe(2)
       expect(before.parsed.inventory).toHaveLength(3)
       const preview = await handle.previewDataExchangeImport({ name: before.archive.filename, size: before.text.length, text: async () => before.text })
       expect(preview.inventoryCount).toBe(3)
       await handle.confirmDataExchangeImport(preview)
       const after = await exported()
-      for (const field of ['inventory', 'bag', 'experience', 'gameVersion']) expect(after.parsed[field]).toEqual(before.parsed[field])
+      for (const field of ['inventory', 'bag', 'experience', 'gameVersion', 'growthRouteInventoryIndices']) expect(after.parsed[field]).toEqual(before.parsed[field])
     } finally { await handle.dispose(); root.remove() }
   }, 60000)
 
@@ -238,11 +238,12 @@ describe('vendored YuanStar embed behavior', () => {
       handle.setReviewView('plan')
 
       // 养成目标列使用「当前等级→目标等级」，仅 targetLevel > level 的行才显示箭头。
-      expect(planRows(root)).toEqual([
-        ['主星', '天府', '30→60', '橙', '共1颗'],
-        ['主星', '武曲', '20', '紫', '共1颗'],
-        ['辅星', '文昌', '10', '蓝', '共1颗'],
-      ])
+      const main = [['天府', '30→60', '橙', '共1颗'], ['武曲', '20', '紫', '共1颗']]
+      const support = [['文昌', '10', '蓝', '共1颗']]
+      expect(planRows(root)).toEqual(main)
+      root.querySelector('#plan-table-tab-support').click()
+      expect(planRows(root)).toEqual(support)
+      root.querySelector('#plan-table-tab-main').click()
 
       // 每次状态变化都会重渲染面板，因此每次都重新取当前复选框节点。
       const pendingToggle = () => root.querySelector('.pending-only-toggle input')
@@ -253,12 +254,16 @@ describe('vendored YuanStar embed behavior', () => {
       await new Promise((resolve) => setTimeout(resolve, 200))
       expect(pendingToggle().checked).toBe(true)
       // targetLevel === level 的武曲与辅星文昌被过滤掉，只剩天府。
-      expect(planRows(root)).toEqual([['主星', '天府', '30→60', '橙', '待养 1 / 共 1']])
+      expect(planRows(root)).toEqual([['天府', '30→60', '橙', '待养 1 / 共 1']])
+      root.querySelector('#plan-table-tab-support').click()
+      expect(root.querySelector('#plan-rows [data-star-id]')).toBeNull()
 
       pendingToggle().click()
       await new Promise((resolve) => setTimeout(resolve, 200))
       expect(pendingToggle().checked).toBe(false)
-      expect(planRows(root)).toHaveLength(3)
+      expect(planRows(root)).toEqual(support)
+      root.querySelector('#plan-table-tab-main').click()
+      expect(planRows(root)).toEqual(main)
     } finally { await handle.dispose() }
   }, 60000)
 })
