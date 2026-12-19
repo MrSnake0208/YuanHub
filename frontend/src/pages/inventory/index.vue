@@ -1067,6 +1067,7 @@ import "../../components/inventory/inventoryLedger.css";
 import InventoryItemName from "../../components/inventory/InventoryItemName.vue";
 import InventoryRecordsWorkspace from '../../components/inventory/InventoryRecordsWorkspace.vue';
 import { ledgerOpeningAt } from "../../components/inventory/inventoryLedger.js";
+import { classifyStockReceipt, validateCurrentStock } from "../../components/inventory/stockReceipt.js";
 import { loadMailboxResourceReport } from "../../api/mailboxReserve.js";
 import { DRAW_RESOURCES } from "../../data/inventory/resourceBalance.js";
 import MailboxReserve from "../../components/inventory/MailboxReserve.vue";
@@ -2324,11 +2325,12 @@ async function saveStockEdit() {
     }
     const result = await importInventory(pendingStockDocument.value, { expectedUserId });
     if (!isCurrent()) return;
-    if (result && result.superseded) {
+    const receipt = classifyStockReceipt({ result });
+    if (receipt === "superseded") {
       pendingStockDocument.value = null;
       throw new Error("快照时间早于现有库存，未能生效");
     }
-    if (!result || !(result.accepted > 0 || result.duplicates > 0))
+    if (receipt === "unknown")
       throw new Error("保存结果无法确认，请原样重试盘点");
     pendingStockDocument.value = null;
     editingStock.value = false;
@@ -2345,7 +2347,7 @@ async function saveStockEdit() {
     await reloadCurrent(false, false, true);
   } catch (err) {
     if (isCurrent()) {
-      if ([400, 401, 403, 404, 409, 422].includes(err?.status)) pendingStockDocument.value = null;
+      if (classifyStockReceipt({ error: err }) === "rejected") pendingStockDocument.value = null;
       stockEditError.value = humanErr(err, "库存保存失败") +
         (pendingStockDocument.value ? "；结果未确认，草稿已锁定，请原样重试。取消编辑不会撤销服务器可能已接受的盘点。" : "");
     }
@@ -2387,20 +2389,15 @@ async function reloadCurrent(quiet, preserveContent, fresh = false) {
       if (!inventoryDisposed && seq === currentLoadSeq && context === stockContext.value) queueInventoryRefresh();
     } });
     if (inventoryDisposed || seq !== currentLoadSeq || context !== stockContext.value) return;
-    if (!Array.isArray(data) && (!data || typeof data !== "object"))
+    const stock = validateCurrentStock({ data, accountId: accountId.value, entityType: entityType.value });
+    if (stock.kind === "invalid-response")
       throw new Error("库存响应无效，请重试读取");
-    const list = Array.isArray(data) ? data : data ? [data] : [];
-    const doc = list[0];
-    if (list.length > 1 || (list.length && (!doc || typeof doc !== "object")))
-      throw new Error("库存响应无效，请重试读取");
-    if (doc && (!doc.entries || typeof doc.entries !== "object" || Array.isArray(doc.entries) ||
-      (doc.account_id && doc.account_id !== accountId.value) ||
-      (doc.entity_type && doc.entity_type !== entityType.value)))
+    if (stock.kind === "mismatch")
       throw new Error("库存响应与当前账号或类型不符，请重试读取");
-    const entriesObj = doc && doc.entries ? doc.entries : {};
-    if (Object.values(entriesObj).some(entry => typeof entry?.count !== "number" || !Number.isSafeInteger(entry.count) || entry.count < 0))
+    if (stock.kind === "invalid-count")
       throw new Error("库存数量无效，请重试读取");
-    currentFullBaselineAt.value = doc ? doc.full_baseline_at : null;
+    const entriesObj = stock.entries;
+    currentFullBaselineAt.value = stock.fullBaselineAt;
     currentStockEntries.value = Object.keys(entriesObj)
       .map(function (id) {
         const se = entriesObj[id] || {};
