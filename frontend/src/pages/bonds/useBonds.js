@@ -1,12 +1,11 @@
 import { useCatalogUpdates } from '../../composables/useCatalogUpdates.js'
 import { computed, onScopeDispose, reactive, ref, watch } from 'vue'
 import * as api from '../../api/bonds.js'
-import { listAccounts } from '../../api/accounts.js'
+import { useAccountList } from '../../composables/useAccountList.js'
 import { getOperatorCatalog, getOperatorCurrent } from '../../api/operator.js'
 import { operatorRosterPosition } from '../../data/operatorRosterOrder.js'
 import { activeAccount, DEFAULT_ACCOUNT_GAME } from '../../store/activeAccount.js'
 import { auth } from '../../store/auth.js'
-import { useAccountListUpdates } from '../../store/accountList.js'
 import { matchesProfSubFilter } from '../../utils/operatorFilters.js'
 import { matchesOperatorQuality } from '../../utils/operatorForms.js'
 import { operatorHuaji } from '../../utils/operatorHuaji.js'
@@ -65,7 +64,7 @@ export function useBonds() {
   const pageGroups = computed(() => operatorGroups.value.slice(page.value * 20, (page.value + 1) * 20))
   const summary = computed(() => state.archive?.summary || null)
   const recorded = id => records.value.some(r => r.bond_id === id && r.triggered)
-  let alive = true, read = 0, accountRead = 0
+  let alive = true, read = 0
   const capture = () => ({ generation: state.generation, identity: identity.value, accountId: accountId.value, game: game.value })
   const matches = token => alive && token.generation === state.generation && token.identity === identity.value && token.accountId === accountId.value && token.game === game.value
   let ownedEntries = []
@@ -117,18 +116,6 @@ export function useBonds() {
       if (matches(token) && serial === read) { state.archive = null; state.error = error.message }
       return false
     } finally { if (matches(token) && serial === read) state.loading = false }
-  }
-  async function loadAccounts() {
-    const owner = identity.value, serial = ++accountRead
-    if (!owner) return
-    state.accountsLoading = true; state.accountsError = ''
-    try {
-      const accounts = await listAccounts(owner)
-      if (!alive || identity.value !== owner || serial !== accountRead) return
-      state.accounts = accounts; activeAccount.syncAccounts(accounts)
-      if (!accounts.some(a => a.id === accountId.value)) activeAccount.set(accounts[0]?.id || '')
-    } catch (error) { if (alive && identity.value === owner && serial === accountRead) state.accountsError = error.message }
-    finally { if (alive && identity.value === owner && serial === accountRead) state.accountsLoading = false }
   }
   async function save(changes, batch = false, battle = false) {
     if (!writable.value || !changes.length) return false
@@ -192,9 +179,11 @@ export function useBonds() {
   }
   watch([filters, operatorFilters], () => { selected.value = []; page.value = 0 }, { flush: 'sync' })
   watch(page, () => { selected.value = [] }, { flush: 'sync' })
-  useAccountListUpdates(next => { state.accounts = next; activeAccount.syncAccounts(next) })
-  watch(identity, () => { state.accounts = []; accountRead++; loadAccounts() }, { flush: 'sync', immediate: true })
+  const loadAccounts = useAccountList(state, identity, {
+    onStart() { state.accountsError = '' },
+    onError(error) { state.accountsError = error.message }
+  })
   watch([identity, accountId, game, available], () => { reset(); refresh() }, { flush: 'sync', immediate: true })
-  onScopeDispose(() => { alive = false; state.generation++; accountRead++; read++ })
+  onScopeDispose(() => { alive = false; state.generation++; read++ })
   return { state, identity, accountId, account, available, game, publicGame, writable, filters, operatorFilters, operatorFilterCount, sortOrder, records, filtered, groups, operatorGroups, pageGroups, selected, page, summary, recorded, capture, matches, refresh, loadAccounts, save, saveBattle, select }
 }

@@ -407,7 +407,7 @@ it('历史待核对、未完成和无记录映射两态，四项统计不写回�
   expect(wrapper.get('.stat-incomplete b').text()).toBe('3')
   expect(wrapper.get('.stat-completed b').text()).toBe('1')
   expect(wrapper.get('.stat-favorite b').text()).toBe('1')
-  expect(wrapper.findAll('[aria-label="成就状态筛选"] button').map(item => item.text())).toEqual(['全部', '未完成', '已完成'])
+  expect(wrapper.findAll('[aria-label="成就状态筛选"] button').map(item => item.text())).toEqual(['全部', '未完成', '未核对 2', '已完成'])
   expect(wrapper.findAll('.achievement-status button')).toHaveLength(4)
   expect(wrapper.findAll('.achievement-status-toggle[aria-pressed="false"]')).toHaveLength(3)
   expect(wrapper.find('.achievement-detail').exists()).toBe(false)

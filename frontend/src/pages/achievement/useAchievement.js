@@ -1,9 +1,8 @@
 import { computed, onScopeDispose, reactive, ref, watch } from 'vue'
 import * as api from '../../api/achievement.js'
-import { listAccounts } from '../../api/accounts.js'
+import { useAccountList } from '../../composables/useAccountList.js'
 import { activeAccount, DEFAULT_ACCOUNT_GAME } from '../../store/activeAccount.js'
 import { auth } from '../../store/auth.js'
-import { useAccountListUpdates } from '../../store/accountList.js'
 import { completionStatus, emptyRecord, filterAchievements, isUnreviewed, MAX_BATCH_RECORDS, PAGE_SIZE, summarizeAchievements } from './rules.js'
 
 export function useAchievement() {
@@ -37,7 +36,7 @@ export function useAchievement() {
   const recordsById = computed(() => new Map(records.value.map(record => [record.achievement_id, record])))
   const recordFor = id => recordsById.value.get(id) || emptyRecord(id)
   const unreviewedCount = computed(() => entries.value.filter(entry => isUnreviewed(recordsById.value.get(entry.achievement_id))).length)
-  let generation = 0, read = 0, accountRead = 0, alive = true, removalTimer
+  let generation = 0, read = 0, alive = true, removalTimer
   function clearRemoval() { clearTimeout(removalTimer); state.pendingRemoval = []; state.savedIds = [] }
   const capture = () => ({ generation, identity: identity.value, accountId: accountId.value, game: game.value })
   const matches = token => alive && token.generation === generation && token.identity === identity.value && token.accountId === accountId.value && token.game === game.value
@@ -67,19 +66,6 @@ export function useAchievement() {
       return catalog.status === 'fulfilled' && archive.status === 'fulfilled'
     } catch (error) { if (matches(token) && version === read) { state.archive = null; state.error = error.message } return false }
     finally { if (matches(token) && version === read) state.loading = false }
-  }
-  async function loadAccounts() {
-    const owner = identity.value, version = ++accountRead
-    if (!owner) return
-    state.accountsLoading = true
-    try {
-      const accounts = await listAccounts(owner)
-      if (!alive || owner !== identity.value || version !== accountRead) return
-      activeAccount.syncAccounts(accounts)
-      state.accounts = accounts
-      if (!accounts.some(item => item.id === accountId.value)) activeAccount.set(accounts[0]?.id || '')
-    } catch (error) { if (alive && owner === identity.value && version === accountRead) state.error = error.message }
-    finally { if (alive && owner === identity.value && version === accountRead) state.accountsLoading = false }
   }
   async function save(patches, undoing = false) {
     if (!writable.value || !patches.length || patches.length > MAX_BATCH_RECORDS) return false
@@ -145,9 +131,10 @@ export function useAchievement() {
     const validIds = new Set((selectionSpansPages ? results : pageResults).map(entry => entry.achievement_id))
     selected.value = selected.value.filter(id => validIds.has(id))
   })
-  useAccountListUpdates(next => { state.accounts = next; activeAccount.syncAccounts(next) })
-  watch(identity, () => { state.accounts = []; state.accountsLoading = false; accountRead++; loadAccounts() }, { flush: 'sync', immediate: true })
+  const loadAccounts = useAccountList(state, identity, {
+    onError(error) { state.error = error.message }
+  })
   watch([identity, accountId, game, available], () => { reset(); refresh() }, { immediate: true, flush: 'sync' })
-  onScopeDispose(() => { alive = false; generation++; accountRead++; clearRemoval() })
+  onScopeDispose(() => { alive = false; generation++; clearRemoval() })
   return { state, identity, accountId, account, game, publicGame, available, writable, entries, records, filters, page, batchMode, selected, filtered, pageEntries, summary, unreviewedCount, recordFor, capture, matches, refresh, loadAccounts, save, undo, selectEntries, toggleSelection, resetFilters }
 }
