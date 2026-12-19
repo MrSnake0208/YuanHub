@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { mount, flushPromises, DOMWrapper } from '@vue/test-utils'
 import { dialog } from '../src/utils/dialog.js'
 import PoolEditor from '../src/pages/recruitment/PoolEditor.vue'
@@ -7,7 +7,9 @@ const records = () => [
   { ...recruitmentEvent('A', 17), agent_snapshot: { agent_id: 'a', name: '杨修', rarity: 5 } },
   { ...recruitmentEvent('B', null), agent_snapshot: { agent_id: 'b', name: '郭嘉', rarity: 5 } },
 ]
+afterEach(() => vi.useRealTimers())
 const render = props => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   const w = mount(PoolEditor, { attachTo: document.body, props: { open: true, pool: recruitmentFixture().pools[0], recordsRevision: 3, records: records(), canRecord: true, catalog: recruitmentCatalog().pools, agents: [{ id: 'a', name: '杨修', rarity: 5, pinyin: 'yangxiu' }, { id: 'b', name: '郭嘉', rarity: 5 }, { id: 'lu', name: '陆逊', rarity: 5 }], ...props }, global: { stubs: { Teleport: false } } })
   // Real Teleport preserves DOM identity during updates; the VTU stub remounts its slot.
   return Object.assign(new DOMWrapper(document.body), { vm: w.vm, emitted: w.emitted.bind(w), setProps: w.setProps.bind(w), unmount: w.unmount.bind(w) })
@@ -53,7 +55,9 @@ it('分页未完只编号已知早期记录，新草稿等完整记录后确定�
   await w.setProps({ records: records(), hasMore: false })
   expect(w.get(`[data-event-id="${newId}"] .agent-order-badge`).text()).toBe('3')
   expect(w.get('[data-event-id="B"] .agent-order-badge').text()).toBe('2')
-  expect(w.emitted('save')).toBeUndefined()
+  expect(w.emitted('save')).toHaveLength(1)
+  expect(w.emitted('save')[0][0].data.entries[0].event_id).toBe(newId)
+  expect(w.emitted('save')[0][0].data.ordered_event_ids).toBeUndefined()
   w.unmount()
 })
 it.each([0, 1, 2])('新增默认最新，键盘移动%i步保留未知间隔和保底，双视图共享顺序', async steps => {
@@ -63,18 +67,27 @@ it.each([0, 1, 2])('新增默认最新，键盘移动%i步保留未知间隔和�
   await w.get('.composer-actions .primary').trigger('click')
   const id = w.get('[data-event-id]').attributes('data-event-id')
   expect(idsOnScreen(w)).toEqual([id, 'B', 'A'])
+  const added = w.emitted('save')[0][0]
+  expect(added.data.ordered_event_ids).toBeUndefined()
+  await w.setProps({ recordsRevision: 4, records: [...records(), { ...recruitmentEvent(id, 20), agent_snapshot: { agent_id: 'lu', name: '陆逊', rarity: 5 } }], saveReceipt: { ...added.data, revision: 4 } })
   for (let i = 0; i < steps; i++) await move(w, id, 'ArrowDown')
   const ids = steps === 0 ? ['A', 'B', id] : steps === 1 ? ['A', id, 'B'] : [id, 'A', 'B']
-  await w.get('form').trigger('submit')
-  const payload = w.emitted('save')[0][0]
-  expect(payload.data.ordered_event_ids || ['A', 'B', id]).toEqual(ids)
-  expect(payload.data.entries).toEqual([{ event_id: id, agent_id: 'lu', pull_span: 20, up_status: 'unknown', acquired_date: null, note: null }])
+  await vi.advanceTimersByTimeAsync(999)
+  expect(w.emitted('save')).toHaveLength(1)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(w.emitted('save')).toHaveLength(steps ? 2 : 1)
+  const payload = w.emitted('save').at(-1)[0]
+  if (steps) expect(payload.data).toMatchObject({ ordered_event_ids: ids, entries: [] })
+  expect(added.data.entries).toEqual([{ event_id: id, agent_id: 'lu', pull_span: 20, up_status: 'unknown', acquired_date: null, note: null }])
   expect(payload.data.remaining_pulls).toBe(40)
   expect(pulls(w)).toEqual(ids.slice().reverse().map(value => value === id ? '20' : value === 'A' ? '17' : '未知'))
   await button(w, '密探视图').trigger('click')
   expect(idsOnScreen(w)).toEqual(ids.slice().reverse())
-  await w.get('form').trigger('submit')
-  expect(w.emitted('save')[1][0].requestId).toBe(payload.requestId)
+  if (steps) {
+    await w.setProps({ serverError: '网络中断' })
+    await w.get('.save-retry').trigger('click')
+    expect(w.emitted('save').at(-1)[0]).toEqual(payload)
+  }
   w.unmount()
 })
 it('拼音搜索禁止残缺排序；取消编辑不改草稿，清除筛选后键盘排序只发送完整ID', async () => {
@@ -89,7 +102,7 @@ it('拼音搜索禁止残缺排序；取消编辑不改草稿，清除筛选后�
   await w.get('.record-search input').setValue('')
   await move(w, 'A')
   expect(w.vm.hasDraft()).toBe(true)
-  await w.get('form').trigger('submit')
+  await vi.advanceTimersByTimeAsync(1000)
   expect(w.emitted('save')[0][0].data).toEqual({ pool_id: 'pool-a', entries: [], deleted_event_ids: [], remaining_pulls: 40, ordered_event_ids: ['B', 'A'] })
   w.unmount()
 })
@@ -105,27 +118,26 @@ it('分页未完不重排，远端删除记录后保留新增草稿并阻止保�
   await w.setProps({ records: records(), hasMore: false })
   await move(w, id, 'ArrowDown')
   await w.setProps({ records: records().slice(0, 1), recordsRevision: 4 })
-  await w.get('form').trigger('submit')
+  await vi.advanceTimersByTimeAsync(1000)
   expect(w.text()).toContain('旧记录已在其他设备删除')
   expect(idsOnScreen(w)).toContain(id)
-  expect(w.emitted('save')).toBeUndefined()
+  expect(w.emitted('save')).toHaveLength(1)
   w.unmount()
 })
 it('回执核验完整权威顺序，错误顺序及回读失败不清草稿', async () => {
   const w = render()
   await move(w, 'A')
-  await w.get('form').trigger('submit')
+  await vi.advanceTimersByTimeAsync(1000)
   const receipt = { ...w.emitted('save')[0][0].data, revision: 4 }
   await w.setProps({ saveReceipt: receipt, recordsRevision: 4, recordsError: '离线' })
-  expect(w.get('.footer-state').text().includes('已保存并核对')).toBe(false)
+  expect(w.get('.save-result').text()).toContain('结果尚未确认')
   expect(w.vm.hasDraft()).toBe(true)
   await w.setProps({ recordsError: '', records: records() })
-  expect(w.get('.footer-state').text().includes('已保存并核对')).toBe(false)
+  expect(w.get('.save-result').text()).toContain('结果尚未确认')
   await w.setProps({ records: records().reverse(), hasMore: true })
-  expect(w.get('.footer-state').text().includes('已保存并核对')).toBe(false)
+  expect(w.get('.save-result').text()).toContain('结果尚未确认')
   await w.setProps({ hasMore: false })
   await flushPromises()
-  expect(w.get('.footer-state').text().includes('已保存并核对')).toBe(true)
   expect(w.vm.hasDraft()).toBe(false)
   expect(w.find('.save-result').exists()).toBe(false)
   expect(pulls(w)).toEqual(['17', '未知'])
@@ -134,10 +146,10 @@ it('回执核验完整权威顺序，错误顺序及回读失败不清草稿', a
 it('409保留排序草稿并阻止未经核对重提，未知保底可纯排序', async () => {
   const w = render({ pool: { ...recruitmentFixture().pools[0], progress: null } })
   await move(w, 'A')
-  await w.get('form').trigger('submit')
+  await vi.advanceTimersByTimeAsync(1000)
   expect(w.emitted('save')[0][0].data.remaining_pulls).toBeNull()
   await w.setProps({ recordsRevision: 4, serverError: '409，请核对', requestVersion: 1 })
-  await w.get('form').trigger('submit')
+  await w.get('.save-retry').trigger('click')
   expect(w.emitted('save')).toHaveLength(1)
   expect(w.text()).toContain('顺序草稿已保留')
   expect(w.vm.hasDraft()).toBe(true)
@@ -149,14 +161,13 @@ it.each([7, 57])('纯排序留空保底时核对原进度%s，成功回读后不
   const w = render({ pool })
   await w.get('.remaining-field input').setValue('')
   await move(w, 'A')
-  await w.get('form').trigger('submit')
+  await vi.advanceTimersByTimeAsync(1000)
   const receipt = { ...w.emitted('save')[0][0].data, revision: 4 }
   expect(receipt).toMatchObject({ remaining_pulls: null, entries: [], ordered_event_ids: ['B', 'A'] })
   await w.setProps({ saveReceipt: receipt, recordsRevision: 4, records: records().reverse(), pool: { ...pool, progress: progress + 1 } })
-  expect(w.get('.footer-state').text().includes('已保存并核对')).toBe(false)
+  expect(w.get('.save-result').text()).toContain('结果尚未确认')
   await w.setProps({ pool })
   await flushPromises()
-  expect(w.get('.footer-state').text().includes('已保存并核对')).toBe(true)
   expect(w.find('.save-result').exists()).toBe(false)
   expect(w.vm.hasDraft()).toBe(false)
   expect(w.emitted('save')).toHaveLength(1)
@@ -171,8 +182,8 @@ it('409后远端删除锚点可明确放弃失效行、保留新增和编辑草�
   await addLu(w)
   await w.get('.composer-actions .primary').trigger('click')
   await move(w, idsOnScreen(w)[0], 'ArrowDown')
-  await w.get('form').trigger('submit')
-  const newId = w.emitted('save')[0][0].data.entries.find(e => e.agent_id === 'lu').event_id
+  await vi.advanceTimersByTimeAsync(1000)
+  const newId = w.emitted('save').at(-1)[0].data.entries.find(e => e.agent_id === 'lu').event_id
   await w.setProps({ records: records().slice(0, 1), recordsRevision: 4, serverError: '409', requestVersion: 1 })
   expect(w.text()).toContain('有 1 笔旧记录已在其他设备移除')
   const confirm = vi.spyOn(dialog, 'confirm').mockResolvedValueOnce(false)
@@ -183,24 +194,25 @@ it('409后远端删除锚点可明确放弃失效行、保留新增和编辑草�
   expect(w.findAll('.record-detail')).toHaveLength(2)
   if (button(w, '恢复保存前顺序')) await button(w, '恢复保存前顺序').trigger('click')
   await move(w, newId, 'ArrowDown')
-  await w.get('form').trigger('submit')
-  const data = w.emitted('save')[1][0].data
+  await vi.advanceTimersByTimeAsync(1000)
+  const data = w.emitted('save').at(-1)[0].data
   expect(data.ordered_event_ids).toEqual([newId, 'A'])
   expect(data.deleted_event_ids).toEqual([])
   expect(data.entries.find(e => e.event_id === 'A').pull_span).toBe(18)
   expect(data.entries.find(e => e.event_id === newId).pull_span).toBeNull()
   confirm.mockRestore(); w.unmount()
 })
-it.each(['距保底', '已垫'])('未知保底纯排序兼容%s偏好，关闭提示且键盘焦点仍在记录', async mode => {
+it.each(['距保底', '已垫'])('未知保底纯排序兼容%s偏好，关闭即存且键盘焦点仍在记录', async mode => {
   const w = render({ pool: { ...recruitmentFixture().pools[0], progress: null } })
   await button(w, mode).trigger('click')
   await move(w, 'A')
   expect(document.activeElement).toBe(w.get('[data-event-id="A"] .record-handle').element)
   const confirm = vi.spyOn(dialog, 'confirm').mockResolvedValue(false)
   await w.get('.close-button').trigger('click'); await flushPromises()
-  expect(confirm).toHaveBeenCalledOnce()
+  expect(confirm).not.toHaveBeenCalled()
+  expect(w.emitted('close')).toBeUndefined()
+  expect(w.emitted('save')).toHaveLength(1)
   expect(w.vm.hasDraft()).toBe(true)
-  await w.get('form').trigger('submit')
   expect(w.emitted('save')[0][0].data).toMatchObject({ remaining_pulls: null, entries: [], ordered_event_ids: ['B', 'A'] })
   confirm.mockRestore(); w.unmount()
 })
@@ -230,6 +242,7 @@ async function drop(w, from, to, type = 'mouseup') {
   const sortable = await startDrag(w, from, to)
   sortable.options.onEnd({ originalEvent: new Event(type) })
   await flushPromises()
+  await vi.advanceTimersByTimeAsync(0)
 }
 it('加入后拖到历史中间、最早、最新：双视图一致且只保存完整旧→新集合', async () => {
   const w = render()
@@ -237,8 +250,8 @@ it('加入后拖到历史中间、最早、最新：双视图一致且只保存�
   const newId = idsOnScreen(w)[0]
   await drop(w, 0, 1)
   expect(idsOnScreen(w)).toEqual(['B', newId, 'A'])
-  expect(w.emitted('save')).toBeUndefined()
-  expect(w.text()).toContain('历史顺序待保存')
+  expect(w.emitted('save')).toHaveLength(2)
+  expect(w.emitted('save').at(-1)[0].data.ordered_event_ids).toEqual(['A', newId, 'B'])
   await button(w, '密探视图').trigger('click')
   expect(idsOnScreen(w)).toEqual(['B', newId, 'A'])
   expect(w.get(`[data-event-id="${newId}"] .agent-order-badge`).text()).toBe('2')
@@ -250,9 +263,8 @@ it('加入后拖到历史中间、最早、最新：双视图一致且只保存�
   expect(idsOnScreen(w)).toEqual([newId, 'B', 'A'])
   expect(w.get(`[data-event-id="${newId}"] .agent-order-badge`).text()).toBe('3')
   await drop(w, 0, 1)
-  await w.get('form').trigger('submit')
-  expect(w.emitted('save')[0][0].data).toMatchObject({ ordered_event_ids: ['A', newId, 'B'], deleted_event_ids: [], remaining_pulls: 40 })
-  expect(w.emitted('save')[0][0].data.entries[0]).toMatchObject({ event_id: newId, pull_span: null })
+  expect(w.emitted('save').at(-1)[0].data).toMatchObject({ ordered_event_ids: ['A', newId, 'B'], deleted_event_ids: [], remaining_pulls: 40 })
+  expect(w.emitted('save').at(-1)[0].data.entries[0]).toMatchObject({ event_id: newId, pull_span: null })
   w.unmount()
 })
 it.each(['mouseup', 'touchcancel'])('无变化或%s取消不产生排序草稿、不误开编辑', async type => {
@@ -272,7 +284,9 @@ it('Escape只取消拖动；恢复顺序不丢新增、编辑或删除草稿，�
   await w.get('.pull-count-field input').setValue('18')
   await w.get('.composer-actions .primary').trigger('click')
   await w.findAll('.record-detail')[1].trigger('click')
+  vi.spyOn(dialog, 'confirm').mockResolvedValueOnce(true)
   await w.get('.entry-delete').trigger('click')
+  await flushPromises()
   await addLu(w); await w.get('.composer-actions .primary').trigger('click')
   const newId = idsOnScreen(w)[0]
   await startDrag(w, 0, 2)
@@ -284,15 +298,14 @@ it('Escape只取消拖动；恢复顺序不丢新增、编辑或删除草稿，�
   await button(w, '恢复保存前顺序').trigger('click')
   expect(idsOnScreen(w)).toEqual([newId, 'C', 'A'])
   await drop(w, 0, 1)
-  await w.get('form').trigger('submit')
-  const data = w.emitted('save')[0][0].data
+  const data = w.emitted('save').at(-1)[0].data
   expect(data.ordered_event_ids).toEqual(['A', newId, 'C'])
   expect(data.deleted_event_ids).toEqual(['B'])
   expect(data.entries).toEqual(expect.arrayContaining([expect.objectContaining({ event_id: 'A', pull_span: 18 }), expect.objectContaining({ event_id: newId, pull_span: null })]))
   expect(data.entries).toHaveLength(2)
   w.unmount()
 })
-it('头像上下键按event_id区分重复密探、恢复焦点并保留关闭确认', async () => {
+it('头像上下键按event_id区分重复密探、恢复焦点并关闭即存', async () => {
   const w = render({ records: [records()[0], { ...records()[0], event_id: 'C', pull_span: null }] })
   const handle = w.findAll('.record-handle')[1]
   handle.element.focus()
@@ -302,8 +315,9 @@ it('头像上下键按event_id区分重复密探、恢复焦点并保留关闭�
   expect(w.get('.sort-announcement').text()).toContain('第1条')
   const confirm = vi.spyOn(dialog, 'confirm').mockResolvedValue(false)
   await w.get('.close-button').trigger('click'); await flushPromises()
-  expect(confirm).toHaveBeenCalledOnce()
-  await w.get('form').trigger('submit')
+  expect(confirm).not.toHaveBeenCalled()
+  expect(w.emitted('close')).toBeUndefined()
+  expect(w.emitted('save')).toHaveLength(1)
   expect(w.emitted('save')[0][0].data).toMatchObject({ entries: [], ordered_event_ids: ['C', 'A'] })
   confirm.mockRestore(); w.unmount()
 })
@@ -344,7 +358,6 @@ it('拖动中版本变化或开始请求取消移动；已提交未核验时不�
   expect(idsOnScreen(w)).toEqual(['B', 'A'])
   await w.setProps({ busy: false })
   await drop(w, 0, 1)
-  await w.get('form').trigger('submit')
   const receipt = { ...w.emitted('save')[0][0].data, revision: 5 }
   await w.setProps({ saveReceipt: receipt })
   expect(sortables.at(-1).options.disabled).toBe(true)
@@ -389,8 +402,7 @@ it('进度条和数字区域也能抓住整条记录，普通点击仍编辑、�
   await w.get('.record-detail').trigger('click')
   expect(w.find('.entry-composer').exists()).toBe(false)
   expect(idsOnScreen(w)).toEqual(['A', 'B'])
-  expect(w.emitted('save')).toBeUndefined()
-  await w.get('form').trigger('submit')
+  expect(w.emitted('save')).toHaveLength(1)
   expect(w.emitted('save')[0][0].data).toMatchObject({ entries: [], ordered_event_ids: ['B', 'A'] })
   w.unmount()
 })
@@ -399,7 +411,6 @@ it('中间记录拖到最早处后保持落点，保留Vue列表锚点且提交�
   const w = render({ records: ['A', 'B', 'C', 'D'].map(event_id => ({ ...records()[0], event_id })) })
   await drop(w, 1, 3)
   expect(idsOnScreen(w)).toEqual(['D', 'B', 'A', 'C'])
-  await w.get('form').trigger('submit')
   expect(w.emitted('save')[0][0].data).toMatchObject({ entries: [], ordered_event_ids: ['C', 'A', 'B', 'D'] })
   w.unmount()
 })

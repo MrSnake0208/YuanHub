@@ -17,9 +17,9 @@ const page = (items, next = null, revision = 1) => ({ items, next_cursor: next, 
 const entry = items => ({ items, loaded: true, loading: false, cursor: null, error: '' })
 const button = (wrapper, name) => wrapper.findAll('button').find(item => item.text() === name)
 
-it('单池三项统计区分总UP与小保底、样本与推断，并可展开口径', async () => {
+it('单池三项统计区分总UP与小保底、样本与推断', async () => {
   const summary = { up_gold_count: 2, known_up_gold_count: 3, unknown_up_gold_count: 0, total_up_rate: 66.7, guaranteed_gold_count: 1, small_pity_win_rate: 50, pity_status: 'inferred' }
-  const wrapper = mount(RecruitmentGoldStatistics, { props: { summary, contextVersion: 'a' } })
+  const wrapper = mount(RecruitmentGoldStatistics, { props: { summary } })
   expect(wrapper.get('.total-up-metric strong').text()).toBe('66.7')
   expect(wrapper.get('.total-up-metric .number-unit').text()).toBe('%')
   expect(wrapper.get('.guaranteed-gold-metric strong').text()).toBe('1')
@@ -27,12 +27,8 @@ it('单池三项统计区分总UP与小保底、样本与推断，并可展开�
   expect(wrapper.get('.small-pity-metric strong').text()).toBe('50')
   expect(wrapper.get('.small-pity-metric .number-unit').text()).toBe('%')
   expect(wrapper.get('.pity-assumption').text()).toBe('按现有历史、首金小保底推断')
-  expect(wrapper.get('details').attributes('open')).toBeUndefined()
-  await wrapper.get('summary').trigger('click')
-  expect(wrapper.get('details').attributes('open')).toBeDefined()
-  expect(wrapper.get('details').text()).toContain('不是当前处于大保底的次数')
-  await wrapper.setProps({ contextVersion: 'b', summary: { up_gold_count: 1, known_up_gold_count: 1, unknown_up_gold_count: 1, total_up_rate: 100, guaranteed_gold_count: null, small_pity_win_rate: null, pity_status: 'insufficient_history' } })
-  expect(wrapper.get('details').attributes('open')).toBeUndefined()
+  expect(wrapper.get('.small-pity-metric').text()).toContain('仅统计小保底，不含保证 UP')
+  await wrapper.setProps({ summary: { up_gold_count: 1, known_up_gold_count: 1, unknown_up_gold_count: 1, total_up_rate: 100, guaranteed_gold_count: null, small_pity_win_rate: null, pity_status: 'insufficient_history' } })
   expect(wrapper.get('.total-up-metric strong').text()).toBe('100')
   expect(wrapper.get('.total-up-metric .number-unit').text()).toBe('%')
   expect(wrapper.get('.total-up-metric').text()).toContain('未知 1 条（未计入比例）')

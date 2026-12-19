@@ -87,7 +87,7 @@ it('封面按目录类型稳定配色；排序、年份、刷新、账号和状�
   await wrapper.setProps({ pools: structuredClone(pools).reverse(), catalog: pools.map(item => ({ ...item.snapshot, pool_id: item.pool_id })) })
   expectTones()
   const gold = card(wrapper, '金池')
-  expect(gold.get('.bn-status').text()).toBe('进行中')
+  expect(gold.get('.bn-status').text()).toBe('进行中 · 剩 30 天')
   expect(gold.get('.pool-up-count').text()).toBe('×2')
   expect(gold.get('.bn-art img').attributes('src')).toContain('char_001_yangxiu.webp')
   expect(gold.findAll('.operator-avatar')).toHaveLength(1)
@@ -129,12 +129,15 @@ it('只展示真实统计、抽卡进度和目录状态，不猜日期或收集�
   const cards = wrapper.findAll('.pool-card'), find = name => cards.find(card => card.get('.bn-name').text() === name)
   expect(find('当日池').get('.entry-label').attributes('aria-label')).toContain('记一笔')
   expect(find('停用池').get('.entry-label').attributes('aria-label')).toContain('查看记录')
-  expect(find('当日池').get('.bn-status').text()).toBe('进行中'); expect(wrapper.text()).not.toContain('当前卡池')
+  expect(find('当日池').get('.bn-status').text()).toBe('进行中 · 今天结束'); expect(wrapper.text()).not.toContain('当前卡池')
   const metrics = find('当日池').get('.pool-metrics')
   expect(metrics.findAll('.metric-label').map(item => item.text())).toEqual(['绝密次数', '总抽数', '平均抽数', '小保底不歪率'])
   expect(metrics.findAll('b').map(item => item.text())).toEqual(['9', '1,234', '—', '—'])
   expect(find('当日池').text()).not.toContain('部分出货间隔或进度未知')
   expect(find('未开始池').get('.bn-status').text()).toBe('未开始')
+  expect(find('未开始池').get('.entry-label').attributes('aria-label')).toContain('记一笔')
+  await find('未开始池').get('.entry-label').trigger('click')
+  expect(wrapper.emitted('select')).toEqual([['未开始池']])
   expect(find('停用池').get('.bn-status').text()).toBe('已停用'); expect(find('停用池').get('.entry-label').attributes('disabled')).toBeUndefined()
   expect(find('不完整日期').get('.bn-status').text()).toBe('已启用')
   expect(find('不完整日期').findAll('.pool-metrics b').map(item => item.text())).toEqual(['未知', '未知', '—', '—'])
@@ -236,8 +239,9 @@ it('隐藏池保留个人卡片摘要与进度，状态优先于缓存公开目�
 })
 
 
-it('新图鉴4星和照影SP绑定后显示头像，缺立绘时横幅显示鸢字', () => {
+it('UP 行只展示照影SP，隐藏4星，缺立绘时横幅显示鸢字', () => {
   const wrapper = render({ pools: [pool('p', null, null, { up_agents: [{ id: 'p:up:1', operator_id: 'four' }, { id: 'p:up:2', operator_id: 'sp' }] })], agents: [{ id: 'four', name: '机密甲', rarity: 4, avatar: '/four.webp' }, { id: 'sp', name: '照影甲', rarity: 5, sp_of: 'base', avatar: '/sp.webp' }] })
-  expect(wrapper.findAll('.pool-up-avatar').map(item => item.classes().includes('rarity-r4'))).toEqual([true, false])
+  expect(wrapper.findAll('.pool-up-avatar')).toHaveLength(1)
+  expect(wrapper.get('.pool-up-avatar img').attributes('src')).toContain('/sp.webp')
   expect(wrapper.get('.bn-mark').text()).toBe('鸢')
 })

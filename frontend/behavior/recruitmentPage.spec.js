@@ -9,14 +9,15 @@ import { activeAccount } from '../src/store/activeAccount.js'
 import { auth } from '../src/store/auth.js'
 import { subscribeAccountEvents } from '../src/store/accountEvents.js'
 import { deferred, recruitmentCatalog, recruitmentEvent, recruitmentFixture } from '../test-support/recruitment.js'
-import { isFeatureEnabled } from '../src/config/features.js'
+import { FEATURE_KEYS, isFeatureEnabled } from '../src/config/features.js'
 import { entryInput } from '../src/pages/recruitment/rules.js'
 import { installViewport } from '../test-support/viewport.js'
+import { dialog } from '../src/utils/dialog.js'
 
 vi.mock('../src/config/features.js', async original => ({ ...(await original()), isFeatureEnabled: vi.fn(() => true) }))
 vi.mock('../src/store/auth.js', async () => ({ auth: (await import('vue')).reactive({ accessToken: 'synthetic', userInfo: { id: 'user-a' } }) }))
 vi.mock('../src/api/accounts.js', () => ({ listAccounts: vi.fn() }))
-vi.mock('../src/api/operator.js', () => ({ getOperatorCatalog: vi.fn() }))
+vi.mock('../src/api/operator.js', () => ({ getOperatorCatalog: vi.fn(), getOperatorCurrent: vi.fn(async () => [{ entries: { 'char-a': { starLevel: 1 } } }]) }))
 vi.mock('../src/api/recruitment.js', () => ({ getRecruitmentArchive: vi.fn(), listRecruitmentEvents: vi.fn(), listRecruitmentBatches: vi.fn(), getRecruitmentCatalog: vi.fn(), recruitmentCommand: vi.fn(), exportRecruitment: vi.fn(), previewRecruitmentImport: vi.fn(), commitRecruitmentImport: vi.fn() }))
 vi.mock('../src/store/accountEvents.js', () => ({ subscribeAccountEvents: vi.fn(() => vi.fn()) }))
 
@@ -31,7 +32,7 @@ const button = (wrapper, text) => wrapper.findAll('button').find(item => item.te
 beforeEach(() => {
   // These tests exercise editing; preview visibility is exercised separately below.
   vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
-  vi.clearAllMocks(); isFeatureEnabled.mockReturnValue(true); auth.accessToken = 'synthetic'; auth.userInfo = { id: 'user-a' }
+  vi.clearAllMocks(); isFeatureEnabled.mockImplementation(key => key !== FEATURE_KEYS.RECRUITMENT_SHARE_IMAGE); auth.accessToken = 'synthetic'; auth.userInfo = { id: 'user-a' }
   activeAccount.set('acc-a'); activeAccount.setGame('代号鸢', 'acc-a'); activeAccount.setGame('代号鸢', 'acc-b')
   archives = { 'acc-a': recruitmentFixture(), 'acc-b': { ...recruitmentFixture('acc-b'), summary: { ...recruitmentFixture().summary, known_total_pulls: 999 } } }
   listAccounts.mockResolvedValue([{ id: 'acc-a', name: '大号', game: '代号鸢' }, { id: 'acc-b', name: '小号', game: '代号鸢' }])
@@ -50,7 +51,7 @@ it('平均出绝密使用账号摘要，刷新和切换账号更新且不请求�
   expect(wrapper.findAll('.summary .gold-metrics dt').map(item => {
     const fullLabel = item.find('.summary-label-full, .metric-label-full')
     return fullLabel.exists() ? fullLabel.text() : item.text()
-  })).toEqual(['已知累计抽数', '密探记录', '平均出绝密抽数', '常驻池已知抽数', '总 UP 率', '大保底次数'])
+  })).toEqual(['已知累计抽数', '提前金 / 绝密次数', '平均出绝密抽数', '常驻池已知抽数', '总 UP 率', '大保底次数'])
   expect(wrapper.findAll('.recruitment-highlights .summary-agent')).toHaveLength(3)
   expect(wrapper.find('.account-overview details').exists()).toBe(false)
   expect(wrapper.get('.summary-average').text()).toContain('平均出绝密抽数')
@@ -360,7 +361,7 @@ it('页头打开备份弹窗，关闭保留文件和选项，切账号关闭并�
   await toggle.trigger('click'); await flushPromises()
   const exchange = new DOMWrapper(document.body).get('.data-exchange-dialog')
   expect(exchange.get('[role="tab"][aria-selected="true"]').attributes('id')).toMatch(/-import-tab$/)
-  expect(exchange.get('.data-exchange-footer-actions button').element.disabled).toBe(true)
+  expect(exchange.find('.data-exchange-footer-actions button').exists()).toBe(false)
   api.previewRecruitmentImport.mockResolvedValue({ target_revision: archives['acc-a'].archive_revision, expires_at: new Date(Date.now() + 60000).toISOString(), items: [], stats: { added: 0, duplicates: 0, conflicts: 0, skipped: 0 }, risks: [], can_commit: true })
   const input = exchange.get('input[type=file]')
   Object.defineProperty(input.element, 'files', { configurable: true, value: [{ name: 'backup.json', size: 100, text: async () => JSON.stringify({ schema: 'yuanhub.recruitment.v1', game: '代号鸢', source_account: { account_id: 'acc-a' }, events: [], batches: [], pools: [], temporary_agents: [] }) }] })
@@ -370,7 +371,7 @@ it('页头打开备份弹窗，关闭保留文件和选项，切账号关闭并�
   expect(document.querySelector('.data-exchange-dialog')).toBeNull()
   await toggle.trigger('click'); await flushPromises()
   const resumed = new DOMWrapper(document.body).get('.data-exchange-dialog')
-  expect(resumed.get('.file-caption').text()).toContain('backup.json')
+  expect(resumed.get('.backup-import-card h3').text()).toContain('backup.json')
   expect(resumed.get('select').element.value).toBe('use_backup')
   await resumed.get('[role="tab"][id$="-export-tab"]').trigger('click')
   expect(resumed.get('.data-exchange-footer-actions button').element.disabled).toBe(false)
@@ -378,7 +379,7 @@ it('页头打开备份弹窗，关闭保留文件和选项，切账号关闭并�
   activeAccount.set('acc-b'); await flushPromises()
   expect(document.querySelector('.data-exchange-dialog')).toBeNull()
   await toggle.trigger('click'); await flushPromises()
-  expect(new DOMWrapper(document.body).find('.file-caption').exists()).toBe(false)
+  expect(new DOMWrapper(document.body).get('.backup-import-card h3').text()).toBe('选择招募备份文件')
 })
 it('游戏快照不一致时仍能打开备份弹窗，允许导出但禁止导入', async () => {
   archives['acc-a'].game_mismatch = true
@@ -386,7 +387,7 @@ it('游戏快照不一致时仍能打开备份弹窗，允许导出但禁止导�
   await wrapper.get('.archive-toggle').trigger('click'); await flushPromises()
   const exchange = new DOMWrapper(document.body).get('.data-exchange-dialog')
   expect(exchange.get('input[type=file]').element.disabled).toBe(true)
-  expect(exchange.get('.data-exchange-footer-actions button').element.disabled).toBe(true)
+  expect(exchange.find('.data-exchange-footer-actions button').exists()).toBe(false)
   await exchange.get('[role="tab"][id$="-export-tab"]').trigger('click')
   expect(exchange.get('.data-exchange-footer-actions button').element.disabled).toBe(false)
 })
@@ -522,42 +523,40 @@ it('单次出货抽数限制为1–40，输入超限会收敛到40且共享规�
   expect(pullInput.element.value).toBe('40')
   await composer(wrapper).get('.composer-actions .primary').trigger('click')
   expect(feed(wrapper)).toHaveLength(3); expect(feed(wrapper)[0].get('.pull-result b').text()).toBe('40')
-  expect(api.recruitmentCommand).not.toHaveBeenCalled()
-  await editor(wrapper).get('form').trigger('submit')
+  expect(api.recruitmentCommand).toHaveBeenCalledTimes(1)
   expect(api.recruitmentCommand.mock.calls[0][0].data.entries[0].pull_span).toBe(40)
 })
 it('普通新增保存后留在本池，继续编辑原ID并改保底，重开回显且不重复新增', async () => {
   persistSubmittedRecord()
   const wrapper = render(); await flushPromises(); await selectPool(wrapper); await addRecord(wrapper, 'char-a', '17')
-  expect(api.recruitmentCommand).not.toHaveBeenCalled()
-  await editor(wrapper).get('form').trigger('submit'); await flushPromises()
+  await flushPromises()
   expect(editor(wrapper).get('.entry-placeholder input').element.disabled).toBe(true)
   expect(feed(wrapper)).toHaveLength(3)
-  expect(feed(wrapper)[0].text()).toContain('本笔已保存')
+  expect(feed(wrapper)[0].get('.record-detail').attributes('aria-label')).toContain('本笔已保存')
   expect(api.recruitmentCommand).toHaveBeenCalledTimes(1)
   await editRow(wrapper); await composer(wrapper).get('input').setValue('20')
-  await composer(wrapper).get('.composer-actions .primary').trigger('click')
   await editor(wrapper).get('.remaining-field input').setValue('19')
-  await editor(wrapper).get('form').trigger('submit'); await flushPromises()
+  await saveRecord(wrapper)
   expect(api.recruitmentCommand.mock.calls.at(-1)[0]).toMatchObject({ expectedRevision: 4, data: { remaining_pulls: 19, entries: [expect.objectContaining({ event_id: 'A', pull_span: 20 })] } })
   await editor(wrapper).get('.close-button').trigger('click'); await selectPool(wrapper)
   expect(feed(wrapper).map(item => item.get('.pull-result b').text())).toEqual(['17', '31', '20'])
   expect(editor(wrapper).get('.remaining-field input').element.value).toBe('19')
-  await editor(wrapper).get('form').trigger('submit'); await flushPromises()
+  await editor(wrapper).get('.remaining-field input').trigger('blur'); await flushPromises()
   expect(api.recruitmentCommand).toHaveBeenCalledTimes(2)
   expect(records['acc-a']).toHaveLength(3)
 })
 
-it('移除只提交明确旧ID；取消单条编辑不改变记录，整个弹窗取消不写入', async () => {
+it('移除只提交明确旧ID；取消单条编辑不改变记录，取消新增不写入', async () => {
   persistSubmittedRecord()
   const wrapper = render(); await flushPromises(); await selectPool(wrapper); await editRow(wrapper); await composer(wrapper).get('input').setValue('20'); await composer(wrapper).get('.entry-cancel').trigger('click'); expect(feed(wrapper).at(-1).get('.pull-result b').text()).toBe('17')
   expect(editor(wrapper).find('.record-feed .delete-record').exists()).toBe(false)
-  await editRow(wrapper); await button(composer(wrapper), '删除记录').trigger('click')
+  vi.spyOn(dialog, 'confirm').mockResolvedValueOnce(true)
+  await editRow(wrapper); await button(composer(wrapper), '删除记录').trigger('click'); await flushPromises()
   await button(editor(wrapper), '新增记录').trigger('click')
   await composer(wrapper).get('.agent-choice').trigger('click')
   await composer(wrapper).get('.pull-count-field input').setValue('12')
   await composer(wrapper).get('.entry-cancel').trigger('click')
-  await editor(wrapper).get('form').trigger('submit'); await flushPromises(); expect(api.recruitmentCommand.mock.calls.at(-1)[0].data).toMatchObject({ entries: [], deleted_event_ids: ['A'] })
+  expect(api.recruitmentCommand.mock.calls.at(-1)[0].data).toMatchObject({ entries: [], deleted_event_ids: ['A'] })
   await editor(wrapper).get('.close-button').trigger('click'); await selectPool(wrapper); expect(feed(wrapper)).toHaveLength(1)
   expect(records['acc-a'].map(row => row.event_id)).toEqual(['B'])
   expect(api.recruitmentCommand).toHaveBeenCalledTimes(1)
@@ -566,21 +565,20 @@ it('409重读保留草稿，核对后追加真记录；网络重试保留请求I
   persistSubmittedRecord()
   const wrapper = render(); await flushPromises(); await selectPool(wrapper); await editRow(wrapper)
   await composer(wrapper).get('input').setValue('19')
-  await composer(wrapper).get('.composer-actions .primary').trigger('click')
   archives['acc-a'].archive_revision = 4
   api.recruitmentCommand.mockRejectedValueOnce(Object.assign(new Error('revision changed'), { status: 409 }))
-  await editor(wrapper).get('form').trigger('submit'); await flushPromises()
+  await saveRecord(wrapper)
   expect(feed(wrapper).at(-1).get('.pull-result b').text()).toBe('19')
   expect(editor(wrapper).text()).toContain('草稿已保留')
   const first = api.recruitmentCommand.mock.calls.at(-1)[0].requestId
   api.recruitmentCommand.mockRejectedValueOnce(new Error('network'))
   await addRecord(wrapper)
-  await editor(wrapper).get('form').trigger('submit'); await flushPromises()
+  await flushPromises()
   const retry = structuredClone(api.recruitmentCommand.mock.calls.at(-1)[0])
   expect(retry.requestId).not.toBe(first)
   expect(retry.expectedRevision).toBe(4)
   expect(retry.data.entries).toHaveLength(2)
-  await editor(wrapper).get('form').trigger('submit'); await flushPromises()
+  await editor(wrapper).get('.save-retry').trigger('click'); await flushPromises()
   expect(api.recruitmentCommand).toHaveBeenCalledTimes(3)
   expect(api.recruitmentCommand.mock.calls.at(-1)[0]).toEqual(retry)
   expect(records['acc-a']).toHaveLength(3)
@@ -599,7 +597,7 @@ it('心愿草稿按账号隔离，A迟到保存不会覆盖B的心愿或显示�
   await editor(wrapper).get('.agent-choice[data-agent-id="a"]').trigger('click')
   await editor(wrapper).findAll('.is-wish-slot')[1].get('.quick-up-button').trigger('click')
   await editor(wrapper).get('.agent-choice[data-agent-id="b"]').trigger('click')
-  await editor(wrapper).get('form').trigger('submit'); await flushPromises()
+  await vi.waitFor(() => expect(api.recruitmentCommand).toHaveBeenCalledOnce())
   expect(api.recruitmentCommand).toHaveBeenCalledWith(expect.objectContaining({ accountId: 'acc-a', data: expect.objectContaining({ wish_agent_ids: ['a', 'b'] }) }))
   activeAccount.set('acc-b'); await flushPromises(); await selectPool(wrapper)
   expect(editor(wrapper).findAll('.is-wish-slot .quick-up-button').map(button => button.attributes('data-agent-id'))).toEqual(['a', 'c'])
@@ -614,7 +612,7 @@ it('A迟到读写不覆盖B记录或关闭B新弹窗，切账号清旧草稿', a
   const wrapper = render(); await flushPromises(); await selectPool(wrapper); activeAccount.set('acc-b'); await flushPromises(); await selectPool(wrapper); read.resolve({ items: records['acc-a'], next_cursor: null, archive_revision: 3 }); await flushPromises(); expect(feed(wrapper)).toHaveLength(0)
   api.listRecruitmentEvents.mockImplementation(({ accountId }) => Promise.resolve({ items: records[accountId], next_cursor: null, archive_revision: archives[accountId].archive_revision })); activeAccount.set('acc-a'); await flushPromises(); await selectPool(wrapper)
   const write = deferred(); api.recruitmentCommand.mockReturnValue(write.promise); await addRecord(wrapper)
-  await editor(wrapper).get('form').trigger('submit'); await flushPromises();
+  await flushPromises()
   expect(api.recruitmentCommand).toHaveBeenCalledTimes(1)
   expect(api.recruitmentCommand.mock.calls[0][0].accountId).toBe('acc-a'); activeAccount.set('acc-b'); await flushPromises(); await selectPool(wrapper); write.resolve({ archive_revision: 4 }); await flushPromises()
   expect(new DOMWrapper(document.body).find('.pool-editor[role=dialog]').exists()).toBe(true); expect(wrapper.text()).not.toContain('已保存'); expect(wrapper.get('.summary strong').text()).toBe('999'); expect(feed(wrapper)).toHaveLength(0)
@@ -630,14 +628,21 @@ it('目录失败可编辑旧抽数和保底，禁止新出货；只选本游戏�
   const catalog = recruitmentCatalog(); catalog.pools[0].up_agents = [{ id: 'slot', name: '占位', operator_id: 'char-a', active: true }]; api.getRecruitmentCatalog.mockResolvedValue(catalog); records['acc-a'][0].agent_snapshot = { agent_id: 'slot', name: '旧名字' }
   let wrapper = render(); await flushPromises(); await selectPool(wrapper); await editRow(wrapper); expect(composer(wrapper).find('select').exists()).toBe(false); expect(editor(wrapper).get('.quick-up-button').attributes('aria-pressed')).toBe('true'); expect(editor(wrapper).get('.quick-up-button').attributes('aria-label')).toContain('正式密探'); expect(editor(wrapper).get('img').attributes('src')).toContain('/formal.png')
   wrapper.unmount(); api.getRecruitmentCatalog.mockRejectedValue(new Error('catalog unavailable')); wrapper = render(); await flushPromises(); await selectPool(wrapper)
-  expect(editor(wrapper).get('.add-record').attributes('disabled')).toBeDefined(); await editRow(wrapper); expect(composer(wrapper).find('select').exists()).toBe(false); expect(editor(wrapper).get('.add-record').attributes('disabled')).toBeUndefined(); await composer(wrapper).get('input').setValue('20'); await button(composer(wrapper), '完成').trigger('click'); await editor(wrapper).get('form').trigger('submit'); await flushPromises(); expect(api.recruitmentCommand.mock.calls.at(-1)[0].data.entries[0]).toMatchObject({ event_id: 'A', pull_span: 20 })
+  expect(editor(wrapper).get('.add-record').attributes('disabled')).toBeDefined(); await editRow(wrapper); expect(composer(wrapper).find('select').exists()).toBe(false); expect(editor(wrapper).get('.add-record').attributes('disabled')).toBeUndefined(); await composer(wrapper).get('input').setValue('20'); await saveRecord(wrapper); expect(api.recruitmentCommand.mock.calls.at(-1)[0].data.entries[0]).toMatchObject({ event_id: 'A', pull_span: 20 })
 })
 it('游戏错配只读；身份失效清弹窗，功能开关关闭时不读写', async () => {
   archives['acc-a'].game_mismatch = true; const wrapper = render(); await flushPromises(); await selectPool(wrapper); expect(editor(wrapper).get('.add-record').element.disabled).toBe(true); auth.accessToken = ''; auth.userInfo = null; await flushPromises(); expect(new DOMWrapper(document.body).find('.pool-editor[role=dialog]').exists()).toBe(false); expect(wrapper.find('.summary').exists()).toBe(false); expect(api.recruitmentCommand).not.toHaveBeenCalled(); wrapper.unmount()
   vi.clearAllMocks(); isFeatureEnabled.mockReturnValue(false); const closed = render(); await flushPromises(); expect(closed.text()).toContain('暂未开放'); expect(listAccounts).not.toHaveBeenCalled(); closed.unmount()
 })
 it('空目录仍可从页头导入，SSE/游戏/账号删除和卸载继续保持隔离', async () => {
-  const wrapper = render(); await flushPromises(); await selectPool(wrapper); await addRecord(wrapper); archives['acc-a'].archive_revision++; subscribeAccountEvents.mock.calls.at(-1)[0]({ event: 'recruitment_changed', data: { account_id: 'acc-a' } }); await flushPromises(); expect(editor(wrapper).text()).toContain('待保存')
+  const wrapper = render(); await flushPromises(); await selectPool(wrapper)
+  await editRow(wrapper)
+  await composer(wrapper).get('.pull-count-field input').setValue('12')
+  archives['acc-a'].archive_revision++
+  subscribeAccountEvents.mock.calls.at(-1)[0]({ event: 'recruitment_changed', data: { account_id: 'acc-a' } })
+  await flushPromises()
+  expect(composer(wrapper).get('.pull-count-field input').element.value).toBe('12')
+  expect(api.recruitmentCommand).not.toHaveBeenCalled()
   listAccounts.mockResolvedValue([{ id: 'acc-a', name: '账号', game: '如鸢' }]); subscribeAccountEvents.mock.calls.at(-1)[0]({ event: 'account_stream_open', data: { account_id: 'acc-a', reconnected: true } }); await flushPromises(); expect(new DOMWrapper(document.body).find('.pool-editor[role=dialog]').exists()).toBe(false); expect(api.getRecruitmentCatalog.mock.calls.at(-1)[0]).toBe('如鸢')
   listAccounts.mockResolvedValue([{ id: 'acc-b', name: '小号', game: '代号鸢' }]); subscribeAccountEvents.mock.calls.at(-1)[0]({ event: 'account_deleted', data: { account_id: 'acc-a' } }); await flushPromises(); expect(activeAccount.id).toBe('acc-b'); const dispose = subscribeAccountEvents.mock.results.at(-1).value; wrapper.unmount(); expect(dispose).toHaveBeenCalledOnce()
   archives['acc-b'].pools = []
@@ -648,7 +653,7 @@ it('空目录仍可从页头导入，SSE/游戏/账号删除和卸载继续保�
   expect(empty.get('.tool-empty .is-primary').element.disabled).toBe(true)
   await button(empty, '导入/导出').trigger('click')
   await flushPromises()
-  expect(button(new DOMWrapper(document.body), '选择备份文件').isVisible()).toBe(true)
+  expect(button(new DOMWrapper(document.body), '选择文件').isVisible()).toBe(true)
 })
 
 it('切账号先检查具体卡池草稿，取消保留记录；提交期间禁用切换', async () => {
@@ -660,7 +665,8 @@ it('切账号先检查具体卡池草稿，取消保留记录；提交期间禁�
   expect(await context.props('beforeSwitch')('acc-b')).toBe(false)
   expect(confirm).toHaveBeenCalledTimes(1); expect(activeAccount.id).toBe('acc-a'); expect(editor(wrapper).exists()).toBe(true)
   const write = deferred(); api.recruitmentCommand.mockReturnValueOnce(write.promise)
-  await editor(wrapper).get('form').trigger('submit'); await flushPromises()
+  await editor(wrapper).get('.remaining-field input').trigger('keydown', { key: 'Enter' })
+  await vi.waitFor(() => expect(api.recruitmentCommand).toHaveBeenCalledOnce())
   expect(context.props('switchDisabled')).toBe(true)
   wrapper.unmount(); write.resolve({ archive_revision: 4 }); await flushPromises()
 })
@@ -703,7 +709,7 @@ it('时间线只读摘要，账号切换清统计并忽略A迟到响应；保存
     return { archive_revision: archives['acc-b'].archive_revision }
   })
   await selectPool(wrapper); await addRecord(wrapper, 'slot-a', '17')
-  await editor(wrapper).get('form').trigger('submit'); await flushPromises()
+  await flushPromises()
   expect(wrapper.get('.pool-up-count').text()).toBe('×1')
   expect(api.listRecruitmentEvents).toHaveBeenCalledTimes(2)
   expect(api.listRecruitmentEvents.mock.calls[0][0].accountId).toBe('acc-b')
@@ -854,11 +860,12 @@ it('普通新增网络失败保留稳定ID和草稿，同内容重试沿用请�
 it('删除保存必须读取剩余分页，第一页缺少ID不提前确认；读完才显示真实删除', async () => {
   persistSubmittedRecord()
   const wrapper = render(); await flushPromises(); await selectPool(wrapper); await editRow(wrapper)
-  await button(composer(wrapper), '删除记录').trigger('click')
+  vi.spyOn(dialog, 'confirm').mockResolvedValueOnce(true)
   api.listRecruitmentEvents.mockResolvedValueOnce({ items: [], next_cursor: 'deletion-check', archive_revision: 4 })
   const second = deferred(); api.listRecruitmentEvents.mockReturnValueOnce(second.promise)
-  await editor(wrapper).get('form').trigger('submit'); await flushPromises()
-  expect(editor(wrapper).get('.save-result').text()).toContain('结果尚未确认')
+  await button(composer(wrapper), '删除记录').trigger('click'); await flushPromises()
+  expect(confirmed(wrapper)).toBe(false)
+  expect(editor(wrapper).get('.close-button').element.disabled).toBe(true)
   expect(api.listRecruitmentEvents.mock.calls.at(-1)[0].cursor).toBe('deletion-check')
   second.resolve({ items: structuredClone(records['acc-a']), next_cursor: null, archive_revision: 4 }); await flushPromises()
   expect(confirmed(wrapper)).toBe(true)
@@ -884,34 +891,38 @@ it('隐藏目录刷新后历史入口保留，切换无历史账号不留下旧�
 })
 
 
-it('历史插入读取完整105条分页，原子提交后按完整顺序回读并在重开及两视图持续', async () => {
+it('历史插入读取完整105条分页，新增和排序分别提交后按完整顺序回读并在重开及两视图持续', async () => {
   records['acc-a'] = Array.from({ length: 105 }, (_, index) => ({ ...recruitmentEvent('e' + index, index === 50 ? null : 1), sort_order: index + 1, agent_snapshot: { agent_id: 'char-a', name: '测试绝密', rarity: 5 } }))
   api.listRecruitmentEvents.mockImplementation(({ accountId, cursor, order, limit }) => {
     expect(order).toBe('asc'); expect(limit).toBe(100)
     const start = cursor ? Number(cursor) : 0
     return Promise.resolve({ items: structuredClone(records[accountId].slice(start, start + 100)), next_cursor: records[accountId].length > start + 100 ? String(start + 100) : null, archive_revision: archives[accountId].archive_revision })
   })
-  api.recruitmentCommand.mockImplementation(async ({ accountId, data, operation }) => {
-    expect(operation).toBe('pool_records_save')
-    expect(data.ordered_event_ids).toHaveLength(106)
-    const entry = data.entries[0]
-    const all = [...records[accountId], { ...recruitmentEvent(entry.event_id, entry.pull_span), ...entry, agent_snapshot: { agent_id: entry.agent_id, name: '测试绝密', rarity: 5 } }]
-    records[accountId] = data.ordered_event_ids.map((id, index) => ({ ...all.find(event => event.event_id === id), sort_order: index + 1 }))
-    archives[accountId].archive_revision++
-    return { archive_revision: archives[accountId].archive_revision }
+  persistSubmittedRecord()
+  const persist = api.recruitmentCommand.getMockImplementation()
+  api.recruitmentCommand.mockImplementation(async request => {
+    const { accountId, data } = request
+    const result = await persist(request)
+    if (data.ordered_event_ids) {
+      const byId = new Map(records[accountId].map(event => [event.event_id, event]))
+      records[accountId] = data.ordered_event_ids.map((id, index) => ({ ...byId.get(id), sort_order: index + 1 }))
+    }
+    return result
   })
   const w = render(); await flushPromises(); await selectPool(w)
   await editor(w).get('.add-record').trigger('click'); await composer(w).get('.agent-choice').trigger('click')
-  await composer(w).get('.composer-actions .primary').trigger('click')
-  await button(editor(w), '读取全部后排序').trigger('click'); await flushPromises()
+  await saveRecord(w)
+  expect(api.recruitmentCommand.mock.calls[0][0]).toMatchObject({ operation: 'pool_records_save', data: { entries: [{ agent_id: 'char-a' }] } })
+  expect(api.listRecruitmentEvents.mock.calls.at(-1)[0].cursor).toBe('100')
   expect(editor(w).findAll('.record-detail')).toHaveLength(106)
   const added = editor(w).get('.record-handle')
   for (let i = 0; i < 55; i++) await added.trigger('keydown', { key: 'ArrowDown' })
-  await editor(w).get('form').trigger('submit'); await flushPromises()
+  await vi.waitFor(() => expect(api.recruitmentCommand).toHaveBeenCalledTimes(2), { timeout: 2500 })
+  await flushPromises()
   expect(confirmed(w)).toBe(true)
-  const ids = api.recruitmentCommand.mock.calls[0][0].data.ordered_event_ids
+  const ids = api.recruitmentCommand.mock.calls[1][0].data.ordered_event_ids
   expect(ids[51]).toBe('e50'); expect(records['acc-a'][51].pull_span).toBeNull()
-  expect(api.recruitmentCommand).toHaveBeenCalledTimes(1)
+  expect(api.recruitmentCommand).toHaveBeenCalledTimes(2)
   await button(editor(w), '密探视图').trigger('click')
   expect(editor(w).findAll('.agent-record-detail')).toHaveLength(106)
   await editor(w).get('.close-button').trigger('click'); await selectPool(w)
@@ -922,7 +933,7 @@ it('历史插入读取完整105条分页，原子提交后按完整顺序回读�
   expect(records['acc-a'].map(event => event.event_id)).toEqual(ids)
   w.unmount()
 })
-it('全量排序分页失败保留单条输入，重试读完并加入后才允许排序；跨账号不接受旧分页', async () => {
+it('全量排序分页失败保留单条输入，重试读完并保存后才允许排序；跨账号不接受旧分页', async () => {
   const next = deferred()
   api.listRecruitmentEvents.mockResolvedValueOnce({ items: records['acc-a'], next_cursor: 'next', archive_revision: 3 }).mockReturnValueOnce(next.promise)
   const w = render(); await flushPromises(); await selectPool(w)
@@ -933,10 +944,14 @@ it('全量排序分页失败保留单条输入，重试读完并加入后才允�
   next.reject(new Error('synthetic offline')); await flushPromises()
   expect(composer(w).get('.pull-count-field input').element.value).toBe('12')
   expect(editor(w).text()).toContain('synthetic offline')
-  api.listRecruitmentEvents.mockResolvedValueOnce({ items: [{ ...recruitmentEvent('C', null), agent_snapshot: { agent_id: 'char-a', name: '测试绝密' } }], next_cursor: null, archive_revision: 3 })
+  const third = { ...recruitmentEvent('C', null), agent_snapshot: { agent_id: 'char-a', name: '测试绝密' } }
+  records['acc-a'] = [...records['acc-a'], third]
+  api.listRecruitmentEvents.mockResolvedValueOnce({ items: [third], next_cursor: null, archive_revision: 3 })
   await button(editor(w), '重试读取全部记录').trigger('click'); await flushPromises()
   expect(composer(w).get('.pull-count-field input').element.value).toBe('12')
-  await composer(w).get('.composer-actions .primary').trigger('click')
+  persistSubmittedRecord()
+  await saveRecord(w)
+  expect(feed(w)).toHaveLength(4)
   expect(editor(w).get('.record-handle').attributes('data-sort-disabled')).toBe('false')
   const late = deferred()
   api.listRecruitmentEvents.mockReturnValueOnce(late.promise)
@@ -944,7 +959,7 @@ it('全量排序分页失败保留单条输入，重试读完并加入后才允�
   // Switching context externally still fences late responses; account-bar discard prompts are covered separately.
   activeAccount.set('acc-b'); await flushPromises(); await selectPool(w)
   late.resolve({ items: records['acc-a'], next_cursor: null, archive_revision: 3 }); await flushPromises()
-  expect(api.recruitmentCommand).not.toHaveBeenCalled()
+  expect(api.recruitmentCommand).toHaveBeenCalledTimes(1)
   expect(editor(w).findAll('.record-detail')).toHaveLength(0)
   w.unmount()
 })
@@ -1007,7 +1022,8 @@ it('主页面明细可见时读取已保存记录，草稿不泄露，保存后�
   expect(wrapper.get('.average-metric').text()).toContain('20')
   expect(wrapper.get('.small-pity-metric b').text()).toBe('66.7%')
   const previewIds = wrapper.findAll('.preview-record').map(item => item.attributes('data-event-id'))
-  await editor(wrapper).get('.screenshot-entry').trigger('click'); await flushPromises()
+  expect(editor(wrapper).get('.share-entry').text()).toBe('截图模式')
+  await editor(wrapper).get('.share-entry').trigger('click'); await flushPromises()
   expect(editor(wrapper).classes()).toContain('is-screenshot')
   expect(wrapper.findAll('.preview-record').map(item => item.attributes('data-event-id'))).toEqual(previewIds)
   await editor(wrapper).get('.screenshot-exit').trigger('click')

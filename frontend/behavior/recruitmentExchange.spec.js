@@ -63,13 +63,13 @@ it.each(['missing', 'null', 'same', 'other'])('来源账号%s不决定导入目�
   const data = documentFixture()
   if (source === 'missing') delete data.source_account
   else if (source === 'null') data.source_account = null
-  else if (source === 'other') data.source_account = { account_id: 'acc-other' }
+  else if (source === 'other') data.source_account = { account_id: 'acc-other', name: '小号' }
   const wrapper = render()
   await file(wrapper, data)
   expect(wrapper.find('[role="alert"]').exists()).toBe(false)
-  expect(wrapper.text()).toContain('目标：大号')
-  expect(wrapper.text().includes('备份来自另一游戏账号')).toBe(source === 'other')
-  await button(wrapper, '重试').trigger('click'); await flushPromises()
+  expect(wrapper.text()).toContain('将导入到当前账号「大号」')
+  expect(wrapper.text().includes('这份备份来自「小号」')).toBe(source === 'other')
+  expect(wrapper.get('.preview').exists()).toBe(true)
   expect(api.previewRecruitmentImport).toHaveBeenCalledWith(expect.objectContaining({ accountId: 'acc-a', document: data }))
   await button(wrapper, '确认导入').trigger('click'); await flushPromises()
   expect(api.commitRecruitmentImport).toHaveBeenCalledWith(expect.objectContaining({ accountId: 'acc-a', document: data }))
@@ -78,7 +78,7 @@ it.each(['missing', 'null', 'same', 'other'])('来源账号%s不决定导入目�
 it('无来源文件的预览也会在切换当前账号时清空', async () => {
   const data = documentFixture(); delete data.source_account
   const wrapper = render(); await file(wrapper, data)
-  await button(wrapper, '重试').trigger('click'); await flushPromises()
+  expect(wrapper.get('.preview').exists()).toBe(true)
   await wrapper.setProps({ accountId: 'acc-b', accountName: '小号', contextVersion: 1 })
   expect(wrapper.find('.preview').exists()).toBe(false)
   expect(wrapper.text()).not.toContain('backup.json')
@@ -115,7 +115,7 @@ it('commit响应丢失且SSE先更新revision，保留原意图同ID重试原结
 it('响应未确认时锁定选项和文件，同ID重试；409后允许重新核对', async () => {
   api.commitRecruitmentImport.mockRejectedValueOnce(new Error('offline'))
   const wrapper = render(); await preview(wrapper); await button(wrapper, '确认导入').trigger('click'); await flushPromises()
-  expect(wrapper.find('.retry-intent').exists()).toBe(true)
+  expect(wrapper.get('.backup-import-actions[role=status]').text()).toContain('重试上次导入')
   expect(wrapper.get('input[type=checkbox]').element.disabled).toBe(true)
   expect(wrapper.get('input[type=file]').element.disabled).toBe(true)
   const original = api.commitRecruitmentImport.mock.calls[0][0]
@@ -180,7 +180,7 @@ it('普通记录隐藏状态恢复选项，使用服务端解析的人名池名�
   await file(wrapper, data)
   expect(wrapper.find('select').exists()).toBe(false)
   expect(wrapper.find('.backup-import-flow select').exists()).toBe(false)
-  await button(wrapper, '重试').trigger('click'); await flushPromises()
+  expect(wrapper.get('.preview').exists()).toBe(true)
   expect(wrapper.text()).toContain('燕金募秀 · 庞羲 · 37 抽')
   expect(wrapper.get('.backup-import-summary dd').text()).toBe('1')
   expect(api.previewRecruitmentImport).toHaveBeenCalledWith(expect.objectContaining({ document: data, accountId: 'acc-a', options: { state_strategy: 'keep_current', confirm_count_change: false } }))
@@ -189,7 +189,7 @@ it('普通记录隐藏状态恢复选项，使用服务端解析的人名池名�
 })
 it('普通记录换账号清空预览，错误游戏与规范说明文件不能提交', async () => {
   const wrapper = render(); await file(wrapper, recordsFixture())
-  await button(wrapper, '重试').trigger('click'); await flushPromises()
+  expect(wrapper.get('.preview').exists()).toBe(true)
   await wrapper.setProps({ accountId: 'acc-b', contextVersion: 1 })
   expect(wrapper.find('.preview').exists()).toBe(false)
   await file(wrapper, { ...recordsFixture(), game: '如鸢' })

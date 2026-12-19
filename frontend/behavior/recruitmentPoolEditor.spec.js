@@ -3,6 +3,13 @@ import { DOMWrapper, mount, flushPromises } from '@vue/test-utils'
 import PoolEditor from '../src/pages/recruitment/PoolEditor.vue'
 import { dialog } from '../src/utils/dialog.js'
 import { recruitmentCatalog, recruitmentEvent, recruitmentFixture } from '../test-support/recruitment.js'
+import { installViewport } from '../test-support/viewport.js'
+
+async function submitProgress(wrapper) {
+  await wrapper.get('.remaining-field input').trigger('keydown', { key: 'Enter' })
+  await new Promise(resolve => setTimeout(resolve, 0))
+  await flushPromises()
+}
 
 const render = (props, teleport = true) => mount(PoolEditor, { attachTo: document.body, props: { open: true, pool: recruitmentFixture().pools[0], recordsRevision: 3, records: [{ ...recruitmentEvent('old', 17), agent_snapshot: { agent_id: 'a', name: '甲' } }], canRecord: true, catalog: recruitmentCatalog().pools, agents: [{ id: 'a', name: '甲' }, { id: 'b', name: '乙' }], ...props }, global: { stubs: { Teleport: teleport } } })
 const button = (wrapper, text) => wrapper.findAll('button').find(button => button.text() === text)
@@ -45,7 +52,6 @@ it('心愿仅可选两位绝密，选择草稿用于新记录UP推导且失败�
   await wrapper.setProps({ pool: { ...pool, wish_agent_ids: ['a', 'b'] }, recordsRevision: 4 })
   expect(wrapper.find('.save-result').exists()).toBe(false)
   await register(wrapper, 'a', 17)
-  await wrapper.get('form').trigger('submit')
   const next = wrapper.emitted('save').at(-1)[0]
   expect(next.data.entries[0]).toMatchObject({ agent_id: 'a', up_status: 'up' })
   expect(next.data.wish_agent_ids).toBeUndefined()
@@ -64,7 +70,7 @@ it('其他设备更新心愿时同步未编辑选择，保留本地心愿草稿�
   expect(wishNames(wrapper)).toEqual(['b', 'c'])
 })
 
-it('已保存心愿重新打开恢复，关闭有草稿保护；普通池保留原UP快捷入口', async () => {
+it('已保存心愿重新打开恢复，关闭时保存心愿；普通池保留原UP快捷入口', async () => {
   const pool = { ...recruitmentFixture().pools[0], wish_agent_ids: ['a', 'b'] }
   const catalog = recruitmentCatalog().pools.map(pool => ({ ...pool, allow_custom_up: true }))
   const agents = [{ id: 'a', name: '甲', rarity: 5 }, { id: 'b', name: '乙', rarity: 5 }, { id: 'c', name: '丙', rarity: 5 }]
@@ -74,7 +80,8 @@ it('已保存心愿重新打开恢复，关闭有草稿保护；普通池保留�
   const confirm = vi.spyOn(dialog, 'confirm').mockResolvedValue(false)
   await wrapper.get('.close-button').trigger('click')
   await flushPromises()
-  expect(confirm).toHaveBeenCalled()
+  expect(confirm).not.toHaveBeenCalled()
+  expect(wrapper.emitted('save').at(-1)[0].data.wish_agent_ids).toEqual(['a', 'c'])
   expect(wrapper.emitted('close')).toBeUndefined()
   await wrapper.setProps({ open: false })
   await wrapper.setProps({ open: true })
@@ -113,7 +120,6 @@ it('直接搜名字启用手机紧凑选人，清空后恢复筛选，已有分�
   expect(ui.find('.agent-picker').exists()).toBe(false)
   expect(ui.find('.agent-picker').exists()).toBe(false)
   await ui.get('.composer-actions .primary').trigger('click')
-  await ui.get('form').trigger('submit')
   expect(wrapper.emitted('save')[0][0].data.entries[0]).toMatchObject({ agent_id: 'a', pull_span: null })
   wrapper.unmount()
 })
@@ -143,7 +149,6 @@ it.each(['Escape', '取消'])('改选心愿时搜索与筛选可用，%s只收�
   expect(wishNames(wrapper)).toEqual(['甲', '乙'])
   expect(wrapper.get('.pull-count-field input').element.value).toBe('17')
   await wrapper.get('.composer-actions .primary').trigger('click')
-  await wrapper.get('form').trigger('submit')
   expect(mounted.emitted('save')[0][0].data.entries[0]).toMatchObject({ agent_id: 'a', pull_span: 17 })
   expect(mounted.emitted('save')[0][0].data.wish_agent_ids).toBeUndefined()
 })
@@ -161,7 +166,6 @@ it('心愿改选不创建出货，切换其他密探选择器后仍可录入四�
   expect(wrapper.get('.agent-picker').attributes('aria-label')).toBe('选择其他密探')
   await wrapper.get('.agent-choice[data-agent-id="four"]').trigger('click')
   await wrapper.get('.composer-actions .primary').trigger('click')
-  await wrapper.get('form').trigger('submit')
   expect(wrapper.emitted('save')[0][0].data).toMatchObject({ wish_agent_ids: ['c', 'b'], entries: [{ agent_id: 'four', pull_span: null }] })
 })
 
@@ -203,7 +207,7 @@ it.each(['Escape', '取消'])('其他密探在原入口显示头像姓名，选�
   expect(wrapper.emitted('close')).toBeUndefined()
   await wrapper.get('.composer-actions .primary').trigger('click')
   expect(wrapper.get('.gacha-record .pull-result b').text()).toBe('17')
-  expect(wrapper.emitted('save')).toBeUndefined()
+  expect(wrapper.emitted('save')[0][0].data.entries[0]).toMatchObject({ agent_id: 'b', pull_span: 17 })
 })
 
 async function register(wrapper, agent, span) {
@@ -231,12 +235,12 @@ it('默认展示头像和彩色抽数条，单条录入后生成记录条；重�
   expect(wrapper.get('.entry-placeholder input').element.disabled).toBe(true)
   expect(wrapper.findAll('.gacha-record')).toHaveLength(2)
   expect(wrapper.findAll('.gacha-record')[0].get('.record-bar').classes()).toContain('bar-unknown')
-  await wrapper.get('form').trigger('submit')
   const first = wrapper.emitted('save')[0][0]
   expect(first).toMatchObject({ operation: 'pool_records_save', revision: 3, data: { entries: [{ agent_id: 'a', pull_span: null }], remaining_pulls: 40, deleted_event_ids: [] } })
   expect(first.data.entries).toHaveLength(1)
   expect(first.data.entries[0].event_id).not.toBe('old')
-  await wrapper.get('form').trigger('submit')
+  await wrapper.setProps({ serverError: '网络中断' })
+  await wrapper.get('.save-retry').trigger('click')
   expect(wrapper.emitted('save')[1][0]).toEqual(first)
 })
 
@@ -276,7 +280,7 @@ it('公共目录无头像时按真实密探ID回退本地密探图，进入录�
   expect(document.activeElement).toBe(wrapper.get('.pull-count-field input').element)
 })
 
-it('点击记录只展开紧凑抽数编辑，取消不改变记录；完成编辑后再统一保存', async () => {
+it('点击记录只展开紧凑抽数编辑，取消不改变记录；完成编辑即保存', async () => {
   const wrapper = render()
   await wrapper.get('.gacha-record .record-detail').trigger('click')
   expect(wrapper.find('.agent-picker').exists()).toBe(false)
@@ -287,7 +291,6 @@ it('点击记录只展开紧凑抽数编辑，取消不改变记录；完成编�
   await wrapper.get('.gacha-record .record-detail').trigger('click')
   await wrapper.get('.pull-count-field input').setValue('31')
   await wrapper.get('.composer-actions .primary').trigger('click')
-  await wrapper.get('form').trigger('submit')
   expect(wrapper.get('.gacha-record .record-bar').classes()).toContain('bar-high')
   expect(wrapper.emitted('save')[0][0].data.entries[0]).toMatchObject({ event_id: 'old', pull_span: 31 })
 })
@@ -316,12 +319,12 @@ it.each(['进度条视图', '密探视图'])('焦点恢复：%s取消与完成�
   await ui.get('.pull-count-field input').setValue('23')
   await ui.get('.composer-actions .primary').trigger('click')
   expect(document.activeElement).toBe(original.element)
-  expect(wrapper.emitted('save')).toBeUndefined()
-  await ui.get('form').trigger('submit')
+  expect(wrapper.emitted('save')).toHaveLength(1)
   expect(wrapper.emitted('save')[0][0].data.entries).toEqual([expect.objectContaining({ event_id: 'middle', pull_span: 23 })])
 })
 
 it.each(['进度条视图', '密探视图'])('焦点恢复：%s连续删除中首尾后选择相邻记录，空列表回新增', async view => {
+  vi.spyOn(dialog, 'confirm').mockResolvedValue(true)
   const wrapper = render({ records: ['first', 'middle', 'last'].map(id => ({ ...recruitmentEvent(id, 17), agent_snapshot: { agent_id: 'a', name: '甲' } })) }, false)
   await flushPromises()
   const ui = new DOMWrapper(document.body)
@@ -329,16 +332,19 @@ it.each(['进度条视图', '密探视图'])('焦点恢复：%s连续删除中�
   for (const [removed, next] of [['middle', 'first'], ['last', 'first'], ['first', null]]) {
     await ui.get(`[data-event-id="${removed}"] .record-handle`).trigger('click')
     await button(ui, '删除记录').trigger('click')
+    await flushPromises()
+    const { data } = wrapper.emitted('save').at(-1)[0]
+    expect(data.deleted_event_ids).toEqual([removed])
+    const revision = wrapper.props('recordsRevision') + 1
+    await wrapper.setProps({ records: wrapper.props('records').filter(row => row.event_id !== removed), recordsRevision: revision, saveReceipt: { ...data, revision } })
     expect(ui.find(`[data-event-id="${removed}"]`).exists()).toBe(false)
     if (next) expect(document.activeElement).toBe(ui.get(`[data-event-id="${next}"] .record-handle`).element)
     else expect(document.activeElement).toBe(ui.get('.add-record').element)
   }
-  expect(wrapper.emitted('save')).toBeUndefined()
-  await ui.get('form').trigger('submit')
-  expect(wrapper.emitted('save')[0][0].data.deleted_event_ids).toEqual(['middle', 'last', 'first'])
+  expect(wrapper.emitted('save')).toHaveLength(3)
 })
 
-it('焦点恢复：新增取消返回入口，加入后定位新记录而非第一条旧记录', async () => {
+it('焦点恢复：新增取消返回入口，记录后回到新增入口', async () => {
   const wrapper = render({}, false)
   await flushPromises()
   const ui = new DOMWrapper(document.body)
@@ -350,8 +356,8 @@ it('焦点恢复：新增取消返回入口，加入后定位新记录而非第�
   await ui.get('.pull-count-field input').setValue('20')
   await ui.get('.composer-actions .primary').trigger('click')
   const newRow = ui.findAll('[data-event-id]').find(row => row.attributes('data-event-id') !== 'old')
-  expect(document.activeElement).toBe(newRow.get('.record-detail').element)
-  expect(wrapper.emitted('save')).toBeUndefined()
+  expect(document.activeElement).toBe(ui.get('.add-record').element)
+  expect(wrapper.emitted('save')[0][0].data.entries[0]).toMatchObject({ event_id: newRow.attributes('data-event-id'), pull_span: 20 })
 })
 
 it('普通录入不提供日期、备注或历史位置，旧数据编辑后原样保留', async () => {
@@ -470,12 +476,12 @@ it.each([0, 7, 39])('切换填写方式自动换算已有进度 %i，不产生�
   expect(wrapper.get('.progress-rail > span').element.style.width).toBe(progress / 40 * 100 + '%')
   expect(wrapper.get('.remaining-field input').element.value).toBe(String(40 - progress))
   expect(wrapper.vm.hasDraft()).toBe(false)
-  await wrapper.get('form').trigger('submit')
+  await submitProgress(wrapper)
   expect(wrapper.emitted('save')).toBeUndefined()
   await button(wrapper, '已垫').trigger('click')
   expect(wrapper.get('.progress-number strong').text()).toBe(String(progress))
   await wrapper.get('.remaining-field input').setValue('8')
-  await wrapper.get('form').trigger('submit')
+  await submitProgress(wrapper)
   expect(wrapper.get('.progress-number strong').text()).toBe('8')
   expect(wrapper.emitted('save')[0][0].data.remaining_pulls).toBe(32)
   await button(wrapper, '距保底').trigger('click')
@@ -489,7 +495,7 @@ it.each([['已抽', '33', 33], ['已垫', '7', 33], ['已垫', '0', 40], ['已�
   const wrapper = render({ pool: { ...recruitmentFixture().pools[0], progress: null } })
   await button(wrapper, mode === '已抽' ? '距保底' : mode).trigger('click')
   await wrapper.get('.remaining-field input').setValue(value)
-  await wrapper.get('form').trigger('submit')
+  await submitProgress(wrapper)
   expect(wrapper.emitted('save')[0][0].data.remaining_pulls).toBe(expected)
   wrapper.unmount()
 })
@@ -499,7 +505,7 @@ it('已垫输入拒绝负数、40、非整数；清空恢复原未知态不发�
   await button(wrapper, '已垫').trigger('click')
   for (const value of ['-1', '40', '1.5', '']) {
     await wrapper.get('.remaining-field input').setValue(value)
-    await wrapper.get('form').trigger('submit')
+    await submitProgress(wrapper)
     await flushPromises()
     expect(wrapper.emitted('save')).toBeUndefined()
     if (value !== '') {
@@ -523,7 +529,7 @@ it('严格出货正整数与保底1–40，未知进度留空；忙碌不关闭/
   expect(wrapper.text()).not.toContain('当前保底进度未知。保存需填写')
   for (const value of ['', '0', '41', '1.5']) {
     await wrapper.get('.remaining-field input').setValue(value)
-    await wrapper.get('form').trigger('submit')
+    await submitProgress(wrapper)
     await flushPromises()
   }
   expect(wrapper.emitted('save')).toBeUndefined()
@@ -536,7 +542,6 @@ it('严格出货正整数与保底1–40，未知进度留空；忙碌不关闭/
   expect(wrapper.emitted('save')).toBeUndefined()
   await wrapper.get('.pull-count-field input').setValue('20')
   await wrapper.get('.composer-actions .primary').trigger('click')
-  await wrapper.get('form').trigger('submit')
   expect(wrapper.emitted('save')).toHaveLength(1)
   await wrapper.setProps({ busy: true })
   const mask = wrapper.get('.modal-mask')
@@ -635,7 +640,7 @@ it('Escape确认放弃后关闭且不写入，重开恢复服务端记录和保�
   expect(wrapper.get('.non-up-stamp').text()).toBe('歪')
   expect(wrapper.get('.progress-number strong').text()).toBe('19')
   await wrapper.get('.gacha-record .record-detail').trigger('click')
-  await button(wrapper, '删除记录').trigger('click')
+  await wrapper.get('.pull-count-field input').setValue('1.5')
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
   await flushPromises()
   expect(confirm).toHaveBeenCalledTimes(1)
@@ -645,7 +650,6 @@ it('Escape确认放弃后关闭且不写入，重开恢复服务端记录和保�
   await wrapper.setProps({ open: true })
   expect(wrapper.get('.gacha-record .pull-result b').text()).toBe('31')
   expect(wrapper.get('.remaining-field input').element.value).toBe('19')
-  await wrapper.get('form').trigger('submit')
   expect(wrapper.emitted('save')).toBeUndefined()
 })
 
@@ -655,9 +659,11 @@ it('旧批次日期/备注/UP状态保持，新UP仍提交固定槽身份', asyn
   await wrapper.get('.gacha-record .record-detail').trigger('click')
   await wrapper.get('.pull-count-field input').setValue('19')
   await wrapper.get('.composer-actions .primary').trigger('click')
+  const edited = wrapper.emitted('save')[0][0].data
+  await wrapper.setProps({ records: [{ ...event, pull_span: 19 }], recordsRevision: 4, saveReceipt: { ...edited, revision: 4 } })
   await register(wrapper, 'slot', '')
-  await wrapper.get('form').trigger('submit')
-  expect(wrapper.emitted('save')[0][0].data.entries).toEqual([
+  expect(wrapper.emitted('save')).toHaveLength(2)
+  expect(wrapper.emitted('save').map(([request]) => request.data.entries[0])).toEqual([
     expect.objectContaining({ event_id: 'old', pull_span: 19, up_status: 'non_up', acquired_date: '2024-01-01', note: '旧备注' }),
     expect.objectContaining({ agent_id: 'slot', pull_span: null, up_status: 'up' })
   ])
@@ -666,7 +672,6 @@ it('旧批次日期/备注/UP状态保持，新UP仍提交固定槽身份', asyn
 it('冲突重读看到已登记的新ID时合并同一记录，不生成重复记录条', async () => {
   const wrapper = render()
   await register(wrapper, 'a', '12')
-  await wrapper.get('form').trigger('submit')
   const entry = wrapper.emitted('save')[0][0].data.entries[0]
   await wrapper.setProps({ recordsRevision: 4, records: [{ ...recruitmentEvent('old', 17), agent_snapshot: { agent_id: 'a', name: '甲' } }, { ...recruitmentEvent(entry.event_id, 12), agent_snapshot: { agent_id: 'a', name: '甲' } }] })
   expect(wrapper.findAll('.gacha-record')).toHaveLength(2)
@@ -685,7 +690,6 @@ it('隐藏池可编辑删除已有出货和校正真实保底，不开放新增'
   await wrapper.get('.agent-choice[data-agent-id="b"]').trigger('click')
   await wrapper.get('.pull-count-field input').setValue('20')
   await wrapper.get('.composer-actions .primary').trigger('click')
-  await wrapper.get('form').trigger('submit')
   expect(wrapper.emitted('save')[0][0].data.entries).toMatchObject([{ event_id: 'old', agent_id: 'b', pull_span: 20 }])
   wrapper.unmount()
 })
@@ -693,10 +697,11 @@ it('隐藏池可编辑删除已有出货和校正真实保底，不开放新增'
 it('隐藏池删除原出货与校正进度提交同一原子请求', async () => {
   const wrapper = render({ canRecord: false, pool: { ...recruitmentFixture().pools[0], catalog_state: 'hidden' } })
   await wrapper.get('.gacha-record .record-detail').trigger('click')
-  await button(wrapper, '删除记录').trigger('click')
+  vi.spyOn(dialog, 'confirm').mockResolvedValueOnce(true)
   await button(wrapper, '距保底').trigger('click')
   await wrapper.get('.remaining-field input').setValue('33')
-  await wrapper.get('form').trigger('submit')
+  await button(wrapper, '删除记录').trigger('click')
+  await flushPromises()
   expect(wrapper.emitted('save')[0][0].data).toMatchObject({ entries: [], deleted_event_ids: ['old'], remaining_pulls: 33 })
   wrapper.unmount()
 })
@@ -713,7 +718,6 @@ it('4星UP使用图鉴头像和紫色边框，独立计次不填写绝密抽数�
   expect(wrapper.get('.pull-count-field input').attributes('aria-label')).toBe('4星只计次，不影响保底')
   await wrapper.get('.composer-actions .primary').trigger('click')
   expect(wrapper.get('.record-detail').attributes('aria-label')).toContain('4星计次，不影响保底')
-  await wrapper.get('form').trigger('submit')
   expect(wrapper.emitted('save')[0][0].data).toMatchObject({ remaining_pulls: 40, entries: [{ agent_id: 'four', pull_span: null }] })
 })
 
@@ -723,7 +727,6 @@ it('4星录入允许保底未知，提交null保留未知而非编造40抽保底
   await wrapper.get('.add-record').trigger('click')
   await wrapper.get('.agent-choice[data-agent-id="four"]').trigger('click')
   await wrapper.get('.composer-actions .primary').trigger('click')
-  await wrapper.get('form').trigger('submit')
   const submitted = wrapper.emitted('save')[0][0].data
   expect(submitted).toMatchObject({ remaining_pulls: null, entries: [{ agent_id: 'four', pull_span: null }] })
   const entry = submitted.entries[0]
@@ -761,12 +764,15 @@ it.each(['编辑', '删除'])('保底留空%s5星保留原进度，回读后显�
   await button(wrapper, '已垫').trigger('click')
   await wrapper.get('.remaining-field input').setValue('')
   await wrapper.get('.gacha-record .record-detail').trigger('click')
-  if (action === '删除') await button(wrapper, '删除记录').trigger('click')
+  if (action === '删除') {
+    vi.spyOn(dialog, 'confirm').mockResolvedValueOnce(true)
+    await button(wrapper, '删除记录').trigger('click')
+    await flushPromises()
+  }
   else {
     await wrapper.get('.pull-count-field input').setValue('20')
     await wrapper.get('.composer-actions .primary').trigger('click')
   }
-  await wrapper.get('form').trigger('submit')
   const submitted = wrapper.emitted('save')[0][0].data
   expect(submitted.remaining_pulls).toBeNull()
   expect(submitted.deleted_event_ids).toEqual(action === '删除' ? ['old'] : [])
@@ -805,12 +811,13 @@ it('没有crypto.randomUUID时仅修改保底也能保存，重试沿用请求ID
   vi.stubGlobal('crypto', { getRandomValues: globalThis.crypto.getRandomValues.bind(globalThis.crypto) })
   const wrapper = render()
   await wrapper.get('.remaining-field input').setValue('33')
-  await wrapper.get('form').trigger('submit')
+  await submitProgress(wrapper)
   const first = wrapper.emitted('save')[0][0]
   expect(first.data).toEqual({ pool_id: 'pool-a', entries: [], deleted_event_ids: [], remaining_pulls: 33 })
   expect(first.requestId).toMatch(/^[0-9a-f-]{36}$/)
   expect(wrapper.find('.form-error').exists()).toBe(false)
-  await wrapper.get('form').trigger('submit')
+  await wrapper.setProps({ serverError: '网络中断' })
+  await wrapper.get('.save-retry').trigger('click')
   expect(wrapper.emitted('save')[1][0]).toEqual(first)
 })
 
@@ -832,7 +839,8 @@ it('抽数增减遵守1–40边界，未知恢复为明确的1抽后可保存', 
 })
 
 
-it('手机保底展开收起保留输入，只有统一保存才发出写入', async () => {
+it('手机保底展开收起保留输入，回车保存', async () => {
+  installViewport(390)
   const wrapper = render()
   await flushPromises()
   const toggle = () => wrapper.get('.progress-edit')
@@ -846,19 +854,26 @@ it('手机保底展开收起保留输入，只有统一保存才发出写入', a
   expect(toggle().attributes('aria-expanded')).toBe('false')
   expect(input().element.value).toBe('12')
   expect(wrapper.emitted('save')).toBeUndefined()
-  await wrapper.get('form').trigger('submit')
+  await submitProgress(wrapper)
   expect(wrapper.emitted('save')[0][0].data.remaining_pulls).toBe(12)
 })
 
 it('手机滚动摘要可重新展开保底，回顶与重开重置收起状态且不改记录', async () => {
-  const wrapper = render()
+  installViewport(390)
+  const mounted = render({}, false)
+  await flushPromises()
+  const wrapper = new DOMWrapper(document.body)
   const body = wrapper.get('.editor-body')
   const records = wrapper.get('.record-feed').html()
   body.element.scrollTop = 160
   await body.trigger('scroll')
   expect(wrapper.get('.pool-editor').classes()).toContain('is-header-compact')
   expect(wrapper.get('.compact-progress').text()).toBe('距保底 40 抽')
+  body.element.scrollTo = vi.fn()
   await wrapper.get('.compact-progress').trigger('click')
+  expect(body.element.scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' })
+  body.element.scrollTop = 0
+  await body.trigger('scroll')
   expect(wrapper.get('.pool-editor').classes()).not.toContain('is-header-compact')
   expect(wrapper.get('.progress-edit').attributes('aria-expanded')).toBe('true')
   await wrapper.get('.progress-edit').trigger('click')
@@ -866,21 +881,22 @@ it('手机滚动摘要可重新展开保底，回顶与重开重置收起状态�
   await body.trigger('scroll')
   expect(wrapper.get('.pool-editor').classes()).not.toContain('is-header-compact')
   expect(wrapper.get('.record-feed').html()).toBe(records)
-  expect(wrapper.emitted('save')).toBeUndefined()
+  expect(mounted.emitted('save')).toBeUndefined()
   body.element.scrollTop = 160
   await body.trigger('scroll')
-  await wrapper.setProps({ open: false })
-  await wrapper.setProps({ open: true })
+  await mounted.setProps({ open: false })
+  await mounted.setProps({ open: true })
   expect(wrapper.get('.pool-editor').classes()).not.toContain('is-header-compact')
   expect(wrapper.get('.progress-edit').attributes('aria-expanded')).toBe('false')
 })
 
 it('保底校验错误自动展开并聚焦字段，保留草稿且不保存', async () => {
+  installViewport(390)
   const wrapper = render()
   await wrapper.get('.progress-edit').trigger('click')
   await wrapper.get('.remaining-field input').setValue('41')
   await wrapper.get('.progress-edit').trigger('click')
-  await wrapper.get('form').trigger('submit')
+  await submitProgress(wrapper)
   await flushPromises()
   expect(wrapper.get('.pool-editor').classes()).toContain('is-progress-expanded')
   expect(wrapper.get('.progress-error').text()).toBeTruthy()
