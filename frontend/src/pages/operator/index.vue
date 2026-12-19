@@ -1574,6 +1574,15 @@ import OperatorFilterDossier from "../../components/operator/OperatorFilterDossi
 import CatalogFilterSheet from "../../components/operator/CatalogFilterSheet.vue";
 import OperatorOrganizationManager from "../../components/operator/OperatorOrganizationManager.vue";
 import OperatorLedgerCard from "../../components/operator/OperatorLedgerCard.vue";
+import {
+  boundedCardOddityCurrent,
+  boundedOddityValue,
+  breakthroughStageOrDefault,
+  buildCardCombatInput,
+  buildOperatorCardPatch,
+  cardDraftHuaji,
+  cardOddityMax,
+} from "../../components/operator/operatorCardPatch.js";
 import { useOperatorOrganization } from "../../composables/useOperatorOrganization.js";
 import { OPERATOR_ORGANIZATION_FORMAT, compareOperatorOrganization, operatorOrganizationBackup, operatorOrganizationContent, operatorOrganizationRanks, readOperatorOrganizationBackup, updateOperatorTag } from "../../utils/operatorOrganization.js";
 import OperatorBoxViewer from "../../components/operator/OperatorBoxViewer.vue";
@@ -3177,11 +3186,6 @@ const maxEliteForLevel = computed(function () {
   return getMaxEliteForLevel(editForm.value.level);
 });
 
-function breakthroughStageOrDefault(source) {
-  const stage = operatorLevelBreakthroughStage(source);
-  return stage === null && isLevelBreakthroughBoundary(source.level) ? Number(source.level) / 10 - 1 : stage;
-}
-
 function editorBreakthroughStage(form = editForm.value) {
   return breakthroughStageOrDefault(form);
 }
@@ -3366,32 +3370,6 @@ function fillEditOddityToMax(key) {
   editOddityErrorKey.value = "";
   editNotice.value = "已填入" + oddityFieldName(key) + "上限，请确认后保存";
   editNoticeError.value = false;
-}
-
-function boundedOddityValue(rawValue, maxValue) {
-  if (rawValue === "" || rawValue == null) {
-    return { value: rawValue, adjusted: false, reason: "", max: null };
-  }
-  const numericValue = Number(rawValue);
-  if (!Number.isFinite(numericValue)) {
-    return { value: rawValue, adjusted: false, reason: "", max: null };
-  }
-  const numericMax =
-    maxValue !== "" && maxValue != null && Number.isFinite(Number(maxValue))
-      ? Math.max(0, Number(maxValue))
-      : null;
-  let value = Math.max(0, numericValue);
-  let reason = value !== numericValue ? "min" : "";
-  if (numericMax != null && value > numericMax) {
-    value = numericMax;
-    reason = "max";
-  }
-  return {
-    value: value,
-    adjusted: value !== numericValue,
-    reason: reason,
-    max: numericMax,
-  };
 }
 
 function showEditOddityError(key, message) {
@@ -4723,8 +4701,7 @@ function cardGrowthValue(entry, field) {
 }
 
 function cardHuaji(entry, draft = ensureCardDraft(entry)) {
-  const huaji = operatorHuajiDraft(entry, draft.star);
-  return { ...huaji, awakened: huaji.owned ? draft.awakened : null };
+  return cardDraftHuaji(entry, draft);
 }
 
 function cardHasDraft(entry) {
@@ -6284,28 +6261,7 @@ function cardCombatDraft(entry) {
 }
 
 function cardCombatInput(entry, growth, draft) {
-  return {
-    operatorName: entry.name,
-    spOf: entry.spOf || "",
-    level: Number(growth.level) || 0,
-    levelBreakthroughStage: breakthroughStageOrDefault(growth),
-    elite: Number(growth.elite) || 0,
-    starLevel: Number(growth.star) || 0,
-    huaji: cardHuaji(entry, growth),
-    stones: cardCombatStones(entry, growth),
-    oddities: {
-      attack: { current: draft.oddityAttack },
-      hp: { current: draft.oddityHp },
-      special: {
-        current:
-          entry.combatStats &&
-          entry.combatStats.oddities &&
-          entry.combatStats.oddities.special
-            ? entry.combatStats.oddities.special.current
-            : 0,
-      },
-    },
-  };
+  return buildCardCombatInput(entry, growth, draft, cardCombatStones(entry, growth));
 }
 
 function cardCombatPanel(entry) {
@@ -6393,19 +6349,6 @@ function setCardCombatValue(entry, kind, event) {
 }
 
 
-function cardOddityMax(entry, kind) {
-  const oddity =
-    entry.combatStats &&
-    entry.combatStats.oddities &&
-    entry.combatStats.oddities[kind];
-  return oddity && oddity.max != null ? oddity.max : "";
-}
-
-function boundedCardOddityCurrent(entry, kind, rawValue) {
-  const normalized = boundedOddityValue(rawValue, cardOddityMax(entry, kind));
-  return Number.isFinite(Number(normalized.value)) ? Number(normalized.value) : 0;
-}
-
 function setCardOddityValue(entry, kind, event) {
   ensureCardDraft(entry);
   const draft = cardCombatDraft(entry);
@@ -6428,93 +6371,19 @@ function setCardOddityValue(entry, kind, event) {
   );
 }
 
-function cardPatch(entry) {
+function cardPatch(entry, baseline) {
   const growth = ensureCardDraft(entry);
-  const combat = cardCombatDraft(entry);
-  for (const key of ["attack", "hp"]) {
-    const value = combat[key === "attack" ? "oddityAttack" : "oddityHp"];
-    const error = operatorOddityCurrentError(key, value, cardOddityMax(entry, key));
-    if (error) throw new Error((key === "attack" ? "攻击力奇闻" : "生命值奇闻") + error);
-  }
-  const input = Object.assign({}, cardCombatInput(entry, growth, combat), {
-    level: growth.level,
-    elite: growth.elite,
-    starLevel: growth.star,
-  });
-  const modes = growth.modes || cardCombatModes.value[entry.id] || {};
-  const patch = {
-    expected_revision: growth.revision,
-    reason: "manual_correction",
-    level: Number(growth.level) || 0,
-    level_breakthrough_stage: breakthroughStageOrDefault(growth),
-    elite: Number(growth.elite) || 0,
-    star_level: Number(growth.star) || 0,
-    disc_loadouts: (growth.discLoadouts || []).map(discLoadoutPayload),
-    star_stones: (growth.starStones || [])
-      .filter(function (stone) {
-        return stone && stone.name;
-      })
-      .map(function (stone) {
-        return {
-          name: stone.name,
-          type: stone.type,
-          level: Number(stone.level) || 0,
-        };
-      }),
-    combat_stats: {
-      manual_attack:
-        combat.attack == null || combat.attack === ""
-          ? null
-          : Number(combat.attack),
-      manual_hp:
-        combat.hp == null || combat.hp === "" ? null : Number(combat.hp),
-      display_mode: { attack: modes.attack || null, hp: modes.hp || null },
-      oddities: {
-        attack: {
-          current: boundedCardOddityCurrent(
-            entry,
-            "attack",
-            combat.oddityAttack,
-          ),
-        },
-        hp: {
-          current: boundedCardOddityCurrent(entry, "hp", combat.oddityHp),
-        },
-        special: {
-          current: boundedCardOddityCurrent(
-            entry,
-            "special",
-            entry.combatStats &&
-              entry.combatStats.oddities &&
-              entry.combatStats.oddities.special
-              ? entry.combatStats.oddities.special.current
-              : 0,
-          ),
-        },
-      },
+  const { error, patch } = buildOperatorCardPatch({
+    entry: toRaw(entry),
+    growth: {
+      ...toRaw(growth),
+      modes: toRaw(growth.modes || cardCombatModes.value[entry.id]),
     },
-  };
-  const baseline = parsedCardDraftBaseline(entry);
-  if ((combat.attack != null || combat.hp != null) && (Number(combat.attack) !== Number(baseline.attack) || Number(combat.hp) !== Number(baseline.hp))) {
-    patch.combat_stats.source = "manual";
-    patch.combat_stats.combat_input_signature = combatInputSignature(input);
-    patch.combat_stats.observed_inputs = {
-      level: growth.level,
-      level_breakthrough_stage: breakthroughStageOrDefault(growth),
-      elite: growth.elite,
-      star_level: growth.star,
-      huaji: input.huaji,
-      oddities_signature: patch.combat_stats.combat_input_signature,
-      equipped_star_stones_signature: patch.combat_stats.combat_input_signature,
-    };
-  }
-  const beforeHuaji = operatorHuaji(entry);
-  const afterHuaji = input.huaji;
-  delete patch.star_level;
-  if (JSON.stringify(beforeHuaji) !== JSON.stringify(afterHuaji)) {
-    patch.huaji = afterHuaji;
-    if (!operatorAwakeningSupported(entry) && beforeHuaji.awakened === true && afterHuaji.awakened === true) delete patch.huaji.awakened;
-  }
+    combat: { ...cardCombatDraft(entry) },
+    baseline,
+    stones: cardCombatStones(entry, growth),
+  });
+  if (error) throw new Error(error);
   return patch;
 }
 
@@ -6538,7 +6407,7 @@ async function saveCardDraft(entry) {
         accountId: targetAccount,
         operatorId: entry.id,
         game: targetGame,
-        patch: cardPatch(entry),
+        patch: cardPatch(entry, changes.baseline),
       });
       if (contextSeq !== currentContextSeq) return;
       mergePatchedCurrentEntry(entry, response);
