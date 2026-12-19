@@ -9,7 +9,7 @@
 //   它的 CSS 自带 400ms 延迟淡入，所以快速启动时不会闪现；
 // - 这里只负责在「首次导航真正完成」后立刻把它从 DOM 移除，不遮挡任何已渲染页面；
 // - 不使用 setTimeout 硬等，只是监听 router 的首次导航结果。
-import { isAssetLoadError } from './assetLoadError.js'
+import { isAssetDownloadError } from './assetLoadError.js'
 
 export const STARTUP_SPLASH_ID = 'startup-splash'
 
@@ -39,9 +39,10 @@ export function watchStartupReadiness(router, doc, mount) {
   let settled = false
   const recovery = target?.defaultView?.yuanhubStartup
   function settle() {
-    if (settled) return false
+    if (settled || recovery?.entryStyleFailed) return false
     settled = true
     try {
+      recovery?.setStage?.('正在打开页面')
       mount?.()
     } catch (error) {
       console.error('页面挂载失败', error)
@@ -60,8 +61,7 @@ export function watchStartupReadiness(router, doc, mount) {
   if (typeof router.isReady === 'function') {
     Promise.resolve(router.isReady()).then(settle, error => {
       if (settled) return
-      const assetFailed = isAssetLoadError(error)
-      recovery?.fail(assetFailed)
+      recovery?.fail(isAssetDownloadError(error))
     })
   }
 

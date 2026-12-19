@@ -1,7 +1,6 @@
 // YuanHub 版本 / 构建信息统一模块
 //
-// 产品版本唯一来源是仓库根目录的 VERSION 文件；构建时由 vite.config.js 读取，
-// 连同当前前端 commit 与构建时间一起注入到 __YUANHUB_BUILD_INFO__。
+// 发布参数覆盖本地 VERSION。Web 随 HTML 读取版本、提交和构建时间，Android 使用构建常量。
 // 页面只能从这里读取，不要在各处自行拼版本字符串。
 //
 // 无 Git 环境（例如源码压缩包构建）时 commit 降级为 "unknown"，不会让构建失败。
@@ -31,8 +30,10 @@ export function normalizeBuildInfo(raw) {
 
 function injectedBuildInfo() {
   try {
-    // vite define 在构建产物中替换成字面量对象；未注入时 typeof 为 'undefined' 而不抛错。
-    return typeof __YUANHUB_BUILD_INFO__ === 'object' ? __YUANHUB_BUILD_INFO__ : null
+    if (typeof __YUANHUB_BUILD_INFO__ !== 'undefined' && __YUANHUB_BUILD_INFO__) return __YUANHUB_BUILD_INFO__
+    if (typeof document === 'undefined') return null
+    const json = document.getElementById('yuanhub-build-info')?.textContent
+    return json ? JSON.parse(json) : null
   } catch (error) {
     return null
   }

@@ -2,7 +2,6 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   MIN_VERSION_CHECK_GAP_MS,
-  VERSION_CHECK_INTERVAL_MS,
   hasNewVersion,
   isVersionCheckEnabled,
   normalizeVersion
@@ -31,11 +30,8 @@ async function withFetch(handler, run) {
   }
 }
 
-test('版本检查间隔为 5 分钟且存在去重最小间隔', function () {
-  assert.equal(VERSION_CHECK_INTERVAL_MS, 5 * 60 * 1000)
+test('挂载和成功切页时的版本检查默认至少间隔 60 秒', function () {
   assert.equal(MIN_VERSION_CHECK_GAP_MS, 60 * 1000)
-  assert.ok(MIN_VERSION_CHECK_GAP_MS > 0)
-  assert.ok(MIN_VERSION_CHECK_GAP_MS < VERSION_CHECK_INTERVAL_MS)
 })
 
 test('normalizeVersion 去掉空白与可选 v 前缀，空值返回空串', function () {

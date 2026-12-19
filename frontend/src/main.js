@@ -4,6 +4,7 @@ import router from './router'
 import { init as authInit } from '@/store/auth.js'
 import { initPwaInstall } from '@/utils/pwaInstall.js'
 import { watchStartupReadiness } from '@/utils/startupFeedback.js'
+import { rememberPreloadError } from '@/utils/assetLoadError.js'
 import './styles/main.css'
 import { initTheme } from '@/store/theme.js'
 import { refreshInstanceFeatures } from '@/config/instanceFeatures.js'
@@ -83,5 +84,8 @@ if (import.meta.hot) import.meta.hot.dispose(() => document.removeEventListener(
 
 const app = createApp(App)
 app.directive('reveal', reveal)
+window.addEventListener('vite:preloadError', rememberPreloadError)
+if (import.meta.hot) import.meta.hot.dispose(() => window.removeEventListener('vite:preloadError', rememberPreloadError))
+window.yuanhubStartup?.setStage?.('正在确认账号状态')
 app.use(router)
 watchStartupReadiness(router, document, () => app.mount('#app'))

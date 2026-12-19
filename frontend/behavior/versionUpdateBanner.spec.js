@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import { createMemoryHistory, createRouter } from 'vue-router'
 import VersionUpdateBanner from '../src/components/VersionUpdateBanner.vue'
 import { getFrontendDeployMeta } from '../src/api/system.js'
-import { MIN_VERSION_CHECK_GAP_MS, VERSION_CHECK_INTERVAL_MS } from '../src/utils/versionCheck.js'
+import { MIN_VERSION_CHECK_GAP_MS } from '../src/utils/versionCheck.js'
 
 vi.mock('../src/api/system.js', () => ({ getFrontendDeployMeta: vi.fn() }))
 vi.mock('../src/config/buildInfo.js', () => ({
@@ -14,10 +15,22 @@ function setVisibility(state) {
   Object.defineProperty(document, 'visibilityState', { configurable: true, value: state })
 }
 
+let router
 async function mountBanner() {
-  const wrapper = mount(VersionUpdateBanner)
+  router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/:pathMatch(.*)*', component: { render: () => null } }]
+  })
+  await router.push('/')
+  const wrapper = mount(VersionUpdateBanner, { global: { plugins: [router] } })
   await flushPromises()
   return wrapper
+}
+
+async function navigate(path, elapsed = MIN_VERSION_CHECK_GAP_MS) {
+  await vi.advanceTimersByTimeAsync(elapsed)
+  await router.push(path)
+  await flushPromises()
 }
 
 beforeEach(() => {
@@ -59,9 +72,8 @@ describe('VersionUpdateBanner 全局更新提示', () => {
     const wrapper = await mountBanner()
     expect(wrapper.find('.version-update').exists()).toBe(false)
 
-    // 后续服务器又发布新版本时，已显示的横幅可更新为最新版本号，但仍只有一个横幅。
     getFrontendDeployMeta.mockResolvedValue({ version: '0.0.1-beta.6' })
-    await vi.advanceTimersByTimeAsync(VERSION_CHECK_INTERVAL_MS)
+    await navigate('/today')
     const banner = wrapper.get('.version-update')
     expect(banner.text()).toContain('0.0.1-beta.4 → 0.0.1-beta.6')
     expect(wrapper.findAll('.version-update')).toHaveLength(1)
@@ -71,8 +83,7 @@ describe('VersionUpdateBanner 全局更新提示', () => {
     getFrontendDeployMeta.mockRejectedValue(new Error('503 deploy-meta 暂不可用'))
     const wrapper = await mountBanner()
     expect(wrapper.find('.version-update').exists()).toBe(false)
-    // 下一次轮询会重新检查。
-    await vi.advanceTimersByTimeAsync(VERSION_CHECK_INTERVAL_MS)
+    await navigate('/today')
     expect(getFrontendDeployMeta).toHaveBeenCalledTimes(2)
   })
 
@@ -88,51 +99,55 @@ describe('VersionUpdateBanner 全局更新提示', () => {
     expect(localStorage.getItem('yuanhub:test-key')).toBe('keep-me')
   })
 
-  it('页面保持打开时每 60 秒检查一次', async () => {
+  it('停留页面不轮询，成功切页按最小间隔检查', async () => {
     getFrontendDeployMeta.mockResolvedValue({ version: '0.0.1-beta.4' })
     await mountBanner()
     expect(getFrontendDeployMeta).toHaveBeenCalledTimes(1)
-    await vi.advanceTimersByTimeAsync(VERSION_CHECK_INTERVAL_MS)
+    await vi.advanceTimersByTimeAsync(MIN_VERSION_CHECK_GAP_MS * 6)
+    expect(getFrontendDeployMeta).toHaveBeenCalledTimes(1)
+    await navigate('/today', 0)
     expect(getFrontendDeployMeta).toHaveBeenCalledTimes(2)
-    await vi.advanceTimersByTimeAsync(VERSION_CHECK_INTERVAL_MS)
+    await navigate('/cart', MIN_VERSION_CHECK_GAP_MS - 1)
+    expect(getFrontendDeployMeta).toHaveBeenCalledTimes(2)
+    await navigate('/operator', 1)
     expect(getFrontendDeployMeta).toHaveBeenCalledTimes(3)
   })
 
-  it('页面从后台恢复可见时补检一次，快速重复触发不产生重复请求', async () => {
+  it('恢复可见和未成功的导航都不触发检查', async () => {
     getFrontendDeployMeta.mockResolvedValue({ version: '0.0.1-beta.4' })
     await mountBanner()
     expect(getFrontendDeployMeta).toHaveBeenCalledTimes(1)
 
     await vi.advanceTimersByTimeAsync(MIN_VERSION_CHECK_GAP_MS)
+    setVisibility('hidden')
+    document.dispatchEvent(new Event('visibilitychange'))
     setVisibility('visible')
     document.dispatchEvent(new Event('visibilitychange'))
     await flushPromises()
-    expect(getFrontendDeployMeta).toHaveBeenCalledTimes(2)
-
-    document.dispatchEvent(new Event('visibilitychange'))
-    await flushPromises()
+    expect(getFrontendDeployMeta).toHaveBeenCalledTimes(1)
+    await navigate('/', 0)
+    expect(getFrontendDeployMeta).toHaveBeenCalledTimes(1)
+    await navigate('/today', 0)
     expect(getFrontendDeployMeta).toHaveBeenCalledTimes(2)
   })
 
-  it('检测到新版本后停止轮询，避免无意义的周期请求', async () => {
+  it('检测到新版本后切页不再请求', async () => {
     getFrontendDeployMeta.mockResolvedValue({ version: '0.0.1-beta.5' })
     const wrapper = await mountBanner()
     expect(wrapper.find('.version-update').exists()).toBe(true)
     expect(getFrontendDeployMeta).toHaveBeenCalledTimes(1)
 
-    await vi.advanceTimersByTimeAsync(VERSION_CHECK_INTERVAL_MS * 3)
+    await navigate('/today')
     expect(getFrontendDeployMeta).toHaveBeenCalledTimes(1)
   })
 
-  it('组件卸载后清除轮询与监听，不再请求', async () => {
+  it('组件卸载后移除路由监听，不再请求', async () => {
     getFrontendDeployMeta.mockResolvedValue({ version: '0.0.1-beta.4' })
     const wrapper = await mountBanner()
     const before = getFrontendDeployMeta.mock.calls.length
 
     wrapper.unmount()
-    await vi.advanceTimersByTimeAsync(VERSION_CHECK_INTERVAL_MS * 2)
-    document.dispatchEvent(new Event('visibilitychange'))
-    await flushPromises()
+    await navigate('/today')
     expect(getFrontendDeployMeta).toHaveBeenCalledTimes(before)
   })
 

@@ -13,6 +13,11 @@
       <span class="route-loading-bar" aria-hidden="true"></span>
     </div>
   </Transition>
+  <div v-if="routeLoadingState.message && !modalFocusState.active" class="route-load-error" role="alert">
+    <span>{{ routeLoadingState.message }}</span>
+    <button type="button" :disabled="routeLoadingState.retrying" @click="retryRouteLoad">重试</button>
+    <button type="button" @click="dismissRouteError">关闭</button>
+  </div>
   <RouterView v-slot="{ Component }">
     <Transition name="fade" mode="out-in">
       <component :is="Component" />
@@ -49,7 +54,7 @@ import { activeAccount } from '@/store/activeAccount.js'
 import { modalFocusState } from '@/composables/useModalFocus.js'
 import { dialog } from '@/utils/dialog.js'
 import { stopAccountEventStream, subscribeAccountEvents, syncAccountEventStream } from '@/store/accountEvents.js'
-import { routeLoadingState } from '@/router/index.js'
+import { dismissRouteError, retryRouteLoad, routeLoadingState } from '@/router/index.js'
 import { operatorUpdateFromEvent } from '@/utils/operatorEvents.js'
 import { readActiveOperatorTab } from '@/utils/operatorTabs.js'
 import { FEATURE_KEYS, isFeatureEnabled } from '@/config/features.js'
@@ -267,3 +272,36 @@ onBeforeUnmount(function () {
   stopAccountEventStream()
 })
 </script>
+
+<style scoped>
+.route-load-error {
+  position: fixed;
+  z-index: var(--z-banner);
+  top: calc(12px + env(safe-area-inset-top));
+  inset-inline: 12px;
+  margin: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: fit-content;
+  max-width: calc(100% - 24px);
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--fs-secondary);
+  box-shadow: 0 6px 20px rgba(var(--theme-shadow-rgb, 73, 59, 44), .16);
+}
+.route-load-error button {
+  flex: none;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: inherit;
+  background: var(--cream);
+  font: inherit;
+  cursor: pointer;
+}
+</style>

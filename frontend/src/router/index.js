@@ -1,13 +1,13 @@
 import { reactive } from 'vue'
 import { beta } from '../store/beta.js'
 import { betaLandingFor, safeBetaRedirect } from '../utils/betaAccess.js'
-import { createRouter, createWebHistory, START_LOCATION } from 'vue-router'
+import { createRouter, createWebHistory, isNavigationFailure, NavigationFailureType, START_LOCATION } from 'vue-router'
 import { routes } from './routes.js'
 import { scrollBehavior } from './scrollBehavior.js'
 import { siteTitle } from '../config/site.js'
 import { FEATURE_KEYS, isFeatureEnabled } from '@/config/features.js'
 import { isFeatureAccessible } from '@/utils/featureAccess.js'
-import { isAssetLoadError } from '@/utils/assetLoadError.js'
+import { isAssetDownloadError, isAssetLoadError } from '@/utils/assetLoadError.js'
 import { auth, init as authInit } from '@/store/auth.js'
 import { isRouteAccessAllowed, needsAdminAccess } from '@/utils/routeAccess.js'
 import { isNavigationCancelled } from '@/utils/navigationCancellation.js'
@@ -23,41 +23,51 @@ const router = createRouter({
 })
 
 // 全站路由加载状态：仅真实路径切换时展示，初次进入及 query/hash 更新不打断用户。
-export const routeLoadingState = reactive({ active: false })
-const trackedNavigations = new WeakSet()
-let pendingNavigations = 0
+export const routeLoadingState = reactive({ active: false, message: '', retrying: false })
+let currentNavigation = null
+const retryTargets = new WeakSet()
+let failedRoute = null
 let loadingStartedAt = 0
 let loadingEndTimer = null
 
+export function dismissRouteError() {
+  failedRoute = null
+  routeLoadingState.message = ''
+  routeLoadingState.retrying = false
+}
+
 function beginRouteLoading(to, from) {
-  if (!from.matched.length || to.path === from.path) return
-  trackedNavigations.add(to)
-  pendingNavigations += 1
+  // 重试同样经过全部守卫。保留本次导航的身份，避免再次失败时递归重试。
+  if ((routeLoadingState.retrying && failedRoute?.href === to.fullPath) || retryTargets.has(to.redirectedFrom)) {
+    retryTargets.add(to)
+  }
+  dismissRouteError()
+  currentNavigation = to
   if (loadingEndTimer) clearTimeout(loadingEndTimer)
+  if (!from.matched.length || to.path === from.path) {
+    routeLoadingState.active = false
+    return
+  }
   if (!routeLoadingState.active) loadingStartedAt = Date.now()
   routeLoadingState.active = true
 }
 
-function finishRouteLoading(to, force = false) {
-  if (force) {
-    pendingNavigations = 0
-  } else {
-    if (!trackedNavigations.has(to)) return
-    trackedNavigations.delete(to)
-    pendingNavigations = Math.max(0, pendingNavigations - 1)
-    if (pendingNavigations > 0) return
-  }
-
+function finishRouteLoading(to) {
+  if (to !== currentNavigation) return
+  currentNavigation = null
+  if (!routeLoadingState.active) return
   const elapsed = Date.now() - loadingStartedAt
   const delay = Math.max(140, 280 - elapsed)
   if (loadingEndTimer) clearTimeout(loadingEndTimer)
   loadingEndTimer = setTimeout(() => {
-    if (pendingNavigations === 0) routeLoadingState.active = false
+    if (!currentNavigation) routeLoadingState.active = false
   }, delay)
 }
 
 // 放在权限守卫前面，让异步登录态恢复和懒加载组件都能获得即时反馈。
 router.beforeEach((to, from) => {
+  beginRouteLoading(to, from)
+  if (from === START_LOCATION) window.yuanhubStartup?.setStage?.('正在确认账号状态')
   if (to.params.token && cleanSharePath(to.path)) {
     const target = parseShareLink(to.fullPath)
     if (target) return { ...shareRoute(target), hash: '#code=' + target.token, replace: true }
@@ -70,7 +80,6 @@ router.beforeEach((to, from) => {
       if (value !== safe) return { path: to.path, query: { ...to.query, [key]: safe }, replace: true }
     }
   }
-  beginRouteLoading(to, from)
 })
 
 // 首次导航前恢复登录态。
@@ -143,9 +152,14 @@ export async function authGuard(to, from, next) {
 }
 
 router.beforeEach(authGuard)
+router.beforeEach((_to, from) => {
+  if (from === START_LOCATION) window.yuanhubStartup?.setStage?.('正在加载页面内容')
+})
 
 router.afterEach((to, from, failure) => {
-  if (to.meta.title) document.title = siteTitle(to.meta.title)
+  // 重复点击当前地址不会经过 beforeEach，但已取代未完成的导航。
+  if (isNavigationFailure(failure, NavigationFailureType.duplicated)) beginRouteLoading(to, from)
+  if (!failure && to.meta.title) document.title = siteTitle(to.meta.title)
   finishRouteLoading(to)
   if (!failure && to.path !== from.path) {
     void refreshSubscribedNotifications()
@@ -154,9 +168,7 @@ router.afterEach((to, from, failure) => {
   }
 })
 
-// 懒加载页面文件加载失败（常见于部署更新后旧 chunk 已被替换）时，
-// 整页跳转到目标路由，让浏览器重新拉取最新的入口 HTML 与资源。
-// 30 秒内同一目标只重载一次，避免「重载后仍失败」造成的循环刷新。
+// 玩家重试仍遇到明确的下载错误时，同一目标 30 秒内最多整页恢复一次。
 const ROUTE_ASSET_RELOAD_KEY = '__yh_route_asset_reload'
 try {
   const previous = JSON.parse(sessionStorage.getItem(ROUTE_ASSET_RELOAD_KEY) || 'null')?.href
@@ -176,9 +188,39 @@ function hasRecentlyReloadedRoute(href) {
   return routeAssetReloadedHref === href && now - routeAssetReloadedAt < ROUTE_ASSET_RELOAD_WINDOW
 }
 
-function reloadRouteOnAssetError(to) {
-  const href = cleanSharePath(to.fullPath) || router.resolve(to).href
-  if (hasRecentlyReloadedRoute(href)) return
+export async function retryRouteLoad() {
+  if (!failedRoute || routeLoadingState.retrying) return
+  if (navigator.onLine === false) {
+    routeLoadingState.message = '当前处于离线状态，联网后请重试。'
+    return
+  }
+  const attempt = failedRoute
+  const { href, downloadFailed } = attempt
+  // 离开确认只覆盖当时的草稿。等待下载时若又有输入，留在原页重新确认。
+  let edited = false
+  const markEdited = () => { edited = true }
+  document.addEventListener('input', markEdited, { capture: true, once: true })
+  routeLoadingState.retrying = true
+  try {
+    // 重走离开确认、资格检查和路由加载。取消或被其他导航接替时不再恢复。
+    await router.push(href)
+  } catch (error) {
+    const sameTarget = failedRoute && failedRoute !== attempt && failedRoute.error === error && failedRoute.href === href
+    if (sameTarget && !edited && downloadFailed && isAssetDownloadError(error) &&
+        navigator.onLine !== false && !hasRecentlyReloadedRoute(href)) {
+      reloadRouteOnAssetError(href)
+    }
+  } finally {
+    document.removeEventListener('input', markEdited, true)
+    if (failedRoute === attempt) {
+      routeLoadingState.retrying = false
+      routeLoadingState.message ||= '未能打开页面，请重试。'
+    }
+  }
+}
+
+function reloadRouteOnAssetError(href) {
+  if (new URL(href, location.href).origin !== location.origin) return
   routeAssetReloadedHref = href
   routeAssetReloadedAt = Date.now()
   try {
@@ -188,12 +230,20 @@ function reloadRouteOnAssetError(to) {
 }
 
 router.onError((error, to, from) => {
-  finishRouteLoading(null, true)
+  if (!to || currentNavigation !== to) return
+  finishRouteLoading(to)
   // 首屏初始导航的资源失败由 index.html 的启动恢复负责：router.isReady() 拒绝后
   // recovery.fail(true) 会整页重载一次。这里若再跳转，两套重载会互相竞争，
   // 且重载地址带 __yh_boot 参数，与首次记录的 href 不同，还会绕过 30 秒防循环。
   if (from === START_LOCATION) return
-  if (to && isAssetLoadError(error)) reloadRouteOnAssetError(to)
+  const href = cleanSharePath(to.fullPath) || router.resolve(to).href
+  const downloadFailed = isAssetDownloadError(error)
+  failedRoute = { href, error, downloadFailed }
+  if (navigator.onLine === false) routeLoadingState.message = '当前处于离线状态，联网后请重试。'
+  else if (!isAssetLoadError(error)) routeLoadingState.message = '切换页面失败，请重试。'
+  else if (hasRecentlyReloadedRoute(href)) routeLoadingState.message = '页面资源仍未加载，请稍后重试。'
+  else if (downloadFailed && !retryTargets.has(to)) void retryRouteLoad()
+  else routeLoadingState.message = '页面资源加载失败，请重试。'
 })
 
 export default router

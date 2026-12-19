@@ -23,6 +23,7 @@
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { ChevronDown, ChevronUp, Clock } from '@lucide/vue'
 import { modalFocusState } from '@/composables/useModalFocus.js'
 import { createTimeoutSignal } from '@/utils/requestTimeout.js'
@@ -32,7 +33,9 @@ const degraded = ref(false)
 const folded = ref(false)
 const visible = computed(() => degraded.value && !modalFocusState.active)
 const maxAge = 60_000
-let pollTimer
+const router = useRouter()
+let removeHook
+let lastCheckAt = -Infinity
 let expiryTimer
 let expiresAt = 0
 let checking = false
@@ -41,7 +44,8 @@ let disposed = false
 async function readStatus() {
   if (document.hidden || disposed) return
   if (Date.now() >= expiresAt) degraded.value = false
-  if (checking) return
+  if (checking || Date.now() - lastCheckAt < 30_000) return
+  lastCheckAt = Date.now()
   checking = true
   const timeout = createTimeoutSignal(5000)
   try {
@@ -75,15 +79,15 @@ async function readStatus() {
 onMounted(() => {
   if (!import.meta.env.PROD) return
   void readStatus()
-  pollTimer = setInterval(readStatus, 30_000)
-  document.addEventListener('visibilitychange', readStatus)
+  removeHook = router.afterEach((_to, _from, failure) => {
+    if (!failure) void readStatus()
+  })
 })
 
 onBeforeUnmount(() => {
   disposed = true
-  clearInterval(pollTimer)
+  removeHook?.()
   clearTimeout(expiryTimer)
-  document.removeEventListener('visibilitychange', readStatus)
 })
 </script>
 

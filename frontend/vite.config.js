@@ -119,7 +119,8 @@ export default defineConfig(({ mode, command }) => {
   const { urls, revision } = resolveToolEntries(env, command === 'serve')
   const identity = mode === 'android' ? null : resolveSiteConfig(env)
   const site = identity?.site
-  const buildInfo = { ...collectBuildInfo(), toolEntriesRevision: revision, toolEntries: Object.keys(urls) }
+  const pageBuildInfo = collectBuildInfo()
+  const buildInfo = { ...pageBuildInfo, toolEntriesRevision: revision, toolEntries: Object.keys(urls) }
   if (identity) buildInfo.siteRevision = identity.revision
   const cacheRevision = identity ? revision + '-' + identity.revision.slice(0, 16) : revision
   const cacheName = 'yuanhub-page-assets-' + cacheRevision
@@ -132,6 +133,14 @@ export default defineConfig(({ mode, command }) => {
       site && siteHtml(site),
       {
         name: 'yuanhub-build-info',
+        transformIndexHtml(html) {
+          if (mode === 'android') return html
+          const marker = '<script type="application/json" id="yuanhub-build-info">'
+          if (!html.includes(marker)) throw new Error('Missing build info in index.html')
+          // JSON 数据块仍由 HTML 解析器识别结束标签，转义尖括号防止提前闭合。
+          const json = JSON.stringify(pageBuildInfo).replace(/</g, '\\u003c').replace(/>/g, '\\u003e')
+          return html.replace(marker, () => marker + json)
+        },
         writeBundle(_, bundle) {
           startupAssets.clear()
           function includeChunk(name) {
@@ -242,13 +251,25 @@ export default defineConfig(({ mode, command }) => {
         '@': fileURLToPath(new URL('./src', import.meta.url))
       }
     },
-    // 版本 / commit / 构建时间只在构建期注入一次，页面统一从 src/config/buildInfo.js 读取。
+    build: {
+      rollupOptions: {
+        output: {
+          onlyExplicitManualChunks: true,
+          manualChunks(id) {
+            if (/\/node_modules\/(?:vue|vue-router|pinia|@vue\/[^/]+)\//.test(id)) return 'vendor-vue'
+            // 只提取图标的公共渲染逻辑，各页专用图标仍由 Rollup 按需拆分。
+            if (/\/node_modules\/@lucide\/vue\/dist\/esm\/(?!icons\/|lucide-vue\.mjs)/.test(id)) return 'vendor-lucide'
+          }
+        }
+      }
+    },
+    // Android 继续使用构建常量，不依赖 Web 站点的 HTML 注入。
     define: {
       ...(mode === 'android' && { 'import.meta.env.VITE_API_BASE': JSON.stringify(env.VITE_API_BASE || 'https://api-hub.maayuan.com') }),
       'import.meta.env.VITE_SHARE_URL': JSON.stringify(urls.match || ''),
       __YUANHUB_SITE__: JSON.stringify(site || null),
       __YUANHUB_TOOL_ENTRIES__: JSON.stringify(urls),
-      __YUANHUB_BUILD_INFO__: JSON.stringify(buildInfo)
+      __YUANHUB_BUILD_INFO__: JSON.stringify(mode === 'android' ? pageBuildInfo : null)
     },
     server: buildDevServerConfig(mode, env)
   }

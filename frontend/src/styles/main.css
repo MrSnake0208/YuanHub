@@ -6,9 +6,9 @@
 @import './tools-workspace.css';
 @import './touch-controls.css';
 @import './form-controls.css';
-@font-face{font-family:'YuanHub Serif Ext';src:url('../assets/fonts/NotoSerifCJKsc-SemiBold-ext.woff2') format('woff2');font-weight:600;font-style:normal;font-display:swap;unicode-range:U+4D4B,U+7A3A,U+9D69}
-@font-face{font-family:'YuanHub Serif Ext';src:url('../assets/fonts/NotoSerifCJKsc-Bold-ext.woff2') format('woff2');font-weight:700;font-style:normal;font-display:swap;unicode-range:U+4D4B,U+7A3A,U+9D69}
-@font-face{font-family:'YuanHub Serif Ext';src:url('../assets/fonts/NotoSerifCJKsc-Black-ext.woff2') format('woff2');font-weight:900;font-style:normal;font-display:swap;unicode-range:U+4D4B,U+7A3A,U+9D69}
+@font-face{font-family:'YuanHub Serif Ext';src:url('../assets/fonts/NotoSerifCJKsc-SemiBold-ext.woff2?no-inline') format('woff2');font-weight:600;font-style:normal;font-display:swap;unicode-range:U+4D4B,U+7A3A,U+9D69}
+@font-face{font-family:'YuanHub Serif Ext';src:url('../assets/fonts/NotoSerifCJKsc-Bold-ext.woff2?no-inline') format('woff2');font-weight:700;font-style:normal;font-display:swap;unicode-range:U+4D4B,U+7A3A,U+9D69}
+@font-face{font-family:'YuanHub Serif Ext';src:url('../assets/fonts/NotoSerifCJKsc-Black-ext.woff2?no-inline') format('woff2');font-weight:900;font-style:normal;font-display:swap;unicode-range:U+4D4B,U+7A3A,U+9D69}
 /* ============================================================
    YuanHub · 设计规范 v1.0 — 全局样式
    依据《设计规范.md》：纸底/暖白卡/奶油/暖棕/茶棕 骨架色 +
