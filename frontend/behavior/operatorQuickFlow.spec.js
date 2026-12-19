@@ -44,7 +44,6 @@ beforeEach(() => {
   getOperatorCurrent.mockResolvedValue([])
   importOperator.mockResolvedValue({ accepted: 1 })
   dialog.confirm.mockResolvedValue(true)
-  dialog.choose.mockResolvedValue({ value: 'skip', checked: false })
 })
 
 const wrappers = new Set()
@@ -528,108 +527,34 @@ it('其他账号仍有草稿时离开也需确认，保存后不残留旧脏标�
   expect(dialog.confirm).not.toHaveBeenCalled()
 })
 
-it.each(['蓝卡全选', '紫卡全选', '全选当前'].flatMap(button =>
-  ['skip', 'overwrite', null].map(value => ({ button, value })),
-))('$button 遇到多星阶冲突只询问一次，处理 $value 后保留正确选择', async ({ button, value }) => {
+it.each([
+  ['蓝卡全选', ['金卡', '蓝卡']],
+  ['紫卡全选', ['金卡', '紫卡']],
+  ['全选当前', ['金卡', '蓝卡', '紫卡']],
+])('%s 跨星阶追加勾选，按最终星阶加入待保存清单', async (button, expected) => {
   route.query = { mode: 'batch' }
-  getOperatorCatalog.mockResolvedValue({ operators: ['旧一', '旧二', '本阶', '剩余'].map(id => ({
-    id, name: id, rarity: button === '紫卡全选' ? 4 : 3, games: ['如鸢'],
+  getOperatorCatalog.mockResolvedValue({ operators: ['蓝卡', '紫卡', '金卡'].map((name, index) => ({
+    id: name, name, rarity: index + 3, games: ['如鸢'],
   })) })
   const wrapper = render()
   await flushPromises()
   await wrapper.get('.star-pill').trigger('click')
-  const check = name => wrapper.findAll('.op-tile').find(card => card.get('.op-tile-name').text() === name).get('.op-tile-check')
-  const selected = () => wrapper.findAll('.op-tile.checked .op-tile-name').map(name => name.text()).sort()
-  await check('旧一').setValue(true)
-  await wrapper.findAll('.star-pill')[1].trigger('click')
-  await check('旧二').setValue(true)
+  await wrapper.get('[aria-label="选择金卡"]').setValue(true)
   await wrapper.findAll('.star-pill')[2].trigger('click')
-  await check('本阶').setValue(true)
-  dialog.choose.mockResolvedValueOnce({ value, checked: false })
+  expect(wrapper.get('[aria-label="选择金卡"]').element.checked).toBe(true)
   await wrapper.findAll('.shortcut-btn').find(item => item.text() === button).trigger('click')
-  await flushPromises()
-  expect(dialog.choose).toHaveBeenCalledTimes(1)
-  expect(dialog.choose.mock.calls[0][0].message).toContain('2 位')
-  expect(dialog.choose.mock.calls[0][0].choices.map(choice => choice.label)).toEqual(['跳过全部已选', '覆盖全部'])
-  expect(dialog.confirm).not.toHaveBeenCalled()
-  const expected = value === 'overwrite' ? ['旧一', '旧二', '本阶', '剩余']
-    : value === 'skip' ? ['本阶', '剩余'] : ['本阶']
-  expect(selected()).toEqual(expected.sort())
-  await wrapper.findAll('.star-pill')[0].trigger('click')
-  expect(selected()).toEqual(value === 'overwrite' ? [] : ['旧一'])
-  await wrapper.findAll('.star-pill')[1].trigger('click')
-  expect(selected()).toEqual(value === 'overwrite' ? [] : ['旧二'])
-  expect(importOperator).not.toHaveBeenCalled()
-})
-
-it.each([false, true])('单个密探跨阶勾选仍单独确认：%s', async overwrite => {
-  route.query = { mode: 'batch' }
-  const wrapper = render()
-  await flushPromises()
-  await wrapper.get('.star-pill').trigger('click')
-  await wrapper.get('.op-tile-check').setValue(true)
-  await wrapper.findAll('.star-pill')[2].trigger('click')
-  dialog.confirm.mockResolvedValueOnce(overwrite)
-  await wrapper.get('.op-tile-check').setValue(true)
-  await flushPromises()
-  expect(dialog.confirm).toHaveBeenCalledTimes(1)
+  expect(wrapper.findAll('.op-tile.checked .op-tile-name').map(node => node.text()).sort()).toEqual([...expected].sort())
   expect(dialog.choose).not.toHaveBeenCalled()
-  expect(wrapper.get('.op-tile-check').element.checked).toBe(overwrite)
-  await wrapper.findAll('.star-pill')[0].trigger('click')
-  expect(wrapper.get('.op-tile-check').element.checked).toBe(!overwrite)
-  expect(importOperator).not.toHaveBeenCalled()
-})
-
-it.each(['skip', 'overwrite'])('批量选择的 %s 决定迟到不修改新账号或原账号草稿', async value => {
-  route.query = { mode: 'batch' }
-  getOperatorCatalog.mockResolvedValue({ operators: ['已选', '剩余'].map(id => ({
-    id, name: id, rarity: 3, games: ['如鸢'],
-  })) })
-  const wrapper = render()
-  await flushPromises()
-  await wrapper.get('.star-pill').trigger('click')
-  const check = name => wrapper.findAll('.op-tile').find(card => card.get('.op-tile-name').text() === name).get('.op-tile-check')
-  await check('已选').setValue(true)
-  await wrapper.findAll('.star-pill')[2].trigger('click')
-  const confirmation = deferred()
-  dialog.choose.mockReturnValueOnce(confirmation.promise)
-  await wrapper.findAll('.shortcut-btn').find(button => button.text() === '全选当前').trigger('click')
-  expect(dialog.choose).toHaveBeenCalledTimes(1)
-  activeAccount.set('other')
-  await flushPromises()
-  confirmation.resolve({ value, checked: false })
-  await flushPromises()
+  expect(dialog.confirm).not.toHaveBeenCalled()
+  await wrapper.get('.stamp-btn').trigger('click')
   expect(wrapper.findAll('.op-tile.checked')).toHaveLength(0)
-  activeAccount.set('acc')
-  await flushPromises()
-  expect(wrapper.findAll('.op-tile.checked')).toHaveLength(0)
-  await wrapper.findAll('.star-pill')[0].trigger('click')
-  expect(check('已选').element.checked).toBe(true)
-  expect(check('剩余').element.checked).toBe(false)
   expect(importOperator).not.toHaveBeenCalled()
-})
-
-it('跨星阶选择确认迟到不修改新账号的勾选', async () => {
-  route.query = { mode: 'batch' }
-  const wrapper = render()
+  await saveButton(wrapper).trigger('click')
   await flushPromises()
-  await wrapper.get('.star-pill').trigger('click')
-  await wrapper.get('.op-tile-check').setValue(true)
-  await wrapper.findAll('.star-pill')[2].trigger('click')
-  const confirmation = deferred()
-  dialog.confirm.mockReturnValueOnce(confirmation.promise)
-  await wrapper.get('.op-tile-check').setValue(true)
-  activeAccount.set('other')
-  await flushPromises()
-  confirmation.resolve(true)
-  await flushPromises()
-  expect(wrapper.get('.op-tile-check').element.checked).toBe(false)
-  activeAccount.set('acc')
-  await flushPromises()
-  expect(wrapper.get('.star-pill.on').text()).toContain('3星')
-  expect(wrapper.get('.op-tile-check').element.checked).toBe(false)
-  await wrapper.findAll('.star-pill')[0].trigger('click')
-  expect(wrapper.get('.op-tile-check').element.checked).toBe(true)
+  const entries = importOperator.mock.calls[0][0].records[0].entries
+  expect(entries.map(entry => entry.id).sort()).toEqual([...expected].sort())
+  // 普通密探三星零节点在导入协议中编码为 13。
+  for (const entry of entries) expect(entry.starLevel).toBe(13)
 })
 
 it('账号切换入口复用快捷录入草稿确认，取消不切账号', async () => {

@@ -51,7 +51,8 @@ function render(options = {}, realRewards = false) {
   return mount(InventoryPage, { ...mountOptions, global: { plugins: [createPinia()],
     stubs: {
       RouterLink: RouterLinkStub, IslandSidebar: true, SiteFooter: true,
-      MailboxReserve: true, AccountWorkspace: true, DataAccountContextBar: true,
+      MailboxReserve: { render: () => null, methods: { confirmDiscard: async () => true } },
+      AccountWorkspace: true, DataAccountContextBar: true,
       AcquiredPeriodReport: true, RewardEntryWorkspace: realRewards ? false : rewardStub,
       ...stubs,
     },
@@ -873,7 +874,7 @@ it.each([[390, 0], [390, 3], [1440, 0], [1440, 3]])('背包搜索玻璃能找到
 
 it('资源页显示今日快捷奖励，盘点编辑时禁止另一笔写入', async () => {
   inventoryApi.getCurrent.mockResolvedValue(fullStock())
-  const wrapper = render({ attachTo: document.body, stubs: { MailboxReserve: true } })
+  const wrapper = render({ attachTo: document.body })
   await flushPromises()
   const quick = wrapper.findAllComponents(rewardStub).find(component => component.attributes('compact-daily') != null)
   expect(quick).toBeTruthy()

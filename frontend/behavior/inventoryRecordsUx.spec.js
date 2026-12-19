@@ -270,52 +270,6 @@ it.each(['success', 'failure'])('A→B→A 迟到历史%s不覆盖新A、不解�
   expect(listHistory.mock.calls.map(([params]) => params.accountId)).toEqual(['acc-1', 'acc-2', 'acc-1'])
 })
 
-it.each(['取消', '切到B'])('删除确认后%s不写，确认包含账号与摘要', async mode => {
-  const confirmation = pending()
-  dialog.confirm.mockReturnValueOnce(confirmation.promise)
-  const wrapper = render()
-  await flushPromises()
-  await (await removeButton(wrapper)).trigger('click')
-  expect(dialog.confirm).toHaveBeenCalledWith(expect.objectContaining({ type: 'danger', message: expect.stringContaining('合成账号 A') }))
-  expect(inventoryApi.deleteRecord).not.toHaveBeenCalled()
-  const reads = inventoryApi.listRecords.mock.calls.length
-  for (const width of [390, 768, 1440, 640, 641, 1080, 1081]) viewport.resize(width)
-  await flushPromises()
-  expect(dialog.confirm).toHaveBeenCalledTimes(1)
-  expect(inventoryApi.listRecords).toHaveBeenCalledTimes(reads)
-  if (mode === '切到B') { activeAccount.set('acc-2'); await flushPromises() }
-  confirmation.resolve(mode !== '取消')
-  await flushPromises()
-  expect(inventoryApi.deleteRecord).not.toHaveBeenCalled()
-})
-
-it.each(['A→B→A', '卸载', '清空账号', '切换游戏', '更换登录身份', '退出登录'])('[P0安全不变量] %s 后迟到删除确认不得再写入', async transition => {
-  const confirmation = pending()
-  dialog.confirm.mockReturnValueOnce(confirmation.promise)
-  const wrapper = render()
-  await flushPromises()
-  await (await removeButton(wrapper)).trigger('click')
-  if (transition === '卸载') wrapper.unmount()
-  else if (transition === '清空账号') activeAccount.set('')
-  else if (transition === '切换游戏') activeAccount.setGame('如鸢', 'acc-1')
-  else if (transition === '更换登录身份') auth.userInfo = { id: 'synthetic-other-user' }
-  else if (transition === '退出登录') auth.isLoggedIn = false
-  else {
-    activeAccount.set('acc-2')
-    await flushPromises()
-    activeAccount.set('acc-1')
-    await flushPromises()
-  }
-  await flushPromises()
-  const historyReads = inventoryApi.listRecords.mock.calls.length
-  const currentReads = inventoryApi.getCurrent.mock.calls.length
-  confirmation.resolve(true)
-  await flushPromises()
-  expect(inventoryApi.deleteRecord).not.toHaveBeenCalled()
-  expect(inventoryApi.listRecords).toHaveBeenCalledTimes(historyReads)
-  expect(inventoryApi.getCurrent).toHaveBeenCalledTimes(currentReads)
-})
-
 it('删除/恢复请求期间resize不重读、状态保留且重复按钮不双写', async () => {
   const wrapper = render()
   await flushPromises()
@@ -428,7 +382,12 @@ describe.each(['delete', 'restore'])('%s 写入完成上下文', action => {
     await flushPromises()
     const oldWrite = pending()
     await startWrite(wrapper, oldWrite)
-    await invalidate(wrapper, 'A→B→A')
+    // 让 B 的历史工作区实际挂载，再切回 A 读取新记录。
+    activeAccount.set('acc-2')
+    await flushPromises()
+    activeAccount.set('acc-1')
+    await flushPromises()
+    expect(listHistory.mock.calls.slice(-2).map(([params]) => params.accountId)).toEqual(['acc-2', 'acc-1'])
     expect((await removeButton(wrapper)).element.disabled).toBe(false)
     const newWrite = pending()
     await startWrite(wrapper, newWrite)
@@ -530,29 +489,6 @@ it.each([
   expect(undo(wrapper)).toBeUndefined()
 })
 
-it('并行迟到确认只允许一个删除写入，取消不释放已有写入锁', async () => {
-  const wrapper = render()
-  await flushPromises()
-  const confirmations = [pending(), pending(), pending()]
-  for (const confirmation of confirmations) dialog.confirm.mockReturnValueOnce(confirmation.promise)
-  const write = pending()
-  inventoryApi.deleteRecord.mockReturnValueOnce(write.promise)
-  const button = await removeButton(wrapper)
-  for (const _confirmation of confirmations) await button.trigger('click')
-  expect(dialog.confirm).toHaveBeenCalledTimes(3)
-  confirmations[0].resolve(true)
-  await flushPromises()
-  confirmations[1].resolve(true)
-  confirmations[2].resolve(false)
-  await flushPromises()
-  expect(inventoryApi.deleteRecord).toHaveBeenCalledTimes(1)
-  expect(button.element.disabled).toBe(true)
-  write.reject(new Error('当前删除失败'))
-  await flushPromises()
-  expect(button.element.disabled).toBe(false)
-  expect(history(wrapper).get('[role="alert"]').text()).toContain('当前删除失败')
-})
-
 it('筛选、分页与焦点跨尺寸保留，订阅不重复；卸载后迟到读取不刷新', async () => {
   const unsubscribe = vi.fn()
   subscribeAccountEvents.mockReturnValueOnce(unsubscribe)
@@ -561,6 +497,8 @@ it('筛选、分页与焦点跨尺寸保留，订阅不重复；卸载后迟到�
   const workspace = wrapper.getComponent(InventoryRecordsWorkspace).vm.$
   listHistory.mockResolvedValueOnce(firstPage)
   await selectFilter(wrapper, '道具')
+  // 同一时间的记录按 ID 字符串降序排列。
+  const firstId = 'reward:9'
   const button = filter(wrapper, '道具')
   // attach only the tested page so jsdom can track its activeElement.
   document.body.append(wrapper.element)
@@ -572,12 +510,12 @@ it('筛选、分页与焦点跨尺寸保留，订阅不重复；卸载后迟到�
     await flushPromises()
     expect(history(wrapper).findAll('.sh-split-master')).toHaveLength(1)
     expect(wrapper.getComponent(InventoryRecordsWorkspace).vm.$).toBe(workspace)
-    expect(history(wrapper).get('[data-record-id]').attributes('data-record-id')).toBe(record.record_id)
+    expect(history(wrapper).get('[data-record-id]').attributes('data-record-id')).toBe(firstId)
     expect(document.activeElement).toBe(button.element)
   }
   expect(filter(wrapper, '道具').attributes('aria-pressed')).toBe('true')
   expect(document.activeElement).toBe(button.element)
-  expect(history(wrapper).get('[data-record-id]').attributes('data-record-id')).toBe(record.record_id)
+  expect(history(wrapper).get('[data-record-id]').attributes('data-record-id')).toBe(firstId)
   expect(inventoryApi.listRecords).toHaveBeenCalledTimes(reads)
   expect(inventoryApi.getCurrent).toHaveBeenCalledTimes(currentReads)
   expect(subscribeAccountEvents).toHaveBeenCalledTimes(1)
@@ -646,7 +584,8 @@ it('历史报告入口连接唯一真实奖励实例，跨断点保留文本草�
   document.querySelector('[aria-label="关闭奖励工作台"]').click(); await flushPromises()
   expect(document.querySelector('#reward-entry-panel')).toBeNull()
   expect(history(wrapper).get('.sh-hc-more > button').attributes('aria-expanded')).toBe('false')
-  expect(document.activeElement).toBe(history(wrapper).get('.sh-hc-more > button').element)
+  // 菜单项已卸载，公共弹窗将焦点还给页面主区域。
+  expect(document.activeElement).toBe(wrapper.get('main#main-content').element)
 })
 
 it('统计自定义时段纠正倒序日期，选择预设才重新查询', async () => {
@@ -739,15 +678,14 @@ it('真实统计父级跨断点保留月历日期、趋势固定点与排行选�
   expect(inventoryApi.importInventory).not.toHaveBeenCalled()
 })
 
-it('删除确认可核对内容，失败留页内，成功后可撤销', async () => {
+it('直接删除失败留页内，重试成功后可撤销', async () => {
   const wrapper = render()
   await flushPromises()
   inventoryApi.deleteRecord.mockRejectedValueOnce(new Error('删除失败'))
   await (await removeButton(wrapper)).trigger('click')
   await flushPromises()
-  expect(dialog.confirm).toHaveBeenCalledWith(expect.objectContaining({
-    type: 'danger', message: expect.stringContaining('白金币+5'),
-  }))
+  expect(dialog.confirm).not.toHaveBeenCalled()
+  expect(inventoryApi.deleteRecord).toHaveBeenCalledWith(record.record_id, 'acc-1')
   expect(history(wrapper).get('[role="alert"]').text()).toContain('删除失败')
   expect(wrapper.findAll('.sh-rec-item:not(.is-deleted)')).toHaveLength(1)
   listHistory.mockResolvedValueOnce({ items: [], next_cursor: null })
