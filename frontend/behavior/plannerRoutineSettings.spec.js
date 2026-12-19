@@ -13,13 +13,13 @@ const save = async wrapper => { await wrapper.get('form').trigger('submit'); awa
 it('日期区间先预览再保存，结束后的原安排保留，修改日期使预览失效', async () => {
   const wrapper = setup({ today: '2026-11-06', lastDate: '2027-02-03', preferences: normalizePlannerPreferences({ luoyang: 2 }) })
   await open(wrapper)
-  const dates = wrapper.findAll('input[type="date"]')
-  await dates[0].setValue('2026-11-10'); await dates[1].setValue('2026-11-16')
+  await wrapper.get('input[aria-label="开始日期"]').setValue('2026-11-10')
+  await wrapper.get('input[aria-label="结束日期（含当天）"]').setValue('2026-11-16')
   await wrapper.get('#pref-luoyang').setValue(4)
   await save(wrapper)
   expect(wrapper.emitted('save-preferences')).toBeUndefined()
-  expect(wrapper.get('.settings-save').text()).toBe('确认保存每日安排')
-  await dates[1].setValue('2026-11-17')
+  expect(wrapper.get('.settings-save').text()).toBe('确认保存')
+  await wrapper.get('input[aria-label="结束日期（含当天）"]').setValue('2026-11-17')
   expect(wrapper.get('.settings-save').text()).toBe('预览影响')
   await save(wrapper); await save(wrapper)
   expect(wrapper.emitted('save-preferences')[0][0].routinePeriods).toEqual([

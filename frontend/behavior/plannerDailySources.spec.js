@@ -17,10 +17,10 @@ beforeEach(() => {
 
 it.each([390, 768, 1440])('月卡保存60+20、自定义与单独商店，摘要仅显示已保存数据，跨宽度保留草稿 %ipx', async width => {
   const viewport = installViewport(width), wrapper = setup()
-  expect(wrapper.find('[aria-label="月卡权益档位"]').exists()).toBe(false)
+  expect(wrapper.find('[role="radiogroup"][aria-label="月卡档位"]').exists()).toBe(false)
   expect(wrapper.get('.source-application-region').element.open).toBe(false)
   await open(wrapper)
-  await wrapper.get('[aria-label="月卡权益档位"]').setValue('zhaoyang')
+  await wrapper.get('input[name="monthly-tier"][value="zhaoyang"]').setValue()
   expect(wrapper.get('[aria-label="月卡每日奖励体力"]').element.value).toBe('60')
   expect(wrapper.get('[aria-label="月卡商店免费体力"]').element.value).toBe('20')
   await wrapper.get('.source-editor input[type="checkbox"]').setValue(false)
@@ -59,7 +59,7 @@ it('固定来源选择后直接加入，可编辑/停用/删除；同ID不重复
   for (const id of ['event', 'buy', 'monthly-card-shop', 'planner-reserve-0']) expect(wrapper.find(`[aria-label="从已有体力来源创建固定模板"] option[value="${id}"]`).exists()).toBe(false)
   await wrapper.get('[aria-label="启用固定来源活动奖励"]').setValue(false)
   await wrapper.get('[aria-label="固定来源每日体力1"]').setValue(12)
-  expect(wrapper.get('.daily-total').text()).toContain('0 体力/日')
+  expect(wrapper.get('.settings-panel-footer [role="status"]').text()).toBe('今天预计 +0 体力')
   await save(wrapper)
   expect(wrapper.emitted('save')[0][0].fixedSources).toEqual([{ id: 'event', label: '活动奖励', value: 12, enabled: false }])
   await wrapper.emitted('save')[0][2](false)
@@ -69,9 +69,9 @@ it('固定来源选择后直接加入，可编辑/停用/删除；同ID不重复
 
 it('云端更新不覆盖草稿且阻止陈旧提交；切换账号清空编辑器，空账号不会写入', async () => {
   const wrapper = setup()
-  await open(wrapper); await wrapper.get('[aria-label="月卡权益档位"]').setValue('xingguang')
+  await open(wrapper); await wrapper.get('input[name="monthly-tier"][value="xingguang"]').setValue()
   await wrapper.setProps({ revision: 2, sources: emptyStaminaSources() })
-  expect(wrapper.get('[aria-label="月卡权益档位"]').element.value).toBe('xingguang')
+  expect(wrapper.get('input[name="monthly-tier"]:checked').element.value).toBe('xingguang')
   expect(wrapper.get('[role="alert"]').text()).toContain('云端配置已更新')
   await save(wrapper); expect(wrapper.emitted('save')).toBeUndefined()
   await wrapper.setProps({ accountId: 'b', revision: 0, sources: undefined })
@@ -108,9 +108,9 @@ it('取消先确认，继续编辑保留草稿，放弃后再次打开保留已�
   const wrapper = setup({ sources }); await open(wrapper)
   await wrapper.get('[aria-label="月卡每日奖励体力"]').setValue(99)
   dialog.choose.mockResolvedValueOnce({ value: 'edit' })
-  await button(wrapper, '取消').trigger('click'); await flushPromises()
+  await button(wrapper.get('.settings-panel-footer'), '取消').trigger('click'); await flushPromises()
   expect(wrapper.get('[aria-label="月卡每日奖励体力"]').element.value).toBe('99')
-  await button(wrapper, '取消').trigger('click'); await flushPromises()
+  await button(wrapper.get('.settings-panel-footer'), '取消').trigger('click'); await flushPromises()
   expect(wrapper.find('form').exists()).toBe(false)
   expect(wrapper.findAll('.condition-summary-card')[0].text()).toContain('每日奖励 37')
   await open(wrapper)
@@ -133,8 +133,8 @@ it('新增来源保存失败保留草稿，固定统计不含月卡，取消不�
   await done(false); await flushPromises()
   expect(wrapper.get('[role="alert"]').text()).toContain('保存未成功')
   expect(wrapper.get('[aria-label="固定来源每日体力1"]').element.value).toBe('23')
-  expect(wrapper.get('.daily-total').text()).toContain('23 体力/日')
-  await button(wrapper, '取消').trigger('click'); await flushPromises()
+  expect(wrapper.get('.settings-panel-footer [role="status"]').text()).toBe('今天预计 +23 体力')
+  await button(wrapper.get('.settings-panel-footer'), '取消').trigger('click'); await flushPromises()
   await open(wrapper, 1)
   expect(wrapper.findAll('.fixed-source-item')).toHaveLength(0)
   expect(wrapper.emitted('save')).toHaveLength(1)
@@ -144,6 +144,9 @@ it('日期、数值与名称校验保留；预览携带替换规则，应用必�
   const wrapper = setup()
   expect(button(wrapper, '应用到未来日程').element.disabled).toBe(true)
   await open(wrapper)
+  expect(wrapper.get('input[name="monthly-tier"][value="none"]').element.checked).toBe(true)
+  expect(wrapper.find('[aria-label="月卡每日奖励体力"]').exists()).toBe(false)
+  await wrapper.get('input[name="monthly-tier"][value="custom"]').setValue()
   await wrapper.get('[aria-label="月卡每日奖励体力"]').setValue(-1); await save(wrapper)
   expect(wrapper.emitted('save')).toBeUndefined()
   await wrapper.get('[aria-label="月卡每日奖励体力"]').setValue(0)
@@ -151,7 +154,7 @@ it('日期、数值与名称校验保留；预览携带替换规则，应用必�
   await wrapper.get('[aria-label="月卡剩余天数"]').setValue('0'); await save(wrapper)
   expect(wrapper.get('[role="alert"]').text()).toContain('月卡生效日期范围')
   expect(wrapper.emitted('save')).toBeUndefined()
-  await button(wrapper, '取消').trigger('click'); await flushPromises()
+  await button(wrapper.get('.settings-panel-footer'), '取消').trigger('click'); await flushPromises()
   wrapper.get('.source-application-region').element.open = true
   await wrapper.get('.overwrite-option input').setValue(true)
   await wrapper.get('[aria-label="固定来源应用开始日期"]').setValue('2026-10-20')
@@ -169,7 +172,7 @@ it('日期、数值与名称校验保留；预览携带替换规则，应用必�
 
 it('保存期间切换账号，旧回调不影响新账号草稿与摘要', async () => {
   const wrapper = setup(); await open(wrapper)
-  await wrapper.get('[aria-label="月卡权益档位"]').setValue('zhaoyang'); await save(wrapper)
+  await wrapper.get('input[name="monthly-tier"][value="zhaoyang"]').setValue(); await save(wrapper)
   const done = wrapper.emitted('save')[0][2], sources = emptyStaminaSources()
   sources.fixedSources = [{ id: 'event', label: '新账号活动', value: 17, enabled: true }]
   await wrapper.setProps({ accountId: 'b', revision: 4, sources }); await open(wrapper, 1)
@@ -206,7 +209,7 @@ it('固定来源数值和空名称校验不会保存错误数据，修正后完�
 it('每日账本外部入口复用月卡设置，萤火预填30与商店20，不自动保存', async () => {
   const wrapper = setup()
   wrapper.vm.openMonthly(); await flushPromises()
-  await wrapper.get('[aria-label="月卡权益档位"]').setValue('yinghuo')
+  await wrapper.get('input[name="monthly-tier"][value="yinghuo"]').setValue()
   expect(wrapper.get('[aria-label="月卡每日奖励体力"]').element.value).toBe('30')
   expect(wrapper.get('[aria-label="月卡商店免费体力"]').element.value).toBe('20')
   expect(wrapper.emitted('save')).toBeUndefined()

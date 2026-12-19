@@ -70,8 +70,7 @@ async function editDay(wrapper) {
   await flushPromises()
 }
 async function saveDay(wrapper) {
-  await wrapper.get('.editor-actions .primary').trigger('click')
-  await wrapper.get('.gp-edit-foot .gp-primary').trigger('click')
+  await wrapper.get('.overlay-footer .gp-primary').trigger('click')
   await flushPromises()
 }
 
@@ -156,6 +155,10 @@ it.each(['Escape', 'touchcancel', 'unchanged'])('培养清单拖动 %s 不保存
   else sortable.drop(new Event(reason === 'unchanged' ? 'mouseup' : reason))
   await flushPromises()
   if (reason === 'Escape') {
+    expect(wrapper.get('.gp-overlay-panel').isVisible()).toBe(true)
+    expect(rosterIds(wrapper)).toEqual(['op', 'op2', 'op3'])
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }))
+    await flushPromises()
     expect(wrapper.find('.gp-overlay-panel').exists()).toBe(false)
     await openStrategy(wrapper)
   }
@@ -175,7 +178,7 @@ it('拖动时离开规划条件会取消；卸载清理拖拽实例', async () =
   expect(destroy).toHaveBeenCalledOnce()
 })
 
-it('规划首页仅保留三模块，按需保存策略/偏好/关卡；两种模式及原培养清单、后两步保留', async () => {
+it('排期策略保留清单与三模块，按需保存策略/偏好/关卡，两种模式均可对比方案', async () => {
   vi.spyOn(dialog, 'confirm').mockResolvedValue(true)
   vi.spyOn(dialog, 'choose').mockResolvedValue({ value: 'discard' })
   plannerApi.putTrainingWorkspace.mockImplementation(async (_account, body) => ({ ...body, account_id: 'acc', revision: body.expected_revision + 1 }))
@@ -186,20 +189,21 @@ it('规划首页仅保留三模块，按需保存策略/偏好/关卡；两种�
   })
   const wrapper = mount(Tracker, { attachTo: document.body,
     props: { accountId: 'acc', isLoggedIn: true, currentEntries: [{ id: 'op', level: 1, elite: 1, starLevel: 1 }], catalogEntries: [{ id: 'op', name: '测试密探', rarity: 3 }] },
-    global: { stubs: { PlannerExactOptimizer: true } },
   })
   await flushPromises()
   const click = async text => { await wrapper.findAll('button').find(button => button.text().includes(text)).trigger('click'); await flushPromises() }
   await openStrategy(wrapper)
+  expect(wrapper.findAll('.planner-steps button').map(step => step.attributes('aria-controls'))).toEqual(['planner-step-conditions', 'planner-step-comparison'])
   expect(wrapper.findAll('#core-conditions-title, #routine-settings-title, #daily-sources-title')).toHaveLength(3)
   expect(wrapper.find('.condition-letter').exists()).toBe(false)
   expect(wrapper.find('#pref-luoyang').exists()).toBe(false)
-  expect(wrapper.find('[aria-label="月卡权益档位"]').exists()).toBe(false)
+  expect(wrapper.find('[role="radiogroup"][aria-label="月卡档位"]').exists()).toBe(false)
   expect(wrapper.get('.edit-roster').text()).toContain('测试密探')
   expect(plannerApi.putTrainingWorkspace).not.toHaveBeenCalled()
   expect(plannerApi.putStaminaSchedule).not.toHaveBeenCalled()
   const sources = wrapper.getComponent(PlannerDailySources)
   await sources.findAll('.condition-summary-card')[0].trigger('click'); await flushPromises()
+  await sources.get('input[name="monthly-tier"][value="custom"]').setValue()
   await sources.get('[aria-label="月卡每日奖励体力"]').setValue(-1)
   await sources.get('form').trigger('submit'); await flushPromises()
   expect(plannerApi.putTrainingWorkspace).not.toHaveBeenCalled()
@@ -241,14 +245,24 @@ it('规划首页仅保留三模块，按需保存策略/偏好/关卡；两种�
   expect(goalInput.dates).toHaveLength(14)
   expect(goalInput.reserveSources).toEqual([expect.objectContaining({ amount: 120, mode: 'flexible' })])
   expect(wrapper.get('#planner-step-comparison').isVisible()).toBe(true)
-  await wrapper.get('[aria-label="上一步：规划条件"]').trigger('click'); await flushPromises()
+  await click('上一步')
   await click('常规日程规划')
   await sources.get('[aria-label="固定来源应用开始日期"]').setValue('')
   expect(routine.findAll('.condition-summary-card')[0].text()).toContain('购买体力 3 次')
   await click('下一步：方案对比')
   expect(wrapper.get('#planner-step-conditions').isVisible()).toBe(false)
   expect(plannerApi.putStaminaSchedule.mock.calls.at(-1)[2]).toMatchObject({ strategy: 'priority', preferences: { routine_periods: [expect.objectContaining({ luoyang: 2, shouchun: 1, purchase_count: 3 })] } })
-  await click('编辑当前日程')
+  const current = wrapper.get('input[name="planner-comparison"]:checked')
+  expect(current.element.value).toBe('current-routine')
+  const writes = plannerApi.putStaminaSchedule.mock.calls.length
+  await wrapper.get('input[name="planner-comparison"][value="purchase-0"]').setValue()
+  expect(current.element.checked).toBe(false)
+  expect(wrapper.get('.comparison-footer .gp-primary').text()).toBe('采用「零额外投入」')
+  await current.setValue()
+  await click('保持当前方案并关闭')
+  expect(wrapper.find('.gp-overlay-panel').exists()).toBe(false)
+  expect(plannerApi.putStaminaSchedule).toHaveBeenCalledTimes(writes)
+  await wrapper.get('.gp-run-head button').trigger('click')
   expect(wrapper.get('.gp-edit-foot').isVisible()).toBe(true)
   await click('其他支出或获取')
   expect(wrapper.get('#planner-step-daily').isVisible()).toBe(true)
@@ -270,12 +284,12 @@ it.each([false, true])('月卡保存直接同步并等待云端确认，目标�
   if (goalMode) { await wrapper.findAll('button').find(b => b.text().includes('按目标天数规划')).trigger('click'); await flushPromises() }
   const settings = wrapper.getComponent(PlannerDailySources)
   await settings.findAll('.condition-summary-card')[0].trigger('click'); await flushPromises()
-  await settings.get('[aria-label="月卡权益档位"]').setValue('zhaoyang')
+  await settings.get('input[name="monthly-tier"][value="zhaoyang"]').setValue()
   await settings.get('form').trigger('submit'); await flushPromises()
   expect(plannerApi.putTrainingWorkspace.mock.calls[0][1].stamina_sources.monthly_card).toMatchObject({ tier: 'zhaoyang', daily_amount: 60, shop_amount: 20 })
   expect(plannerApi.putStaminaSchedule).toHaveBeenCalledTimes(1)
   expect(settings.get('.settings-save').element.disabled).toBe(true)
-  const syncNotice = '.daily-sources > .source-note[role="status"]'
+  const syncNotice = '.daily-sources + .source-note[role="status"]'
   expect(settings.find(syncNotice).exists()).toBe(false)
   expect(plannerApi.putStaminaSchedule.mock.calls[0].slice(0, 2)).toEqual(['acc', 'plan'])
   expect(sent.schedule.result.timeline[0].totals.gains).toBe(488)
@@ -285,8 +299,8 @@ it.each([false, true])('月卡保存直接同步并等待云端确认，目标�
   expect(settings.get(syncNotice).text()).toContain('已同步当前方案')
   expect(dialog.confirm).not.toHaveBeenCalled()
   await settings.findAll('.condition-summary-card')[0].trigger('click'); await flushPromises()
-  expect(settings.get('.settings-save').element.disabled).toBe(false)
-  await settings.get('form').trigger('submit'); await flushPromises()
+  expect(settings.get('.settings-save').element.disabled).toBe(true)
+  await settings.get('.settings-close').trigger('click'); await flushPromises()
   expect(plannerApi.putTrainingWorkspace).toHaveBeenCalledTimes(1)
   expect(plannerApi.putStaminaSchedule).toHaveBeenCalledTimes(1)
   expect(settings.find('form').exists()).toBe(false)
@@ -326,7 +340,7 @@ it('A→B→A 时旧来源保存完成不能污染新会话的预测', async () 
   await openStrategy(wrapper)
   const sources = wrapper.getComponent(PlannerDailySources)
   await sources.findAll('.condition-summary-card')[0].trigger('click'); await flushPromises()
-  await sources.get('[aria-label="月卡权益档位"]').setValue('zhaoyang')
+  await sources.get('input[name="monthly-tier"][value="zhaoyang"]').setValue()
   await sources.get('form').trigger('submit'); await flushPromises()
   await wrapper.setProps({ accountId: 'b' }); await flushPromises()
   await wrapper.setProps({ accountId: 'acc' }); await flushPromises()
@@ -593,14 +607,14 @@ async function openMonthlyTracker() {
 it('月卡设置失败不提交日程，草稿保留', async () => {
   plannerApi.putTrainingWorkspace.mockRejectedValue(new Error('网络中断'))
   const { settings } = await openMonthlyTracker()
-  await settings.get('[aria-label="月卡权益档位"]').setValue('zhaoyang')
+  await settings.get('input[name="monthly-tier"][value="zhaoyang"]').setValue()
   await settings.get('form').trigger('submit'); await flushPromises()
   expect(plannerApi.putStaminaSchedule).not.toHaveBeenCalled()
   expect(settings.get('[role="alert"]').text()).toContain('保存未成功')
-  expect(settings.get('[aria-label="月卡权益档位"]').element.value).toBe('zhaoyang')
+  expect(settings.get('input[name="monthly-tier"]:checked').element.value).toBe('zhaoyang')
 })
 
-it('月卡设置成功但日程失败：提示部分成功，重试后刷新仍为488，原值可再次同步', async () => {
+it('月卡设置成功但日程失败：提示部分成功，重试后刷新仍为488，未修改时禁止重复保存', async () => {
   let workspace = await plannerApi.getTrainingWorkspace('acc')
   let schedule = await plannerApi.getStaminaSchedule('acc', 'plan')
   plannerApi.getTrainingWorkspace.mockImplementation(async () => workspace)
@@ -609,7 +623,7 @@ it('月卡设置成功但日程失败：提示部分成功，重试后刷新仍�
   plannerApi.putStaminaSchedule.mockRejectedValueOnce(new Error('网络中断'))
     .mockImplementation(async (_a, _p, body) => (schedule = { ...body, account_id: 'acc', plan_id: 'plan', revision: body.expected_revision + 1 }))
   const { wrapper, settings } = await openMonthlyTracker()
-  await settings.get('[aria-label="月卡权益档位"]').setValue('zhaoyang')
+  await settings.get('input[name="monthly-tier"][value="zhaoyang"]').setValue()
   await settings.get('form').trigger('submit'); await flushPromises()
   expect(settings.get('[role="alert"]').text()).toContain('月卡设置已保存，方案同步未成功')
   expect(settings.get('[aria-label="关闭设置"]').element.disabled).toBe(false)
@@ -620,10 +634,10 @@ it('月卡设置成功但日程失败：提示部分成功，重试后刷新仍�
   expect(schedule.schedule.result.timeline[0].totals.gains).toBe(488)
   wrapper.unmount()
   const reloaded = await openMonthlyTracker()
-  expect(reloaded.settings.get('[aria-label="月卡权益档位"]').element.value).toBe('zhaoyang')
+  expect(reloaded.settings.get('input[name="monthly-tier"]:checked').element.value).toBe('zhaoyang')
   expect(reloaded.wrapper.vm.currentDay.planned.gains.reduce((sum, g) => sum + g.value, 0)).toBe(488)
-  expect(reloaded.settings.get('.settings-save').element.disabled).toBe(false)
-  await reloaded.settings.get('form').trigger('submit'); await flushPromises()
+  expect(reloaded.settings.get('.settings-save').element.disabled).toBe(true)
+  await reloaded.settings.get('.settings-close').trigger('click'); await flushPromises()
   expect(reloaded.settings.find('form').exists()).toBe(false)
   expect(plannerApi.putStaminaSchedule).toHaveBeenCalledTimes(2)
 })
@@ -636,7 +650,7 @@ it('日程保存的迟到响应不更新另一个账号，也不显示旧账号�
   let finish, sent
   plannerApi.putStaminaSchedule.mockImplementation((_a, _p, body) => { sent = body; return new Promise(resolve => { finish = resolve }) })
   const { wrapper, settings } = await openMonthlyTracker()
-  await settings.get('[aria-label="月卡权益档位"]').setValue('zhaoyang')
+  await settings.get('input[name="monthly-tier"][value="zhaoyang"]').setValue()
   await settings.get('form').trigger('submit'); await flushPromises()
   await wrapper.setProps({ accountId: 'b' }); await flushPromises()
   finish({ ...sent, account_id: 'acc', plan_id: 'plan', revision: 1 }); await flushPromises()
@@ -654,13 +668,19 @@ it('两次保存之间中断后重开月卡，用已保存的原值补同步，�
     monthly_card: { tier: 'zhaoyang', daily_enabled: true, shop_enabled: true, daily_amount: 60, shop_amount: 20, start_date: '', end_date: '' }, fixed_sources: [],
   } })
   plannerApi.putStaminaSchedule.mockImplementation(async (_a, _p, body) => ({ ...body, account_id: 'acc', plan_id: 'plan', revision: body.expected_revision + 1 }))
-  const { settings } = await openMonthlyTracker()
-  expect(settings.get('[aria-label="月卡权益档位"]').element.value).toBe('zhaoyang')
-  await settings.get('form').trigger('submit'); await flushPromises()
+  vi.spyOn(dialog, 'confirm').mockResolvedValue(true)
+  const { wrapper, settings } = await openMonthlyTracker()
+  expect(settings.get('input[name="monthly-tier"]:checked').element.value).toBe('zhaoyang')
+  await settings.get('.settings-close').trigger('click'); await flushPromises()
+  settings.get('.source-application-region').element.open = true
+  await settings.get('.source-actions button').trigger('click'); await flushPromises()
+  expect(plannerApi.putStaminaSchedule).not.toHaveBeenCalled()
+  await settings.get('.source-primary').trigger('click'); await flushPromises()
+  expect(dialog.confirm).toHaveBeenCalledWith(expect.objectContaining({ confirmText: '确认更新日程' }))
   expect(plannerApi.putTrainingWorkspace).not.toHaveBeenCalled()
   expect(plannerApi.putStaminaSchedule).toHaveBeenCalledTimes(1)
   expect(plannerApi.putStaminaSchedule.mock.calls[0][2].schedule.result.timeline[0].totals.gains).toBe(488)
-  expect(settings.text()).toContain('已同步当前方案')
+  expect(wrapper.get('.planner-save-toast').text()).toContain('已保存到云端')
 })
 
 it('每日账本月卡直达已有设置，6-24范围安排走原云端保存并可解除当天固定', async () => {
@@ -680,7 +700,7 @@ it('每日账本月卡直达已有设置，6-24范围安排走原云端保存并
   await gain.trigger('click')
   await click('月卡每日奖励')
   await click('设置每日月卡')
-  expect(wrapper.find('[aria-label="月卡权益档位"]').exists()).toBe(true)
+  expect(wrapper.find('[role="radiogroup"][aria-label="月卡档位"]').exists()).toBe(true)
   expect(wrapper.get('#planner-step-conditions').isVisible()).toBe(true)
   expect(plannerApi.putTrainingWorkspace).not.toHaveBeenCalled()
   await wrapper.get('.settings-close').trigger('click'); await flushPromises()
@@ -748,7 +768,9 @@ it('历史日期仍为回顾模式，编辑每日快捷路径不改写历史或�
   await wrapper.get('.gp-overlay-head button').trigger('click'); await flushPromises()
   const date = wrapper.vm.plannerToday
   // 建立原有固定快照，再模拟业务日界线跨过当前所选日。
-  wrapper.vm.updatePlanValue('gains', 0, { target: { value: 300 } }); await flushPromises()
+  await editDay(wrapper)
+  await wrapper.get('#gain-value-0').setValue(300)
+  await saveDay(wrapper)
   expect(wrapper.vm.fixedSchedule).toBeTruthy()
   wrapper.vm.plannerToday = wrapper.vm.plannerDates[1]
   await wrapper.vm.$nextTick()
@@ -783,11 +805,11 @@ it('同步中的材料及心纸统计明确显示状态，不把未取得的库�
 
 it.each(['display', 'edit'])('首次推荐在 %s 模式不改收支即可保存，重复点击只写一次且等服务器确认', async mode => {
   const wrapper = await mountRoster()
+  await wrapper.get('.gp-overlay-head button').trigger('click'); await flushPromises()
   if (mode === 'edit') {
-    await wrapper.get('[aria-label="直接编辑每日"]').trigger('click'); await flushPromises()
+    await wrapper.get('.gp-run-head button').trigger('click')
     await wrapper.get('.gp-edit-foot button:nth-child(2)').trigger('click')
-  } else await wrapper.get('.gp-overlay-head button').trigger('click')
-  await flushPromises()
+  }
   expect(wrapper.get('.next-step-message').text()).toContain('还没保存')
   let finish, sent
   plannerApi.putStaminaSchedule.mockImplementation((_a, _p, body) => { sent = body; return new Promise(resolve => { finish = resolve }) })
