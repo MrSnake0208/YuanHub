@@ -28,6 +28,7 @@
   .disc-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 767px) {
+  .mod-stars { grid-template-rows: minmax(calc(var(--control-h-sm) + 184px + 1.5 * var(--fs-secondary)), auto); }
   .agent-editor-mask { padding: 0; }
   .agent-editor { width: 100%; border-radius: 0; }
   .agent-editor-scroll { scroll-padding-top: 46px; }

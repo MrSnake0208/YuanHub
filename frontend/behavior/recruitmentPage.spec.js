@@ -22,7 +22,11 @@ vi.mock('../src/store/accountEvents.js', () => ({ subscribeAccountEvents: vi.fn(
 
 let archives, records
 function render(stubs = {}) { return mount(RecruitmentPage, { attachTo: document.body, global: { provide: { [routeLocationKey]: { fullPath: '/recruitment' } }, stubs: { IslandSidebar: true, SiteFooter: true, DataAccountContextBar: true, RecruitmentExchange: true, Teleport: false, RouterLink: RouterLinkStub, ...stubs } } }) }
-async function selectPool(wrapper, index = 0) { await wrapper.findAll('.entry-label')[index].trigger('click'); await flushPromises() }
+async function selectPool(wrapper, index = 0) {
+  await wrapper.findAll('.entry-label')[index].trigger('click')
+  await vi.dynamicImportSettled()
+  await flushPromises()
+}
 const button = (wrapper, text) => wrapper.findAll('button').find(item => item.text() === text)
 beforeEach(() => {
   // These tests exercise editing; preview visibility is exercised separately below.
@@ -722,7 +726,7 @@ it.each(['pool-a', 'missing-pool'])('旧指针 %s 不影响已结束池B的读�
   expect(wrapper.find('.current-badge, .is-current').exists()).toBe(false)
   const card = wrapper.findAll('.pool-card').find(item => item.get('.bn-name').text() === '已结束池B')
   expect(card.findAll('.pool-metrics b').map(item => item.text())).toEqual(['1', '33', '—', '—'])
-  await card.get('.entry-label').trigger('click'); await flushPromises()
+  await card.get('.entry-label').trigger('click'); await vi.dynamicImportSettled(); await flushPromises()
   expect(editor(wrapper).get('h2').text()).toBe('已结束池B')
   expect(feed(wrapper)).toHaveLength(1)
   expect(editor(wrapper).get('.remaining-field input').element.value).toBe('28')

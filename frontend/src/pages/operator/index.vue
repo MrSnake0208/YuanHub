@@ -348,7 +348,7 @@
                         class="error"
                       >
                         {{ operatorReviewIssueText(issue) }}
-                        <a v-if="selectedScanReview && scanReviewForm?.hasField(operatorReviewField(issue))" :href="'#scan-review-field-' + operatorReviewField(issue)" @click.prevent="scanReviewForm?.focusField(operatorReviewField(issue))">定位{{ operatorReviewFieldLabel(issue.field || issue.field_path || issue.fieldPath) }}</a>
+                        <a v-if="selectedScanReview && scanReviewForm?.hasField?.(operatorReviewField(issue))" :href="'#scan-review-field-' + operatorReviewField(issue)" @click.prevent="scanReviewForm?.focusField(operatorReviewField(issue))">定位{{ operatorReviewFieldLabel(issue.field || issue.field_path || issue.fieldPath) }}</a>
                       </li>
                       <li
                         v-for="(issue, issueIndex) in item.warnings"
@@ -1319,8 +1319,8 @@
                   <small v-if="editOddityErrorKey" id="operator-oddity-error" class="editor-review-note" role="alert">{{ editNotice }}</small>
                 </section>
 
-                <section id="operator-editor-stars" class="mod mod-stars" aria-labelledby="editor-heading-stars" tabindex="-1">
-                  <StarLoadoutEditor inline :target-operator="editingOp" :inventory-entries="starInventoryEntries"
+                <section id="operator-editor-stars" class="mod mod-stars" aria-label="星石" :aria-labelledby="starEditorMounted ? 'editor-heading-stars' : undefined" tabindex="-1">
+                  <StarLoadoutEditor ref="starEditor" inline :target-operator="editingOp" :inventory-entries="starInventoryEntries"
                     :draft-loadouts="starLoadoutDrafts" :breakthrough-draft="starBreakthroughDraft"
                     :operator-display-name-map="starOperatorDisplayNames" :allow-manual-add="auth.isLoggedIn && Boolean(starStateSnapshot)"
                     @add-star="addManualStar" @change-breakthrough="setStarBreakthroughDraft" @update:draft-loadouts="starLoadoutDrafts = $event" />
@@ -1419,7 +1419,7 @@
                 <span v-else-if="editorDirty && !editNoticeError" class="foot-dot" aria-hidden="true"></span>{{ editorActionStatus }}
               </p>
               <button type="button" class="btn-cancel" :disabled="savingEdit" @click="closeEditor">{{ editorDirty ? '放弃修改' : '关闭' }}</button>
-              <button type="button" class="btn-save" :disabled="savingEdit || !editorDirty" @click="saveEdit">
+              <button type="button" class="btn-save" :disabled="savingEdit || !editorDirty || !canSaveEditorStars" @click="saveEdit">
                 <Save :size="16" aria-hidden="true" />{{ savingEdit ? '保存中…' : '保存' }}
               </button>
             </template>
@@ -1469,6 +1469,7 @@
         :error="starLoadoutError"
         :operator-display-name-map="starOperatorDisplayNames"
         @request-close="requestCloseStarLoadout"
+        @cancel="closeStarLoadout"
         @update:draft-loadouts="starLoadoutDrafts = $event"
       />
       <OperatorMilestoneDialog v-if="milestoneEntry && auth.isLoggedIn && accountId" :entry="milestoneEntry" :account-id="accountId" :game="saveGame" :user-id="auth.userInfo?.id || ''" @close="milestoneEntry = null" />
@@ -1527,7 +1528,6 @@ import {
 } from "vue";
 import { useLazyComponent, useRetryableComponent } from "../../composables/useLazyComponent.js";
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from "vue-router";
-import OperatorRelationships from "./OperatorRelationships.vue";
 import { useUnsavedChanges } from "../../utils/useUnsavedChanges.js";
 import { buildOperatorV2BrowserPreview } from "../../utils/operatorV2ImportPreview.js";
 import {
@@ -1565,7 +1565,6 @@ import IslandSidebar from "../../components/IslandSidebar.vue";
 import SiteFooter from "../../components/SiteFooter.vue";
 import DataExchangeDialog from "../../components/DataExchangeDialog.vue";
 import ImportMoreOptions from "../../components/ImportMoreOptions.vue";
-import OperatorScanReviewForm from "../../components/operator/OperatorScanReviewForm.vue";
 import CompactToolHeader from "../../components/CompactToolHeader.vue";
 import ToolTaskPrompt from "../../components/ToolTaskPrompt.vue";
 import { usePageHelpLink } from "../../composables/usePageHelpLink.js";
@@ -1594,7 +1593,6 @@ import { useContributionPage } from "../../components/operator/contribution/useC
 import { contributionIdentity, contributionView, contributionWindow } from "../../store/operatorContribution.js";
 import OperatorSkeleton from "../../components/operator/OperatorSkeleton.vue";
 import OperatorImage from '@/components/operator/OperatorImage.vue'
-import StarLoadoutEditor from "../../components/operator/StarLoadoutEditor.vue";
 import OperatorEditorNav from "./OperatorEditorNav.vue";
 import OperatorEditorHead from "../../components/operator/OperatorEditorHead.vue";
 import OperatorStepper from "../../components/operator/editor/OperatorStepper.vue";
@@ -1608,6 +1606,9 @@ import {
   OPERATOR_LEDGER_CARD_VERSIONS,
   operatorLedgerCardVersionClass,
 } from "../../config/operatorLedgerCard.js";
+const OperatorScanReviewForm = useRetryableComponent(() => import("../../components/operator/OperatorScanReviewForm.vue"), "采集复核表");
+const OperatorRelationships = useRetryableComponent(() => import("./OperatorRelationships.vue"), "密探关系");
+const StarLoadoutEditor = useRetryableComponent(() => import("../../components/operator/StarLoadoutEditor.vue"), "星石装配", { rows: 6 });
 const OperatorGrowthTracker = useRetryableComponent(() => import("../../components/operator/OperatorGrowthTracker.vue"), "养成计划");
 const { component: PanelContribution, load: loadContributionPanel, failed: contributionLoadFailed } =
   useLazyComponent(() => import("../../components/operator/contribution/PanelContribution.vue"));
@@ -1856,6 +1857,11 @@ const scanReviews = ref([]);
 const scanReviewError = ref("");
 const selectedScanReview = ref(null);
 const scanReviewForm = ref(null);
+watch(scanReviewForm, form => {
+  if (!form?.focus) return;
+  form.focus();
+  document.querySelector(".scan-review-context")?.scrollIntoView?.({ block: "start" });
+}, { flush: "post" });
 const scanReviewErrorEl = ref(null);
 const scanReviewCurrent = ref(null);
 const scanReviewCurrentLoading = ref(false);
@@ -2046,6 +2052,10 @@ const starLoadoutRevision = ref(0);
 const starLoadoutAccountId = ref("");
 const starStateGeneration = ref(0);
 const starLoadoutLoading = ref(false);
+const starEditor = ref(null);
+const starEditorMounted = computed(() => starEditor.value && !starEditor.value.isLoadingPlaceholder);
+const canSaveEditorStars = computed(() => !editForm.value.owned ||
+  (starEditorMounted.value && !starLoadoutLoading.value && starLoadoutAccountId.value === accountId.value));
 const starLoadoutSaving = ref(false);
 const starLoadoutError = ref("");
 let starLoadoutLoadSeq = 0;
@@ -2517,6 +2527,10 @@ async function readScanReviews(targetAccount, seq) {
 
 async function openScanReview(review) {
   if (!review || review.account_id !== accountId.value || importing.value) return;
+  if (selectedScanReview.value?.record_id === review.record_id && selectedScanReview.value?.operator_id === review.operator_id) {
+    scanReviewForm.value?.focus?.();
+    return;
+  }
   if (!catalogReady.value) {
     scanReviewError.value = "请先同步密探图鉴，再打开采集复核。";
     return;
@@ -2542,7 +2556,6 @@ async function openScanReview(review) {
     importText.value = '';
     onImportTextInput();
     void readScanReviewCurrent();
-    void nextTick(() => { scanReviewForm.value?.focus(); document.querySelector(".scan-review-context")?.scrollIntoView?.({ block: "start" }); });
   } catch (err) {
     scanReviewError.value = humanErr(err, "无法打开采集结果");
   }
@@ -6746,7 +6759,7 @@ async function closeEditor() {
 }
 
 async function saveEdit() {
-  if (savingEdit.value || editConflictDraft.value || !editingOp.value || !accountId.value) return;
+  if (savingEdit.value || editConflictDraft.value || !editingOp.value || !accountId.value || !canSaveEditorStars.value) return;
   editOddityErrorKey.value = "";
   const targetAccount = accountId.value;
   const targetGame = saveGame.value;
@@ -7007,7 +7020,7 @@ async function openGrowthPlanningPreview() {
 }
 
 function setTab(t) {
-  if (t !== activeTab.value && relationshipWorkspace.value) return leaveRelationshipsThenSetTab(t);
+  if (t !== activeTab.value && relationshipWorkspace.value?.beforeLeave) return leaveRelationshipsThenSetTab(t);
   return activateTab(t);
 }
 
@@ -7128,7 +7141,7 @@ const accountSwitchBusy = computed(() => recordBusy.value || relationshipWorkspa
 async function beforeAccountSwitch() {
   if (accountSwitchBusy.value) return false;
   const contextSeq = currentContextSeq;
-  if (relationshipWorkspace.value && !(await relationshipWorkspace.value.beforeLeave())) return false;
+  if (relationshipWorkspace.value?.beforeLeave && !(await relationshipWorkspace.value.beforeLeave())) return false;
   if (editorDirty.value && !(await confirmEditorDiscard())) return false;
   if (scanReviewDirty.value && !(await confirmScanReviewDiscard())) return false;
   if (organizationDirty.value && !(await confirmOrganizationDiscard())) return false;
@@ -7837,7 +7850,7 @@ async function commitV3Import() {
     if (reviewingThisDocument) {
       const item = operatorReviewReceiptItem(response, review, requestBody.document);
       if (item && ['accepted', 'partial', 'unchanged'].includes(item.status) &&
-          !item.blockingErrors.length) scanReviewForm.value?.markSaved();
+          !item.blockingErrors.length) scanReviewForm.value?.markSaved?.();
       if (resolvedReview) { selectedScanReview.value = null; scanReviewDirty.value = false; }
       else {
         scanReviewSavedMessage.value = response.items.length

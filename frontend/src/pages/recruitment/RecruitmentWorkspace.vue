@@ -59,7 +59,12 @@
         @busy="state.busy = $event" @refresh="refresh" @close="showSync = false" />
       <RecruitmentExchange v-if="enabled && state.archive" ref="exchangePanel" v-model:open="showArchive" :account-id="accountId" :account-name="state.accounts.find(account => account.id === accountId)?.name" :identity="identity" :revision="state.archive.archive_revision" :game="state.archive.game_snapshot" :read-only="state.archive.game_mismatch" :busy="state.busy" :context-version="state.contextVersion" :request-version="state.requestVersion" @busy="state.busy = $event" @committed="refresh" />
     </main>
-    <PoolEditor ref="poolEditor" :open="editorOpen" :pool="selectedPool"
+    <div v-if="editorOpen && !PoolEditor" class="card editor-load" :role="editorFailed ? 'alert' : 'status'" @keydown.esc="editorOpen = false">
+      <span>卡池编辑器{{ editorFailed ? '加载失败。' : '加载中…' }}</span>
+      <button v-if="editorFailed" type="button" @click="loadEditor">重试</button>
+      <button type="button" @click="editorOpen = false">取消</button>
+    </div>
+    <PoolEditor v-if="PoolEditor" ref="poolEditor" :open="editorOpen" :pool="selectedPool"
       :available="available" :archive-revision="state.archive?.archive_revision" :context-version="state.contextVersion" :read-share-records="model?.readShareRecords"
       :pool-summary="state.archive?.pool_summaries?.[selectedPoolId]" :agents="agents" :catalog="state.catalog || []" :can-record="canRecordPool(selectedPool)" :records="state.records" :records-loading="state.recordsLoading" :records-error="state.recordsError" :records-revision="state.recordsRevision" :has-more="!!state.recordsCursor" :busy="state.busy || state.loading || !!savingPool || !!rosterPrompt" :read-only="!available || !!state.archive?.game_mismatch" :server-error="poolSaveError || state.error" :request-version="state.requestVersion" :save-receipt="saveReceipt" @close="editorOpen = false" @save="savePool" @load-more="loadPoolRecords(selectedPoolId, state.recordsCursor)" @load-all="loadAllPoolRecords" @retry="retryPoolReadback" />
     <RecruitmentRosterPrompt v-if="rosterPrompt && matches(rosterPrompt.token) && !state.archive?.game_mismatch"
@@ -79,7 +84,7 @@ import CompactToolHeader from '../../components/CompactToolHeader.vue'
 import DataAccountContextBar from '../../components/DataAccountContextBar.vue'
 import ToolTaskPrompt from '../../components/ToolTaskPrompt.vue'
 import { usePageHelpLink } from '../../composables/usePageHelpLink.js'
-import PoolEditor from './PoolEditor.vue'
+import { useLazyComponent } from '../../composables/useLazyComponent.js'
 import RecruitmentSyncHistory from './RecruitmentSyncHistory.vue'
 import { listRecruitmentSyncBatches } from '../../api/recruitment.js'
 import RecruitmentExchange from './RecruitmentExchange.vue'
@@ -120,6 +125,7 @@ watch([() => state.contextVersion, syncReady], async ([context, ready]) => {
   } catch { /* 本次账号上下文隐藏可选入口，不影响招募操作。 */ }
 }, { immediate: true })
 const editorOpen = ref(false), selectedPoolId = ref(''), showArchive = ref(false)
+const { component: PoolEditor, load: loadEditor, failed: editorFailed } = useLazyComponent(() => import('./PoolEditor.vue'))
 const expandedGoldHighlights = ref({}), highlightsOpen = ref(false)
 const saveReceipt = ref(null)
 const timeline = ref(null), exchangePanel = ref(null), poolEditor = ref(null)
@@ -141,6 +147,9 @@ const canRecordPool = pool => {
 }
 watch(() => state.contextVersion, () => { showArchive.value = false; editorOpen.value = false; selectedPoolId.value = ''; savingPool.value = null; rosterPrompt.value = null; saveReceipt.value = null; poolSaveError.value = ''; expandedGoldHighlights.value = {}; highlightsOpen.value = false })
 watch(() => state.archive?.game_mismatch, mismatch => { if (mismatch) rosterPrompt.value = null })
+watch([showArchive, showSync, selectedPool], ([archive, sync, pool]) => {
+  if (!PoolEditor.value && (archive || sync || !pool)) editorOpen.value = false
+})
 async function beforeAccountSwitch() {
   if (state.busy || savingPool.value || exchangePanel.value?.isBusy?.()) return false;
   if (poolEditor.value?.hasDraft?.() || exchangePanel.value?.hasDraft?.()) {
@@ -156,8 +165,11 @@ function focusPoolChoices() {
 }
 function openPool(poolId) {
   if (state.loading || state.busy || savingPool.value || !state.archive?.pools.some(pool => pool.pool_id === poolId)) return
+  if (editorOpen.value && (PoolEditor.value || poolId === selectedPoolId.value)) return
   timeline.value?.focusPool(poolId)
-  selectedPoolId.value = poolId; saveReceipt.value = null; poolSaveError.value = ''; state.error = ''; editorOpen.value = true; loadPoolRecords(poolId)
+  selectedPoolId.value = poolId; saveReceipt.value = null; poolSaveError.value = ''; state.error = ''; editorOpen.value = true
+  void loadEditor()
+  void loadPoolRecords(poolId)
 }
 let loadingAllRecords = null
 async function loadAllPoolRecords() {
@@ -308,6 +320,8 @@ button{border:1px solid var(--line);border-radius:10px;color:var(--ink);backgrou
 
 .account-overview{container-type:inline-size;border:1px solid var(--line);border-radius:14px;background:color-mix(in srgb,var(--surface) 94%,transparent)}
 .pool-timeline { scroll-margin-top: var(--mobile-shell-follow-top, 0px); }
+.card.editor-load { position: fixed; z-index: var(--z-banner); inset-inline: 12px; top: calc(12px + env(safe-area-inset-top)); margin: auto; width: fit-content; max-width: calc(100% - 24px); display: flex; align-items: center; gap: 8px; padding: 8px 12px; }
+.editor-load button { flex: none; min-height: 32px; padding: 4px 8px; }
 .overview-heading{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 14px;margin-bottom:10px}.overview-heading h2,.overview-heading h3{margin:0;font:900 22px/1.4 var(--font-s);color:var(--theme-strong-text,var(--tea))}.overview-heading p{margin:0;font-size:12px;color:var(--ink-60)}
 .overview-heading h3{font-size:18px}.summary-label-short,.highlights-toggle{display:none}
 .recruitment-highlights{border-top:1px solid var(--line)}.summary-item{min-width:0}.summary-item>div{min-width:0}.summary-item dt{margin:0}.summary-item dd{margin:4px 0 0}.summary-item dt,.summary-item small{font-size:12px;line-height:1.5}.summary-icon{flex:none}.summary-number{display:flex;align-items:baseline;gap:5px;flex-wrap:wrap}.summary-number strong{color:var(--theme-strong-text,var(--tea));font:800 24px/1.25 var(--font-d);white-space:nowrap}.summary-item .number-unit{white-space:nowrap}

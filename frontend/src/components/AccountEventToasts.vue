@@ -1,19 +1,9 @@
 <template>
   <div class="account-event-stack" :style="{ '--account-event-toast-height': toastHeight + 'px' }">
-    <details v-if="accountEvents.history.length" ref="history" class="account-event-history">
-      <summary :aria-label="historyLabel" :title="historyLabel">
-        <History :size="18" aria-hidden="true" />
-        <span class="account-event-count" aria-hidden="true">{{ accountEvents.history.length }}</span>
-      </summary>
-      <ul>
-        <li v-for="entry in accountEvents.history" :key="entry.id">
-          <b>{{ entry.title }}</b>
-          <small v-if="entry.detail">{{ entry.detail }}</small>
-          <a v-if="entry.reviewHref" :href="entry.reviewHref">查看并复核</a>
-          <small v-if="entry.entries?.length">{{ entry.entries.map(item => item.display).join(' · ') }}</small>
-        </li>
-      </ul>
-    </details>
+    <template v-if="accountEvents.history.length">
+      <AccountEventHistory v-if="AccountEventHistory" />
+      <button v-else-if="historyFailed" type="button" class="account-event-history btn ghost" @click="loadHistory">最近事件加载失败，重试</button>
+    </template>
     <div ref="toasts" class="account-event-toasts" aria-live="polite" aria-atomic="false">
       <FeedbackNotificationToasts />
       <TransitionGroup name="account-toast">
@@ -56,33 +46,24 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { xinzhiRarity } from '../utils/xinzhiRarity.js'
 import { onXinzhiLoad, fallbackXinzhiIcon } from '../api/images.js'
 import { xinzhiIconUrl } from '../store/operatorCatalog.js'
-import { CircleAlert, History, PackageOpen, Star, X } from '@lucide/vue'
+import { CircleAlert, PackageOpen, Star, X } from '@lucide/vue'
 import FeedbackNotificationToasts from './FeedbackNotificationToasts.vue'
-import { modalFocusState } from '../composables/useModalFocus.js'
+import { useLazyComponent } from '../composables/useLazyComponent.js'
 import { accountEvents, dismissAccountEventToast, previewAccountEvent } from '../store/accountEvents.js'
 
-const previewEnabled = import.meta.env.DEV && new URLSearchParams(location.search).get('event_preview') === '1'
-const history = ref(null)
-const historyLabel = computed(() => `最近事件（${accountEvents.history.length}）`)
+defineProps({ previewEnabled: Boolean })
+const { component: AccountEventHistory, load: loadHistory, failed: historyFailed } =
+  useLazyComponent(() => import('./AccountEventHistory.vue'))
+watch(() => !!accountEvents.history.length, hasHistory => {
+  if (hasHistory) void loadHistory()
+}, { immediate: true })
 const toasts = ref(null)
 const toastHeight = ref(0)
 let toastObserver
-
-function closeHistoryOutside(event) {
-  if (history.value?.open && !history.value.contains(event.target)) history.value.open = false
-}
-
-function closeHistoryOnEscape(event) {
-  if (event.key !== 'Escape' || event.defaultPrevented || modalFocusState.active || !history.value?.open) return
-  history.value.open = false
-  if (history.value.contains(document.activeElement) || document.activeElement === document.body) {
-    history.value.querySelector('summary')?.focus({ preventScroll: true })
-  }
-}
 
 onMounted(() => {
   // 手机端用通知区的实际高度避让，不共享通知的层级。
@@ -90,13 +71,9 @@ onMounted(() => {
   updateToastHeight()
   toastObserver = new ResizeObserver(updateToastHeight)
   toastObserver.observe(toasts.value, { box: 'border-box' })
-  document.addEventListener('pointerdown', closeHistoryOutside, true)
-  document.addEventListener('keydown', closeHistoryOnEscape)
 })
 onBeforeUnmount(() => {
   toastObserver.disconnect()
-  document.removeEventListener('pointerdown', closeHistoryOutside, true)
-  document.removeEventListener('keydown', closeHistoryOnEscape)
 })
 </script>
 
@@ -105,15 +82,6 @@ onBeforeUnmount(() => {
 .account-event-toasts { pointer-events: none }
 .account-event-stack { display: contents; }
 .account-event-history { color: var(--ink); font-size: 12px; pointer-events: auto; }
-.account-event-history summary, .account-event-history ul { border: 1px solid var(--line); background: var(--surface); }
-.account-event-history summary { position: relative; display: grid; width: var(--control-h-sm); height: var(--control-h-sm); padding: 0; place-items: center; list-style: none; border-radius: 50%; cursor: pointer; }
-.account-event-history summary::-webkit-details-marker { display: none; }
-.account-event-history summary:hover, .account-event-history[open] summary { background: var(--cream); }
-.account-event-history summary:focus-visible { outline: 2px solid var(--theme-focus, var(--brand-blue)); outline-offset: 2px; }
-.account-event-count { position: absolute; top: -4px; right: -4px; min-width: 16px; padding: 0 3px; border: 1px solid var(--line); border-radius: 999px; background: var(--cream); font-size: 10px; font-weight: 800; line-height: 14px; text-align: center; }
-.account-event-history ul { width: min(320px, calc(100vw - 40px)); max-height: 34dvh; overflow: auto; overscroll-behavior: contain; margin: 0; padding: 0 12px 12px 28px; border-radius: 12px; overflow-wrap: anywhere; }
-.account-event-history li { margin-top: 8px; }
-.account-event-history small { display: block; color: var(--ink-60); }
 .account-event-toast { border: 1.5px solid var(--toast-accent); border-radius: 18px 18px 6px 18px; background: var(--surface); color: var(--ink); box-shadow: 0 12px 28px rgba(var(--theme-shadow-rgb, 73, 59, 44), 0.18), inset 0 1px 0 rgba(var(--theme-shadow-rgb, 255, 255, 255), 0.9); pointer-events: auto }
 .account-event-toast::after { border-right: 1.5px solid var(--yellow-deep); border-bottom: 1.5px solid var(--yellow-deep); border-radius: 0 0 4px; background: var(--surface); content: '' }
 .toast-badge { border: 1px solid var(--toast-accent); border-radius: 50%; background: var(--yellow); color: var(--theme-accent-text, var(--accent-strong)); box-shadow: inset 0 0 0 3px var(--surface) }
@@ -137,8 +105,8 @@ onBeforeUnmount(() => {
 .account-event-toast.is-warning { border-color: var(--toast-accent) }
 .account-event-toast.is-warning::after { border-color: var(--theme-danger-line, rgba(166, 81, 74, .55)) }
 .account-event-toast.is-warning .toast-badge { border-color: var(--toast-accent); background: var(--surface); color: var(--theme-danger-text, var(--rouge)) }
-.account-event-toast a, .account-event-history a { color: var(--theme-info-text, var(--brand-blue)); text-decoration: underline }
-.account-event-toast a:focus-visible, .account-event-history a:focus-visible { outline: 2px solid var(--theme-focus, var(--brand-blue)); outline-offset: 2px }
+.account-event-toast a { color: var(--theme-info-text, var(--brand-blue)); text-decoration: underline }
+.account-event-toast a:focus-visible { outline: 2px solid var(--theme-focus, var(--brand-blue)); outline-offset: 2px }
 .account-event-toast button { border: 0; border-radius: 50%; background: transparent; color: var(--ink-60); cursor: pointer }
 .account-event-toast button:hover { background: var(--theme-wash, rgba(73, 59, 44, .08)); color: var(--ink) }
 .account-event-toast button:focus-visible { outline: 2px solid var(--theme-focus, var(--brand-blue)); outline-offset: 1px }

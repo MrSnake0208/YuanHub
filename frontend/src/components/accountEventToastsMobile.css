@@ -12,7 +12,6 @@
 .account-event-history[open] ~ .account-event-toasts { max-height: calc(var(--account-event-space) - var(--control-h-sm) - 8px - min(25dvh, 96px)); }
 .account-event-toasts:not(:has(.account-event-toast, .feedback-notification-toast)) { padding: 0; }
 .account-event-history { z-index: var(--z-sticky-controls); bottom: calc(var(--account-event-safe-bottom) + var(--account-event-toast-height)); }
-.account-event-history ul { position: absolute; right: 0; bottom: calc(100% + 8px); max-height: min(34dvh, calc(var(--account-event-space) - var(--account-event-toast-height) - var(--control-h-sm) - 8px)); }
 .account-event-toast { --toast-accent: var(--theme-accent-text, var(--yellow-deep)); position: relative; display: grid; grid-template-columns: 38px minmax(0, 1fr) 44px; min-height: 64px; align-items: center; gap: 9px; padding: 10px 7px 10px 10px; font-size: 12.5px; line-height: 1.35 }
 .account-event-toast::after { position: absolute; right: 17px; bottom: -8px; width: 14px; height: 14px; transform: skewY(34deg) rotate(20deg) }
 .account-event-toast.is-capsule::after { display: none }
@@ -43,7 +42,7 @@
 .inventory-entry b { font-weight: 800 }
 .account-event-toast.is-warning { --toast-accent: var(--theme-danger-text, rgba(166, 81, 74, .55)) }
 .account-event-toast.is-warning .toast-copy small { white-space: normal }
-.account-event-toast a, .account-event-history a { font-weight: 800 }
+.account-event-toast a { font-weight: 800 }
 .account-event-toast button { display: grid; width: var(--control-h-sm); height: var(--control-h-sm); place-items: center }
 .account-toast-enter-from, .account-toast-leave-to { transform: translateY(-8px) }
 .account-event-preview { position: fixed; z-index: var(--z-popover); right: 22px; bottom: 22px; display: flex; max-width: calc(100vw - 32px); align-items: center; gap: 5px; padding: 6px; overflow-x: auto }

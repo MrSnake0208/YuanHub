@@ -24,9 +24,15 @@
     </Transition>
   </RouterView>
   <BackToTop />
-  <AccountEventToasts />
+  <AccountEventToasts v-if="eventPreview || auth.isLoggedIn"
+    :key="JSON.stringify([auth.userInfo?.id || auth.userInfo?.userId || auth.userInfo?.user_id, activeAccount.id])" :preview-enabled="eventPreview" />
   <ServiceSlowNotice v-if="isWebBuild" />
-  <BetaCommunityDialog />
+  <BetaCommunityDialog v-if="BetaCommunityDialog" />
+  <div v-else-if="betaCommunity.visible" class="route-load-error" :role="communityFailed ? 'alert' : 'status'" @keydown.esc="betaCommunity.close()">
+    <span>内测交流群{{ communityFailed ? '加载失败。' : '加载中…' }}</span>
+    <button v-if="communityFailed" type="button" @click="loadCommunity">重试</button>
+    <button type="button" @click="betaCommunity.close()">取消</button>
+  </div>
   <!-- 全站自定义弹窗（alert / confirm / choice / prompt），Teleport 到 body -->
   <AppDialog />
 </template>
@@ -43,7 +49,7 @@ import VersionUpdateBanner from '@/components/VersionUpdateBanner.vue'
 import SiteNoticeBanner from '@/components/SiteNoticeBanner.vue'
 import CalendarReminderDialog from '@/components/calendar/CalendarReminderDialog.vue'
 import AccountEventToasts from '@/components/AccountEventToasts.vue'
-import BetaCommunityDialog from '@/components/beta/BetaCommunityDialog.vue'
+import { useLazyComponent } from '@/composables/useLazyComponent.js'
 import { subscribeBetaAccessBlocked } from '@/api/request.js'
 import { auth } from '@/store/auth.js'
 import { beta } from '@/store/beta.js'
@@ -60,6 +66,12 @@ import { readActiveOperatorTab } from '@/utils/operatorTabs.js'
 import { FEATURE_KEYS, isFeatureEnabled } from '@/config/features.js'
 
 const isWebBuild = import.meta.env.MODE !== 'android'
+const eventPreview = import.meta.env.DEV && new URLSearchParams(location.search).get('event_preview') === '1'
+const { component: BetaCommunityDialog, load: loadCommunity, failed: communityFailed } =
+  useLazyComponent(() => import('@/components/beta/BetaCommunityDialog.vue'))
+watch(() => betaCommunity.visible, visible => {
+  if (visible) void loadCommunity()
+}, { immediate: true })
 let stopWatch = null
 let stopEventPrompt = null
 let stopBetaAccessPrompt = null

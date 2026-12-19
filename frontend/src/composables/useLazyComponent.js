@@ -45,6 +45,8 @@ export function useRetryableComponent(loader, label, { rows = 4, beforeRetry } =
       delay: 0,
       loadingComponent: {
         inheritAttrs: false,
+        // Vue 会把异步组件的模板 ref 也转给加载占位，不能把它当作已挂载的表单。
+        setup(_, { expose }) { expose({ isLoadingPlaceholder: true }) },
         render: () => h('div', [
           h('span', { class: 'sr-only skeleton-status', role: 'status' }, '正在加载' + label + '…'),
           h('div', { class: 'skeleton-form', 'aria-hidden': 'true' },

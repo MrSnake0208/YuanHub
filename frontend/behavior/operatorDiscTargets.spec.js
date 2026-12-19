@@ -151,6 +151,7 @@ it('快捷命盘只填入选中组合和编辑对象，保留手动名称与标�
   expect(wrapper.vm.editForm.discLoadouts[1].status).toBe('reroll')
   expect(api.patchOperatorCurrent).not.toHaveBeenCalled()
   api.patchOperatorCurrent.mockImplementation(async ({ patch }) => ({ entry: entry(undefined, { ...patch, revision: 2 }) }))
+  await vi.dynamicImportSettled()
   await wrapper.get('.btn-save').trigger('click'); await flushPromises()
   expect(api.patchOperatorCurrent).toHaveBeenCalledTimes(1)
   const patch = api.patchOperatorCurrent.mock.calls[0][0].patch
@@ -188,6 +189,7 @@ it('双目标切换不丢草稿，修改目标不改实际命盘，保存重开�
     saved = { ...saved, disc_loadouts: patch.disc_loadouts, revision: 2 }
     return { entry: saved }
   })
+  await vi.dynamicImportSettled()
   await wrapper.get('.btn-save').trigger('click'); await flushPromises()
   expect(api.patchOperatorCurrent).toHaveBeenCalledTimes(1)
   const patch = api.patchOperatorCurrent.mock.calls[0][0].patch
@@ -250,6 +252,7 @@ it('旧账号无目标正常显示；保存失败保留独立目标草稿', asyn
   wrapper.vm.editForm.discLoadouts[1].status = 'reroll'
   wrapper.vm.editForm.discLoadouts[1].targetDiscNames = ['D']
   api.patchOperatorCurrent.mockRejectedValue(new Error('离线'))
+  await vi.dynamicImportSettled()
   await wrapper.get('.btn-save').trigger('click'); await flushPromises()
   expect(wrapper.vm.editing).toBe(true)
   expect(wrapper.vm.editForm.discLoadouts[1].targetDiscNames).toEqual(['D'])
