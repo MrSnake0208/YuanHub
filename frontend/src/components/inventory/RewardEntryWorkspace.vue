@@ -412,6 +412,7 @@ import { xinzhiIconUrl } from '../../store/operatorCatalog.js'
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { matchedRouteKey, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import InventoryQuickDialog from './InventoryQuickDialog.vue'
+import { classifyDeductionReceipt, classifyRewardReceipt } from './rewardReceipt.js'
 import { emptyStaminaSources } from '../../data/dailyStaminaSources.js'
 import { serverToday } from '../../data/activityCalendar.js'
 import { useModalFocus } from '../../composables/useModalFocus.js'
@@ -1624,6 +1625,7 @@ function previewReport() {
 function selectAll() { rows.value.forEach(row => { row.selected = !row.error }) }
 function selectFailed() { rows.value.forEach(row => { row.selected = !row.error && !!row.status?.includes('上报失败') }) }
 function toggleDetails(key) { if (expandedRows.value.has(key)) expandedRows.value.delete(key); else expandedRows.value.add(key) }
+const retryRewardMessage = '鸡炙已扣减，公务奖励入账尚未确认。请点「原样重试」完成奖励入账。'
 function submit() {
   return submitReward(captureRewardSubmission())
 }
@@ -1674,23 +1676,28 @@ async function submitReward({ targetAccount, targetGame, targetDraft, current, r
     }
     if (officialUse.value && !officialUse.value.completed) {
       const { body } = officialUse.value
+      let deduction, failure
       try {
         const response = await recordDrawResources(body, requestOptions.expectedUserId)
         if (!current()) return
-        if (response?.account_id !== targetAccount || response.record_id !== `yuanhub:draw:${body.operation_id}` ||
-          response.record_type !== 'resource_delta' || !response.entries?.some(entry => entry.id === 'jizhi' && entry.count === -body.quantity) ||
-          (body.occurred_at && Date.parse(response.effective_at) !== Date.parse(body.occurred_at))) throw new Error('扣减回执无法确认')
-        officialUse.value.completed = true
-        emit('imported', targetAccount)
+        deduction = classifyDeductionReceipt({ targetAccount, body, response })
+        if (deduction === 'deducted') {
+          officialUse.value.completed = true
+          emit('imported', targetAccount)
+        }
       } catch (err) {
         if (!current()) return
-        const rejected = [400, 401, 403, 404, 409, 422].includes(err.status)
+        failure = err
+        deduction = classifyDeductionReceipt({ targetAccount, body, error: err })
+      }
+      if (deduction !== 'deducted') {
+        const rejected = deduction === 'rejected' || deduction === 'conflict'
         if (rejected) {
           officialUse.value = null
           pendingDocument.value = null
         }
         void loadOfficialStock()
-        await showError(rejected ? `${err.message || '鸡炙扣减失败'}。公务奖励尚未入账，请核对鸡炙库存后再保存。` : '鸡炙扣减结果尚未确认，公务奖励尚未入账。请点「原样重试」确认本次扣减。')
+        await showError(rejected ? `${failure.message || '鸡炙扣减失败'}。公务奖励尚未入账，请核对鸡炙库存后再保存。` : '鸡炙扣减结果尚未确认，公务奖励尚未入账。请点「原样重试」确认本次扣减。')
         return
       }
     }
@@ -1699,8 +1706,11 @@ async function submitReward({ targetAccount, targetGame, targetDraft, current, r
       ? await annotateRewards(pendingDocument.value, pendingAnnotationRevision.value, requestOptions)
       : await importInventory(pendingDocument.value, requestOptions)
     if (!current()) return
-    if (!response || !['accepted', 'duplicates', 'history_only', 'superseded'].every(key => Number.isInteger(response[key]) && response[key] >= 0)) throw new Error('未收到有效的补录结果，请原样重试确认状态')
-    if (officialUse.value?.completed && response.accepted + response.duplicates !== pendingDocument.value.records.length) throw new Error('公务奖励入账结果尚未确认')
+    const receipt = classifyRewardReceipt({ document: pendingDocument.value, deducted: officialUse.value?.completed, response })
+    if (receipt !== 'success') {
+      await showError(receipt === 'retry-reward' ? retryRewardMessage : '未收到有效的补录结果，请原样重试确认状态')
+      return
+    }
     if (isAnnotation && (response.accepted !== response.history_only || response.superseded !== 0)) throw new Error('补记回执未确认库存保护结果，请原样重试')
     annotationResult.value = isAnnotation
     pendingAnnotationRevision.value = null
@@ -1723,19 +1733,21 @@ async function submitReward({ targetAccount, targetGame, targetDraft, current, r
     else if (resultBox.value) revealFocusedControl()
   } catch (err) {
     if (current()) {
-      if (officialUse.value?.completed && pendingDocument.value) {
-        await showError('鸡炙已扣减，公务奖励入账尚未确认。请点「原样重试」完成奖励入账。')
+      const receipt = classifyRewardReceipt({ document: pendingDocument.value, deducted: officialUse.value?.completed, error: err })
+      if (receipt === 'retry-reward') {
+        await showError(retryRewardMessage)
         return
       }
-      const rejectedAnnotation = pendingAnnotationRevision.value !== null && [400, 401, 403, 404, 409, 422].includes(err.status)
+      const rejected = receipt === 'rejected' || receipt === 'conflict'
+      const rejectedAnnotation = pendingAnnotationRevision.value !== null && rejected
       if (rejectedAnnotation) {
         pendingAnnotationRevision.value = null
         clearPreview()
       }
-      if ([400, 401, 403, 404, 409, 422].includes(err.status)) pendingDocument.value = null
-      if (err.status === 409 && dailyMode.value) { previewed.value = false; rows.value = []; await loadDailyStatus() }
+      if (rejected) pendingDocument.value = null
+      if (receipt === 'conflict' && dailyMode.value) { previewed.value = false; rows.value = []; await loadDailyStatus() }
       if (!current()) return
-      await showError(err.code === 'mailbox_claim_conflict' ? err.message : rejectedAnnotation ? `${err.message || '库存盘点已变化'}。草稿已保留，请核对盘点后重新预览。` : err.status === 409 && (dailyMode.value || manual.value.presets.length) ? '所选日常来源已有记录，未重复入账。请核对已记录项目后补录其他来源；修正时先在操作历史删除原记录。' : err.message || '补录失败，请重试')
+      await showError(err.code === 'mailbox_claim_conflict' ? err.message : rejectedAnnotation ? `${err.message || '库存盘点已变化'}。草稿已保留，请核对盘点后重新预览。` : receipt === 'conflict' && (dailyMode.value || manual.value.presets.length) ? '所选日常来源已有记录，未重复入账。请核对已记录项目后补录其他来源；修正时先在操作历史删除原记录。' : err.message || '补录失败，请重试')
     }
   } finally { if (manual.value === targetDraft) busy.value = false }
 }

@@ -8,12 +8,14 @@ import * as rewardCatalogApi from '../src/api/rewardCatalog.js'
 import * as plannerApi from '../src/api/operatorPlanner.js'
 import { deferred } from '../test-support/factories.js'
 import { TRAINING_REWARD_GROUPS } from '../src/data/inventory/trainingRewards.js'
+import { REWARD_CHANNELS } from '../src/data/inventory/rewardChannels.js'
 import { ITEM_CATALOG } from '../src/data/inventory/catalog.js'
 import { installViewport } from '../test-support/viewport.js'
 import { auth } from '../src/store/auth.js'
 import * as zhuyuPreference from '../src/api/dailyZhuyuPreference.js'
 
 vi.mock('../src/api/inventory.js', () => ({
+  getCatalog: vi.fn(async () => ({ entities: [] })),
   importInventory: vi.fn(),
   previewRewardAnnotations: vi.fn(),
   annotateRewards: vi.fn(),
@@ -2239,7 +2241,8 @@ describe('库存页紧凑录入', () => {
     inventoryApi.importInventory.mockResolvedValue(success)
     const wrapper = mountWorkspace({ compact: true })
     await wrapper.vm.openManual(); await flushPromises()
-    expect(document.querySelectorAll('.channel-choices input[type="radio"]')).toHaveLength(5)
+    const channels = document.querySelectorAll('.channel-choices input[type="radio"]')
+    expect(Array.from(channels, input => input.value)).toEqual(REWARD_CHANNELS.map(channel => channel.id))
     expect(document.querySelector('.channel-choices input:checked').value).toBe('手动补录')
     expect(document.body.querySelector('.whitecoin-shortcuts')).toBeNull()
     const now = bodyButton('现在')
@@ -2319,6 +2322,12 @@ describe('库存页紧凑录入', () => {
     expect(record.record_id).toMatch(/^yuanhub:daily-whitecoin:agent-daily:\d{4}-\d{2}-\d{2}$/)
     expect(record.entries).toEqual([{ id: 'baijinbi', name: '白金币', count: 50 }])
     expect(wrapper.findAll('.daily-quick-option')[1].text()).toContain('已记录')
+    expect(wrapper.get('.daily-quick button[type="submit"]').element.disabled).toBe(true)
+    await wrapper.get('.daily-quick').trigger('submit'); await flushPromises()
+    expect(inventoryApi.importInventory).toHaveBeenCalledTimes(1)
+    inventoryApi.listRecords.mockResolvedValue({ items: [record], next_cursor: null })
+    await button(wrapper, '继续选择').trigger('click')
+    await vi.waitFor(() => expect(wrapper.get('.daily-quick fieldset').element.disabled).toBe(false))
     expect(wrapper.findAll('.daily-quick-option input')[1].element.disabled).toBe(true)
     await wrapper.get('.daily-quick').trigger('submit'); await flushPromises()
     expect(inventoryApi.importInventory).toHaveBeenCalledTimes(1)
@@ -2504,7 +2513,7 @@ describe('库存页紧凑录入', () => {
     await wrapper.get('.daily-quick').trigger('submit'); await flushPromises()
     expect(inventoryApi.importInventory.mock.lastCall[0].records[0].entries[0].count).toBe(3)
     await button(wrapper, '继续选择').trigger('click'); await flushPromises()
-    expect(wrapper.findAll('.daily-quick-option')[0].text()).toContain('+1 茱萸')
+    await vi.waitFor(() => expect(wrapper.findAll('.daily-quick-option')[0].text()).toContain('+1 茱萸'))
   })
   it('输入历史日期时临时数量不跨游戏日沿用', async () => {
     inventoryApi.listRecords.mockResolvedValue({ items: [], next_cursor: null })
@@ -2531,8 +2540,10 @@ describe('库存页紧凑录入', () => {
     await wrapper.get('.daily-quick').trigger('submit'); await flushPromises()
     await wrapper.findAll('.daily-quick-option input')[0].setValue(true); await flushPromises()
     expect(wrapper.findAll('.daily-quick-option')[0].text()).toContain('+1 茱萸')
+    await vi.waitFor(() => expect(wrapper.get('.daily-quick button[type="submit"]').element.disabled).toBe(false))
     await wrapper.get('.daily-quick').trigger('submit'); await flushPromises()
-    expect(inventoryApi.importInventory.mock.lastCall[0].records[0].entries[0].count).toBe(1)
+    expect(inventoryApi.importInventory).toHaveBeenCalledTimes(2)
+    expect(inventoryApi.importInventory.mock.lastCall[0].records[0].entries[0]).toMatchObject({ id: 'zhuyu', count: 1 })
   })
   it('今日状态读取失败可重试且不写入，未知提交只重试同一份文档', async () => {
     inventoryApi.listRecords.mockRejectedValueOnce(new Error('离线')).mockResolvedValue({ items: [], next_cursor: null })
@@ -2590,6 +2601,8 @@ it('紧凑日常等待真实月卡配置，失败后可在独立编辑面板保�
 
 it('月卡编辑先读取最新计划并保留其他配置，版本冲突留在面板且不写库存', async () => {
   inventoryApi.listRecords.mockResolvedValue({ items: [], next_cursor: null })
+  plannerApi.getTrainingWorkspace.mockResolvedValue({ schema_version: 1, account_id: 'acc-1', revision: 6,
+    stamina_sources: { monthly_card: { tier: 'yinghuo' } } })
   const wrapper = mountWorkspace({ compactDaily: true, game: '代号鸢' }); await flushPromises()
   expect(wrapper.find('.daily-quick-settings').exists()).toBe(false)
   expect(wrapper.find('select').exists()).toBe(false)
@@ -2603,6 +2616,7 @@ it('月卡编辑先读取最新计划并保留其他配置，版本冲突留在�
   submit(); await flushPromises()
   const body = plannerApi.putTrainingWorkspace.mock.lastCall[1]
   expect(body.expected_revision).toBe(7)
+  expect(body.stamina_sources.monthly_card.tier).toBe('yuehua')
   expect(body.training_levels.fh).toBe(4)
   expect(body.stamina_sources.monthly_card.end_date).toBe('2026-12-31')
   expect(body.stamina_sources.fixed_sources).toEqual([{ id: 'manual-gift', label: '固定补充', value: 25, enabled: true }])
