@@ -6,7 +6,9 @@
 
 手机（≤767px）显示单列，电脑和平板共享两列设置。可在任一设备编辑两套设置，切换标签保留各自的草稿，保存只提交当前标签。关闭弹窗或离开页面前需确认是否放弃未保存的修改；保存期间不能关闭。
 
-今日奖励、今日重点、今日待办、游戏活动、我的养成计划和私人安排默认开启；兑换码在该功能开放时默认开启。默认左列为今日待办、我的养成计划，右列为游戏活动、兑换码、近 7 天收获、私人安排；手机默认按这个顺序放在同一列。隐藏的模块记住位置，重新显示时回到原处。各模块仍遵守登录、游戏账号与空数据规则。可全部隐藏，导航、账号、自定义入口、建档与错误提示继续保留。「恢复默认」同时恢复顺序和显示开关，点保存后生效。
+今日奖励、今日重点、重要资源、今日待办、游戏活动、我的养成计划和私人安排默认开启。兑换码在该功能开放时默认开启。默认左列为今日待办、我的养成计划，右列为重要资源、游戏活动、兑换码、近 7 天收获、私人安排。手机默认把重要资源放在首位，再依次显示左列和右列的其余模块。隐藏的模块记住位置，重新显示时回到原处。各模块仍遵守登录、游戏账号与空数据规则。可全部隐藏，导航、账号、自定义入口、建档与错误提示继续保留。「恢复默认」同时恢复顺序和显示开关，点保存后生效。
+
+「重要资源」显示当前游戏账号的白金币、符传和天机符传。每 200 白金币折算 1 抽，每 40 张同类符传折算 1 次保底。完整盘点后缺少的物品按 0 显示，未盘点的数量显示为「—」。点卡片右上角的「库存追踪」可查看明细或盘点。
 
 「近 7 天收获」默认关闭。在「自定义首页」勾选并保存后，卡片显示当前游戏子账号近 7 个业务日（含今天，以北京时间 05:00 换日）的白金币总价值（白金币 + 茱萸 × 50）、全部来源的心纸总数和获得量前三。「查看完整统计」打开库存的「据点收获统计」，预选「近 7 日」（`/inventory?tab=acquired&book=base&range=7d`）。卡片仅在可见且有有效子账号时请求既有库存汇总接口，不设轮询。
 
@@ -37,9 +39,11 @@
 {"layout_mode":"desktop","schema_version":1,"version":1,"hidden_modules":["daily_rewards","private_items"],"shown_modules":["recent_harvest"],"module_columns":[["activities","training","checklist"],["redeem_codes","recent_harvest","private_items"]],"updated_at":"<RFC3339>"}
 ```
 
-`hidden_modules` 仍必填，只接受默认开启的模块 ID：`daily_rewards`、`highlights`、`checklist`、`activities`、`redeem_codes`、`training`、`private_items`。`shown_modules` 是可选字段，只接受默认关闭的模块 ID，目前为 `recent_harvest`。PUT 省略此字段会保留已保存的开启项，传 `[]` 会清空。成功响应始终返回 `shown_modules`；无记录、旧记录缺字段或前端读取到旧后端响应时，均按空列表处理。
+`hidden_modules` 仍必填，只接受默认开启的模块 ID，包括 `daily_rewards`、`highlights`、`key_resources`、`checklist`、`activities`、`redeem_codes`、`training`、`private_items`。`shown_modules` 是可选字段，只接受默认关闭的模块 ID，目前为 `recent_harvest`。PUT 省略此字段会保留已保存的开启项，传 `[]` 会清空。成功响应始终返回 `shown_modules`。无记录、旧记录缺字段或前端读取到旧后端响应时，均按空列表处理。
 
-`module_columns` 是可选字符串二维数组。电脑端传两列（左、右），手机端传一列。只允许 `checklist`、`training`、`activities`、`redeem_codes`、`recent_harvest`、`private_items`，可只传一部分，同一 ID 在整个数组中只能出现一次。PUT 省略时保留原顺序，传 `[]` 恢复默认。成功响应始终返回此字段，无记录或旧记录缺字段时返回 `[]`。前端忽略未识别和未开放的模块，把缺少的模块补到默认列尾；列数不符时使用整套默认布局。
+`module_columns` 是可选字符串二维数组。电脑端传两列（左、右），手机端传一列。只允许 `key_resources`、`checklist`、`training`、`activities`、`redeem_codes`、`recent_harvest`、`private_items`，可只传一部分，同一 ID 在整个数组中只能出现一次。PUT 省略时保留原顺序，传 `[]` 恢复默认。成功响应始终返回此字段，无记录或旧记录缺字段时返回 `[]`。前端忽略未识别和未开放的模块，把缺少的模块补到默认列尾。列数不符时使用整套默认布局。
+
+`GET /v1/inventory/item-summary` 的 `key_resources` 只包含库存中实际存在且数量非负的 `baijinbi`、`fuchuan`、`tianjifuchuan`，无记录时返回 `{}`。旧服务未返回该字段时，仅在卡片可见且已有库存记录时补读物品明细。隐藏或排序该模块需要服务端支持新的模块 ID。
 
 拒绝未知字段（包括 `user_id`、`account_id`）、未知/重复模块、错误类型、负数或非安全整数版本；JSON 请求体上限 4096 字节，包括无 Content-Length 的流式请求。格式错误返回 422，过大返回 413，同模式过期修订返回真实 HTTP 409。成功响应 `Cache-Control: no-store`。
 

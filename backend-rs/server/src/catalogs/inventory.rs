@@ -261,15 +261,24 @@ impl Catalogs {
             let s = stock(&row)?;
             if c.op == Summary {
                 let full = s.full.is_some();
-                return Ok(
-                    json!({"inventory_kind_count":s.entries.values().filter(|b|b.count>0).count(),"inventory_recorded":(full||s.entries.values().any(|b|b.count>=0)).then_some(true),"inventory_has_full_baseline":full}),
-                );
+                let mut key_resources = HashMap::new();
+                for id in ["baijinbi", "fuchuan", "tianjifuchuan"] {
+                    if let Some(entry) = s.entries.get(id).filter(|b| b.count >= 0) {
+                        key_resources.insert(id, entry.count);
+                    }
+                }
+                return Ok(json!({
+                    "inventory_kind_count": s.entries.values().filter(|b| b.count > 0).count(),
+                    "inventory_recorded": (full || s.entries.values().any(|b| b.count >= 0)).then_some(true),
+                    "inventory_has_full_baseline": full,
+                    "key_resources": key_resources
+                }));
             }
             out.push(json!({"user_id":c.user,"account_id":a,"entity_type":text(&row,"entityType")?,"full_baseline_at":s.full,"entries":s.entries,"updated_at":s.updated}));
         }
         if c.op == Summary {
             return Ok(
-                json!({"inventory_kind_count":0,"inventory_recorded":false,"inventory_has_full_baseline":false}),
+                json!({"inventory_kind_count":0,"inventory_recorded":false,"inventory_has_full_baseline":false,"key_resources":{}}),
             );
         }
         Ok(Value::Array(out))

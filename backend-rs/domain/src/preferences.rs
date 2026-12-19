@@ -13,7 +13,7 @@ pub struct Change {
 
 const ITEMS: &[&str] = &["operator","recruitment","inventory","star","cart","stronghold","taishan",
     "battle_images","battle_panel","calendar","achievement","bonds"];
-const MODULES: &[&str] = &["daily_rewards","highlights","checklist","activities","redeem_codes","training","private_items"];
+const MODULES: &[&str] = &["daily_rewards","highlights","key_resources","checklist","activities","redeem_codes","training","private_items"];
 type Check<T> = Result<T, &'static str>;
 
 pub fn mode(value: &str) -> Check<()> {

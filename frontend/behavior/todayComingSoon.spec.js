@@ -47,7 +47,7 @@ vi.mock('../src/api/operator.js', () => {
 })
 vi.mock('../src/api/inventory.js', () => {
   const getCurrentMock = vi.fn()
-  return { getCurrentMock, getCurrent: async (query, options) => {
+  return { getCatalog: vi.fn(async () => ({ entities: [] })), getCurrentMock, getCurrent: async (query, options) => {
     const data = await getCurrentMock(query, options)
     return options?.select ? options.select(data) : data
   }, listAgentFavorites: vi.fn(async account => ({ account_id: account, agent_ids: [] })) }
@@ -658,7 +658,7 @@ it('偏好隐藏全部仍保留导航、账号、自定义与建档；恢复默�
   const viewport = installViewport(1440)
   signIn(); auth.userInfo = { id: 'owner' }
   listAccounts.mockResolvedValue([{ id: 'a', name: '新账号', game: '如鸢' }])
-  getTodayPreferences.mockImplementation(async mode => ({ layout_mode: mode, schema_version: 1, version: 2, hidden_modules: mode === 'desktop' ? ['daily_rewards', 'highlights', 'checklist', 'activities', 'training', 'private_items', 'redeem_codes', 'recent_harvest'] : [] }))
+  getTodayPreferences.mockImplementation(async mode => ({ layout_mode: mode, schema_version: 1, version: 2, hidden_modules: mode === 'desktop' ? ['daily_rewards', 'highlights', 'key_resources', 'checklist', 'activities', 'training', 'private_items', 'redeem_codes'] : [] }))
   const wrapper = render(); await flushPromises()
   expect(wrapper.find('nav').exists()).toBe(true)
   expect(wrapper.find('.lobby-context').exists()).toBe(true)

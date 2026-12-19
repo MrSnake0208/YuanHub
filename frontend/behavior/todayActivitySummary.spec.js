@@ -35,7 +35,7 @@ vi.mock('../src/api/operator.js', () => {
 })
 vi.mock('../src/api/inventory.js', () => {
   const getCurrentMock = vi.fn()
-  return { getCurrentMock, getCurrent: async (query, options) => {
+  return { getCatalog: vi.fn(async () => ({ entities: [] })), getCurrentMock, getCurrent: async (query, options) => {
     const data = await getCurrentMock(query, options)
     return options?.select ? options.select(data) : data
   } }

@@ -49,4 +49,5 @@ data class InventoryItemSummaryResponse(
     val inventoryKindCount: Int,
     val inventoryRecorded: Boolean?,
     val inventoryHasFullBaseline: Boolean,
+    val keyResources: Map<String, Long> = emptyMap(),
 )

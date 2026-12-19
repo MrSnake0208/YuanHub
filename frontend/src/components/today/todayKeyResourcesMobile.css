@@ -1,0 +1,32 @@
+@media (max-width: 767px) {
+  .today-key-resources { padding: 12px; border-radius: 12px; }
+  .resources-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    margin-bottom: 10px;
+  }
+  .resources-heading h2 { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 17px; }
+  .resources-link { display: inline-flex; align-items: center; gap: 4px; min-height: 30px; font-size: 12px; }
+  .resources-link::after,
+  .resources-empty-link::after {
+    content: "";
+    position: absolute;
+    inset: -7px -8px;
+  }
+  .resources-empty-link::after { inset-block: -13px; }
+  .resources-grid, .resources-skeleton { gap: 8px; }
+  .resource-tile, .resource-skeleton-tile { gap: 5px; padding: 10px 8px; border-radius: 8px; }
+  .resource-meta { gap: 5px; }
+  .resource-icon { width: 20px; height: 20px; }
+  .resource-name { font-size: 12px; }
+  .resource-value { font-size: 19px; }
+  .resource-equiv { font-size: 11px; }
+  .resources-empty-note { margin-top: 10px; padding-top: 8px; }
+  .resources-partial-note { margin-top: 8px; }
+  .resources-error { margin-top: 2px; }
+  .resources-error.is-inline { margin-top: 10px; padding-top: 8px; }
+  .resources-error button { min-height: var(--control-h, 36px); padding: 0 10px; }
+}

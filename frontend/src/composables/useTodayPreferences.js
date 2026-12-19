@@ -9,6 +9,7 @@ export const TODAY_LAYOUT_LABELS = Object.freeze({ desktop: '电脑和平板', m
 export const TODAY_MODULES = Object.freeze([
   { id: 'daily_rewards', label: '今日奖励', description: '勾选并记录已领取的每日固定奖励' },
   { id: 'highlights', label: '今日重点', description: '临期活动、活动待办与私人提醒' },
+  { id: 'key_resources', label: '重要资源', description: '查看白金币、符传、天机符传库存与折算' },
   { id: 'checklist', label: '今日待办', description: '活动待办清单与已加入的养成刷取安排' },
   { id: 'activities', label: '游戏活动', description: '公开活动与招募日程' },
   ...(isFeatureEnabled(FEATURE_KEYS.REDEEM_CODES) ? [{ id: 'redeem_codes', label: '兑换码', description: '查看可用兑换码并记录兑换状态' }] : []),
@@ -23,9 +24,12 @@ export const TODAY_FIXED_MODULES = ['daily_rewards', 'highlights']
 const sortableModules = new Set(TODAY_MODULES.map(item => item.id).filter(id => !TODAY_FIXED_MODULES.includes(id)))
 const desktopColumns = [
   ['checklist', 'training'],
-  ['activities', 'redeem_codes', 'recent_harvest', 'private_items'].filter(id => sortableModules.has(id))
+  ['key_resources', 'activities', 'redeem_codes', 'recent_harvest', 'private_items'].filter(id => sortableModules.has(id))
 ]
-const defaultColumns = { desktop: desktopColumns, mobile: [desktopColumns.flat()] }
+const defaultColumns = {
+  desktop: desktopColumns,
+  mobile: [['key_resources', ...desktopColumns.flat().filter(id => id !== 'key_resources')]]
+}
 // 显示草稿只记录偏离默认的模块：默认开的是隐藏项，默认关的是开启项。
 const freshState = mode => ({
   snapshot: null, draft: [], baseline: [], draftColumns: defaultColumns[mode], baselineColumns: [],

@@ -1,0 +1,25 @@
+@media (min-width: 768px) {
+  .today-key-resources { padding: 18px; border-radius: 12px; }
+  .resources-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    margin-bottom: 12px;
+  }
+  .resources-heading h2 { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-size: 19px; }
+  .resources-link { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; font-size: 12px; }
+  .resources-grid, .resources-skeleton { gap: 10px; }
+  .resource-tile, .resource-skeleton-tile { gap: 6px; padding: 11px 12px; border-radius: 8px; }
+  .resource-meta { gap: 6px; }
+  .resource-icon { width: 24px; height: 24px; }
+  .resource-name { font-size: 12px; }
+  .resource-value { font-size: 22px; }
+  .resource-equiv { font-size: 11px; }
+  .resources-empty-note { margin-top: 12px; padding-top: 10px; }
+  .resources-partial-note { margin-top: 10px; }
+  .resources-error { margin-top: 4px; }
+  .resources-error.is-inline { margin-top: 12px; padding-top: 10px; }
+  .resources-error button { min-height: var(--control-h-sm, 30px); padding: 0 10px; }
+}

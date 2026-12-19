@@ -1190,7 +1190,13 @@ class InventoryService(
             ?: return InventoryItemSummaryResponse(0, false, false)
         val full = stock.fullBaselineAt != null
         val recorded = if (full || stock.entries.values.any { it.count >= 0 }) true else null
-        return InventoryItemSummaryResponse(stock.entries.values.count { it.count > 0 }, recorded, full)
+        val keyResources = buildMap {
+            for (id in listOf("baijinbi", "fuchuan", "tianjifuchuan")) {
+                val count = stock.entries[id]?.count ?: continue
+                if (count >= 0) put(id, count)
+            }
+        }
+        return InventoryItemSummaryResponse(stock.entries.values.count { it.count > 0 }, recorded, full, keyResources)
     }
 
     /**

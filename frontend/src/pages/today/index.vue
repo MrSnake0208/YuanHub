@@ -1,5 +1,5 @@
 <template>
-  <TodayLayout :columns="columns" :show-overview="calendarEnabled || trainingEnabled || showRedeemCard || showRecentHarvest" :hide-overview="showTodaySkeleton">
+  <TodayLayout :columns="columns" :show-overview="calendarEnabled || trainingEnabled || showRedeemCard || showRecentHarvest || showKeyResources" :hide-overview="showTodaySkeleton">
     <template #lobby>
       <TodayLobby :owner-id="auth.isLoggedIn ? String(auth.userInfo?.id || '') : ''" :status="lobbyStatus"
         :reserve-status-row="auth.isLoggedIn" :status-loading="lobbyStatusLoading" :game="calendarGame">
@@ -99,6 +99,10 @@
       <div id="today-training-todos"></div>
       <TodaySubscriptionSummary :read-enabled="moduleShown('checklist') || showHighlights" ref="subscriptionSource" @highlight-state="subscriptionState = $event" v-if="calendarEnabled && validAccountId" :account-id="validAccountId" :game="accountGame" :hide-empty="isFreshAccount" :show-checklist="moduleShown('checklist')" :show-reminders="false" />
     </template>
+    <template #key_resources>
+      <TodayKeyResources v-if="showKeyResources" :key="highlightContext" :inventory="resourceSnapshot"
+        :loading="inventoryLoading || resourceLoading" :error="inventoryError || resourceError" @retry="refreshInventory(true)" />
+    </template>
     <template #activities>
       <TodayActivitySummary :read-enabled="moduleShown('activities') || showHighlights" v-if="calendarEnabled" ref="publicActivitySource" @highlight-state="publicActivityState = $event" :visible="moduleShown('activities')" :game="calendarGame" />
     </template>
@@ -153,6 +157,7 @@ import TodayActivitySummary from '../../components/today/TodayActivitySummary.vu
 import TodayRedeemCodes from '../../components/today/TodayRedeemCodes.vue'
 import TodaySubscriptionSummary from '../../components/today/TodaySubscriptionSummary.vue'
 import TodayPrivateItems from '../../components/today/TodayPrivateItems.vue'
+import TodayKeyResources from '../../components/today/TodayKeyResources.vue'
 import TodayRecentHarvest from '../../components/today/TodayRecentHarvest.vue'
 import TodayTrainingPlans from '../../components/today/TodayTrainingPlans.vue'
 import TodayLobby from '../../components/today/TodayLobby.vue'
@@ -181,7 +186,7 @@ const { component: TodayPreferencesPanel, load: loadPreferencesPanel } =
   useLazyComponent(() => import('../../components/today/TodayPreferencesPanel.vue'))
 const { component: RewardEntryWorkspace, load: loadRewards, failed: rewardLoadFailed } =
   useLazyComponent(() => import('../../components/inventory/RewardEntryWorkspace.vue'))
-const EMPTY_SUMMARY = Object.freeze({ operatorCount: null, inventoryKindCount: null, inventoryRecorded: null, inventoryHasFullBaseline: null, starCount: null })
+const EMPTY_SUMMARY = Object.freeze({ operatorCount: null, inventoryKindCount: null, inventoryRecorded: null, inventoryHasFullBaseline: null, inventoryKeyResources: undefined, starCount: null })
 const preferences = useTodayPreferences()
 const { owner: preferenceOwner, layoutMode, active: preferenceActive, columns, shown: moduleShown, gettingStartedShown } = preferences
 // 待办跨列会重建目标节点，养成计划须重新绑定已有的 defer Teleport。
@@ -213,6 +218,7 @@ useAccountListUpdates(next => { accounts.value = next })
 const realSummary = ref({ ...EMPTY_SUMMARY })
 const accountLoading = ref(false)
 const inventoryLoading = ref(false)
+const resourceSnapshot = ref(null), resourceLoading = ref(false), resourceError = ref(false)
 const archiveLoading = ref(false)
 const summaryLoading = computed(() => inventoryLoading.value || archiveLoading.value)
 const summarySettled = ref(false)
@@ -265,6 +271,7 @@ const redeemEnabled = computed(() => isFeatureEnabled(FEATURE_KEYS.REDEEM_CODES)
 const showRedeemCodes = computed(() => redeemEnabled.value && (!preferenceActive.value.snapshot || moduleShown('redeem_codes')))
 const showRedeemCard = computed(() => showRedeemCodes.value || (redeemEnabled.value && redeemAnchor.value && import.meta.env?.MODE === 'android'))
 const showHighlights = computed(() => !!validAccountId.value && moduleShown('highlights'))
+const showKeyResources = computed(() => !!validAccountId.value && !accountLoading.value && !accountLoadFailed.value && moduleShown('key_resources'))
 const showRecentHarvest = computed(() => !!validAccountId.value && !accountLoading.value && !accountLoadFailed.value &&
   !showTodaySkeleton.value && moduleShown('recent_harvest'))
 const trainingEnabled = computed(() => isFeatureEnabled(FEATURE_KEYS.OPERATOR_GROWTH_TRACKING) && auth.isLoggedIn && !accountLoading.value && (moduleShown('training') || moduleShown('checklist')))
@@ -548,22 +555,42 @@ async function refreshInventory(fresh = false) {
   const sequence = ++inventorySequence
   lastInventoryRead = Date.now()
   inventoryLoading.value = true
+  resourceLoading.value = resourceError.value = false
+  const options = {
+    fresh, expectedUserId: auth.userInfo?.id, select: summarizeTodayInventory,
+    onRevalidated: () => { if (sequence === inventorySequence) void refreshInventory() }
+  }
   try {
-    const inventory = await getCurrent({ accountId: account, entityType: 'item', summary: true }, {
-      fresh, expectedUserId: auth.userInfo?.id, select: summarizeTodayInventory,
-      onRevalidated: () => { if (sequence === inventorySequence) void refreshInventory() }
-    })
+    const inventory = await getCurrent({ accountId: account, entityType: 'item', summary: true }, options)
     if (sequence !== inventorySequence) return
     inventoryError.value = inventory.inventoryRecorded == null
     if (!inventoryError.value || realSummary.value.inventoryRecorded == null) realSummary.value = { ...realSummary.value, ...inventory }
+    if (inventoryError.value) return
+    if (!inventory.inventoryRecorded || inventory.inventoryKeyResources !== undefined) {
+      resourceSnapshot.value = inventory
+      return
+    }
+    if (!showKeyResources.value) return
+    // 旧版摘要已足够判断能否记账，补读失败只影响资源卡片。
+    inventoryLoading.value = false
+    resourceLoading.value = true
+    const current = await getCurrent({ accountId: account, entityType: 'item' }, options)
+    if (sequence !== inventorySequence) return
+    if (current.inventoryRecorded == null) resourceError.value = true
+    else resourceSnapshot.value = current
   } catch (error) {
     if (sequence !== inventorySequence) return
+    if (resourceLoading.value && !accountAccessLost(error)) {
+      resourceError.value = true
+      return
+    }
     if (accountAccessLost(error)) {
-      realSummary.value = { ...realSummary.value, inventoryKindCount: null, inventoryRecorded: null, inventoryHasFullBaseline: null }
+      realSummary.value = { ...realSummary.value, inventoryKindCount: null, inventoryRecorded: null, inventoryHasFullBaseline: null, inventoryKeyResources: undefined }
+      resourceSnapshot.value = null
     }
     inventoryError.value = true
   } finally {
-    if (sequence === inventorySequence) inventoryLoading.value = false
+    if (sequence === inventorySequence) inventoryLoading.value = resourceLoading.value = false
   }
 }
 
@@ -632,6 +659,13 @@ function queueSummary(inventory, archive) {
   }, 60)
 }
 watch(recordBusy, busy => { if (!busy) queueSummary(false, false) })
+watch(() => preferenceActive.value.snapshot && moduleShown('key_resources'), (shown, previous) => {
+  if (!shown || inventoryLoading.value || resourceLoading.value || inventoryDirty) return
+  const fresh = previous === false || inventoryError.value
+  if (fresh || (realSummary.value.inventoryRecorded && realSummary.value.inventoryKeyResources === undefined)) {
+    void refreshInventory(fresh)
+  }
+})
 
 watch([highlightContext, accountLoading], () => {
   clearTimeout(summaryTimer)
@@ -641,6 +675,8 @@ watch([highlightContext, accountLoading], () => {
   inventorySequence++
   archiveSequence++
   realSummary.value = { ...EMPTY_SUMMARY }
+  resourceSnapshot.value = null
+  resourceLoading.value = resourceError.value = false
   summarySettled.value = false
   inventoryLoading.value = archiveLoading.value = false
   inventoryError.value = archiveError.value = false

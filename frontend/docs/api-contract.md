@@ -1392,7 +1392,7 @@ Markdown 正文最多 50000 个字符，发布时须含非空白内容。站内�
 
 `GET` 和 `PUT /v1/today/preferences/{mode}` 使用 YuanHub JWT；`mode` 为 `desktop` 或 `mobile`。PUT 必填 `schema_version: 1`、`expected_version`、`hidden_modules`，可任选 `shown_modules`、`module_columns`，省略的可选字段保留原值。
 
-`module_columns` 是按顺序排列的字符串二维数组。电脑端的外层为两列，手机端为一列；`[]` 表示恢复默认。可只传部分模块，但同一 ID 在整个数组中只能出现一次。可排序 ID 为 `checklist`、`training`、`activities`、`redeem_codes`、`recent_harvest`、`private_items`。今日奖励、今日重点不可排序。
+`module_columns` 是按顺序排列的字符串二维数组。电脑端的外层为两列，手机端为一列。`[]` 表示恢复默认。可只传部分模块，但同一 ID 在整个数组中只能出现一次。可排序 ID 为 `key_resources`、`checklist`、`training`、`activities`、`redeem_codes`、`recent_harvest`、`private_items`。今日奖励、今日重点不可排序。
 
 成功响应始终包含 `module_columns`，无记录或旧记录缺字段时为 `[]`。格式错误返回 422；乐观锁冲突返回 409，成功保存仍将当前端的 `version` 加一。完整请求与响应示例见[今日一览模块设置](today-preferences.md#api-与持久化)。先部署后端，再部署发送排序的前端。
 

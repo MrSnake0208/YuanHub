@@ -67,7 +67,7 @@ import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { useBodyScrollLock } from '@/composables/useBodyScrollLock.js'
 import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { matchedRouteKey, onBeforeRouteLeave } from 'vue-router'
-import { ArrowDown, ArrowUp, BellRing, CalendarDays, ChartNoAxesColumnIncreasing, Gift, GripVertical, ListChecks, ListStart, Loader2, NotebookPen, Ticket, UsersRound, X } from '@lucide/vue'
+import { ArrowDown, ArrowUp, BellRing, CalendarDays, ChartNoAxesColumnIncreasing, Coins, Gift, GripVertical, ListChecks, ListStart, Loader2, NotebookPen, Ticket, UsersRound, X } from '@lucide/vue'
 import Sortable from 'sortablejs'
 import { TODAY_FIXED_MODULES, TODAY_LAYOUT_LABELS, TODAY_MODULES } from '../../composables/useTodayPreferences.js'
 import { useModalFocus } from '../../composables/useModalFocus.js'
@@ -81,7 +81,7 @@ const modules = Object.fromEntries(TODAY_MODULES.map(item => [item.id, item]))
 modules[gettingStartedId] = { label: '开始使用', description: '仅在此浏览器生效，无需保存' }
 const columnLabels = ['左列', '右列']
 const modes = Object.entries(TODAY_LAYOUT_LABELS).map(([id, label]) => ({ id, label }))
-const icons = { [gettingStartedId]: ListStart, daily_rewards: Gift, highlights: BellRing, checklist: ListChecks, activities: CalendarDays, redeem_codes: Ticket, training: UsersRound, recent_harvest: ChartNoAxesColumnIncreasing, private_items: NotebookPen }
+const icons = { [gettingStartedId]: ListStart, daily_rewards: Gift, highlights: BellRing, key_resources: Coins, checklist: ListChecks, activities: CalendarDays, redeem_codes: Ticket, training: UsersRound, recent_harvest: ChartNoAxesColumnIncreasing, private_items: NotebookPen }
 const panel = ref(null), selected = ref(props.preferences.layoutMode.value), confirming = ref(false)
 const orderNotice = ref(''), dragging = ref(false)
 let panelGeneration = 0

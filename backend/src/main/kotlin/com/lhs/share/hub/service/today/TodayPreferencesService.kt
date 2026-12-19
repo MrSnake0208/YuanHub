@@ -15,7 +15,7 @@ class TodayPreferencesService(
     private val clock: Clock = Clock.systemUTC(),
 ) {
     private val modes = setOf("desktop", "mobile")
-    private val modules = setOf("daily_rewards", "highlights", "checklist", "activities", "redeem_codes", "training", "private_items")
+    private val modules = setOf("daily_rewards", "highlights", "key_resources", "checklist", "activities", "redeem_codes", "training", "private_items")
     private val optionalModules = setOf("recent_harvest")
     private val sortableModules = (modules - setOf("daily_rewards", "highlights")) + optionalModules
 

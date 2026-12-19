@@ -29,17 +29,28 @@ function inventoryRecordingEvidence(inventory) {
   }
 }
 
+const validResourceCount = count => Number.isSafeInteger(count) && count >= 0
+
 export function summarizeTodayInventory(inventory) {
   if (inventory && typeof inventory === 'object' && 'inventory_kind_count' in inventory) {
-    const { inventory_kind_count: count, inventory_recorded: recorded, inventory_has_full_baseline: full } = inventory
-    if (!Number.isSafeInteger(count) || count < 0 || typeof full !== 'boolean' ||
+    const { inventory_kind_count: count, inventory_recorded: recorded, inventory_has_full_baseline: full, key_resources: resources } = inventory
+    if (!validResourceCount(count) || typeof full !== 'boolean' ||
+      (resources !== undefined && (!resources || typeof resources !== 'object' || Array.isArray(resources) ||
+        !Object.values(resources).every(validResourceCount))) ||
       (recorded != null && typeof recorded !== 'boolean') || ((full || count > 0) && recorded !== true)) {
       throw new Error('库存摘要不完整，请重试')
     }
-    return { inventoryKindCount: count, inventoryRecorded: recorded ?? null, inventoryHasFullBaseline: full }
+    return { inventoryKindCount: count, inventoryRecorded: recorded ?? null, inventoryHasFullBaseline: full, inventoryKeyResources: resources }
+  }
+  const entries = mergedEntries(inventory)
+  const inventoryKeyResources = {}
+  for (const id of ['baijinbi', 'fuchuan', 'tianjifuchuan']) {
+    const count = entries[id]?.count
+    if (validResourceCount(count)) inventoryKeyResources[id] = count
   }
   return {
-    inventoryKindCount: Object.values(mergedEntries(inventory)).filter(function (entry) {
+    inventoryKeyResources,
+    inventoryKindCount: Object.values(entries).filter(function (entry) {
       return Number(entry && entry.count) > 0
     }).length,
     ...inventoryRecordingEvidence(inventory)
@@ -49,10 +60,13 @@ export function summarizeTodayInventory(inventory) {
 export function summarizeTodayData({ current, inventory, starState, favorites, notifications } = {}) {
   const favoriteIds = Array.isArray(favorites && favorites.agent_ids) ? favorites.agent_ids : []
   const unread = Number(notifications && notifications.count)
+  const { inventoryKindCount, inventoryRecorded, inventoryHasFullBaseline } = summarizeTodayInventory(inventory)
   return {
     operatorCount: operatorRecordingCount(current),
     favoriteCount: new Set(favoriteIds).size,
-    ...summarizeTodayInventory(inventory),
+    inventoryKindCount,
+    inventoryRecorded,
+    inventoryHasFullBaseline,
     starCount: summarizeTodayStarState(starState),
     unreadCount: Number.isFinite(unread) && unread > 0 ? Math.floor(unread) : 0
   }
