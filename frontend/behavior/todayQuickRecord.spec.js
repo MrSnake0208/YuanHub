@@ -26,7 +26,7 @@ vi.mock('../src/api/accounts.js', () => ({ getTodaySummary: vi.fn(async account 
 vi.mock('../src/api/operator.js', () => ({ getOperatorCurrent: vi.fn(), getOperatorCatalog: vi.fn(async () => ({ operators: [] })) }))
 vi.mock('../src/api/inventory.js', () => {
   const getCurrentMock = vi.fn()
-  return { getCurrentMock, getCurrent: async (query, options) => {
+  return { getCatalog: vi.fn(async () => ({ entities: [] })), getCurrentMock, getCurrent: async (query, options) => {
     const data = await getCurrentMock(query, options)
     return options?.select ? options.select(data) : data
   }, importInventory: vi.fn(), listRecords: vi.fn(), previewRewardAnnotations: vi.fn(), annotateRewards: vi.fn() }
@@ -241,7 +241,8 @@ it('库存读取完成前禁用入口；账号被清空后卸载草稿，迟到�
   const catalog = deferred()
   getRewardCatalog.mockReturnValueOnce(catalog.promise)
   await wrapper.get('.today-record').trigger('click'); await flushPromises()
-  expect(panel().textContent).toContain('正在准备奖励目录')
+  expect(getRewardCatalog).toHaveBeenCalledExactlyOnceWith({ onUnavailable: expect.any(Function) })
+  expect(panel().querySelector('[aria-label^="添加白金币"]')).not.toBeNull()
   activeAccount.clear(); await flushPromises()
   catalog.resolve([{ id: 'baijinbi', entity_type: 'item', name: '白金币', rarity: 3 }]); await flushPromises()
   expect(panel()).toBeNull()

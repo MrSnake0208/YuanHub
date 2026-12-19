@@ -19,8 +19,10 @@ const node = selector => new DOMWrapper(document.querySelector(selector))
 const panel = () => node('#operator-share-dialog')
 const button = text => panel().findAll('button').find(item => (item.attributes('aria-label') || item.text()).includes(text))
 const escape = () => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
-let wrapper
+let wrapper, bodyStyle, htmlStyle
 beforeEach(() => {
+  bodyStyle = document.body.style.cssText
+  htmlStyle = document.documentElement.style.cssText
   for (const fn of Object.values(api)) fn.mockReset()
   api.getAccountShare.mockImplementation(async id => active(id))
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
@@ -30,6 +32,8 @@ afterEach(async () => {
   await flushPromises()
   wrapper?.unmount()
   wrapper = null
+  document.body.style.cssText = bodyStyle
+  document.documentElement.style.cssText = htmlStyle
 })
 async function render() {
   wrapper = mount(defineComponent({
@@ -123,8 +127,6 @@ it('遮罩、Escape 和右上角关闭归还焦点与滚动锁，Tab 留在弹�
   expect(panel().isVisible()).toBe(false)
   expect(document.activeElement).toBe(wrapper.get('.opener').element)
   expect(api.setAccountShareScope).not.toHaveBeenCalled()
-  document.body.style.overflow = ''
-  document.documentElement.style.overflow = ''
 })
 
 it('双权限独立切换并共用分享码，两条链接均可访问和复制', async () => {

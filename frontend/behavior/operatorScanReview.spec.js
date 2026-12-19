@@ -85,11 +85,14 @@ async function render(openReview = true) {
   wrappers.push(host)
   await flushPromises()
   const page = host.getComponent(OperatorPage)
-  if (openReview) {
-    await page.get('.scan-review-panel button').trigger('click')
-    await flushPromises()
-  }
+  if (openReview) await openForm(page)
   return page
+}
+async function openForm(page) {
+  await page.get('.scan-review-panel button').trigger('click')
+  await vi.dynamicImportSettled()
+  await nextTick()
+  page.get('.scan-review-form')
 }
 const button = (page, text) => page.findAll('button').find(item => item.text() === text)
 const setStage = async (page, value = 13) => { await page.get('[aria-label="复核化极"]').setValue(value); await flushPromises() }
@@ -277,7 +280,7 @@ it('安全：A→B→A 的旧预览与旧提交不能污染页面或关闭提醒
   oldPreview.resolve(receipt(body)); await flushPromises()
   expect(page.find('[aria-label="v3 导入预览"]').exists()).toBe(false)
   expect(api.importOperator).not.toHaveBeenCalled()
-  await page.get('.scan-review-panel button').trigger('click'); await flushPromises()
+  await openForm(page)
   await setStage(page); await preview(page)
   const oldCommit = deferred(); api.importOperator.mockReturnValueOnce(oldCommit.promise)
   await save(page)
@@ -317,7 +320,7 @@ it('关闭未保存内容复用共享弹窗；Tab 困在上层，Esc 只取消�
   document.querySelector('.dlg-btn.primary').click(); await flushPromises()
   expect(page.find('.scan-review-form').exists()).toBe(false)
   expect(api.closeOperatorScanReview).not.toHaveBeenCalled()
-  await page.get('.scan-review-panel button').trigger('click'); await flushPromises()
+  await openForm(page)
   const unknownStage = page.get('[aria-label="复核化极"]').element.selectedOptions[0]
   expect(unknownStage.textContent).toBe('未知，请核对')
   expect(unknownStage.value).toBe('')
@@ -392,7 +395,7 @@ it('安全：切账号后的旧文件读取不能替换新的字段复核稿', a
   Object.defineProperty(file.element, 'files', { value: [new File(['{}'], 'synthetic.json')] })
   await file.trigger('change')
   activeAccount.id = 'acc-review-b'; await nextTick(); activeAccount.id = 'acc-review-a'; await nextTick(); await flushPromises()
-  await page.get('.scan-review-panel button').trigger('click'); await flushPromises()
+  await openForm(page)
   await setStage(page)
   readers[0].result = JSON.stringify(fixture.review.document); readers[0].onload(); await flushPromises()
   await preview(page)

@@ -1,10 +1,36 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { nextTick } from 'vue'
+import { compileScript, parse } from 'vue/compiler-sfc'
+
+let runnerImport
+beforeAll(async () => {
+  // 加载 Vite 时让 esbuild 使用与 Node TextEncoder 相同的 Uint8Array。
+  vi.stubGlobal('Uint8Array', new TextEncoder().encode('').constructor)
+  try { ({ runnerImport } = await import('vite')) } finally { vi.unstubAllGlobals() }
+})
+
+// 使用宣传站的 public 根，组件与安装事件共用本次加载的状态实例。
+async function loadPromo() {
+  const { module } = await runnerImport('/src/PromoInstallPrompt.vue', {
+    root: 'promo-site',
+    plugins: [{
+      name: 'promo-install',
+      transform(source, filename) {
+        if (!filename.endsWith('/PromoInstallPrompt.vue')) return
+        const { descriptor } = parse(source, { filename })
+        const { content } = compileScript(descriptor, {
+          id: 'promo-install', inlineTemplate: true, templateOptions: { transformAssetUrls: { includeAbsolute: true } }
+        })
+        return content + "\nexport { initPwaInstall } from './pwaInstall.js'"
+      }
+    }]
+  })
+  return module
+}
 
 let addListener, documentListener
 beforeEach(() => {
-  vi.resetModules()
   vi.useFakeTimers()
   addListener = vi.spyOn(window, 'addEventListener')
   documentListener = vi.spyOn(document, 'addEventListener')
@@ -35,7 +61,7 @@ async function browser({ ios = false, mobile = true, standalone = false, suppres
     return media.get(query)
   })
   if (suppressed) localStorage.setItem('yuanhub:pwa-install-auto-suppressed:v1', '1')
-  const install = await import('../promo-site/src/pwaInstall.js')
+  const install = await loadPromo()
   install.initPwaInstall()
   function offer(outcome = 'accepted', prompt = vi.fn(async () => {})) {
     const event = Object.assign(new Event('beforeinstallprompt', { cancelable: true }), {
@@ -53,8 +79,7 @@ async function reveal() {
 }
 
 async function promo(context, open = false) {
-  const { default: component } = await import('../promo-site/src/PromoInstallPrompt.vue')
-  const host = mount(component, { props: {
+  const host = mount(context.install.default, { props: {
     open,
     'onUpdate:open': value => host.setProps({ open: value })
   } })
@@ -67,6 +92,7 @@ it('宣传站停止自动推广后手动面板仍可打开，接受后普通窗�
   await reveal()
   expect(context.host.find('aside').exists()).toBe(false)
   await context.host.setProps({ open: true })
+  expect(context.host.get('img').attributes('src')).toBe('/pwa/icon-192.png')
   expect(context.host.get('.promo-install-title').text()).toBe('先把 YuanHub 保存到桌面')
   await context.host.get('.promo-install-primary').trigger('click')
   await flushPromises()

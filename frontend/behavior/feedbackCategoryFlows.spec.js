@@ -47,7 +47,8 @@ const ticket = (id, category = 'CUSTOM_0') => ({
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done }); return { promise, resolve } }
 async function render(path, { realDialog = false } = {}) {
   const router = createRouter({ history: createMemoryHistory(), routes: [
-    { path: '/feedback/manage', component: ManagedFeedback }, { path: '/feedback', component: MyFeedback }
+    { path: '/', name: 'today', component: { template: '<main />' } },
+    { path: '/feedback/manage', name: 'feedback-manage', component: ManagedFeedback }, { path: '/feedback', name: 'feedback-center', component: MyFeedback }
   ] })
   await router.push(path)
   await router.isReady()

@@ -113,11 +113,17 @@ it('late A reads cannot populate B or a new A session, including logout and unmo
   expect(listTodayPrivateItems).toHaveBeenCalledTimes(calls)
   auth.isLoggedIn = true; await flushPromises()
   const final = deferred(); listTodayPrivateItems.mockReturnValueOnce(final.promise)
-  updated(); await vi.advanceTimersByTimeAsync(40); await flushPromises(); wrapper.unmount()
+  updated(); await vi.advanceTimersByTimeAsync(40); await flushPromises()
+  expect(listTodayPrivateItems.mock.results.at(-1).value).toBe(final.promise)
+  const accountReads = listAccounts.mock.calls.length, itemReads = listTodayPrivateItems.mock.calls.length
+  wrapper.unmount()
   final.resolve({ items: [raw()] }); await flushPromises()
-  // jsdom queues storage notifications separately from the component timers.
-  await vi.advanceTimersByTimeAsync(0)
+  // jsdom schedules selectionchange on the next tick when focus moves during a timer.
+  await vi.advanceTimersByTimeAsync(1)
   expect(vi.getTimerCount()).toBe(0)
+  await vi.advanceTimersByTimeAsync(48 * 60 * 60 * 1000)
+  expect(listAccounts).toHaveBeenCalledTimes(accountReads)
+  expect(listTodayPrivateItems).toHaveBeenCalledTimes(itemReads)
 })
 
 it.each(['稍后提醒', '今天已知悉'])('%s on the day before does not suppress day-of reminders; midnight refreshes without interval polling', async action => {

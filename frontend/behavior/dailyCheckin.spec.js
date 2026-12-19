@@ -9,7 +9,8 @@ import { getTrainingWorkspace } from '../src/api/operatorPlanner.js'
 import { dailyRewardRecordId } from '../src/data/inventory/rewardChannels.js'
 import { deferred } from '../test-support/factories.js'
 
-vi.mock('../src/api/inventory.js', () => ({ importInventory: vi.fn(), getCurrent: vi.fn(), listRecords: vi.fn() }))
+vi.mock('../src/store/auth.js', () => ({ auth: { isLoggedIn: true, userInfo: { id: 'owner' } } }))
+vi.mock('../src/api/inventory.js', () => ({ getCatalog: vi.fn(async () => ({ entities: [] })), importInventory: vi.fn(), getCurrent: vi.fn(), listRecords: vi.fn() }))
 vi.mock('../src/api/rewardCatalog.js', () => ({ getRewardCatalog: vi.fn() }))
 vi.mock('../src/api/operatorPlanner.js', () => ({ getTrainingWorkspace: vi.fn() }))
 const success = { accepted: 1, duplicates: 0, history_only: 0, superseded: 0 }
@@ -63,7 +64,7 @@ it('按后端每页上限分页查找已有记录，禁用该项目但可录其�
     if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error('limit must be between 1 and 100')
     return cursor
       ? { items: [{ record_id: dailyRewardRecordId('daily-zhuyu', from), effective_at: from }], next_cursor: null }
-      : { items: Array.from({ length: 100 }, (_, i) => ({ record_id: `other-record-${i}` })), next_cursor: 'page-2' }
+      : { items: Array.from({ length: 100 }, (_, i) => ({ record_id: `other-record-${i}`, effective_at: from })), next_cursor: 'page-2' }
   })
   const wrapper = create(); await open(wrapper)
   expect(button('每日茱萸').disabled).toBe(true)

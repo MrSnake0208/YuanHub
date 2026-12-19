@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { DOMWrapper, flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import { reactive } from 'vue'
+import { loadEmbedModule } from '../src/pages/star/embedResources.js'
 import StarPage from '../src/pages/star/index.vue'
 import { getCurrent as getCurrentInventory, importInventory } from '../src/api/inventory.js'
 import { auth } from '../src/store/auth.js'
@@ -38,7 +39,7 @@ const emptyRemote = {
   experience: { orange: null, purple: null, white: null },
   bag: { current_count: null, capacity: null },
 }
-const nativeFunction = Function
+vi.mock('../src/pages/star/embedResources.js', () => ({ loadEmbedModule: vi.fn() }))
 let embedMount
 afterEach(() => document.getElementById('yuanstar-embed-styles')?.remove())
 
@@ -50,13 +51,6 @@ function render({ exchange = false, ...options } = {}) {
     },
     directives: { reveal: () => {} },
   } })
-}
-
-async function loadStylesheet() {
-  const link = document.getElementById('yuanstar-embed-styles')
-  expect(link).not.toBeNull()
-  link.dispatchEvent(new Event('load'))
-  await flushPromises()
 }
 
 beforeEach(() => {
@@ -74,9 +68,7 @@ beforeEach(() => {
     getCloudBusinessSnapshot: vi.fn().mockResolvedValue(emptySnapshot),
     dispose: vi.fn().mockResolvedValue(undefined),
   }))
-  vi.stubGlobal('Function', (...args) => args[1] === 'return import(url)'
-    ? () => Promise.resolve({ mountYuanStar: embedMount })
-    : nativeFunction(...args))
+  loadEmbedModule.mockResolvedValue({ mountYuanStar: embedMount })
 })
 
 function deferred() {
@@ -89,7 +81,6 @@ it('空背包直接引导导入，养成计划只改变展示，不新增持久�
   localStorage.setItem('star-tabs', 'review')
   const wrapper = render({ attachTo: document.body })
   await flushPromises()
-  await loadStylesheet()
   expect(wrapper.get('.star-empty').text()).toContain('建立你的星石背包')
   expect(wrapper.get('#product-root').classes()).toContain('is-empty-view')
   const root = wrapper.get('#product-root').element
@@ -114,7 +105,8 @@ it('空背包直接引导导入，养成计划只改变展示，不新增持久�
   expect(wrapper.get('#product-root').attributes('role')).toBe('tabpanel')
   expect(wrapper.get('#product-root').attributes('aria-labelledby')).toBe('star-tab-plan')
   expect(wrapper.get('#star-tab-plan').attributes('tabindex')).toBe('0')
-  expect(wrapper.find('.star-import-action').exists()).toBe(false)
+  expect(wrapper.findAll('.star-import-action')).toHaveLength(1)
+  expect(wrapper.get('.star-import-action').text()).toBe('导入截图')
   expect(wrapper.find('.star-import-heading').exists()).toBe(false)
   expect(embedMount.mock.results[0].value.setReviewView).toHaveBeenLastCalledWith('plan')
   expect(localStorage.getItem('star-tabs')).toBe('review')
@@ -134,7 +126,7 @@ it('默认进入背包，导入不显示冗余标题并保留隐私说明', asyn
   expect(wrapper.find('.star-privacy-note').exists()).toBe(false)
   expect(wrapper.find('.star-import-stage').exists()).toBe(false)
   await wrapper.get('.star-import-action').trigger('click')
-  await loadStylesheet()
+  await flushPromises()
   expect(wrapper.find('.star-import-heading').exists()).toBe(false)
   expect(wrapper.find('.star-import-stage').exists()).toBe(false)
   expect(wrapper.findAll('.star-tabs [role="tab"]')).toHaveLength(2)
@@ -142,7 +134,6 @@ it('默认进入背包，导入不显示冗余标题并保留隐私说明', asyn
   expect(wrapper.get('.star-privacy-note').attributes('title')).toBe('图片识别在本机完成。手动截图由浏览器读取。登录后同步背包数据。')
   expect(wrapper.find('.star-availability-note').exists()).toBe(false)
   wrapper.unmount()
-  document.getElementById('yuanstar-embed-styles')?.remove()
 })
 
 it('手动核对空背包后切换账号，新账号重新显示导入引导', async () => {
@@ -153,7 +144,7 @@ it('手动核对空背包后切换账号，新账号重新显示导入引导', a
     { id: 'acc-2', name: '账号 B', game: '如鸢' },
   ])
   const wrapper = render({ attachTo: document.body })
-  await flushPromises(); await loadStylesheet()
+  await flushPromises()
   await wrapper.get('.star-empty .tool-empty-btn.is-secondary').trigger('click')
   expect(wrapper.get('#product-root').isVisible()).toBe(true)
   activeAccount.set('acc-2')
@@ -169,7 +160,6 @@ it('手动核对空背包后切换账号，新账号重新显示导入引导', a
 it('OCR 自动切换通知更新共享 tab 高亮，用户手动切换仍调用 embed', async () => {
   const wrapper = render({ attachTo: document.body })
   await flushPromises()
-  await loadStylesheet()
   await wrapper.get('.star-import-action').trigger('click')
   wrapper.get('#product-root').element.innerHTML = '<span class="inconsistent-warning">请核对识别结果</span>'
   const options = embedMount.mock.calls[0][1]
@@ -195,7 +185,7 @@ it('OCR 自动切换通知更新共享 tab 高亮，用户手动切换仍调用 
 
 it('places screenshot import after the workspace tabs',async()=>{
   localStorage.setItem('star-tabs','review')
-  const wrapper=render();await flushPromises();await loadStylesheet()
+  const wrapper=render();await flushPromises()
   const options=embedMount.mock.calls[0][1]
   options.onSummaryChange({currentCount:3,planCount:2,gameVersion:'如鸢'});await flushPromises()
   expect(wrapper.get('.star-workbench-header .star-tabs').exists()).toBe(true)
@@ -209,7 +199,7 @@ it('places screenshot import after the workspace tabs',async()=>{
 })
 
 it('more actions keep screenshot examples, focus restoration and import available', async () => {
-  const wrapper = render({ attachTo: document.body }); await flushPromises(); await loadStylesheet()
+  const wrapper = render({ attachTo: document.body }); await flushPromises()
   const handle = embedMount.mock.results[0].value
   const menu = wrapper.get('.tool-more')
   const summary = menu.get('summary')
@@ -233,18 +223,39 @@ it('more actions keep screenshot examples, focus restoration and import availabl
 })
 
 it('样式加载失败可重试，失败链接不会阻挡下一次加载', async () => {
+  const resources = await vi.importActual('../src/pages/star/embedResources.js')
+  // 只隔离脚本导入，保留真实样式链接的错误、移除和重试。
+  vi.stubGlobal('URL', class extends URL {
+    constructor(path, base) {
+      super(path, base)
+      if (this.pathname === '/yuanstar-embed/yuanstar-embed.js') this.href = 'data:text/javascript,export default null'
+    }
+  })
+  loadEmbedModule.mockImplementation(async () => {
+    await resources.loadEmbedModule()
+    return { mountYuanStar: embedMount }
+  })
   const wrapper = render()
   await flushPromises()
   expect(wrapper.findComponent({ name: 'DataAccountContextBar' }).props('isLoggedIn')).toBe(false)
-  document.getElementById('yuanstar-embed-styles').dispatchEvent(new Event('error'))
+  const failedLink = document.getElementById('yuanstar-embed-styles')
+  failedLink.dispatchEvent(new Event('error'))
   await flushPromises()
   expect(document.getElementById('yuanstar-embed-styles')).toBeNull()
   expect(wrapper.get('.yuanstar-mount-error[role="alert"]').text()).toContain('重试加载')
+  expect(wrapper.get('.yuanstar-mount-error').text()).toContain('样式资源加载失败')
+  expect(embedMount).not.toHaveBeenCalled()
 
   await wrapper.get('.yuanstar-mount-error button').trigger('click')
-  await loadStylesheet()
-  expect(embedMount).toHaveBeenCalledTimes(1)
+  await flushPromises()
+  const retryLink = document.getElementById('yuanstar-embed-styles')
+  expect(retryLink).not.toBe(failedLink)
+  expect(retryLink.href).toBe(failedLink.href)
+  retryLink.dispatchEvent(new Event('load'))
+  await vi.dynamicImportSettled()
+  await flushPromises()
   expect(wrapper.find('.yuanstar-mount-error').exists()).toBe(false)
+  expect(embedMount).toHaveBeenCalledTimes(1)
   wrapper.unmount()
 })
 
@@ -254,7 +265,6 @@ it('首次GET失败只提供重新加载，读取成功后清除错误', async (
   getCurrentStarState.mockRejectedValueOnce(new Error('offline'))
   const wrapper = render()
   await flushPromises()
-  await loadStylesheet()
   expect(wrapper.get('.star-sync-state').text()).toContain('暂时无法读取云端背包')
   expect(wrapper.get('.star-sync-state').classes()).toContain('is-error')
   expect(wrapper.get('.star-sync-cloud').text()).toBe('重新加载')
@@ -281,7 +291,7 @@ async function conflictPage() {
   product.getCloudBusinessSnapshot = vi.fn(async () => snapshot)
   product.applyCloudBusinessSnapshot = vi.fn(async value => { snapshot = value })
   embedMount.mockReturnValue(product)
-  const wrapper = render(); await flushPromises(); await loadStylesheet()
+  const wrapper = render(); await flushPromises()
   const callbacks = embedMount.mock.calls.at(-1)[1]
   patchCurrentStarState.mockRejectedValue(Object.assign(Error('conflict'), { status: 409 }))
   snapshot = { ...emptySnapshot, bag: { currentCount: 2, capacity: 40 } }
@@ -384,7 +394,7 @@ it.each(['rebuild', 'plan'].flatMap(kind => ['old', 'committed', 'read-failed', 
     product.applyCloudBusinessSnapshot = vi.fn().mockResolvedValue(undefined)
     embedMount.mockReturnValue(product)
     const wrapper = render()
-    await flushPromises(); await loadStylesheet()
+    await flushPromises()
     expect(wrapper.get('.star-sync-state').text()).toContain('保存结果仍待确认')
     expect(wrapper.findAll('.star-sync-cloud')).toHaveLength(1)
     expect(wrapper.get('.star-sync-cloud').text()).toBe('重新加载')
@@ -426,7 +436,7 @@ it('lost OCR POST response can be reconciled from the page without starting OCR 
   product.applyCloudBusinessSnapshot = vi.fn().mockResolvedValue(undefined)
   embedMount.mockReturnValue(product)
   const wrapper = render()
-  await flushPromises(); await loadStylesheet()
+  await flushPromises()
   rebuildStarState.mockRejectedValueOnce(new TypeError('lost POST response'))
   const options = embedMount.mock.calls[0][1]
   await expect(options.onOcrRebuild(emptySnapshot, null)).rejects.toMatchObject({ code: 'star_rebuild_uncertain' })
@@ -453,7 +463,6 @@ it('挂载后账号同步失败会释放旧实例，重试只保留一个产品�
   embedMount.mockReturnValueOnce(first).mockReturnValueOnce(second)
   const wrapper = render()
   await flushPromises()
-  await loadStylesheet()
   expect(wrapper.get('.yuanstar-mount-error').text()).toContain('账号初始化失败')
   expect(first.dispose).toHaveBeenCalledTimes(1)
 
@@ -473,7 +482,6 @@ it('持久 review 等待账号准备，加载中切页只保留最新偏好', as
   embedMount.mockReturnValue(handle)
   const wrapper = render()
   await flushPromises()
-  await loadStylesheet()
   expect(handle.setActiveTab).not.toHaveBeenCalled()
   const tabs = wrapper.findAll('.star-tabs [role="tab"]')
   await wrapper.get('.star-import-action').trigger('click')
@@ -502,14 +510,13 @@ it('恢复期间真实切账号只为最新账号读取云状态并应用页签'
   embedMount.mockReturnValue(handle)
   const wrapper = render()
   await flushPromises()
-  await loadStylesheet()
   activeAccount.set('acc-2')
   await flushPromises()
   gate.resolve()
   await flushPromises()
   expect(handle.setHostAccount).toHaveBeenLastCalledWith({ accountId: 'acc-2', displayName: '账号 B', gameVersion: '代号鸢' })
   expect(getCurrentStarState).toHaveBeenCalledTimes(1)
-  expect(getCurrentStarState).toHaveBeenCalledWith('acc-2')
+  expect(getCurrentStarState).toHaveBeenCalledWith('acc-2', { fresh: false })
   expect(handle.setActiveTab).toHaveBeenCalledTimes(1)
   expect(handle.setActiveTab).toHaveBeenCalledWith('review')
   wrapper.unmount()
@@ -522,7 +529,6 @@ it('卸载期间账号准备晚到不会切页或继续读取云状态', async (
   embedMount.mockReturnValue(handle)
   const wrapper = render()
   await flushPromises()
-  await loadStylesheet()
   wrapper.unmount()
   gate.resolve()
   await flushPromises()
@@ -555,7 +561,6 @@ it('已登录但没有子账号时保持本机工作区，不读取任意账号�
   listAccounts.mockResolvedValueOnce([])
   const wrapper = render()
   await flushPromises()
-  await loadStylesheet()
   expect(activeAccount.id).toBe('')
   const handle = embedMount.mock.results[0].value
   expect(handle.setHostAccount).toHaveBeenCalledWith(null)
@@ -579,14 +584,13 @@ it('旧账号云读取晚到不得应用旧数据，最新账号准备后才切�
   embedMount.mockReturnValue(handle)
   const wrapper = render()
   await flushPromises()
-  await loadStylesheet()
-  expect(getCurrentStarState).toHaveBeenCalledWith('acc-1')
+  expect(getCurrentStarState).toHaveBeenCalledWith('acc-1', { fresh: false })
   expect(handle.setActiveTab).not.toHaveBeenCalled()
   activeAccount.set('acc-2')
   await flushPromises()
   gate.resolve({ ...emptyRemote, revision: 7, inventory: [{ instance_id: 'old-a', kind: 'main', name: '天府', quality: 'orange', level: 30 }] })
   await flushPromises()
-  expect(getCurrentStarState).toHaveBeenCalledWith('acc-2')
+  expect(getCurrentStarState).toHaveBeenCalledWith('acc-2', { fresh: false })
   expect(handle.applyCloudBusinessSnapshot).not.toHaveBeenCalled()
   expect(handle.setHostAccount).toHaveBeenLastCalledWith({ accountId: 'acc-2', displayName: '账号 B', gameVersion: '如鸢' })
   expect(handle.setActiveTab).toHaveBeenCalledTimes(1)
@@ -597,7 +601,7 @@ it('切换准备期间不显示旧背包或摘要；OCR拒绝切换会保留原�
   auth.isLoggedIn = true; activeAccount.set('acc-1')
   listAccounts.mockResolvedValue([{ id: 'acc-1', name: 'A', game: '如鸢' }, { id: 'acc-2', name: 'B', game: '代号鸢' }])
   const handle = embedMount.getMockImplementation()(); embedMount.mockReturnValue(handle)
-  const wrapper = render(); await flushPromises(); await loadStylesheet()
+  const wrapper = render(); await flushPromises()
   const gate = deferred(); handle.setHostAccount.mockImplementationOnce(() => gate.promise)
   activeAccount.set('acc-2'); await flushPromises()
   expect(wrapper.get('#product-root').isVisible()).toBe(false)
@@ -613,7 +617,7 @@ it('切换准备期间不显示旧背包或摘要；OCR拒绝切换会保留原�
 it('原地改名只更新导出元数据，不重入 Host 或丢失本地草稿', async () => {
   const { publishAccountList } = await import('../src/store/accountList.js')
   auth.isLoggedIn = true; auth.userInfo = { id: 'export-owner' }
-  const wrapper = render(); await flushPromises(); await loadStylesheet()
+  const wrapper = render(); await flushPromises()
   const handle = embedMount.mock.results[0].value
   const payload = { schemaVersion: 1, accountDisplayName: '测试账号', gameVersion: '如鸢', inventory: [{ name: '星石' }] }
   handle.exportDataExchange = vi.fn(() => ({ blob: { text: async () => JSON.stringify(payload) }, filename: 'YuanStar_测试账号_2026-10-06.json' }))
@@ -623,7 +627,7 @@ it('原地改名只更新导出元数据，不重入 Host 或丢失本地草稿'
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   const hostCalls = handle.setHostAccount.mock.calls.length
   publishAccountList([{ id: 'acc-1', name: '原地改名', game: '如鸢' }]); await flushPromises()
-  await wrapper.get('.archive-toggle').trigger('click')
+  await wrapper.get('[aria-label="导入/导出"]').trigger('click')
   await new DOMWrapper(document.body).get('[role="tab"][id$="-export-tab"]').trigger('click')
   await new DOMWrapper(document.body).get('.data-exchange-footer-actions button').trigger('click'); await flushPromises()
   expect(handle.setHostAccount).toHaveBeenCalledTimes(hostCalls)
@@ -641,11 +645,11 @@ it('原地改名只更新导出元数据，不重入 Host 或丢失本地草稿'
 it.each(['switch', 'roundtrip', 'identity', 'unmount'])('导出 Blob 等待期间 %s 不下载旧账号档案', async change => {
   auth.isLoggedIn = true; auth.userInfo = { id: 'export-owner' }
   listAccounts.mockResolvedValue([{ id: 'acc-1', name: '测试账号', game: '如鸢' }, { id: 'acc-2', name: '另一个', game: '如鸢' }])
-  const wrapper = render(); await flushPromises(); await loadStylesheet()
+  const wrapper = render(); await flushPromises()
   const handle = embedMount.mock.results[0].value, gate = deferred()
   handle.exportDataExchange = vi.fn(() => ({ blob: { text: () => gate.promise }, filename: 'YuanStar_测试账号_2026-10-06.json' }))
   const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
-  await wrapper.get('.archive-toggle').trigger('click')
+  await wrapper.get('[aria-label="导入/导出"]').trigger('click')
   await new DOMWrapper(document.body).get('[role="tab"][id$="-export-tab"]').trigger('click')
   await new DOMWrapper(document.body).get('.data-exchange-footer-actions button').trigger('click'); await flushPromises()
   if (change === 'unmount') wrapper.unmount()
@@ -661,7 +665,7 @@ async function growthHostFixture(userId) {
   let count = 3, baseline = null
   getCurrentInventory.mockImplementation(async ({ accountId }) => [{ account_id: accountId, entity_type: 'item', entries: { jiezheping: { count, listed_baseline_at: baseline }, baijinbi: { count: 999 } } }])
   importInventory.mockImplementation(async doc => { baseline = doc.records[0].effective_at; return { accepted: 1 } })
-  const wrapper = render(); await flushPromises(); await loadStylesheet()
+  const wrapper = render(); await flushPromises()
   return { wrapper, callbacks: embedMount.mock.calls.at(-1)[1], setCount: value => { count = value } }
 }
 it('瓶子冲突宿主锁定切号，接受后恢复并用新记录保存明确0', async () => {
@@ -689,8 +693,8 @@ it('未确认瓶子保存卸载重挂后保留原记录', async () => {
   const failed = await f.callbacks.onSaveBreakthroughInventory('acc-1', 'jiezheping', 10).catch(error => error)
   expect(failed.message).toContain('库存写入结果尚未确认'); expect(failed.cause.message).toBe('POST lost')
   const original = JSON.stringify(importInventory.mock.calls[0][0])
-  f.wrapper.unmount(); await flushPromises(); document.getElementById('yuanstar-embed-styles')?.remove()
-  const wrapper = render(); await flushPromises(); await loadStylesheet()
+  f.wrapper.unmount(); await flushPromises()
+  const wrapper = render(); await flushPromises()
   const callbacks = embedMount.mock.calls.at(-1)[1]
   await expect(callbacks.onReadBreakthroughInventory('acc-1')).rejects.toMatchObject({ inventoryPending: { phase: 'unconfirmed' } })
   f.setCount(10)
@@ -744,7 +748,7 @@ it.each([[390, 1440], [1440, 390]])('宿主 %i→%i 保持唯一嵌入、计划�
   window.innerWidth = from
   const wrapper = render({ attachTo: document.body })
   try {
-    await flushPromises(); await loadStylesheet()
+    await flushPromises()
     embedMount.mock.calls[0][1].onSummaryChange({ currentCount: 3, planCount: 1, gameVersion: '如鸢' })
     await flushPromises()
     await wrapper.get('#star-tab-plan').trigger('click')
@@ -781,12 +785,12 @@ async function jsonImportHost() {
   previewStarInventoryImport.mockReset().mockResolvedValue({ account_id: 'acc-1', game: '如鸢', generation: 0, revision: 0, already_synced: false })
   confirmStarInventoryImport.mockReset().mockResolvedValue({ status: 'synced', account_id: 'acc-1' })
   assertNoStarImportDraft.mockReset().mockResolvedValue(undefined)
-  const wrapper = render({ exchange: true }); await flushPromises(); await loadStylesheet()
+  const wrapper = render({ exchange: true }); await flushPromises()
   const handle = embedMount.mock.results.at(-1).value
   handle.applyCloudBusinessSnapshot = vi.fn().mockResolvedValue()
   handle.previewDataExchangeImport = vi.fn().mockResolvedValue({ format: 'json', fileName: 'backup.json', inventoryCount: 0, plannedCount: 0, bag: {}, experience: {} })
   handle.confirmDataExchangeImport = vi.fn().mockResolvedValue()
-  await wrapper.get('.archive-toggle').trigger('click')
+  await wrapper.get('[aria-label="导入/导出"]').trigger('click')
   return { wrapper, handle }
 }
 async function selectJson(wrapper, file = compactImportFile()) {

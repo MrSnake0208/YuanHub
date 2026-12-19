@@ -1,3 +1,4 @@
+import { nextTick } from 'vue'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { deferred } from '../test-support/factories.js'
@@ -19,9 +20,10 @@ async function render({ ios = false, standalone = false } = {}) {
   const install = await import('../src/utils/pwaInstall.js')
   const { default: component } = await import('../src/pages/install/index.vue')
   const wrapper = mount(component, { attachTo: document.body, global: { stubs: { IslandSidebar: true, SiteFooter: true, RouterLink: { template: '<a><slot /></a>' } } } })
-  function offer(outcome = 'accepted', prompt = vi.fn(async () => {})) {
+  async function offer(outcome = 'accepted', prompt = vi.fn(async () => {})) {
     const event = Object.assign(new Event('beforeinstallprompt'), { prompt, userChoice: Promise.resolve({ outcome }) })
     window.dispatchEvent(event)
+    await nextTick()
     return event
   }
   return { wrapper, install, offer, display }
@@ -29,7 +31,7 @@ async function render({ ios = false, standalone = false } = {}) {
 
 it('阅读安装说明和返回网页版不会调用系统安装', async () => {
   const { wrapper, install, offer } = await render()
-  const event = offer()
+  const event = await offer()
   await flushPromises()
   expect(wrapper.find('.step-list').exists()).toBe(false)
   expect(wrapper.find('.card-links a').exists()).toBe(true)
@@ -68,7 +70,7 @@ it.each([390, 1440])('安装页在%s起步跨断点保留安装入口且不触�
 
 it.each(['accepted', 'dismissed', 'failed', 'unavailable'])('%s 使用真实结果而不伪造安装', async outcome => {
   const { wrapper, install, offer } = await render()
-  if (outcome !== 'unavailable') offer(outcome, vi.fn(async () => { if (outcome === 'failed') throw new Error('native failed') }))
+  if (outcome !== 'unavailable') await offer(outcome, vi.fn(async () => { if (outcome === 'failed') throw new Error('native failed') }))
   if (outcome !== 'unavailable') await wrapper.get('.install-now').trigger('click')
   else await install.requestPwaInstall()
   await flushPromises()
@@ -77,8 +79,7 @@ it.each(['accepted', 'dismissed', 'failed', 'unavailable'])('%s 使用真实结�
   expect(wrapper.find('.inline-link[aria-haspopup="dialog"]').exists()).toBe(['dismissed', 'failed'].includes(outcome))
   expect(document.querySelector('#install-dialog-title')).toBeNull()
   if (outcome === 'dismissed') {
-    offer()
-    await flushPromises()
+    await offer()
     expect(wrapper.find('.install-now').exists()).toBe(true)
   }
   wrapper.unmount()
@@ -86,7 +87,7 @@ it.each(['accepted', 'dismissed', 'failed', 'unavailable'])('%s 使用真实结�
 
 it('accepted 后 appinstalled 才完成，普通窗口不宣称从桌面运行', async () => {
   const { wrapper, install, offer, display } = await render()
-  offer()
+  await offer()
   await wrapper.get('.install-now').trigger('click'); await flushPromises()
   expect(install.pwaInstallState.installed).toBe(false)
   window.dispatchEvent(new Event('appinstalled')); await flushPromises()
@@ -101,7 +102,7 @@ it('accepted 后 appinstalled 才完成，普通窗口不宣称从桌面运行',
 it('原生提示未结束时禁止重复调用，接受后显示等待安装', async () => {
   const { wrapper, install, offer } = await render()
   const pending = deferred()
-  const event = offer('accepted', vi.fn(() => pending.promise))
+  const event = await offer('accepted', vi.fn(() => pending.promise))
   await wrapper.get('.install-now').trigger('click')
   expect(wrapper.get('.install-now').attributes('disabled')).toBeDefined()
   await wrapper.get('.install-now').trigger('click')

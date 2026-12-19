@@ -116,6 +116,17 @@ describe('vendored YuanStar embed behavior', () => {
     const settle = () => new Promise(resolve => setTimeout(resolve, 200))
     const selected = pane => root.querySelector(`#${pane}-rows .is-selected, #${pane}-rows .is-counterpart`)
     const level = () => root.querySelector('[data-current-field="level"]')
+    const picker = () => document.querySelector('.yuanstar-level-picker')
+    const committedLevel = async id => (await handle.getCloudBusinessSnapshot()).inventory.find(star => star.starInstanceId === id).level
+    async function confirmAndSaveLevel(id, previous, next) {
+      picker().querySelector('[data-level-confirm]').click()
+      await vi.waitFor(() => expect(picker()).toBeNull())
+      expect(level().value).toBe(String(next))
+      expect(await committedLevel(id)).toBe(previous)
+      root.querySelector('#save-current-row').click()
+      await vi.waitFor(async () => expect(await committedLevel(id)).toBe(next))
+      expect(selected('current').dataset.starId).toBe(id)
+    }
     try {
       await handle.applyCloudBusinessSnapshot({ ...businessSnapshot, inventory, planTargets: {} })
       handle.setActiveTab('review'); await settle()
@@ -123,34 +134,36 @@ describe('vendored YuanStar embed behavior', () => {
       expect(selected('current').dataset.starId).toBe('follow-0')
       expect(level().readOnly).toBe(true)
       level().click()
-      const picker = () => document.querySelector('.yuanstar-level-picker')
       picker().querySelector('[data-level-value]').click()
       const direct = picker().querySelector('[data-level-direct]')
       direct.value = '48'; direct.dispatchEvent(new Event('input', { bubbles: true }))
       picker().querySelector('[data-level-close]').click(); await settle()
-      expect((await handle.getCloudBusinessSnapshot()).inventory.find(star => star.starInstanceId === 'follow-0').level).toBe(60)
+      expect(await committedLevel('follow-0')).toBe(60)
       expect(level().value).toBe('60')
       level().click(); picker().querySelector('[data-level-value]').click()
       const firstEdit = picker().querySelector('[data-level-direct]')
       firstEdit.value = '48'; firstEdit.dispatchEvent(new Event('input', { bubbles: true }))
-      picker().querySelector('[data-level-confirm]').click(); await settle()
-      expect((await handle.getCloudBusinessSnapshot()).inventory.find(star => star.starInstanceId === 'follow-0').level).toBe(48)
-      root.querySelector('#add-current-row').click(); await settle()
+      await confirmAndSaveLevel('follow-0', 60, 48)
+      root.querySelector('#add-current-row').click()
+      const editor = root.querySelector('#bag-grid-editor')
+      for (const [field, value] of Object.entries({ kind: '主星', name: '天府', quality: '橙', level: '48' })) {
+        const input = editor.querySelector(`[data-current-field="${field}"]`)
+        input.value = value
+        input.dispatchEvent(new Event(field === 'level' ? 'input' : 'change', { bubbles: true }))
+      }
+      editor.querySelector('[data-save-bag-editor]').click()
+      await vi.waitFor(async () => expect((await handle.getCloudBusinessSnapshot()).inventory).toHaveLength(26))
       const id = selected('current').dataset.starId
       expect(id).not.toBe('follow-0')
       expect(root.querySelector('#plan-rows')).toBeNull()
-      expect((await handle.getCloudBusinessSnapshot()).inventory).toHaveLength(26)
       const index = [...root.querySelectorAll('#current-rows tr')].indexOf(selected('current'))
       expect(root.querySelector('#current-scroll').scrollTop).toBe((index - 4) * 32)
       level().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
       picker().querySelector('[data-level-value]').click()
       const edit = picker().querySelector('[data-level-direct]')
       edit.value = '57'; edit.dispatchEvent(new Event('input', { bubbles: true }))
-      expect((await handle.getCloudBusinessSnapshot()).inventory.find(star => star.starInstanceId === id).level).toBe(48)
-      picker().querySelector('[data-level-confirm]').click(); await settle()
-      expect(picker()).toBeNull()
-      expect((await handle.getCloudBusinessSnapshot()).inventory.find(star => star.starInstanceId === id).level).toBe(57)
-      expect(selected('current').dataset.starId).toBe(id)
+      expect(await committedLevel(id)).toBe(48)
+      await confirmAndSaveLevel(id, 48, 57)
       expect(root.querySelector('#current-scroll').scrollTop).toBe(0)
       root.querySelector('#current-scroll').scrollTop = 99
       const quality = root.querySelector('[data-current-field="quality"]')
@@ -207,44 +220,46 @@ describe('vendored YuanStar embed behavior', () => {
 
   it('accepts a cross-version CaptureBatch but still rejects an illegal gameVersion', async () => {
     const { handle } = await mountEmbed()
-    // 批次 gameVersion 与工作区（如鸢）不同：合法值必须放行，不能再抛 capture_game_mismatch。
-    await expect(handle.importCaptureBatch(captureBatch('代号鸢'))).resolves.not.toThrow()
-    // 非法值仍然被拒绝，错误码保持稳定。
-    await expect(handle.importCaptureBatch(captureBatch('无名版本'))).rejects.toMatchObject({ code: 'capture_game_invalid' })
-    await handle.dispose()
+    try {
+      // 批次 gameVersion 与工作区（如鸢）不同：合法值必须放行，不能再抛 capture_game_mismatch。
+      await expect(handle.importCaptureBatch(captureBatch('代号鸢'))).resolves.not.toThrow()
+      // 非法值仍然被拒绝，错误码保持稳定。
+      await expect(handle.importCaptureBatch(captureBatch('无名版本'))).rejects.toMatchObject({ code: 'capture_game_invalid' })
+    } finally { await handle.dispose() }
   }, 60000)
 
   it('filters the plan inventory to pending stars and shows the pending/total split', async () => {
     const { root, handle } = await mountEmbed()
-    await handle.applyCloudBusinessSnapshot(businessSnapshot)
-    handle.setActiveTab('review')
-    await new Promise((resolve) => setTimeout(resolve, 200))
+    try {
+      await handle.applyCloudBusinessSnapshot(businessSnapshot)
+      handle.setActiveTab('review')
+      await new Promise((resolve) => setTimeout(resolve, 200))
 
-    handle.setReviewView('plan')
+      handle.setReviewView('plan')
 
-    // 养成目标列使用「当前等级→目标等级」，仅 targetLevel > level 的行才显示箭头。
-    expect(planRows(root)).toEqual([
-      ['主星', '天府', '30→60', '橙', '共1颗'],
-      ['主星', '武曲', '20', '紫', '共1颗'],
-      ['辅星', '文昌', '10', '蓝', '共1颗'],
-    ])
+      // 养成目标列使用「当前等级→目标等级」，仅 targetLevel > level 的行才显示箭头。
+      expect(planRows(root)).toEqual([
+        ['主星', '天府', '30→60', '橙', '共1颗'],
+        ['主星', '武曲', '20', '紫', '共1颗'],
+        ['辅星', '文昌', '10', '蓝', '共1颗'],
+      ])
 
-    // 每次状态变化都会重渲染面板，因此每次都重新取当前复选框节点。
-    const pendingToggle = () => root.querySelector('.pending-only-toggle input')
-    expect(pendingToggle()).toBeTruthy()
-    expect(pendingToggle().checked).toBe(false)
+      // 每次状态变化都会重渲染面板，因此每次都重新取当前复选框节点。
+      const pendingToggle = () => root.querySelector('.pending-only-toggle input')
+      expect(pendingToggle()).toBeTruthy()
+      expect(pendingToggle().checked).toBe(false)
 
-    pendingToggle().click()
-    await new Promise((resolve) => setTimeout(resolve, 200))
-    expect(pendingToggle().checked).toBe(true)
-    // targetLevel === level 的武曲与辅星文昌被过滤掉，只剩天府。
-    expect(planRows(root)).toEqual([['主星', '天府', '30→60', '橙', '待养 1 / 共 1']])
+      pendingToggle().click()
+      await new Promise((resolve) => setTimeout(resolve, 200))
+      expect(pendingToggle().checked).toBe(true)
+      // targetLevel === level 的武曲与辅星文昌被过滤掉，只剩天府。
+      expect(planRows(root)).toEqual([['主星', '天府', '30→60', '橙', '待养 1 / 共 1']])
 
-    pendingToggle().click()
-    await new Promise((resolve) => setTimeout(resolve, 200))
-    expect(pendingToggle().checked).toBe(false)
-    expect(planRows(root)).toHaveLength(3)
-    await handle.dispose()
+      pendingToggle().click()
+      await new Promise((resolve) => setTimeout(resolve, 200))
+      expect(pendingToggle().checked).toBe(false)
+      expect(planRows(root)).toHaveLength(3)
+    } finally { await handle.dispose() }
   }, 60000)
 })
 
