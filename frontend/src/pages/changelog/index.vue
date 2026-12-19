@@ -14,12 +14,12 @@
         </template>
         <p v-else-if="error && !entries.length" class="state error" role="alert">{{ error }} <button type="button" @click="load(1)">重试</button></p>
         <p v-else-if="!entries.length" class="state">还没有已发布的更新日志。</p>
-        <article v-for="(entry, index) in entries" :id="'version-' + entry.id" :key="entry.id + '-' + entry.revision" class="changelog-card">
+        <article v-for="(entry, index) in entries" :id="'version-' + entry.id" :key="entryKey(entry)" class="changelog-card">
           <header><span class="version">{{ index === 0 ? '最新公开日志 · ' : '' }}{{ entry.versionLabel }}</span><time :datetime="entry.releaseDate">{{ formatDate(entry.releaseDate) }}</time><h2>{{ entry.title }}</h2></header>
           <ul v-if="changelogHighlights(entry.body, entry.title).length" class="changelog-highlights" aria-label="更新摘要"><li v-for="(text, line) in changelogHighlights(entry.body, entry.title)" :key="line"><span>{{ text }}</span></li></ul>
-          <details class="changelog-full" :open="index === 0">
+          <details class="changelog-full" :open="index === 0" @toggle="$event.target.open && opened.add(entryKey(entry))">
             <summary>阅读完整更新</summary>
-            <ChangelogContent :body="entry.body" />
+            <ChangelogContent v-if="index === 0 || opened.has(entryKey(entry))" :body="entry.body" />
           </details>
         </article>
         <p v-if="error && entries.length" class="inline-error" role="alert">{{ error }}</p>
@@ -38,13 +38,15 @@ import '@/styles/page-header.css'
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { listChangelog } from '../../api/changelog.js'
 import { productVersionLabel } from '../../config/buildInfo.js'
-import { changelogHighlights } from '../../utils/changelogContent.js'
+import { changelogHighlights } from '../../utils/changelogHighlights.js'
 import { markChangelogSeen } from '../../utils/changelogSeen.js'
 import IslandSidebar from '../../components/IslandSidebar.vue'
 import SiteFooter from '../../components/SiteFooter.vue'
 import ChangelogContent from '../../components/changelog/ChangelogContent.vue'
 
 const entries = ref([])
+const entryKey = entry => entry.id + '-' + entry.revision
+const opened = ref(new Set())
 const page = ref(1)
 const hasNext = ref(false)
 const loading = ref(false)
@@ -83,7 +85,13 @@ async function load(nextPage) {
       const target = document.getElementById(hash.slice(1))
       if (target) {
         const details = target.querySelector('details')
-        if (details) details.open = true
+        if (details) {
+          const entry = entries.value.find(item => 'version-' + item.id === target.id)
+          if (entry) opened.value.add(entryKey(entry))
+          details.open = true
+          await nextTick()
+          if (!mounted || current !== requestId || window.location.hash !== hash) return
+        }
         target.scrollIntoView({ block: 'start' })
         break
       }

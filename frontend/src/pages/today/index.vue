@@ -6,13 +6,17 @@
         <template #actions>
           <div class="today-actions">
             <span v-if="preferenceRefreshing || summaryRefreshing" class="refresh-bar" aria-hidden="true"></span>
-            <button v-if="auth.isLoggedIn" type="button" class="today-record" aria-haspopup="dialog" aria-controls="reward-entry-panel"
-              :aria-expanded="!!rewardEntryWorkspace?.mode" :disabled="rewardEntryDisabled || recordBusy" :title="recordUnavailableReason || '记录获得、使用与兑换'"
-              @click="openRewardEntry($event.currentTarget)"><Plus :size="16" aria-hidden="true" />记一笔</button>
+            <button v-if="auth.isLoggedIn" ref="recordTrigger" type="button" class="today-record" aria-haspopup="dialog" aria-controls="reward-entry-panel"
+              :aria-expanded="!!rewardEntryWorkspace?.mode" :disabled="rewardEntryDisabled || recordBusy || opening === 'preferences'" :title="recordUnavailableReason || '记录获得、使用与兑换'"
+              :aria-busy="opening === 'record'" @click="openRewardEntry" @keydown.esc="cancelOpening">
+              <Loader2 v-if="opening === 'record'" class="btn-spinner" :size="16" aria-hidden="true" /><Plus v-else :size="16" aria-hidden="true" />记一笔</button>
           </div>
         </template>
         <template #utilities>
-          <button type="button" class="today-customize" aria-label="自定义首页" title="自定义首页" aria-haspopup="dialog" @click="customizeOpen = true"><SlidersHorizontal :size="16" aria-hidden="true" /><span class="customize-desktop-label">自定义首页</span><span class="customize-mobile-label" aria-hidden="true">自定义</span></button>
+          <button type="button" class="today-customize" aria-label="自定义首页" title="自定义首页" aria-haspopup="dialog"
+            :disabled="opening === 'record'" :aria-busy="opening === 'preferences'" @click="openPreferences" @keydown.esc="cancelOpening">
+            <Loader2 v-if="opening === 'preferences'" class="btn-spinner" :size="16" aria-hidden="true" /><SlidersHorizontal v-else :size="16" aria-hidden="true" />
+            <span class="customize-desktop-label">自定义首页</span><span class="customize-mobile-label" aria-hidden="true">自定义</span></button>
         </template>
         <DataAccountContextBar
           v-if="auth.isLoggedIn"
@@ -56,12 +60,24 @@
       <p v-if="preferenceActive.snapshot && allModulesHidden" class="today-loading" role="status">当前端的首页模块已全部隐藏，可从「自定义首页」恢复默认并保存。</p>
 
       <TodaySkeleton v-if="showTodaySkeleton" />
-      <TodayPreferencesPanel v-model:open="customizeOpen" :preferences="preferences" />
-      <RewardEntryWorkspace v-if="validAccountId && !accountLoading && !accountLoadFailed && keepDailyWorkspace"
+      <div v-if="opening || failedOpening" class="today-alerts is-floating panel-load-status" @keydown.esc="cancelOpening">
+        <div class="today-alert" :role="opening ? 'status' : 'alert'">
+          <span>{{ (opening || failedOpening) === 'record' ? '录入面板' : '首页设置' }}{{ opening ? '加载中…' : '加载失败。' }}</span>
+          <button v-if="failedOpening" type="button" :disabled="failedOpening === 'record' && (rewardEntryDisabled || recordBusy)"
+            @click="failedOpening === 'record' ? openRewardEntry() : openPreferences()">重试</button>
+          <button type="button" @click="cancelOpening">取消</button>
+        </div>
+      </div>
+      <TodayPreferencesPanel v-if="customizeMounted" v-model:open="customizeOpen" :preferences="preferences" />
+      <div v-if="needsDailyWorkspace && showDailyRewards && !showTodaySkeleton && !RewardEntryWorkspace" class="daily-placeholder">
+        <div v-if="rewardLoadFailed" class="today-alert" role="alert">今日奖励加载失败。<button type="button" @click="loadRewards">重试</button></div>
+        <TodayCardLoading v-else loading :rows="2" label="正在加载今日奖励…" />
+      </div>
+      <RewardEntryWorkspace v-if="needsDailyWorkspace && RewardEntryWorkspace"
         v-show="showDailyRewards && !showTodaySkeleton" :key="'daily:' + highlightContext"
         ref="dailyRewards" class="today-daily-rewards" compact-daily home-daily
         :account-id="validAccountId" :account-name="currentAccountName" :game="accountGame"
-        :disabled="rewardEntryDisabled || rewardBusy || drawResourceBusy || !!rewardEntryWorkspace?.mode"
+        :disabled="rewardEntryDisabled || opening === 'record' || rewardBusy || drawResourceBusy || !!rewardEntryWorkspace?.mode"
         @busy="dailyWorkspaceBusy = $event" @imported="onRewardImported" />
       <RewardEntryWorkspace v-if="recordMounted && auth.isLoggedIn && validAccountId" :key="highlightContext" ref="rewardEntryWorkspace" compact
         :account-id="validAccountId" :account-name="currentAccountName" :game="accountGame"
@@ -118,14 +134,15 @@
 <script setup>
 import TodaySkeleton from '@/components/skeleton/TodaySkeleton.vue'
 import { useAccountListUpdates } from '../../store/accountList.js'
-import { computed, defineAsyncComponent, h, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { BookOpen, ChevronRight, Plus, SlidersHorizontal } from '@lucide/vue'
-import RewardEntryWorkspace from '../../components/inventory/RewardEntryWorkspace.vue'
+import { BookOpen, ChevronRight, Loader2, Plus, SlidersHorizontal } from '@lucide/vue'
+import { useLazyComponent, useRetryableComponent } from '../../composables/useLazyComponent.js'
+import { modalFocusState } from '../../composables/useModalFocus.js'
 import { dialog } from '../../utils/dialog.js'
 import { TODAY_MODULES, useTodayPreferences } from '../../composables/useTodayPreferences.js'
 import { useDelayedLoading } from '../../composables/useDelayedLoading.js'
-import TodayPreferencesPanel from '../../components/today/TodayPreferencesPanel.vue'
+import TodayCardLoading from '../../components/today/TodayCardLoading.vue'
 import TodayHighlights from '../../components/today/TodayHighlights.vue'
 import { aggregateTodayHighlights } from '../../data/todayHighlights.js'
 import TodayLayout from '../../components/today/TodayLayout.vue'
@@ -159,21 +176,11 @@ import {
 } from '../../data/todayData.js'
 
 const reviewYear = useReviewWindow({ preview: !isFeatureEnabled(FEATURE_KEYS.YEAR_REVIEW) })
-const drawFormAttempt = ref(0)
-const DrawResourceEntry = computed(() => {
-  const attempt = drawFormAttempt.value
-  return defineAsyncComponent({
-    loader: () => import('../../components/inventory/DrawResourceEntry.vue'),
-    delay: 0,
-    loadingComponent: () => h('div', [
-      h('span', { class: 'sr-only skeleton-status', role: 'status' }, '正在加载资源表单…'),
-      h('div', { class: 'skeleton-form', 'aria-hidden': 'true' }, Array.from({ length: 4 }, () => h('div', { class: 'skeleton-fill' })))
-    ]),
-    errorComponent: () => h('div', { role: 'alert' }, [
-      h('button', { type: 'button', onClick: () => { drawFormAttempt.value = attempt + 1 } }, '资源表单加载失败，点击重试')
-    ])
-  })
-})
+const DrawResourceEntry = useRetryableComponent(() => import('../../components/inventory/DrawResourceEntry.vue'), '资源表单')
+const { component: TodayPreferencesPanel, load: loadPreferencesPanel } =
+  useLazyComponent(() => import('../../components/today/TodayPreferencesPanel.vue'))
+const { component: RewardEntryWorkspace, load: loadRewards, failed: rewardLoadFailed } =
+  useLazyComponent(() => import('../../components/inventory/RewardEntryWorkspace.vue'))
 const EMPTY_SUMMARY = Object.freeze({ operatorCount: null, inventoryKindCount: null, inventoryRecorded: null, inventoryHasFullBaseline: null, starCount: null })
 const preferences = useTodayPreferences()
 const { owner: preferenceOwner, layoutMode, active: preferenceActive, columns, shown: moduleShown, gettingStartedShown } = preferences
@@ -181,6 +188,10 @@ const { owner: preferenceOwner, layoutMode, active: preferenceActive, columns, s
 const checklistColumn = computed(() => columns.value.findIndex(column => column.includes('checklist')))
 const allModulesHidden = computed(() => TODAY_MODULES.every(item => !moduleShown(item.id)))
 const customizeOpen = ref(false)
+const customizeMounted = ref(false)
+const opening = ref(''), failedOpening = ref('')
+const recordTrigger = ref(null)
+let openingSequence = 0
 const accounts = ref([])
 const accountsOwner = ref(null)
 const accountContext = ref(null)
@@ -262,10 +273,29 @@ const calendarGame = computed(function () {
     ? accountGame.value : ''
 })
 const highlightContext = computed(() => JSON.stringify([auth.isLoggedIn ? auth.userInfo?.id || '' : '', validAccountId.value, accountGame.value]))
+const needsDailyWorkspace = computed(() => !!validAccountId.value && !accountLoading.value && !accountLoadFailed.value && keepDailyWorkspace.value)
+watch([needsDailyWorkspace, highlightContext], ([needed]) => {
+  if (needed) void loadRewards()
+}, { immediate: true })
+watch([preferenceOwner, accountId], ([owner], [previousOwner, previousAccount]) => {
+  resetOpening()
+  // 首次读到默认游戏账号时，保留玩家已打开的首页设置。
+  if (owner === previousOwner && !previousAccount) return
+  customizeOpen.value = false
+}, { flush: 'sync' })
+watch(() => modalFocusState.active, active => {
+  if (active && (opening.value || failedOpening.value)) resetOpening()
+}, { flush: 'sync' })
 const highlightStorageKey = computed(() => 'yh_today_highlights:' + highlightContext.value)
 watch([highlightContext, calendarEnabled], () => { subscriptionState.value = null; privateState.value = null }, { flush: 'sync' })
 watch([highlightContext, showRedeemCard], () => { redeemState.value = null }, { flush: 'sync' })
-watch(highlightContext, () => { dailyWorkspaceBusy.value = false; recordMounted.value = false; rewardBusy.value = false; drawResourceBusy.value = false }, { flush: 'sync' })
+watch(highlightContext, () => {
+  if (opening.value === 'record' || failedOpening.value === 'record') resetOpening()
+  dailyWorkspaceBusy.value = false
+  recordMounted.value = false
+  rewardBusy.value = false
+  drawResourceBusy.value = false
+}, { flush: 'sync' })
 let overviewTimer
 // 开始等待后，概览继续挂载；同一账号后续的刷新不再打开首屏闸门。
 watch(highlightContext, () => {
@@ -293,13 +323,51 @@ watch([redeemAnchor, showTodaySkeleton, showRedeemCard, () => redeemState.value?
   card.focus({ preventScroll: true })
 }, { flush: 'post' })
 
-async function openRewardEntry(trigger) {
-  if (rewardEntryDisabled.value || recordBusy.value) return
-  const context = highlightContext.value, sequence = loadSequence
-  recordMounted.value = true
-  await nextTick()
-  if (context !== highlightContext.value || sequence !== loadSequence || rewardEntryDisabled.value || recordBusy.value) return
-  rewardEntryWorkspace.value?.openManual(trigger)
+function resetOpening() {
+  openingSequence++
+  opening.value = failedOpening.value = ''
+}
+function cancelOpening() {
+  const target = opening.value || failedOpening.value
+  resetOpening()
+  if (target === 'record') recordTrigger.value?.focus({ preventScroll: true })
+  else if (target === 'preferences') focusCustomize()
+}
+async function openPreferences() {
+  if (opening.value || customizeOpen.value) return
+  const request = ++openingSequence
+  failedOpening.value = ''
+  opening.value = 'preferences'
+  const component = await loadPreferencesPanel()
+  if (request !== openingSequence) return
+  opening.value = ''
+  if (!component) { failedOpening.value = 'preferences'; return }
+  focusCustomize()
+  customizeMounted.value = customizeOpen.value = true
+}
+async function openRewardEntry() {
+  if (opening.value || rewardEntryDisabled.value || recordBusy.value || rewardEntryWorkspace.value?.mode) return
+  const request = ++openingSequence
+  const account = validAccountId.value, context = highlightContext.value, sequence = loadSequence
+  const trigger = recordTrigger.value
+  const current = () => request === openingSequence && sequence === loadSequence &&
+    account === validAccountId.value && context === highlightContext.value && trigger?.isConnected &&
+    !rewardEntryDisabled.value && !recordBusy.value && !rewardEntryWorkspace.value?.mode
+  failedOpening.value = ''
+  opening.value = 'record'
+  try {
+    const component = await loadRewards()
+    if (!current()) return
+    if (!component) { failedOpening.value = 'record'; return }
+    // 此时已拿到同步组件，再等本轮渲染提交，ref 才指向实际工作台。
+    recordMounted.value = true
+    await nextTick()
+    if (!current()) return
+    if (!rewardEntryWorkspace.value) { failedOpening.value = 'record'; return }
+    rewardEntryWorkspace.value.openManual(trigger)
+  } finally {
+    if (request === openingSequence) opening.value = ''
+  }
 }
 function confirmDrawDraft() {
   return drawResourceEntry.value?.confirmDiscard?.() ?? true
@@ -608,6 +676,7 @@ onMounted(() => {
 // 同一用户续期 token 不重建账号上下文，避免打断尚待确认的记账。
 watch(() => [auth.isLoggedIn, auth.userInfo?.id], () => loadDashboard(), { immediate: true, flush: 'sync' })
 onBeforeUnmount(() => {
+  resetOpening()
   clearTimeout(summaryTimer)
   clearTimeout(overviewTimer)
   loadSequence++
@@ -633,8 +702,12 @@ onBeforeUnmount(() => {
 /* 刻意共享的字段外观，不持有双端布局。 */
 
 .today-actions { position: relative; }
+.daily-placeholder { --skeleton-row-height: 22px; min-height: 92px; padding: 12px; margin-bottom: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+@media (max-width: 767px) { .daily-placeholder { --skeleton-row-height: 46px; min-height: 146px; } }
 .today-alert { border: 1px solid var(--rouge); background: var(--surface); color: var(--theme-danger-text, var(--rouge)); line-height: 1.7; overflow-wrap: anywhere; }
 .today-alerts.is-floating { position: fixed; z-index: var(--z-popover); inset: auto max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) auto; width: min(28rem, calc(100% - 24px)); }
+.today-alerts.panel-load-status { top: calc(12px + env(safe-area-inset-top)); bottom: auto; }
+.panel-load-status .today-alert[role="status"] { border-color: var(--line); color: var(--ink); }
 .today-alert button { border: 1px solid currentColor; background: var(--surface); color: inherit; cursor: pointer; }
 .today-loading { color: var(--theme-strong-text, var(--tea)); line-height: 1.7; }
 a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 3px; }

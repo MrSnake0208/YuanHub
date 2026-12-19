@@ -1,5 +1,4 @@
 import { nextTick, onScopeDispose, ref, shallowRef } from 'vue'
-import html2canvas from 'html2canvas'
 
 export function useReceiptExport(receiptProps, showResult) {
   const exportBusy = ref(false)
@@ -16,8 +15,10 @@ export function useReceiptExport(receiptProps, showResult) {
     exportBusy.value = true
     showResult('正在生成账单图片…')
     try {
-      await nextTick()
-      await document.fonts?.ready
+      const [{ default: html2canvas }] = await Promise.all([
+        import('html2canvas'),
+        nextTick().then(() => document.fonts?.ready)
+      ])
       if (disposed) return
       const element = exportPanel.value?.receiptElement
       if (!element) throw new Error('Receipt export view is unavailable')

@@ -4,7 +4,7 @@ import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import ChangelogContent from '../src/components/changelog/ChangelogContent.vue'
 import ChangelogPage from '../src/pages/changelog/index.vue'
 import { listChangelog } from '../src/api/changelog.js'
-import { changelogHighlights } from '../src/utils/changelogContent.js'
+import { changelogHighlights } from '../src/utils/changelogHighlights.js'
 
 vi.mock('../src/api/changelog.js', () => ({ listChangelog: vi.fn() }))
 vi.mock('../src/api/request.js', () => ({ avatarUrl: path => 'https://assets.example.invalid' + path }))

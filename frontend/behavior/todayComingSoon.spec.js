@@ -141,6 +141,8 @@ it('今日历练待办与养成预览各保留一份状态，隐藏模块不删�
   expect(wrapper.get('.today-primary').element.contains(todos)).toBe(true)
   expect(todos.compareDocumentPosition(wrapper.get('.today-training').element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(wrapper.findAll('.daily-adopt')).toHaveLength(1)
+  await wrapper.get('.today-customize').trigger('click')
+  await flushPromises()
   const preferences = wrapper.getComponent(TodayPreferencesPanel).props('preferences')
   preferences.setShown('mobile', 'training', false); await preferences.save('mobile'); await flushPromises()
   expect(wrapper.find('.today-training').exists()).toBe(false)
@@ -153,6 +155,7 @@ it('今日历练待办与养成预览各保留一份状态，隐藏模块不删�
   // 两个入口同时隐藏时组件已卸载，重新挂载后仅重新读取一次同一档案。
   expect(getOperatorDailyTasks).toHaveBeenCalledTimes(2)
   expect(getOperatorDailyTasks.mock.calls[1]).toEqual(getOperatorDailyTasks.mock.calls[0])
+  wrapper.unmount()
 })
 
 function deferred() {
@@ -219,7 +222,7 @@ it('全部为空提供同步，读取全失败只提供重试', async () => {
   expect(wrapper.get('.lobby-status').text()).toBe('当前账号尚未建档，先从第一份资料开始吧。')
   expect(wrapper.findAll('.gs-step-action a')).toHaveLength(1)
   expect(wrapper.find('.account-data-summary').exists()).toBe(false)
-  expect(wrapper.find('footer').exists()).toBe(false)
+  expect(wrapper.find('footer:not(.today-info)').exists()).toBe(false)
   getOperatorCurrent.mockRejectedValue(new Error('失败'))
   getCurrent.mockRejectedValue(new Error('失败'))
   getCurrentStarState.mockRejectedValue(new Error('失败'))

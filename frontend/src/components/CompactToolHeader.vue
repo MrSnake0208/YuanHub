@@ -29,11 +29,15 @@
 <script setup>
 import { ref, useId } from 'vue'
 import { CircleHelp } from '@lucide/vue'
-import ToolPageHelp from '@/components/help/ToolPageHelp.vue'
+import { useRetryableComponent } from '@/composables/useLazyComponent.js'
 
 defineProps({ title: { type: String, required: true }, description: { type: String, default: '' }, mobileContext: Boolean, mobileDescription: Boolean, helpPageKey: String, helpInActions: Boolean })
 const helpOpen = ref(false)
 const helpId = useId()
+const ToolPageHelp = useRetryableComponent(() => import('@/components/help/ToolPageHelp.vue'), '帮助', {
+  rows: 1,
+  beforeRetry: () => document.querySelector(`[aria-controls="${helpId}"]`)?.focus({ preventScroll: true })
+})
 
 function toggleHelp() {
   helpOpen.value = !helpOpen.value

@@ -2,7 +2,18 @@
   <div ref="operatorPage" class="page-operator">
     <IslandSidebar />
 
-    <PanelContribution v-if="showContribution && contributionIdentity" :key="contributionIdentity"
+    <main v-if="showContribution && !PanelContribution" id="main-content" class="operator-main">
+      <div class="wrap">
+        <p v-if="contributionLoadFailed" class="action-feedback" role="alert">
+          面板共建加载失败。<button type="button" class="btn ghost" @click="loadContributionPanel">重试</button>
+        </p>
+        <template v-else>
+          <p class="sr-only skeleton-status" role="status">正在加载面板共建…</p>
+          <OperatorSkeleton variant="grid" />
+        </template>
+      </div>
+    </main>
+    <PanelContribution v-else-if="showContribution && contributionIdentity" :key="contributionIdentity"
       :overview="contributionOverview" :operators="contributionOperators" :receipts="contributionReceipts"
       :catalog="catalogReady ? catalogOperators : []" :account-id="accountId" :records-status="contributionRecordsStatus"
       :error="contributionError" :history-error="contributionHistoryError" :history-busy="contributionHistoryBusy" :has-more="contributionHasMore"
@@ -1109,7 +1120,7 @@
               :is-logged-in="auth.isLoggedIn"
               :refresh-key="subjectiveRefreshKey"
               :active="activeTab === 'tracking'"
-              :record-busy="recordBusy"
+              :record-busy="recordBusy || openingRecord"
               :annotation-revisions="annotationRevisions"
               :quick-upgrade="openPlannerGrowthAction"
               :quick-upgrade-state="plannerQuickUpgradeState"
@@ -1411,6 +1422,11 @@
       </div>
 
       <Teleport to="body">
+        <p v-if="openingRecord || retryRecordTrigger" class="action-feedback editor-open-toast" :role="openingRecord ? 'status' : 'alert'">
+          {{ openingRecord ? '正在加载录入面板…' : '录入面板加载失败。' }}
+          <button v-if="retryRecordTrigger" type="button" :disabled="recordBusy || rewardEntryDisabled" @click="openRewardEntry(retryRecordTrigger)">重试</button>
+          <button type="button" @click="cancelRecordOpening">取消</button>
+        </p>
         <p role="status" :class="editorOpeningId && showFloatingEditorLoading ? 'action-feedback editor-open-toast' : 'sr-only'">{{ editorOpeningId ? '正在读取密探编辑资料…' : '' }}</p>
         <p v-if="editorOpenError" class="action-feedback editor-open-toast" role="alert">
           {{ editorOpenError }}
@@ -1502,8 +1518,8 @@ import {
   nextTick,
   onBeforeUnmount,
   onMounted,
-  defineAsyncComponent,
 } from "vue";
+import { useLazyComponent, useRetryableComponent } from "../../composables/useLazyComponent.js";
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from "vue-router";
 import OperatorRelationships from "./OperatorRelationships.vue";
 import { useUnsavedChanges } from "../../utils/useUnsavedChanges.js";
@@ -1577,11 +1593,10 @@ import {
   OPERATOR_LEDGER_CARD_VERSIONS,
   operatorLedgerCardVersionClass,
 } from "../../config/operatorLedgerCard.js";
-const OperatorGrowthTracker = defineAsyncComponent(function () {
-  return import("../../components/operator/OperatorGrowthTracker.vue");
-});
-const PanelContribution = defineAsyncComponent(() => import("../../components/operator/contribution/PanelContribution.vue"));
-const DrawResourceEntry = defineAsyncComponent(() => import("../../components/inventory/DrawResourceEntry.vue"));
+const OperatorGrowthTracker = useRetryableComponent(() => import("../../components/operator/OperatorGrowthTracker.vue"), "养成计划");
+const { component: PanelContribution, load: loadContributionPanel, failed: contributionLoadFailed } =
+  useLazyComponent(() => import("../../components/operator/contribution/PanelContribution.vue"));
+const DrawResourceEntry = useRetryableComponent(() => import("../../components/inventory/DrawResourceEntry.vue"), "资源表单");
 import {
   getOperatorCatalog,
   listOperatorAccounts,
@@ -2280,7 +2295,11 @@ const accountError = ref("");
 const operatorExportDisabled = computed(() => !auth.isLoggedIn || !accountId.value || importing.value || exporting.value);
 const currentAccount = computed(() => accounts.value.find(account => account.id === accountId.value));
 const currentAccountName = computed(() => currentAccount.value ? currentAccount.value.name : "当前账号");
-const rewardEntryComponent = shallowRef(null);
+const { component: rewardEntryComponent, load: loadRewardEntry } =
+  useLazyComponent(() => import("../../components/inventory/RewardEntryWorkspace.vue"));
+const retryRecordTrigger = shallowRef(null);
+const openingRecord = ref(false);
+let recordOpenSequence = 0;
 const rewardEntryWorkspace = ref(null);
 const drawResourceEntry = ref(null);
 const recordMounted = ref(false);
@@ -2296,30 +2315,40 @@ watch(recordContext, () => {
   drawResourceBusy.value = false;
 }, { flush: "sync" });
 
+function cancelRecordOpening() {
+  recordOpenSequence++;
+  openingRecord.value = false;
+  retryRecordTrigger.value = null;
+}
+watch([recordContext, activeTab, () => modalFocusState.active], cancelRecordOpening, { flush: "sync" });
 async function openRewardEntry(trigger) {
   const contextSeq = currentContextSeq;
-  const canOpen = () => !operatorPageDisposed && contextSeq === currentContextSeq && activeTab.value === "tracking" &&
-    trigger.isConnected && !rewardEntryDisabled.value && !recordBusy.value && !rewardEntryWorkspace.value?.mode;
+  if (openingRecord.value) return;
+  const request = ++recordOpenSequence;
+  const canOpen = () => request === recordOpenSequence && !operatorPageDisposed &&
+    contextSeq === currentContextSeq && activeTab.value === "tracking" &&
+    trigger?.isConnected && !rewardEntryDisabled.value && !recordBusy.value && !rewardEntryWorkspace.value?.mode;
+  retryRecordTrigger.value = null;
   if (!canOpen()) return;
-  if (!rewardEntryComponent.value) {
-    try {
-      rewardEntryComponent.value = (await import("../../components/inventory/RewardEntryWorkspace.vue")).default;
-    } catch {
-      if (canOpen()) await dialog.alert({ message: "录入面板加载失败，请重试。" });
-      return;
-    }
+  openingRecord.value = true;
+  const component = await loadRewardEntry();
+  if (request !== recordOpenSequence) return;
+  openingRecord.value = false;
+  if (!canOpen()) return;
+  if (!component) {
+    retryRecordTrigger.value = trigger;
+    return;
   }
-  if (!canOpen()) return;
   recordMounted.value = true;
   await nextTick();
   if (canOpen()) rewardEntryWorkspace.value?.openManual(trigger);
 }
 async function confirmDrawDraft() {
-  return !drawResourceEntry.value || await drawResourceEntry.value.confirmDiscard();
+  return drawResourceEntry.value?.confirmDiscard?.() ?? true;
 }
 function onRewardImported(targetAccountId) {
   if (!auth.isLoggedIn || targetAccountId !== accountId.value) return;
-  growthTrackerRef.value?.refreshInventory({ data: { accountId: targetAccountId } });
+  growthTrackerRef.value?.refreshInventory?.({ data: { accountId: targetAccountId } });
 }
 const canUseReserve = computed(() => growthTrackingEnabled && auth.isLoggedIn && Boolean(currentAccount.value) &&
   (isFeatureEnabled(FEATURE_KEYS.OPERATOR_RESERVE) || hasPermission(auth.adminAccess, ADMIN_PERMISSIONS.OPERATOR_RESERVE_USE)));
@@ -3574,6 +3603,10 @@ const currentMap = computed(function () {
 });
 
 const showContribution = computed(() => contributionView(route) && !!contributionIdentity.value);
+watch(showContribution, visible => {
+  cancelRecordOpening();
+  if (visible) void loadContributionPanel();
+}, { immediate: true });
 const contributionRecordsStatus = computed(() => {
   if (accountError.value || error.value || currentQuietReadFailed.value) return 'error';
   if (!operatorAccountDataLoaded.value || accountsLoading.value || loading.value) return 'loading';
@@ -5370,7 +5403,7 @@ function onUpgradeUndone(operatorId) {
   showQuickNotice(operatorId, "已撤销升级并退还材料");
   reloadCurrent(true);
   loadCardMaterialStock();
-  growthTrackerRef.value?.refreshInventory();
+  growthTrackerRef.value?.refreshInventory?.();
 }
 
 function setGrowthDraft(entry, field, value, closePopover) {
@@ -7176,7 +7209,7 @@ async function openGrowthPlanningPreview() {
     });
     return;
   }
-  if (activeTab.value === "tracking") growthTrackerRef.value?.showToday();
+  if (activeTab.value === "tracking") growthTrackerRef.value?.showToday?.();
   else setTab("tracking");
 }
 
@@ -7217,7 +7250,7 @@ function activateTab(t, expand = true) {
     visitedTabs.value = new Set(visitedTabs.value).add(t);
   activeTab.value = t;
   if (openingReserve) reserveRequest.value++;
-  else if (t === "tracking") growthTrackerRef.value?.showToday();
+  else if (t === "tracking") growthTrackerRef.value?.showToday?.();
   const currentKey = accountId.value + ":" + gameFilter.value;
   let currentLoad = Promise.resolve();
   if ((t === "current" || t === "tracking" || t === "relationships") && currentLoadedKey.value !== currentKey)
@@ -7308,7 +7341,7 @@ async function beforeAccountSwitch() {
   if (organizationDirty.value && !(await confirmOrganizationDiscard())) return false;
   if (!(await confirmDrawDraft())) return false;
   if (contextSeq !== currentContextSeq || accountSwitchBusy.value) return false;
-  if (growthTrackerRef.value && !(await growthTrackerRef.value.beforeAccountSwitch())) return false;
+  if (growthTrackerRef.value?.beforeAccountSwitch && !(await growthTrackerRef.value.beforeAccountSwitch())) return false;
   const dirtyCards = currentEntries.value.some(entry => cardDraftBaselines.value[entry.id] && cardHasDraft(entry));
   if (rewardEntryWorkspace.value?.hasDraft() || dirtyCards || starLoadoutIsDirty() || (!selectedScanReview.value && importText.value.trim() && !importResult.value)) {
     if (!(await dialog.confirm({ title: '放弃当前账号的未保存内容？', message: '切换账号会关闭当前草稿与导入预览。已保存的数据不受影响。', type: 'danger', confirmText: '放弃并切换', cancelText: '继续处理' }))) return false;

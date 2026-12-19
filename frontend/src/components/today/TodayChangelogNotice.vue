@@ -36,7 +36,7 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { ArrowRight, ChevronDown, X } from '@lucide/vue'
 import { listChangelog } from '../../api/changelog.js'
 import { addCalendarDays, BUSINESS_TIMEZONE, dateInZone } from '../../utils/businessDay.js'
-import { changelogHighlights } from '../../utils/changelogContent.js'
+import { changelogHighlights } from '../../utils/changelogHighlights.js'
 import { hasUnseenChangelog, markChangelogSeen } from '../../utils/changelogSeen.js'
 
 const notice = ref(null)

@@ -82,7 +82,7 @@ modules[gettingStartedId] = { label: '开始使用', description: '仅在此浏�
 const columnLabels = ['左列', '右列']
 const modes = Object.entries(TODAY_LAYOUT_LABELS).map(([id, label]) => ({ id, label }))
 const icons = { [gettingStartedId]: ListStart, daily_rewards: Gift, highlights: BellRing, checklist: ListChecks, activities: CalendarDays, redeem_codes: Ticket, training: UsersRound, recent_harvest: ChartNoAxesColumnIncreasing, private_items: NotebookPen }
-const panel = ref(null), selected = ref('desktop'), confirming = ref(false)
+const panel = ref(null), selected = ref(props.preferences.layoutMode.value), confirming = ref(false)
 const orderNotice = ref(''), dragging = ref(false)
 let panelGeneration = 0
 const state = computed(() => props.preferences.states[selected.value])
@@ -167,10 +167,11 @@ watch(() => props.open, open => {
   panelGeneration++
   orderNotice.value = ''
   if (open) {
-    selected.value = props.preferences.layoutMode.value
-    void props.preferences.load(selected.value, { ifStale: true })
+    const mode = props.preferences.layoutMode.value
+    if (selected.value !== mode) selected.value = mode
+    else void props.preferences.load(mode, { ifStale: true })
   }
-}, { flush: 'sync' })
+}, { immediate: true, flush: 'sync' })
 watch(selected, mode => {
   cancelDrag()
   orderNotice.value = ''
