@@ -1028,11 +1028,12 @@ function validCurrentRate() {
 const cartItems = computed(() =>
   allPackages.value.filter((pkg) => currentCart.value[pkg.id] > 0),
 );
+const hasCartSelection = computed(() => Object.values(currentCart.value).some(quantity => quantity > 0));
 const isDirty = computed(() => {
   const baseline = savedDrafts.get(currentPlan.value);
   if (baseline !== undefined) return baseline !== draftSignature();
   const pricing = currentPricing.value;
-  return Boolean(cartItems.value.length || currentCustoms.value.length || currentInitialPoints.value ||
+  return Boolean(hasCartSelection.value || currentCustoms.value.length || currentInitialPoints.value ||
     pricing.currency !== 'CNY' || pricing.discount_percent !== 100 || Object.keys(pricing.rates).length ||
     (version.value === 'daihao' && rateError.value));
 });
@@ -1364,7 +1365,7 @@ async function resetPlan(mode = 'empty') {
   const game = version.value;
   const draftState = () => JSON.stringify([buildPayload(currentPlan.value.name), currentPricing.value, rateDraft.value]);
   const before = draftState();
-  if (cartItems.value.length || currentCustoms.value.length || currentPlan.value.id || currentInitialPoints.value ||
+  if (hasCartSelection.value || currentCustoms.value.length || currentPlan.value.id || currentInitialPoints.value ||
       currentPricing.value.discount_percent !== 100 || currentPricing.value.currency !== 'CNY' ||
       Object.keys(currentPricing.value.rates).length || (game === 'daihao' && rateDraft.value !== String(publicCatalog.value.exchangeRate))) {
     const title = remainingOnly ? '按剩余可购新建' : useAllPackages ? '用全部礼包新建' : '新建空白方案';
@@ -1483,6 +1484,11 @@ async function onConfirmSave(payload) {
   const savingVersion = version.value;
   const savingPlan = plansByVersion.value[savingVersion];
   const body = buildPayload(name.trim());
+  const missingCount = body.cart_items.filter(item => !item.package_snapshot).length;
+  if (missingCount) {
+    await dialog.alert(`有 ${missingCount} 个礼包缺少资料，未保存。清单已保留，请核对礼包后再试。`);
+    return;
+  }
   const overwrite = payload.overwrite;
 
   // 游客：本地暂存兜底（§5.3），不调接口

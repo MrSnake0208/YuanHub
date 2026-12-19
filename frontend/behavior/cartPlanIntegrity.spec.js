@@ -3,7 +3,8 @@ import { legacyLedgerFixture } from '../test-support/ledgerCatalog.js'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
 import CartPage from '../src/pages/tools/cart.vue'
-import { resetCartDraft } from '../src/store/cartDraft.js'
+import { resetCartDraft, useCartDraft } from '../src/store/cartDraft.js'
+import { dialog } from '../src/utils/dialog.js'
 import PlanListDialog from '../src/components/cart/PlanListDialog.vue'
 import PlanSaveDialog from '../src/components/cart/PlanSaveDialog.vue'
 import { packagesDaihao, packagesRu } from '../src/data/packages.js'
@@ -74,6 +75,24 @@ beforeEach(() => {
   activeAccount.clear()
   listAccounts.mockResolvedValue([])
   ledger.listPlans.mockResolvedValue([])
+})
+
+it.each([false, true])('礼包缺资料时保留草稿并拦截整份方案保存，登录状态 %s', async loggedIn => {
+  auth.isLoggedIn = loggedIn
+  if (loggedIn) auth.userInfo = { id: 'user-a' }
+  const alert = vi.spyOn(dialog, 'alert').mockResolvedValue(true)
+  const wrapper = render()
+  await flushPromises()
+  const draft = useCartDraft(loggedIn ? 'user-a' : '')
+  const selection = { [packagesDaihao[0].id]: 1, 999999998: 2, 999999999: 3 }
+  draft.cartDaihao = { ...selection }
+  await save(wrapper, '保留清单')
+  expect(alert).toHaveBeenCalledWith(expect.stringContaining('有 2 个礼包缺少资料，未保存'))
+  expect(wrapper.findComponent(PlanSaveDialog).exists()).toBe(true)
+  expect(draft.cartDaihao).toEqual(selection)
+  expect(ledger.createPlan).not.toHaveBeenCalled()
+  expect(ledger.updatePlan).not.toHaveBeenCalled()
+  expect(localStorage.getItem('yh_ledger_plans')).toBeNull()
 })
 
 it('account saves include accountId while legacy renaming keeps ownership unchanged', async () => {

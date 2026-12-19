@@ -94,7 +94,7 @@ test('两游戏同一 ID 按各自目录恢复，独立修改数量和汇率不�
   assert.equal(second.exchange_rate, null)
 })
 
-test('空方案回退默认汇率和积分，零数量与没有来源的条目不生成快照', () => {
+test('空方案回退默认汇率和积分，零数量不生成快照', () => {
   const empty = restore({ version: 'daihao' })
   assert.equal(empty.exchangeRate, 6.7)
   assert.equal(empty.initialPoints, 0)
@@ -104,5 +104,13 @@ test('空方案回退默认汇率和积分，零数量与没有来源的条目�
   const body = resave('空方案', empty)
   assert.deepEqual(body.cart_items, [])
   assert.deepEqual(body.custom_packages, [])
-  assert.deepEqual(resave('空方案', { ...empty, cart: { 1: 0, 999: 1 } }), body)
+  assert.deepEqual(resave('空方案', { ...empty, cart: { 1: 0 } }), body)
+})
+
+test('缺资料的礼包保留编号和数量，不虚构价格，也不影响其他礼包', () => {
+  const body = buildCartPlanSnapshot({ ...draft, cart: { ...draft.cart, 999: 3, 998: 0 } })
+  assert.deepEqual(body.cart_items.filter(item => !item.package_snapshot), [
+    { content_id: 999, quantity: 3, package_snapshot: undefined },
+  ])
+  assert.deepEqual(body.cart_items.filter(item => item.package_snapshot), buildCartPlanSnapshot(draft).cart_items)
 })

@@ -24,8 +24,8 @@ export function buildCartPlanSnapshot({ name, version, cart, customPackages, bui
     if (!(quantity > 0)) continue
     const contentId = Number(id)
     const source = customPackages.find(pkg => pkg.id === contentId) ?? builtinIndex.get(contentId)
-    if (!source) continue
-    cartItems.push({ content_id: contentId, quantity, package_snapshot: snapshotOf(source, isDaihao) })
+    // 缺资料时保留原条目供草稿比对，保存前由页面拦截。
+    cartItems.push({ content_id: contentId, quantity, package_snapshot: source && snapshotOf(source, isDaihao) })
   }
   return {
     pricing: pricingPayload(pricing, exchangeRate),
