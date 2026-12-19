@@ -1,6 +1,6 @@
 import { nextTick } from 'vue'
 import { maxHeight, renderShareImage } from '@/utils/shareImage.js'
-import { avatarUrl } from '@/api/request.js'
+import { avatarUrl } from '@/api/images.js'
 import { normalizeRecruitmentPoolType, recruitmentPoolDateLabel, recruitmentPoolType } from '@/data/recruitmentPoolTypes.js'
 import { resolveOperatorPortrait } from '@/utils/operatorPortrait.js'
 import { poolAgentOptions, recruitmentPoolCatalog, resolveRecruitmentAgent } from './rules.js'

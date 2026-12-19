@@ -8,7 +8,7 @@ import { xinzhiRarity } from '../../utils/xinzhiRarity.js'
 import { computed, ref } from 'vue'
 import { fallbackItemIcon, itemIconUrl } from '../../store/itemCatalog.js'
 import { achievementRewardItem, rewardImagePath } from './rewardImages.js'
-import { onXinzhiLoad, fallbackXinzhiIcon } from '../../api/request.js'
+import { onXinzhiLoad, fallbackXinzhiIcon } from '../../api/images.js'
 import { xinzhiIconUrl } from '../../store/operatorCatalog.js'
 
 const props = defineProps({ reward: { type: Object, required: true } })

@@ -339,7 +339,7 @@ import {
   listOperatorAccounts,
   patchOperatorCurrent,
 } from '../../api/operator.js'
-import { avatarUrl } from '../../api/request.js'
+import { avatarUrl } from '../../api/images.js'
 import { auth } from '../../store/auth.js'
 import { activeAccount } from '../../store/activeAccount.js'
 import { useAccountListUpdates } from '../../store/accountList.js'

@@ -15,6 +15,7 @@
 // request.js 仅在运行时通过「动态 import」读取本模块，故无模块初始化循环。
 import { clearAllReadCache, invalidateReads } from '../api/readCache.js'
 import { reactive, ref } from 'vue'
+import { registerAuthSession } from './authSession.js'
 import { beta } from './beta.js'
 import * as userApi from '../api/user.js'
 import { getCurrentAdminAccess } from '../api/admin.js'
@@ -250,6 +251,7 @@ export const auth = reactive({
     }
   }
 })
+registerAuthSession(auth)
 
 function clearAdminAccess() {
   auth.adminAccess = null

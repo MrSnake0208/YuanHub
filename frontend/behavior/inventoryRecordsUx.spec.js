@@ -13,7 +13,7 @@ import { installViewport } from '../test-support/viewport.js'
 import InventoryRecordsWorkspace from '../src/components/inventory/InventoryRecordsWorkspace.vue'
 import RewardEntryWorkspace from '../src/components/inventory/RewardEntryWorkspace.vue'
 import ResourceBalanceReport from '../src/components/inventory/ResourceBalanceReport.vue'
-import AcquiredPeriodReport from '../src/components/inventory/AcquiredPeriodReport.vue'
+import BaseHarvestReport from '../src/components/inventory/BaseHarvestReport.vue'
 import InventoryLayout from '../src/components/inventory/InventoryLayout.vue'
 import InventoryWorkspaceTabs from '../src/components/inventory/InventoryWorkspaceTabs.vue'
 
@@ -27,10 +27,13 @@ vi.mock('../src/api/inventory.js', () => ({
   importInventory: vi.fn(), listRecords: vi.fn(), deleteRecord: vi.fn(), restoreRecord: vi.fn(),
   listAccounts: vi.fn(), listAgentFavorites: vi.fn(), addAgentFavorite: vi.fn(), removeAgentFavorite: vi.fn(),
 }))
+vi.mock('../src/api/rewardCatalog.js', () => ({ getRewardCatalog: vi.fn(async () => [
+  { id: 'baijinbi', name: '白金币', entity_type: 'item', rarity: 3 },
+]) }))
 vi.mock('../src/api/operator.js', () => ({ getOperatorCatalog: vi.fn(), previewOperatorUpgradeUndo: vi.fn(), undoOperatorUpgrade: vi.fn() }))
 vi.mock('../src/store/accountEvents.js', () => ({
   hasLiveAccountEvents: () => false,
-  setInventoryToastFavoriteAgentIds: vi.fn(), subscribeAccountEvents: vi.fn(() => () => {}),
+  captureInventoryToastFavorites: () => vi.fn(), clearInventoryToastFavorites: vi.fn(), subscribeAccountEvents: vi.fn(() => () => {}),
 }))
 vi.mock('../src/utils/dialog.js', () => ({ dialog: { confirm: vi.fn() } }))
 
@@ -46,13 +49,33 @@ const pending = () => {
   return { promise, resolve, reject }
 }
 const history = wrapper => wrapper.get('#inventory-panel-records')
-const filter = (wrapper, name) => history(wrapper).findAll('.records-filter button').find(button => button.text() === name)
-const refresh = wrapper => history(wrapper).get('.records-head > button')
+// 明细分页与快捷追踪、跨页当日汇总并发读取，后两者不消费明细的迟到回执。
+const listHistory = vi.fn()
+const firstPage = {
+  items: Array.from({ length: 30 }, (_, index) => ({ ...record, record_id: 'reward:' + (index + 1) })),
+  next_cursor: 'next',
+}
+const readOptions = { fresh: true, expectedUserId: 'synthetic-user' }
+const filter = (wrapper, name) => history(wrapper).findAll('.sh-hc-entity button').find(button => button.text() === name)
+async function refresh(wrapper) {
+  await history(wrapper).get('.sh-hc-more > button').trigger('click')
+  await history(wrapper).get('.sh-hc-more .sh-popover-item:last-child').trigger('click')
+}
+async function selectFilter(wrapper, name) {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    await filter(wrapper, name).trigger('click')
+    await vi.advanceTimersByTimeAsync(180)
+  } finally {
+    vi.useRealTimers()
+  }
+  await flushPromises()
+}
 const undo = wrapper => history(wrapper).findAll('button').find(button => button.text() === '撤销删除')
 let viewport
 
 async function removeButton(wrapper) {
-  return history(wrapper).get('.record-del')
+  return history(wrapper).get('.sh-btn-danger-ghost')
 }
 
 describe.each([1440, 390])('操作历史 %ipx', width => {
@@ -61,7 +84,7 @@ function render(stubs = {}, directives = {}) {
   return mount(InventoryPage, { global: { plugins: [createPinia()],
     stubs: {
       RouterLink: RouterLinkStub, IslandSidebar: true, SiteFooter: true,
-      AccountWorkspace: true, DataAccountContextBar: true,
+      MailboxReserve: true, AccountWorkspace: true, DataAccountContextBar: true,
       ResourceBalanceReport: true, AcquiredPeriodReport: true, RewardEntryWorkspace: true,
       ...stubs,
     },
@@ -86,18 +109,20 @@ beforeEach(() => {
     { id: 'acc-1', name: '合成账号 A', game: '代号鸢' }, { id: 'acc-2', name: '合成账号 B', game: '代号鸢' },
   ])
   inventoryApi.listAgentFavorites.mockResolvedValue([])
-  inventoryApi.listRecords.mockResolvedValue({ items: [record], next_cursor: 'next' })
+  listHistory.mockResolvedValue({ items: [record], next_cursor: null })
+  inventoryApi.listRecords.mockImplementation((params, options) =>
+    params.includeTotal !== undefined ? listHistory(params, options) : Promise.resolve({ items: [], next_cursor: null }))
   inventoryApi.deleteRecord.mockResolvedValue(true)
   inventoryApi.restoreRecord.mockResolvedValue(true)
   dialog.confirm.mockResolvedValue(true)
   subscribeAccountEvents.mockImplementation(() => () => {})
 })
 
-it('从清单进入历史才读取，加载中禁用动作且重复触发不重复请求', async () => {
+it('从清单进入历史才读取，加载中无可写记录且重复选择同一筛选不重复请求', async () => {
   localStorage.setItem('inventory-tabs', 'manifest')
   inventoryApi.getCurrent.mockResolvedValue([{ account_id: 'acc-1', entity_type: 'item', full_baseline_at: record.effective_at, entries: {} }])
   const read = pending()
-  inventoryApi.listRecords.mockReturnValueOnce(read.promise)
+  listHistory.mockReturnValueOnce(read.promise)
   const wrapper = render()
   await flushPromises()
   expect(inventoryApi.listRecords).not.toHaveBeenCalled()
@@ -106,14 +131,14 @@ it('从清单进入历史才读取，加载中禁用动作且重复触发不重�
   expect(tab.attributes('aria-controls')).toBe('inventory-panel-records')
   expect(history(wrapper).attributes('aria-labelledby')).toBe('inventory-tab-records')
   expect(history(wrapper).isVisible()).toBe(true)
-  expect(history(wrapper).text()).toContain('正在加载记录')
-  expect(filter(wrapper, '全部').element.disabled).toBe(true)
-  await refresh(wrapper).trigger('click')
-  expect(inventoryApi.listRecords).toHaveBeenCalledTimes(1)
-  expect(inventoryApi.listRecords).toHaveBeenLastCalledWith({ accountId: 'acc-1', entityType: undefined, cursor: null, limit: 50 }, { fresh: true })
-  read.resolve({ items: [record], next_cursor: 'page-2' })
+  expect(history(wrapper).find('.sh-split-master [role="status"]').exists()).toBe(true)
+  expect(history(wrapper).find('.sh-btn-danger-ghost').exists()).toBe(false)
+  await filter(wrapper, '全部').trigger('click')
+  expect(listHistory).toHaveBeenCalledTimes(1)
+  expect(listHistory).toHaveBeenLastCalledWith(expect.objectContaining({ accountId: 'acc-1', entityType: undefined, cursor: undefined, limit: 30, details: true }), readOptions)
+  read.resolve({ items: [record], next_cursor: null })
   await flushPromises()
-  expect(history(wrapper).get('.record').text()).toContain('白金币+5')
+  expect(history(wrapper).get('.sh-rec-item:not(.is-deleted)').text()).toContain('白金币+5')
   expect(filter(wrapper, '全部').attributes('aria-pressed')).toBe('true')
   expect(inventoryApi.importInventory).not.toHaveBeenCalled()
 })
@@ -168,54 +193,54 @@ it('筛选全部/道具/心纸重置游标，同值不读取，分页追加且�
   const wrapper = render()
   await flushPromises()
   await filter(wrapper, '全部').trigger('click')
-  expect(inventoryApi.listRecords).toHaveBeenCalledTimes(1)
+  expect(listHistory).toHaveBeenCalledTimes(1)
   for (const [name, entityType] of [['道具', 'item'], ['心纸', 'agent'], ['全部', undefined]]) {
-    await filter(wrapper, name).trigger('click')
-    await flushPromises()
-    expect(inventoryApi.listRecords).toHaveBeenLastCalledWith({ accountId: 'acc-1', entityType, cursor: null, limit: 50 }, { fresh: true })
+    if (name === '全部') listHistory.mockResolvedValueOnce(firstPage)
+    await selectFilter(wrapper, name)
+    expect(listHistory).toHaveBeenLastCalledWith(expect.objectContaining({ accountId: 'acc-1', entityType, cursor: undefined, limit: 30 }), readOptions)
     expect(filter(wrapper, name).attributes('aria-pressed')).toBe('true')
   }
   const page = pending()
-  inventoryApi.listRecords.mockReturnValueOnce(page.promise)
+  listHistory.mockReturnValueOnce(page.promise)
   const reads = inventoryApi.listRecords.mock.calls.length
-  await history(wrapper).get('.load-more').trigger('click')
-  await history(wrapper).get('.load-more').trigger('click')
+  await history(wrapper).get('.sh-list-footer button').trigger('click')
+  await history(wrapper).get('.sh-list-footer button').trigger('click')
   expect(inventoryApi.listRecords).toHaveBeenCalledTimes(reads + 1)
-  expect(inventoryApi.listRecords).toHaveBeenLastCalledWith({ accountId: 'acc-1', entityType: undefined, cursor: 'next', limit: 50 }, { fresh: true })
-  page.resolve({ items: [{ ...record, record_id: 'reward:2' }], next_cursor: null })
+  expect(listHistory).toHaveBeenLastCalledWith(expect.objectContaining({ accountId: 'acc-1', entityType: undefined, cursor: 'next', limit: 30 }), readOptions)
+  page.resolve({ items: [{ ...record, record_id: 'reward:31' }], next_cursor: null })
   await flushPromises()
-  expect(history(wrapper).findAll('.record')).toHaveLength(2)
-  expect(history(wrapper).find('.load-more').exists()).toBe(false)
-  await refresh(wrapper).trigger('click')
+  expect(history(wrapper).findAll('.sh-rec-item:not(.is-deleted)')).toHaveLength(31)
+  expect(history(wrapper).find('.sh-list-footer button').exists()).toBe(false)
+  await refresh(wrapper)
   await flushPromises()
-  expect(inventoryApi.listRecords).toHaveBeenLastCalledWith({ accountId: 'acc-1', entityType: undefined, cursor: null, limit: 50 }, { fresh: true })
-  expect(history(wrapper).findAll('.record')).toHaveLength(1)
+  expect(listHistory).toHaveBeenLastCalledWith(expect.objectContaining({ accountId: 'acc-1', entityType: undefined, cursor: undefined, limit: 31, details: true }), readOptions)
+  expect(history(wrapper).findAll('.sh-rec-item:not(.is-deleted)')).toHaveLength(1)
 })
 
 it.each(['首次', '刷新'])('%s失败显示可恢复错误，重试从首页读取；刷新失败保留节点', async mode => {
-  if (mode === '首次') inventoryApi.listRecords.mockRejectedValueOnce(new Error('合成读取失败'))
+  if (mode === '首次') listHistory.mockRejectedValueOnce(new Error('合成读取失败'))
   const wrapper = render()
   await flushPromises()
-  const anchor = mode === '刷新' ? history(wrapper).get('.record').element : null
+  const anchor = mode === '刷新' ? history(wrapper).get('.sh-rec-item:not(.is-deleted)').element : null
   if (anchor) {
-    inventoryApi.listRecords.mockRejectedValueOnce(new Error('合成读取失败'))
-    await refresh(wrapper).trigger('click')
+    listHistory.mockRejectedValueOnce(new Error('合成读取失败'))
+    await refresh(wrapper)
     await flushPromises()
-    expect(history(wrapper).get('.record').element).toBe(anchor)
+    expect(history(wrapper).get('.sh-rec-item:not(.is-deleted)').element).toBe(anchor)
   }
   expect(history(wrapper).get('[role="alert"]').text()).toContain('合成读取失败')
   await history(wrapper).get('[role="alert"] button').trigger('click')
   await flushPromises()
-  expect(inventoryApi.listRecords).toHaveBeenLastCalledWith({ accountId: 'acc-1', entityType: undefined, cursor: null, limit: 50 }, { fresh: true })
+  expect(listHistory).toHaveBeenLastCalledWith(expect.objectContaining({ accountId: 'acc-1', entityType: undefined, cursor: undefined, limit: 30, details: true }), readOptions)
   expect(history(wrapper).find('[role="alert"]').exists()).toBe(false)
-  expect(history(wrapper).findAll('.record')).toHaveLength(1)
+  expect(history(wrapper).findAll('.sh-rec-item:not(.is-deleted)')).toHaveLength(1)
 })
 
 it('无账号不读历史或写入，提示创建并选择账号', async () => {
   inventoryApi.listAccounts.mockResolvedValueOnce([])
   const wrapper = render()
   await flushPromises()
-  expect(history(wrapper).text()).toContain('请先创建并选择一个子账号')
+  expect(wrapper.find('.inventory-task-prompt').exists()).toBe(true)
   expect(inventoryApi.listRecords).not.toHaveBeenCalled()
   expect(inventoryApi.deleteRecord).not.toHaveBeenCalled()
   expect(inventoryApi.restoreRecord).not.toHaveBeenCalled()
@@ -224,25 +249,25 @@ it('无账号不读历史或写入，提示创建并选择账号', async () => {
 
 it.each(['success', 'failure'])('A→B→A 迟到历史%s不覆盖新A、不解除新请求的loading', async outcome => {
   const old = pending(), current = pending()
-  inventoryApi.listRecords.mockReturnValueOnce(old.promise)
+  listHistory.mockReturnValueOnce(old.promise)
   const wrapper = render()
   await flushPromises()
   activeAccount.set('acc-2')
   await flushPromises()
-  inventoryApi.listRecords.mockReturnValueOnce(current.promise)
+  listHistory.mockReturnValueOnce(current.promise)
   activeAccount.set('acc-1')
   await flushPromises()
   if (outcome === 'success') old.resolve({ items: [{ ...record, record_id: 'old-A' }], next_cursor: 'old-cursor' })
   else old.reject(new Error('旧A错误'))
   await flushPromises()
-  expect(history(wrapper).text()).not.toContain('old-A')
+  expect(history(wrapper).find('[data-record-id="old-A"]').exists()).toBe(false)
   expect(history(wrapper).text()).not.toContain('旧A错误')
-  expect(refresh(wrapper).element.disabled).toBe(true)
+  expect(history(wrapper).find('.sh-split-master [role="status"]').exists()).toBe(true)
   current.resolve({ items: [{ ...record, record_id: 'new-A' }], next_cursor: null })
   await flushPromises()
-  expect(history(wrapper).get('.record').text()).toContain('new-A')
-  expect(refresh(wrapper).element.disabled).toBe(false)
-  expect(inventoryApi.listRecords.mock.calls.map(([params]) => params.accountId)).toEqual(['acc-1', 'acc-2', 'acc-1'])
+  expect(history(wrapper).get('[data-record-id]').attributes('data-record-id')).toBe('new-A')
+  expect(history(wrapper).find('.sh-split-master [role="status"]').exists()).toBe(false)
+  expect(listHistory.mock.calls.map(([params]) => params.accountId)).toEqual(['acc-1', 'acc-2', 'acc-1'])
 })
 
 it.each(['取消', '切到B'])('删除确认后%s不写，确认包含账号与摘要', async mode => {
@@ -302,15 +327,15 @@ it('删除/恢复请求期间resize不重读、状态保留且重复按钮不双
   for (const nextWidth of [390, 768, 1440, 320, 640, 641, 1080, 1081]) {
     viewport.resize(nextWidth)
     await flushPromises()
-    expect(history(wrapper).findAll('.record-list')).toHaveLength(1)
-    expect(history(wrapper).get('.record').text()).toContain(record.record_id)
-    expect(history(wrapper).get('.record-del').element.disabled).toBe(true)
+    expect(history(wrapper).findAll('.sh-split-master')).toHaveLength(1)
+    expect(history(wrapper).get('[data-record-id]').attributes('data-record-id')).toBe(record.record_id)
+    expect(history(wrapper).get('.sh-btn-danger-ghost').element.disabled).toBe(true)
   }
-  expect(history(wrapper).get('.record-del').element.disabled).toBe(true)
+  expect(history(wrapper).get('.sh-btn-danger-ghost').element.disabled).toBe(true)
   await (await removeButton(wrapper)).trigger('click')
   expect(inventoryApi.deleteRecord).toHaveBeenCalledTimes(1)
   expect(inventoryApi.listRecords).toHaveBeenCalledTimes(reads)
-  inventoryApi.listRecords.mockResolvedValueOnce({ items: [], next_cursor: null })
+  listHistory.mockResolvedValueOnce({ items: [], next_cursor: null })
   removal.resolve(true)
   await flushPromises()
   const restore = pending()
@@ -321,10 +346,10 @@ it('删除/恢复请求期间resize不重读、状态保留且重复按钮不双
   await undo(wrapper).trigger('click')
   expect(inventoryApi.restoreRecord).toHaveBeenCalledTimes(1)
   expect(inventoryApi.listRecords).toHaveBeenCalledTimes(afterDelete)
-  inventoryApi.listRecords.mockResolvedValueOnce({ items: [record], next_cursor: null })
+  listHistory.mockResolvedValueOnce({ items: [record], next_cursor: null })
   restore.resolve(true)
   await flushPromises()
-  expect(history(wrapper).findAll('.record')).toHaveLength(1)
+  expect(history(wrapper).findAll('.sh-rec-item:not(.is-deleted)')).toHaveLength(1)
   expect(undo(wrapper)).toBeUndefined()
 })
 
@@ -333,7 +358,7 @@ describe.each(['delete', 'restore'])('%s 写入完成上下文', action => {
 
   async function startWrite(wrapper, write) {
     if (action === 'restore') {
-      inventoryApi.listRecords.mockResolvedValueOnce({ items: [], next_cursor: null })
+      listHistory.mockResolvedValueOnce({ items: [], next_cursor: null })
       await (await removeButton(wrapper)).trigger('click')
       await flushPromises()
       expect(undo(wrapper)).toBeDefined()
@@ -363,7 +388,7 @@ describe.each(['delete', 'restore'])('%s 写入完成上下文', action => {
 
   const settle = (write, outcome) => outcome === 'success'
     ? write.resolve(true) : write.reject(new Error('旧写入失败'))
-  const reads = () => [inventoryApi.listRecords.mock.calls.length, inventoryApi.getCurrent.mock.calls.length,
+  const reads = () => [listHistory.mock.calls.length, inventoryApi.getCurrent.mock.calls.length,
     inventoryApi.getAcquired.mock.calls.length, inventoryApi.listAccounts.mock.calls.length]
   // 卸载后 DOM 不再渲染，保留 setup 状态引用以检测迟到错误/提示回写。
   const stateOf = state => ({ records: state.recordsList, notices: [...state.deletedRecordNotices],
@@ -381,7 +406,7 @@ describe.each(['delete', 'restore'])('%s 写入完成上下文', action => {
     const state = wrapper.vm.$.setupState
     const write = pending()
     await startWrite(wrapper, write)
-    inventoryApi.listRecords.mockResolvedValue({ items: [{ ...record, record_id: 'new-context' }], next_cursor: null })
+    listHistory.mockResolvedValue({ items: [{ ...record, record_id: 'new-context' }], next_cursor: null })
     await invalidate(wrapper, transition)
     const busyAfterInvalidation = state.recordsBusyId
     const before = stateOf(state)
@@ -420,7 +445,7 @@ describe.each(['delete', 'restore'])('%s 写入完成上下文', action => {
     await flushPromises()
     expect(history(wrapper).get('[role="alert"]').text()).toContain('新写入失败')
     expect(button.element.disabled).toBe(false)
-    inventoryApi.listRecords.mockResolvedValueOnce({ items: action === 'delete' ? [] : [record], next_cursor: null })
+    listHistory.mockResolvedValueOnce({ items: action === 'delete' ? [] : [record], next_cursor: null })
     await button.trigger('click')
     await flushPromises()
     expect(writeApi()).toHaveBeenCalledTimes(3)
@@ -438,7 +463,7 @@ describe.each(['delete', 'restore'])('%s 写入完成上下文', action => {
     const write = pending()
     const read = pending()
     await startWrite(wrapper, write)
-    const readApi = stage === 'history' ? inventoryApi.listRecords : inventoryApi.getCurrent
+    const readApi = stage === 'history' ? listHistory : inventoryApi.getCurrent
     readApi.mockReturnValueOnce(read.promise)
     write.resolve(true)
     await flushPromises()
@@ -462,14 +487,14 @@ describe.each(['delete', 'restore'])('%s 写入完成上下文', action => {
     await startWrite(wrapper, write)
     state.acquiredSearch = '旧统计筛选'
     const readCounts = reads()
-    inventoryApi.listRecords.mockResolvedValueOnce({ items: action === 'delete' ? [] : [record], next_cursor: null })
+    listHistory.mockResolvedValueOnce({ items: action === 'delete' ? [] : [record], next_cursor: null })
     write.resolve(true)
     await flushPromises()
     expect(reads()).toEqual([readCounts[0] + 1, readCounts[1] + 1, readCounts[2], readCounts[3]])
     expect(state.acquiredSearch).toBe('旧统计筛选')
     expect(state.recordsBusyId).toBe('')
     expect(Boolean(undo(wrapper))).toBe(action === 'delete')
-    expect(history(wrapper).findAll('.record')).toHaveLength(action === 'delete' ? 0 : 1)
+    expect(history(wrapper).findAll('.sh-rec-item:not(.is-deleted)')).toHaveLength(action === 'delete' ? 0 : 1)
 
     const failureApi = action === 'delete' ? inventoryApi.restoreRecord : inventoryApi.deleteRecord
     failureApi.mockRejectedValueOnce(new Error('当前操作失败'))
@@ -489,7 +514,7 @@ it.each([
 ])('恢复 %s 保留准确错误与撤销入口，游戏失效清除旧提示', async (code, message) => {
   const wrapper = render()
   await flushPromises()
-  inventoryApi.listRecords.mockResolvedValueOnce({ items: [], next_cursor: null })
+  listHistory.mockResolvedValueOnce({ items: [], next_cursor: null })
   await (await removeButton(wrapper)).trigger('click')
   await flushPromises()
   const reads = [inventoryApi.listRecords.mock.calls.length, inventoryApi.getCurrent.mock.calls.length]
@@ -534,8 +559,8 @@ it('筛选、分页与焦点跨尺寸保留，订阅不重复；卸载后迟到�
   const wrapper = render()
   await flushPromises()
   const workspace = wrapper.getComponent(InventoryRecordsWorkspace).vm.$
-  await filter(wrapper, '道具').trigger('click')
-  await flushPromises()
+  listHistory.mockResolvedValueOnce(firstPage)
+  await selectFilter(wrapper, '道具')
   const button = filter(wrapper, '道具')
   // attach only the tested page so jsdom can track its activeElement.
   document.body.append(wrapper.element)
@@ -545,20 +570,20 @@ it('筛选、分页与焦点跨尺寸保留，订阅不重复；卸载后迟到�
   for (const nextWidth of [390, 768, 1440, 320, 640, 641, 1080, 1081]) {
     viewport.resize(nextWidth)
     await flushPromises()
-    expect(history(wrapper).findAll('.record-list')).toHaveLength(1)
+    expect(history(wrapper).findAll('.sh-split-master')).toHaveLength(1)
     expect(wrapper.getComponent(InventoryRecordsWorkspace).vm.$).toBe(workspace)
-    expect(history(wrapper).get('.record').text()).toContain(record.record_id)
+    expect(history(wrapper).get('[data-record-id]').attributes('data-record-id')).toBe(record.record_id)
     expect(document.activeElement).toBe(button.element)
   }
   expect(filter(wrapper, '道具').attributes('aria-pressed')).toBe('true')
   expect(document.activeElement).toBe(button.element)
-  expect(history(wrapper).get('.record').text()).toContain(record.record_id)
+  expect(history(wrapper).get('[data-record-id]').attributes('data-record-id')).toBe(record.record_id)
   expect(inventoryApi.listRecords).toHaveBeenCalledTimes(reads)
   expect(inventoryApi.getCurrent).toHaveBeenCalledTimes(currentReads)
   expect(subscribeAccountEvents).toHaveBeenCalledTimes(1)
   const late = pending()
-  inventoryApi.listRecords.mockReturnValueOnce(late.promise)
-  await history(wrapper).get('.load-more').trigger('click')
+  listHistory.mockReturnValueOnce(late.promise)
+  await history(wrapper).get('.sh-list-footer button').trigger('click')
   wrapper.unmount()
   late.resolve({ items: [record], next_cursor: null })
   await flushPromises()
@@ -568,21 +593,22 @@ it('筛选、分页与焦点跨尺寸保留，订阅不重复；卸载后迟到�
 })
 
 it('增量加载失败保留记录和位置，并可重试', async () => {
+  listHistory.mockResolvedValueOnce(firstPage)
   const wrapper = render()
   await flushPromises()
-  expect(wrapper.findAll('.record')).toHaveLength(1)
-  const anchor = wrapper.get('.record').element
-  inventoryApi.listRecords.mockRejectedValueOnce(new Error('网络中断'))
-  await wrapper.get('.load-more').trigger('click')
+  expect(wrapper.findAll('.sh-rec-item:not(.is-deleted)')).toHaveLength(30)
+  const anchor = wrapper.get('.sh-rec-item:not(.is-deleted)').element
+  listHistory.mockRejectedValueOnce(new Error('网络中断'))
+  await wrapper.get('.sh-list-footer button').trigger('click')
   await flushPromises()
-  expect(wrapper.findAll('.record')).toHaveLength(1)
-  expect(wrapper.get('.record').element).toBe(anchor)
-  expect(wrapper.get('.inventory-inline-state[role="alert"]').text()).toContain('已加载的记录仍可查看')
-  inventoryApi.listRecords.mockResolvedValueOnce({ items: [{ ...record, record_id: 'reward:2' }], next_cursor: null })
-  await wrapper.get('.inventory-inline-state[role="alert"] button').trigger('click')
+  expect(wrapper.findAll('.sh-rec-item:not(.is-deleted)')).toHaveLength(30)
+  expect(wrapper.get('.sh-rec-item:not(.is-deleted)').element).toBe(anchor)
+  expect(wrapper.get('.sh-split-master [role="alert"]').text()).toContain('网络中断')
+  listHistory.mockResolvedValueOnce({ items: [{ ...record, record_id: 'reward:31' }], next_cursor: null })
+  await wrapper.get('.sh-list-footer button').trigger('click')
   await flushPromises()
-  expect(inventoryApi.listRecords).toHaveBeenLastCalledWith({ accountId: 'acc-1', entityType: undefined, cursor: 'next', limit: 50 }, { fresh: true })
-  expect(wrapper.findAll('.record')).toHaveLength(2)
+  expect(listHistory).toHaveBeenLastCalledWith(expect.objectContaining({ accountId: 'acc-1', entityType: undefined, cursor: 'next', limit: 30 }), readOptions)
+  expect(wrapper.findAll('.sh-rec-item:not(.is-deleted)')).toHaveLength(31)
 })
 
 it('历史报告入口连接唯一真实奖励实例，跨断点保留文本草稿与焦点且不写入', async () => {
@@ -593,10 +619,11 @@ it('历史报告入口连接唯一真实奖励实例，跨断点保留文本草�
   const reportWorkspaces = () => wrapper.findAllComponents(RewardEntryWorkspace).filter(component => !component.props('compactDaily'))
   expect(reportWorkspaces()).toHaveLength(1)
   const reward = reportWorkspaces()[0].vm.$
-  const opener = history(wrapper).get('.records-report-entry')
+  await history(wrapper).get('.sh-hc-more > button').trigger('click')
+  const opener = history(wrapper).get('.sh-hc-more .sh-popover-item')
   expect(opener.element.disabled).toBe(false)
   await opener.trigger('click'); await flushPromises()
-  expect(opener.attributes('aria-expanded')).toBe('true')
+  expect(document.querySelector('#reward-entry-panel')).not.toBeNull()
   document.querySelector('.paste-toggle').click(); await flushPromises()
   const textarea = document.querySelector('#reward-report-text textarea')
   textarea.value = '尚未解析的合成报告草稿'
@@ -618,48 +645,43 @@ it('历史报告入口连接唯一真实奖励实例，跨断点保留文本草�
   expect(inventoryApi.restoreRecord).not.toHaveBeenCalled()
   document.querySelector('[aria-label="关闭奖励工作台"]').click(); await flushPromises()
   expect(document.querySelector('#reward-entry-panel')).toBeNull()
-  expect(opener.attributes('aria-expanded')).toBe('false')
-  expect(document.activeElement).toBe(opener.element)
+  expect(history(wrapper).get('.sh-hc-more > button').attributes('aria-expanded')).toBe('false')
+  expect(document.activeElement).toBe(history(wrapper).get('.sh-hc-more > button').element)
 })
 
-it('统计默认三时段渐进筛选，自定义保留日期校验，扩展预设使用原查询', async () => {
+it('统计自定义时段纠正倒序日期，选择预设才重新查询', async () => {
   localStorage.setItem('inventory-tabs', 'acquired')
-  inventoryApi.getAcquired.mockResolvedValue({ acquired: {} })
-  inventoryApi.listRecords.mockResolvedValue({ items: [], next_cursor: null })
   const wrapper = render()
-  document.body.append(wrapper.element); await flushPromises()
-  expect(wrapper.get('.acquired-bar').classes()).not.toContain('is-custom')
+  await flushPromises()
   const reads = inventoryApi.listRecords.mock.calls.length
-  await wrapper.get('.custom-range-toggle').trigger('click')
-  expect(wrapper.get('.custom-range-toggle').attributes('aria-expanded')).toBe('true')
-  expect(wrapper.get('.acquired-bar').classes()).toContain('is-custom')
-  expect(inventoryApi.listRecords.mock.calls.length).toBe(reads)
-  await wrapper.get('#acquired-range-from').setValue('2026-10-17')
-  await wrapper.get('#acquired-range-to').setValue('2026-10-16')
-  await wrapper.get('.acquired-submit').trigger('click'); await flushPromises()
-  expect(wrapper.vm.$.setupState.acquiredError).toBe('请选择有效的起止日期')
-  expect(inventoryApi.listRecords.mock.calls.length).toBe(reads)
-  expect(wrapper.findAll('.range-more-options button').map(button => button.text())).toEqual(['本周', '上周', '本月', '上月'])
-  await wrapper.get('.range-more-options button').trigger('click'); await flushPromises()
-  expect(wrapper.get('.acquired-bar').classes()).not.toContain('is-custom')
-  expect(inventoryApi.listRecords.mock.calls.length).toBe(reads + 1)
-  const cached = inventoryApi.listRecords.mock.calls.length
-  await wrapper.get('#inventory-tab-manifest').trigger('click'); await flushPromises()
-  await wrapper.get('#inventory-tab-acquired').trigger('click'); await flushPromises()
-  expect(inventoryApi.listRecords.mock.calls.length).toBe(cached)
-  await wrapper.vm.$.setupState.focusResourceRange()
-  expect(wrapper.get('.acquired-bar').classes()).toContain('is-custom')
-  expect(document.activeElement).toBe(wrapper.get('#acquired-range-from').element)
+  const toggle = wrapper.get('.sh-date-range-btn')
+  await toggle.trigger('click')
+  expect(toggle.attributes('aria-expanded')).toBe('true')
+  const days = wrapper.findAll('.sh-cal-day')
+  await days[16].trigger('click')
+  await days[15].trigger('click')
+  expect(inventoryApi.listRecords).toHaveBeenCalledTimes(reads)
+  await wrapper.get('.sh-cal-done').trigger('click')
+  await flushPromises()
+  const { from, to } = inventoryApi.listRecords.mock.lastCall[0]
+  expect(Date.parse(to) - Date.parse(from)).toBe(2 * 86400000)
+  expect(toggle.attributes('aria-expanded')).toBe('false')
+  const presets = wrapper.findAll('.sh-stats-bar .sh-period-chip')
+  const beforePreset = inventoryApi.listRecords.mock.calls.length
+  await presets.find(button => button.text() === '本周').trigger('click')
+  await flushPromises()
+  expect(inventoryApi.listRecords.mock.calls.length).toBeGreaterThan(beforePreset)
+  expect(wrapper.find('.sh-custom-echo').exists()).toBe(false)
+  expect(inventoryApi.importInventory).not.toHaveBeenCalled()
 })
 
-it('历史紧凑下拉沿用全部/道具/心纸筛选，导入入口仍连接原工作台', async () => {
+it('历史对象筛选切换到心纸，更多菜单提供报告入口', async () => {
   const wrapper = render(); await flushPromises()
-  const select = wrapper.get('.records-filter-select')
-  expect(select.findAll('option').map(option => option.element.value)).toEqual(['all', 'item', 'agent'])
-  await select.setValue('agent'); await flushPromises()
-  expect(wrapper.vm.$.setupState.recordsEntityType).toBe('agent')
-  expect(inventoryApi.listRecords.mock.calls.at(-1)[0]).toMatchObject({ accountId: 'acc-1', entityType: 'agent' })
-  expect(wrapper.get('.records-report-entry').text()).toBe('导入本地报告')
+  await selectFilter(wrapper, '心纸')
+  expect(filter(wrapper, '心纸').attributes('aria-pressed')).toBe('true')
+  expect(listHistory.mock.lastCall[0]).toMatchObject({ accountId: 'acc-1', entityType: 'agent' })
+  await history(wrapper).get('.sh-hc-more > button').trigger('click')
+  expect(history(wrapper).get('.sh-hc-more .sh-popover-item').element.disabled).toBe(false)
 })
 
 it('真实统计父级跨断点保留月历日期、趋势固定点与排行选择，resize 零额外请求', async () => {
@@ -668,48 +690,49 @@ it('真实统计父级跨断点保留月历日期、趋势固定点与排行选�
   inventoryApi.getAcquired.mockResolvedValue({ acquired: { baijinbi: 5 } })
   inventoryApi.listRecords.mockResolvedValue({ items: [
     { ...record, record_id: 'snapshot:stats', record_type: 'stock_snapshot', effective_at: effectiveAt, snapshot_scope: 'full', entries: [{ id: 'baijinbi', count: 50 }, { id: 'zhuyu', count: 1 }] },
-    { ...record, effective_at: effectiveAt },
+    { ...record, effective_at: effectiveAt, acquisition_channel: '派遣-洛阳' },
   ], next_cursor: null })
   const wrapper = render({ ResourceBalanceReport: false, AcquiredPeriodReport: false })
   document.body.append(wrapper.element); await flushPromises()
   const resource = wrapper.getComponent(ResourceBalanceReport)
   const instance = resource.vm.$
+  await resource.get('[aria-label="抽卡资源视图"] button:last-child').trigger('click')
   const day = resource.findAll('.day').find(node => node.find('.resource-row').exists())
   expect(day).toBeDefined()
   await day.trigger('click'); day.element.focus()
-  const detail = resource.get('.day-detail').text()
+  const detail = resource.get('.sh-draw-day').text()
   const calls = () => [inventoryApi.getAcquired, inventoryApi.listRecords, inventoryApi.getCurrent, inventoryApi.listAgentFavorites].map(fn => fn.mock.calls.length)
   const reads = calls()
   for (const next of [760, 761, 980, 1081, 390, 1440]) {
     viewport.resize(next); await flushPromises()
     expect(wrapper.getComponent(ResourceBalanceReport).vm.$).toBe(instance)
-    expect(resource.get('.day-detail').text()).toBe(detail)
+    expect(resource.get('.sh-draw-day').text()).toBe(detail)
     expect(day.attributes('aria-pressed')).toBe('true')
     expect(document.activeElement).toBe(day.element)
     expect(calls()).toEqual(reads)
   }
-  await resource.findAll('.view-switch button').find(node => node.text() === '趋势').trigger('click')
-  const point = resource.get('circle[role="button"]')
+  await resource.get('.sh-res-id').trigger('click')
+  const point = resource.get('.sh-day-cell')
   await point.trigger('click'); point.element.focus()
-  const tooltip = resource.get('.point-tooltip').text()
+  const tooltip = resource.get('.sh-draw-day .sh-card-title').text()
   for (const next of [760, 761, 390, 1440]) {
     viewport.resize(next); await flushPromises()
-    expect(resource.get('.point-tooltip').text()).toBe(tooltip)
-    expect(point.attributes('aria-pressed')).toBe('true')
+    expect(resource.get('.sh-draw-day .sh-card-title').text()).toBe(tooltip)
+    expect(point.attributes('aria-selected')).toBe('true')
     expect(document.activeElement).toBe(point.element)
-    expect(resource.get('.trend-plot svg').attributes('viewBox')).toBe(`0 0 ${next <= 760 ? 450 : 900} 320`)
+    expect(resource.find('.sh-chart-box svg[viewBox]').exists()).toBe(true)
     expect(calls()).toEqual(reads)
   }
-  await wrapper.get('[aria-label="据点收获统计账簿"]').trigger('click'); await flushPromises()
-  const acquired = wrapper.getComponent(AcquiredPeriodReport)
+  await wrapper.get('#inventory-ledger-base').trigger('click'); await flushPromises()
+  const acquired = wrapper.getComponent(BaseHarvestReport)
   const acquiredReads = calls()
   const acquiredInstance = acquired.vm.$
-  const goldOnly = acquired.get('.ranking-rarity-checkbox input')
-  await goldOnly.setValue(true); goldOnly.element.focus()
+  const goldOnly = acquired.get('.sh-rank-filters .sh-pill-btn')
+  await goldOnly.trigger('click'); goldOnly.element.focus()
   for (const next of [360, 440, 760, 761, 980, 1440]) {
     viewport.resize(next); await flushPromises()
-    expect(wrapper.getComponent(AcquiredPeriodReport).vm.$).toBe(acquiredInstance)
-    expect(goldOnly.element.checked).toBe(true)
+    expect(wrapper.getComponent(BaseHarvestReport).vm.$).toBe(acquiredInstance)
+    expect(goldOnly.attributes('aria-pressed')).toBe('true')
     expect(document.activeElement).toBe(goldOnly.element)
     expect(calls()).toEqual(acquiredReads)
   }
@@ -725,34 +748,35 @@ it('删除确认可核对内容，失败留页内，成功后可撤销', async (
   expect(dialog.confirm).toHaveBeenCalledWith(expect.objectContaining({
     type: 'danger', message: expect.stringContaining('白金币+5'),
   }))
-  expect(wrapper.get('.inventory-inline-state[role="alert"]').text()).toContain('删除失败')
-  expect(wrapper.findAll('.record')).toHaveLength(1)
-  inventoryApi.listRecords.mockResolvedValueOnce({ items: [], next_cursor: null })
+  expect(history(wrapper).get('[role="alert"]').text()).toContain('删除失败')
+  expect(wrapper.findAll('.sh-rec-item:not(.is-deleted)')).toHaveLength(1)
+  listHistory.mockResolvedValueOnce({ items: [], next_cursor: null })
   await (await removeButton(wrapper)).trigger('click')
   await flushPromises()
   expect(wrapper.text()).toContain('撤销删除')
   inventoryApi.restoreRecord.mockRejectedValueOnce(new Error('恢复暂不可用'))
-  await wrapper.findAll('.inventory-inline-state button').find(button => button.text() === '撤销删除').trigger('click')
+  await undo(wrapper).trigger('click')
   await flushPromises()
   expect(wrapper.text()).toContain('撤销删除')
-  expect(wrapper.get('.inventory-inline-state[role="alert"]').text()).toContain('恢复暂不可用')
-  inventoryApi.listRecords.mockResolvedValueOnce({ items: [record], next_cursor: null })
-  await wrapper.findAll('.inventory-inline-state button').find(button => button.text() === '撤销删除').trigger('click')
+  expect(history(wrapper).get('[role="alert"]').text()).toContain('恢复暂不可用')
+  listHistory.mockResolvedValueOnce({ items: [record], next_cursor: null })
+  await undo(wrapper).trigger('click')
   await flushPromises()
   expect(inventoryApi.restoreRecord).toHaveBeenCalledWith('reward:1', 'acc-1')
-  expect(wrapper.findAll('.record')).toHaveLength(1)
+  expect(wrapper.findAll('.sh-rec-item:not(.is-deleted)')).toHaveLength(1)
   expect(wrapper.text()).not.toContain('撤销删除')
 })
 
 it('道具目录离线不影响查看历史，空态仍说明记录入口', async () => {
   markItemCatalogNavigation()
   inventoryApi.getCatalog.mockRejectedValueOnce(new Error('offline'))
-  inventoryApi.listRecords.mockResolvedValue({ items: [], next_cursor: null })
+  listHistory.mockResolvedValue({ items: [], next_cursor: null })
   const wrapper = render()
   await flushPromises()
-  expect(wrapper.text()).toContain('更新库存、记录奖励或导入本地报告')
+  expect(history(wrapper).find('.sh-rec-item').exists()).toBe(false)
+  expect(history(wrapper).get('.sh-hc-more > button').element.disabled).toBe(false)
   expect(inventoryApi.getCatalog).toHaveBeenCalledTimes(1)
-  expect(wrapper.find('.inventory-inline-state[role="alert"]').exists()).toBe(false)
+  expect(history(wrapper).find('[role="alert"]').exists()).toBe(false)
 })
 
 it('密探目录失败时不显示无版本标记的本地心纸目录，重试后按如鸢筛选', async () => {
@@ -780,14 +804,14 @@ it('密探目录失败时不显示无版本标记的本地心纸目录，重试�
 })
 
 it('无名称的升级流水可整笔撤销，仍不能单独删除', async () => {
-  inventoryApi.listRecords.mockResolvedValue({ items: [{ ...record, record_type: 'consumption_delta',
+  listHistory.mockResolvedValue({ items: [{ ...record, record_type: 'consumption_delta',
     transaction_id: 'upgrade_1', entries: [{ id: 'bingshucanjuan', count: 5 }] }], next_cursor: null })
   previewOperatorUpgradeUndo.mockResolvedValue({ operator_id: 'op' })
   undoOperatorUpgrade.mockResolvedValue({ undone_at: record.effective_at })
   const wrapper = render()
   await flushPromises()
-  expect(wrapper.get('.record').text()).toContain('兵书残卷−5')
-  expect(wrapper.find('.record-del').exists()).toBe(false)
+  expect(wrapper.get('.sh-rec-item:not(.is-deleted)').text()).toContain('兵书残卷−5')
+  expect(wrapper.find('.sh-btn-danger-ghost').exists()).toBe(false)
   await wrapper.get('[data-record-action="undo-upgrade"]').trigger('click')
   await flushPromises()
   expect(previewOperatorUpgradeUndo).toHaveBeenCalledWith('acc-1', 'upgrade_1')
@@ -796,7 +820,7 @@ it('无名称的升级流水可整笔撤销，仍不能单独删除', async () =
 })
 
 it('升级撤销确认期间切换账号会取消旧交易的写入', async () => {
-  inventoryApi.listRecords.mockResolvedValue({ items: [{ ...record, record_type: 'consumption_delta', transaction_id: 'upgrade_1' }] })
+  listHistory.mockResolvedValue({ items: [{ ...record, record_type: 'consumption_delta', transaction_id: 'upgrade_1' }] })
   previewOperatorUpgradeUndo.mockResolvedValue({ operator_id: 'op' })
   const confirmation = pending()
   dialog.confirm.mockReturnValueOnce(confirmation.promise)

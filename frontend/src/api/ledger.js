@@ -22,9 +22,10 @@ export function setLedgerPurchase({ userId, accountId, game }, { content_id, quo
 }
 
 // 创建方案（POST）——返回全量快照，自定义礼包 id 以响应为准
-export function createPlan({ name, version, exchangeRate, initialPoints, cartItems, customPackages, pricing, accountId }) {
+export function createPlan({ name, version, exchangeRate, initialPoints, cartItems, customPackages, pricing, accountId, expectedUserId }) {
   return request(PATH, {
     method: 'POST',
+    expectedUserId,
     auth: true,
     betaPrompt: true,
     body: {
@@ -41,9 +42,10 @@ export function createPlan({ name, version, exchangeRate, initialPoints, cartIte
 }
 
 // 整体替换更新（PUT {id}）——请求体同创建
-export function updatePlan(id, { name, version, exchangeRate, initialPoints, cartItems, customPackages, pricing, accountId }) {
+export function updatePlan(id, { name, version, exchangeRate, initialPoints, cartItems, customPackages, pricing, accountId, expectedUserId }) {
   return request(PATH + '/' + id, {
     method: 'PUT',
+    expectedUserId,
     auth: true,
     betaPrompt: true,
     body: {

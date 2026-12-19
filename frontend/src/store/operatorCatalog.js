@@ -1,7 +1,7 @@
 import { computed, shallowRef } from 'vue'
 import { subscribeCatalog } from '../api/catalogCache.js'
 import { getOperatorCatalog } from '../api/operator.js'
-import { xinzhiIconUrl as resolveXinzhiIcon } from '../api/request.js'
+import { xinzhiIconUrl as resolveXinzhiIcon } from '../api/images.js'
 import { AGENT_CATALOG } from '../data/inventory/catalog.js'
 
 // 密探图鉴 store（Vue shallowRef 单例，无 pinia）

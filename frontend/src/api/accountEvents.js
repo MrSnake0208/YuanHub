@@ -1,4 +1,4 @@
-import { API_BASE } from './request.js'
+import { API_BASE } from './base.js'
 import { auth } from '../store/auth.js'
 import { beta } from '../store/beta.js'
 import { isBetaAccessError } from '../utils/betaAccess.js'

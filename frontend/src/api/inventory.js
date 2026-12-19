@@ -1,6 +1,6 @@
 import { readCatalog } from './catalogCache.js'
 // 库存（inventory）接口封装 —— 对照《5.1-库存数据交换协议-v2.md》《5.0-库存数据后端设计.md》
-// 后端为 Spring Boot，BaseURL 见 src/api/request.js 的 API_BASE；
+// 后端为 Spring Boot，BaseURL 见 src/api/base.js 的 API_BASE；
 // 响应统一包 ApiResult{ status_code, message, data }，request() 成功时返回 data。
 // 例外：导出接口（exportInventory）直接返回完整交换文档（无 ApiResult 包装），故用 raw。
 //
@@ -40,22 +40,24 @@ export function listAgentFavorites(accountId, onRevalidated) {
   return request(PATH + '/agent-favorites' + (qs ? '?' + qs : ''), { auth: true, onRevalidated })
 }
 
-export function addAgentFavorite(accountId, agentId) {
+export function addAgentFavorite(accountId, agentId, { expectedUserId } = {}) {
   const params = new URLSearchParams()
   if (accountId != null && accountId !== '') params.set('account_id', accountId)
   const qs = params.toString()
   return request(PATH + '/agent-favorites/' + encodeURIComponent(agentId) + (qs ? '?' + qs : ''), {
     method: 'PUT',
+    expectedUserId,
     auth: true
   })
 }
 
-export function removeAgentFavorite(accountId, agentId) {
+export function removeAgentFavorite(accountId, agentId, { expectedUserId } = {}) {
   const params = new URLSearchParams()
   if (accountId != null && accountId !== '') params.set('account_id', accountId)
   const qs = params.toString()
   return request(PATH + '/agent-favorites/' + encodeURIComponent(agentId) + (qs ? '?' + qs : ''), {
     method: 'DELETE',
+    expectedUserId,
     auth: true
   })
 }

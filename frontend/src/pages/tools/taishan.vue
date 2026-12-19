@@ -471,7 +471,7 @@ import {
 } from '@lucide/vue'
 import { listAccounts } from '../../api/accounts.js'
 import { getCurrentOperatorPanels, getOperatorCatalog, getOperatorCurrent } from '../../api/operator.js'
-import { avatarUrl } from '../../api/request.js'
+import { avatarUrl } from '../../api/images.js'
 import DataAccountContextBar from '../../components/DataAccountContextBar.vue'
 import IslandSidebar from '../../components/IslandSidebar.vue'
 import MoreInfoSheet from '../../components/taishan/MoreInfoSheet.vue'

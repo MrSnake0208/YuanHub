@@ -1,5 +1,5 @@
 import operatorPortraits from '../data/operatorPortraits.json'
-import { portraitUrl } from '../api/request.js'
+import { portraitUrl } from '../api/images.js'
 
 export function resolveOperatorPortrait(operatorId, catalogEntry) {
   const path = catalogEntry?.portrait

@@ -43,7 +43,7 @@
 <script setup>
 import OperatorUpgradeUndo from '../operator/OperatorUpgradeUndo.vue'
 import { xinzhiRarity } from '../../utils/xinzhiRarity.js'
-import { onXinzhiLoad, fallbackXinzhiIcon } from '../../api/request.js'
+import { onXinzhiLoad, fallbackXinzhiIcon } from '../../api/images.js'
 import { fallbackItemIcon } from '../../store/itemCatalog.js'
 import { Clock3, Eye, Gift, History, Minus, RefreshCw, Trash2 } from '@lucide/vue'
 import { recordsViewProps, recordTypeLabel, entityTypeLabel } from './inventoryRecordsView.js'

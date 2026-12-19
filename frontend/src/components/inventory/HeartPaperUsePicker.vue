@@ -46,7 +46,7 @@
 <script setup>
 import { computed, nextTick, reactive, ref } from 'vue'
 import { Minus, Plus, Search, X } from '@lucide/vue'
-import { fallbackXinzhiIcon, onXinzhiLoad } from '../../api/request.js'
+import { fallbackXinzhiIcon, onXinzhiLoad } from '../../api/images.js'
 import { xinzhiIconUrl } from '../../store/operatorCatalog.js'
 import { AGENT_PROFS } from '../../data/inventory/catalog.js'
 import { MAX_HEART_PAPER_AGENTS } from '../../data/inventory/drawResources.js'

@@ -407,7 +407,7 @@
 import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { createUuid } from '../../utils/createUuid.js'
 import { xinzhiRarity } from '../../utils/xinzhiRarity.js'
-import { onXinzhiLoad, fallbackXinzhiIcon } from '../../api/request.js'
+import { onXinzhiLoad, fallbackXinzhiIcon } from '../../api/images.js'
 import { xinzhiIconUrl } from '../../store/operatorCatalog.js'
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { matchedRouteKey, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
@@ -1091,11 +1091,21 @@ function clearDailySelection() {
   dailyZhuyuSelectionNote.value = ''
   clearPreview()
 }
+function captureRewardSubmission() {
+  const targetAccount = props.accountId
+  const targetGame = props.game
+  const targetUser = auth.userInfo?.id
+  const generation = auth.sessionGeneration
+  const targetDraft = manual.value
+  const current = () => !disposed && props.accountId === targetAccount && props.game === targetGame &&
+    auth.userInfo?.id === targetUser && auth.sessionGeneration === generation && manual.value === targetDraft
+  return { targetAccount, targetGame, targetDraft, current, requestOptions: { expectedUserId: String(targetUser || '') } }
+}
 async function submitQuick() {
   if (locked.value || props.disabled || result.value) return
-  const draft = manual.value
-  await previewManual()
-  if (!disposed && manual.value === draft && previewed.value && selectedRecords.value.length && !error.value && !dispatchAnnotation.value) await submit()
+  const submission = captureRewardSubmission()
+  await previewManual(submission)
+  if (submission.current() && previewed.value && selectedRecords.value.length && !error.value && !dispatchAnnotation.value) await submitReward(submission)
 }
 async function submitDaily() {
   if (props.compactDaily && pendingDocument.value) return submit()
@@ -1113,9 +1123,9 @@ async function submitDaily() {
     }
     manual.value.date = now.date; manual.value.clock = now.clock
   }
-  const draft = manual.value
-  await previewManual()
-  if (!disposed && manual.value === draft && dailyMode.value && previewed.value && selectedRecords.value.length && !error.value) await submit()
+  const submission = captureRewardSubmission()
+  await previewManual(submission)
+  if (submission.current() && dailyMode.value && previewed.value && selectedRecords.value.length && !error.value) await submitReward(submission)
 }
 
 const entryOptions = computed(() => manual.value.channel ? rewardOptionsForChannel(manual.value.channel, entities.value, manual.value.entityType) : [])
@@ -1526,18 +1536,17 @@ function clearBasket() {
   manual.value.training = { ...freshTraining(manual.value.channel), mode: trainingMode }
   manual.value.entries = []; manual.value.presets = []; manual.value.whiteCoinPurpose = ''; clearPreview()
 }
-async function previewManual() {
+async function previewManual(submission = captureRewardSubmission()) {
   if (locked.value || props.disabled || snapshotSaveBlocked.value) return
   clearPreview()
   const seq = previewSeq
-  const targetAccount = props.accountId
-  const targetUser = auth.userInfo?.id
-  const draft = manual.value
+  const { targetAccount, targetDraft: draft, requestOptions } = submission
+  const isCurrent = () => seq === previewSeq && submission.current()
   try {
     if (props.compactDaily || itemCatalogNeedsCheck) {
       checkingBaseline.value = true
       const catalog = await getRewardCatalog()
-      if (disposed || seq !== previewSeq || props.accountId !== targetAccount || auth.userInfo?.id !== targetUser || manual.value !== draft || props.disabled) return
+      if (!isCurrent() || props.disabled) return
       if (!catalog.length) throw new Error('奖励目录为空，请稍后重试')
       entities.value = catalog.filter(entity => entity.entity_type !== 'agent' || agentMatchesGame(entity, props.game))
       itemCatalogNeedsCheck = false
@@ -1564,11 +1573,11 @@ async function previewManual() {
     if ((draft.presets.length && draft.whiteCoinPurpose === 'annotation') || annotate) {
       checkingBaseline.value = true
       const current = await getCurrent({ accountId: targetAccount, entityType: draft.entityType }, { fresh: true })
-      if (disposed || seq !== previewSeq || props.accountId !== targetAccount || auth.userInfo?.id !== targetUser || manual.value !== draft || mode.value !== 'manual') return
+      if (!isCurrent() || mode.value !== 'manual') return
       validateRewardAnnotation(current, effectiveAt, draft.entityType, doc.records.flatMap(record => record.entries.map(entry => entry.id)))
       if (annotate) {
-        const response = await previewRewardAnnotations(doc, { expectedUserId: String(targetUser || '') })
-        if (disposed || seq !== previewSeq || props.accountId !== targetAccount || auth.userInfo?.id !== targetUser || manual.value !== draft || mode.value !== 'manual') return
+        const response = await previewRewardAnnotations(doc, requestOptions)
+        if (!isCurrent() || mode.value !== 'manual') return
         if (!response || !Number.isSafeInteger(response.expected_inventory_revision) || response.expected_inventory_revision < 0 || !Array.isArray(response.entries)) throw new Error('未收到有效的补记预览，请重新预览')
         const uncovered = response.entries.find(entry => !entry.history_only)
         if (uncovered) {
@@ -1584,7 +1593,7 @@ async function previewManual() {
     previewed.value = true
     await nextTick()
     heading.value?.closest('.reward-panel')?.querySelector('.preview-section')?.scrollIntoView({ block: 'nearest' })
-  } catch (err) { if (!disposed && seq === previewSeq && props.accountId === targetAccount && auth.userInfo?.id === targetUser && manual.value === draft) showError(err.message) }
+  } catch (err) { if (isCurrent()) showError(err.message) }
   finally { if (manual.value === draft) checkingBaseline.value = false }
 }
 function pickFile(event) { const file = event.target.files?.[0]; event.target.value = ''; readReportFile(file) }
@@ -1615,15 +1624,13 @@ function previewReport() {
 function selectAll() { rows.value.forEach(row => { row.selected = !row.error }) }
 function selectFailed() { rows.value.forEach(row => { row.selected = !row.error && !!row.status?.includes('上报失败') }) }
 function toggleDetails(key) { if (expandedRows.value.has(key)) expandedRows.value.delete(key); else expandedRows.value.add(key) }
-async function submit() {
+function submit() {
+  return submitReward(captureRewardSubmission())
+}
+async function submitReward({ targetAccount, targetGame, targetDraft, current, requestOptions }) {
   if (!pendingDocument.value && (dailyMode.value || manual.value.presets.some(entry => entry.id === 'monthly-card')) && (dailyLoading.value || dailyStatusError.value)) return
   if (busy.value || checkingBaseline.value || (props.disabled && !officialUse.value) || !props.accountId || result.value) return
   error.value = ''
-  const targetAccount = props.accountId
-  const targetGame = props.game
-  const targetUser = auth.userInfo?.id
-  const targetDraft = manual.value
-  const current = () => !disposed && props.accountId === targetAccount && props.game === targetGame && auth.userInfo?.id === targetUser && manual.value === targetDraft
   try {
     busy.value = true
     if (!pendingDocument.value && props.compactDaily && manual.value.presets.some(preset => dailyRecorded.value.has(preset.id))) {
@@ -1668,7 +1675,7 @@ async function submit() {
     if (officialUse.value && !officialUse.value.completed) {
       const { body } = officialUse.value
       try {
-        const response = await recordDrawResources(body, String(targetUser || ''))
+        const response = await recordDrawResources(body, requestOptions.expectedUserId)
         if (!current()) return
         if (response?.account_id !== targetAccount || response.record_id !== `yuanhub:draw:${body.operation_id}` ||
           response.record_type !== 'resource_delta' || !response.entries?.some(entry => entry.id === 'jizhi' && entry.count === -body.quantity) ||
@@ -1688,7 +1695,6 @@ async function submit() {
       }
     }
     const isAnnotation = pendingAnnotationRevision.value !== null
-    const requestOptions = { expectedUserId: String(targetUser || '') }
     const response = isAnnotation
       ? await annotateRewards(pendingDocument.value, pendingAnnotationRevision.value, requestOptions)
       : await importInventory(pendingDocument.value, requestOptions)
@@ -1702,7 +1708,7 @@ async function submit() {
       manual.value.presets.forEach(preset => dailyRecorded.value.add(preset.id))
     }
     result.value = response; pendingDocument.value = null
-    window.dispatchEvent(new CustomEvent('yuanhub:mailbox-updated', { detail: { accountId: targetAccount, userId: String(targetUser || ''), source: 'reward' } }))
+    window.dispatchEvent(new CustomEvent('yuanhub:mailbox-updated', { detail: { accountId: targetAccount, userId: requestOptions.expectedUserId, source: 'reward' } }))
     if (snapshotBackfill.value) {
       busy.value = false
       close()
@@ -1728,7 +1734,7 @@ async function submit() {
       }
       if ([400, 401, 403, 404, 409, 422].includes(err.status)) pendingDocument.value = null
       if (err.status === 409 && dailyMode.value) { previewed.value = false; rows.value = []; await loadDailyStatus() }
-      if (disposed || props.accountId !== targetAccount || manual.value !== targetDraft) return
+      if (!current()) return
       await showError(err.code === 'mailbox_claim_conflict' ? err.message : rejectedAnnotation ? `${err.message || '库存盘点已变化'}。草稿已保留，请核对盘点后重新预览。` : err.status === 409 && (dailyMode.value || manual.value.presets.length) ? '所选日常来源已有记录，未重复入账。请核对已记录项目后补录其他来源；修正时先在操作历史删除原记录。' : err.message || '补录失败，请重试')
     }
   } finally { if (manual.value === targetDraft) busy.value = false }

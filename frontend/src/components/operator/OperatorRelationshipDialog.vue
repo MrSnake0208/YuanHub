@@ -310,7 +310,7 @@
 import { computed, nextTick, onScopeDispose, ref, useId, watch } from 'vue'
 import { BookOpen, ChevronDown, ChevronRight, CircleAlert, CircleCheck, Info, Link2, Minus, Plus, X } from '@lucide/vue'
 import OperatorImage from '@/components/operator/OperatorImage.vue'
-import { avatarUrl } from '../../api/request.js'
+import { avatarUrl } from '../../api/images.js'
 import { useBackdropClose } from '../../composables/useBackdropClose.js'
 import { useModalFocus } from '../../composables/useModalFocus.js'
 import { useModalViewport } from '../../composables/useModalViewport.js'

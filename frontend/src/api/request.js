@@ -8,11 +8,12 @@ import {
 import { FALLBACK_PRODUCT_VERSION, productVersion } from '../config/buildInfo.js'
 import { markDisabled } from '../config/instanceFeatures.js'
 import { API_BASE } from './base.js'
+import { captureAuthSession } from '../store/authSession.js'
 
 // 统一的 fetch 请求封装
 // - 统一 baseURL（VITE_API_BASE，未配置时使用当前站点）
 // - 自动 JSON 序列化 / 反序列化
-// - expectedUserId 可选：身份变化时阻止请求及 401 重放（日历管理使用）
+// - 登录写入绑定当前会话；expectedUserId 可指定操作开始时的用户。
 // - betaPrompt: true 只用于用户主动发起的写入；读取、自动保存和同步默认不弹窗。
 // - auth=true 时自动附带 'Authorization: Bearer <accessToken>' 头
 // - 解析后端统一响应 { status_code, message, data }
@@ -32,8 +33,6 @@ import { API_BASE } from './base.js'
 //
 // 为避免与 store/auth.js 产生模块循环依赖，这里通过「动态 import」在真正
 // 需要时才加载 store（仅读取 token / 调用 refresh() / logout()）。
-
-export { API_BASE }
 
 // 客户端版本上报头：后端按版本统计仍在使用旧接口字段的页面占比。
 // 只附着在本来就会触发跨域预检的请求上（已带 Authorization 或
@@ -70,55 +69,6 @@ function buildGetDedupeKey({ path, auth, token, expectedUserId, raw, cache, time
   return JSON.stringify([path, Boolean(auth), token, expectedUserId ?? '', Boolean(raw), cache || '', timeoutMs || 0, sortedHeaders]);
 }
 
-/**
- * 把后端返回的相对资源路径拼成完整 URL。
- * 密探头像的 avatar 字段是相对路径（如 "/avatar/char_xxx.webp"），
- * 这里统一加 API_BASE；已是绝对 URL（如未来 CDN 地址）则原样返回。
- */
-export function avatarUrl(path) {
-  if (!path) return "";
-  if (/^https?:\/\//i.test(path)) return path;
-  return API_BASE + path;
-}
-
-export function xinzhiUrl(path) {
-  return avatarUrl(path);
-}
-
-export function portraitUrl(path) {
-  return avatarUrl(path);
-}
-
-export function xinzhiIconUrl(operatorId, link) {
-  if (!operatorId) return '';
-  // 片段不随请求发送，同一张图用于多个密探时也能按 ID 回退。
-  if (link) return link.split('#')[0] + '#yh-xinzhi=' + operatorId;
-  return xinzhiUrl('/xinzhi/' + encodeURIComponent(operatorId) + '.png');
-}
-
-export function onXinzhiLoad(event) {
-  const image = event.currentTarget;
-  const src = image.getAttribute('src') || '';
-  image.classList.toggle('xinzhi-icon', !src.includes('#yh-') && /\/xinzhi\/char_[A-Za-z0-9_]+\.png(?:[?#]|$)/.test(src));
-  image.hidden = false;
-}
-
-// 链接图和静态图已有底框，只有上传文件需要按品质合成。
-export function fallbackXinzhiIcon(event) {
-  const image = event.currentTarget;
-  const src = image.getAttribute('src') || '';
-  const linked = src.match(/#yh-xinzhi=(char_[A-Za-z0-9_]+)$/);
-  if (linked) {
-    image.src = xinzhiIconUrl(linked[1]);
-    return true;
-  }
-  const match = src.match(/\/xinzhi\/(char_[A-Za-z0-9_]+)\.png(?:[?#]|$)/);
-  if (!match) return false;
-  image.classList.remove('xinzhi-icon');
-  image.src = (import.meta.env.BASE_URL || '/') + 'inventory-icons/agents/' + match[1] + '.webp';
-  return true;
-}
-
 export async function request(
   path,
   { method = "GET", body, auth = false, expectedUserId, betaPrompt = false, raw = false, multipart = false, responseType = "json", headers: extraHeaders, timeoutMs, signal, cache, dedupe, fresh = false, joinPending = false, onRevalidated, select } = {},
@@ -137,13 +87,22 @@ export async function request(
   let writeStarted = false
   let writeOwner
   const isWrite = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method.toUpperCase())
+  // 登录、注册、刷新和登出均不使用 auth，开放接口自行携带令牌。
+  const bindWrite = auth && isWrite
+  let writeSession = bindWrite ? captureAuthSession() : undefined
+  let serializedBody
 
   const effectiveTimeoutMs = resolveRequestTimeoutMs({ timeoutMs, multipart, responseType, raw });
 
-  // Opt-in identity binding: a late 401 must not replay one user's command as another user.
   function assertIdentity(store) {
+    if (bindWrite) writeSession ??= captureAuthSession(store)
     if (connectionList) listSession ??= store.sessionGeneration
+    // 续期可暂缺用户资料，代次和登录状态仍须一致。
+    const changedWriter = writeSession && (store.endingSession ||
+      writeSession.generation !== store.sessionGeneration || writeSession.authenticated !== !!store.accessToken ||
+      (writeSession.userId && store.userInfo?.id && String(writeSession.userId) !== String(store.userInfo.id)))
     const changedSession = (read && session !== readSession) ||
+      changedWriter ||
       (connectionList && (store.endingSession || listSession !== store.sessionGeneration))
     const boundUser = expectedUserId === undefined ? cacheOwner : expectedUserId
     if (changedSession || (boundUser !== undefined && (!store?.accessToken || !boundUser || String(store.userInfo?.id || '') !== String(boundUser)))) {
@@ -177,11 +136,13 @@ export async function request(
     if (requiresBetaApi(method, path)) {
       const { beta } = await import('../store/beta.js')
       const { auth: currentAuth } = await import('../store/auth.js')
-      const ownerId = currentAuth.userInfo?.id || ''
+      if (bindWrite) assertIdentity(currentAuth)
+      const ownerId = currentAuth.userInfo?.id || writeSession?.userId || ''
       beta.setIdentity(ownerId)
       try {
         await beta.requireAccess()
       } catch (error) {
+        if (bindWrite) assertIdentity(currentAuth)
         if (isBetaAccessError(error)) notifyBetaAccessBlocked(error, ownerId)
         throw error
       }
@@ -230,7 +191,8 @@ export async function request(
       // body 是调用方构造的 FormData，原样透传
       opts.body = body;
     } else if (body !== undefined) {
-      opts.body = JSON.stringify(body);
+      serializedBody ??= JSON.stringify(body);
+      opts.body = serializedBody;
     }
 
     if (path.startsWith('/v1/beta') || path.startsWith('/v1/admin/beta')) opts.cache = 'no-store'
@@ -254,9 +216,10 @@ export async function request(
     try {
       if (isWrite) {
         writeStarted = true
-        writeOwner = store?.userInfo?.id
+        writeOwner = writeSession?.userId ?? store?.userInfo?.id
       }
       res = await fetch(API_BASE + path, opts);
+      if (bindWrite) assertIdentity(store)
 
       const disposition = res.headers && typeof res.headers.get === 'function'
         ? res.headers.get('content-disposition')
@@ -276,6 +239,7 @@ export async function request(
         if (res.ok && payload == null) throw requestError('未能读取完整的服务器响应，请重新核对结果。', res.status)
       }
     } catch (error) {
+      if (bindWrite) assertIdentity(store)
       if (signal?.aborted) throw error
       if (error && (error.name === 'AbortError' || error.name === 'TimeoutError')) {
         throw requestTimeoutError(timeout.timeoutMs || effectiveTimeoutMs)
@@ -289,8 +253,8 @@ export async function request(
       timeout.cancel()
     }
 
-    if (connectionList) assertIdentity(store)
-    else if (sensitive && (store?.endingSession || store?.accessToken !== usedToken)) throw requestError('登录身份已变化，请重新检查。', 401)
+    if (bindWrite || connectionList) assertIdentity(store)
+    if (sensitive && !connectionList && (store?.endingSession || store?.accessToken !== usedToken)) throw requestError('登录身份已变化，请重新检查。', 401)
     if (blobResult) return blobResult
 
     // 统一提取业务状态码与错误信息：
@@ -321,6 +285,7 @@ export async function request(
     }
     if (isBetaAccessError(betaFailure) && !path.startsWith('/v1/beta/')) {
       const { beta } = await import('../store/beta.js')
+      if (bindWrite) assertIdentity(store)
       beta.invalidate(betaFailure.status === 503 ? betaFailure.message : '')
       notifyBetaAccessBlocked(betaFailure, writeOwner)
       throw betaFailure
@@ -332,6 +297,7 @@ export async function request(
       assertIdentity(mod.auth)
       if (mod.auth && mod.auth.refreshAdminAccess) {
         await mod.auth.refreshAdminAccess({ suppressErrors: true })
+        if (bindWrite) assertIdentity(store)
       }
     }
 
@@ -357,7 +323,7 @@ export async function request(
       }
       // 刷新失败或明确无 refreshToken：清登录态并跳转登录页
       await store.logout('/login', false);
-      if (typeof location !== "undefined") {
+      if (!store.accessToken && typeof location !== "undefined") {
         location.href = "/login";
       }
       return 'expired';
@@ -470,7 +436,9 @@ export async function request(
   }
 
   try {
-    const result = await doRequest()
+    const store = bindWrite ? (await import('../store/auth.js')).auth : null
+    const result = await doRequest(store)
+    if (bindWrite) assertIdentity(store)
     return select ? select(result) : result
   } finally {
     // A lost reply may also follow a committed write.

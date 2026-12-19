@@ -65,7 +65,7 @@
 import { computed, ref } from 'vue'
 import ExportCardFrame from '../ExportCardFrame.vue'
 import ExportStar from '../ExportStar.vue'
-import { avatarUrl } from '../../api/request.js'
+import { avatarUrl } from '../../api/images.js'
 import { BOX_IMAGE_LAYOUT_WIDTH } from '../../utils/operatorBoxImage.js'
 import { resolveOperatorPortrait } from '../../utils/operatorPortrait.js'
 

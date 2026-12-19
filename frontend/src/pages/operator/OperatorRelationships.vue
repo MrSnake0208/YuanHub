@@ -223,7 +223,7 @@ import { hideFailedItemIcon, itemIconUrl, itemName, showItemIcon } from '../../s
 import { computed, ref, watch } from 'vue'
 import { CircleAlert, CircleCheck, Link2, SearchX, Star } from '@lucide/vue'
 import OperatorImage from '@/components/operator/OperatorImage.vue'
-import { avatarUrl } from '../../api/request.js'
+import { avatarUrl } from '../../api/images.js'
 import OperatorRelationshipDialog from '../../components/operator/OperatorRelationshipDialog.vue'
 import DataExchangeDialog from '../../components/DataExchangeDialog.vue'
 import ImportMoreOptions from '../../components/ImportMoreOptions.vue'

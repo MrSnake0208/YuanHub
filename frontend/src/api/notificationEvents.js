@@ -1,4 +1,4 @@
-import { API_BASE } from './request.js'
+import { API_BASE } from './base.js'
 import { auth } from '../store/auth.js'
 
 function identity() {

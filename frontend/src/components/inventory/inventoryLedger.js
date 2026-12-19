@@ -7,7 +7,7 @@ import { BASE_INTEL_CHANNEL, REWARD_CHANNELS, SHOUCHUN_DISPATCH_CHANNEL } from '
 import { MANUAL_ITEM_IDS } from '../../data/inventory/manualItems.js'
 import { DRAW_RESOURCES, resourceCalendarValue, resourceRangeDates } from '../../data/inventory/resourceBalance.js'
 import { BUSINESS_TIMEZONE } from '../../utils/businessDay.js'
-import { fallbackXinzhiIcon, onXinzhiLoad } from '../../api/request.js'
+import { fallbackXinzhiIcon, onXinzhiLoad } from '../../api/images.js'
 
 const dateWeekday = new Intl.DateTimeFormat('zh-CN', { timeZone: 'UTC', weekday: 'short' })
 const clock = new Intl.DateTimeFormat('zh-CN', { timeZone: BUSINESS_TIMEZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })

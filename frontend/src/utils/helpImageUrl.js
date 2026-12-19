@@ -1,4 +1,4 @@
-import { API_BASE } from '@/api/request.js'
+import { API_BASE } from '@/api/base.js'
 
 const mediaPath = /^\/media\/med_[a-f0-9]{16}\.(?:jpe?g|png|webp)$/i
 const publicImagePath = /^\/public\/(?:[a-z0-9_-]+\/)*[a-z0-9_.-]+\.(?:jpe?g|png|webp)$/i

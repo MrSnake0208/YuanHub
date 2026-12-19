@@ -58,7 +58,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { xinzhiRarity } from '../utils/xinzhiRarity.js'
-import { onXinzhiLoad, fallbackXinzhiIcon } from '../api/request.js'
+import { onXinzhiLoad, fallbackXinzhiIcon } from '../api/images.js'
 import { xinzhiIconUrl } from '../store/operatorCatalog.js'
 import { CircleAlert, History, PackageOpen, Star, X } from '@lucide/vue'
 import FeedbackNotificationToasts from './FeedbackNotificationToasts.vue'

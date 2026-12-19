@@ -1338,9 +1338,13 @@ Markdown 正文最多 50000 个字符，发布时须含非空白内容。站内�
 
 ## 14. YuanHub 前端对应关系
 
+使用登录凭据的 POST、PUT、PATCH、DELETE 在发起时绑定用户和登录会话。操作在请求前还需等待确认或读取详情时，调用方先记录用户和会话，提交前核对上下文，并传入 `expectedUserId`。切换登录身份或重新登录后，旧请求以 `request_identity_changed` 结束。同一会话内，允许续期的请求最多按原正文重放一次。切换游戏子账号不会改变已提交的目标。
+
 | 模块 | 作用 |
 |---|---|
-| `src/api/request.js` | baseURL、JSON/multipart、JWT、401 refresh、raw 导出、错误提取 |
+| `src/api/base.js` | API 基础地址 |
+| `src/api/images.js` | 头像、立绘、心纸图片地址与失败回退 |
+| `src/api/request.js` | JSON/multipart、JWT、会话校验与续期、raw 导出、错误提取 |
 | `src/api/user.js` | 用户公开接口与反馈权限候选搜索 |
 | `src/api/accounts.js` | 统一子账号 CRUD |
 | `src/api/accountEvents.js` | 带 JWT 的 SSE 客户端 |

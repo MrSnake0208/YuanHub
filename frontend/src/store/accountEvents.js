@@ -14,7 +14,8 @@ const listeners = new Set()
 const seenEventIds = new Set()
 const toastTimers = new Map()
 const entityName = (entry, type) => (type === 'agent' ? getOperator(entry.id)?.name : getItem(entry.id)?.name) || entry.name || entry.id
-let inventoryToastFavoriteAgentIds = new Set()
+let inventoryToastFavorites = null
+let streamGeneration = 0
 let stream = null
 let streamAccountId = ''
 let streamUserId = ''
@@ -87,7 +88,7 @@ function inventoryToastRecord(records) {
   return record || null
 }
 
-function inventoryToastEntries(records, channel) {
+function inventoryToastEntries(records, channel, favoriteIds) {
   const matchingRecords = (Array.isArray(records) ? records : []).filter(function (record) {
     return record && inventoryRecordType(record) !== 'stock_snapshot' && inventoryRecordChannel(record) === channel && Array.isArray(record.entries)
   })
@@ -102,7 +103,7 @@ function inventoryToastEntries(records, channel) {
           ? 'is-white-coin'
           : (entry && entry.id === 'zhuyu'
               ? 'is-zhuyu'
-              : (entityType === 'agent' && inventoryToastFavoriteAgentIds.has(entry.id) ? 'is-favorite-agent' : ''))
+              : (entityType === 'agent' && favoriteIds?.has(entry.id) ? 'is-favorite-agent' : ''))
       })
     })
   })
@@ -145,9 +146,14 @@ async function resolveInventoryToastRecords(data) {
 }
 
 async function notifyInventoryImport(data) {
+  const generation = streamGeneration
+  const userId = auth.userInfo?.id
+  const session = auth.sessionGeneration
   const accountId = String(data.account_id || data.accountId || activeAccount.id || '').trim()
   const records = await resolveInventoryToastRecords(data)
+  if (generation !== streamGeneration || userId !== auth.userInfo?.id || session !== auth.sessionGeneration) return
   if (accountId && accountId !== activeAccount.id) return
+  const favoriteIds = currentToastFavorites(data.account_id || data.accountId)?.ids
   const record = inventoryToastRecord(records)
   const isSnapshot = records.some(function (item) { return inventoryRecordType(item) === 'stock_snapshot' })
   const channel = inventoryRecordChannel(record)
@@ -156,7 +162,7 @@ async function notifyInventoryImport(data) {
     kind: 'inventory',
     title: isSnapshot ? '库存已同步' : (isExpandedChannel ? channel : '新增库存流水'),
     detail: isSnapshot ? '' : (isExpandedChannel ? '' : (inventoryToastDetail(records) || '库存已同步')),
-    entries: isSnapshot || !isExpandedChannel ? [] : inventoryToastEntries(records, channel),
+    entries: isSnapshot || !isExpandedChannel ? [] : inventoryToastEntries(records, channel, favoriteIds),
     inventoryChannel: channel,
     inventorySnapshot: isSnapshot
   })
@@ -231,13 +237,16 @@ export function syncAccountEventStream() {
   const accountId = auth.isLoggedIn && beta.canUseBetaFeatures ? activeAccount.id : ''
   const userId = auth.userInfo?.id || ''
   if (stream && streamAccountId === accountId && streamUserId === userId) return
-  stopAccountEventStream()
+  // 库存页同步响应切号，可能已为新账号发起读取。关闭旧流时只保留新账号的归属。
+  if (!currentToastFavorites(accountId)) clearInventoryToastFavorites()
+  closeAccountEventStream()
   if (!accountId) return
   streamAccountId = accountId
   streamUserId = userId
   seenEventIds.clear()
   let openCount = 0
-  const current = () => streamAccountId === accountId && streamUserId === userId && auth.userInfo?.id === userId && activeAccount.id === accountId
+  const generation = streamGeneration
+  const current = () => generation === streamGeneration && auth.userInfo?.id === userId && activeAccount.id === accountId
   stream = openAccountEventStream({
     accountId: accountId,
     onOpen: function () {
@@ -256,6 +265,12 @@ export function syncAccountEventStream() {
 }
 
 export function stopAccountEventStream() {
+  clearInventoryToastFavorites()
+  closeAccountEventStream()
+}
+
+function closeAccountEventStream() {
+  streamGeneration++
   accountEvents.connected = false
   if (stream) stream.close()
   stream = null
@@ -271,8 +286,34 @@ export function dismissAccountEventToast(id) {
   removeToast(id)
 }
 
-export function setInventoryToastFavoriteAgentIds(ids) {
-  inventoryToastFavoriteAgentIds = new Set(Array.isArray(ids) ? ids.filter(Boolean) : [])
+export function clearInventoryToastFavorites() {
+  inventoryToastFavorites = null
+}
+
+function currentToastFavorites(accountId) {
+  const favorites = inventoryToastFavorites
+  if (auth.isLoggedIn && !auth.endingSession && auth.userInfo?.id && accountId && accountId === activeAccount.id &&
+      favorites?.userId === auth.userInfo.id && favorites.accountId === accountId && favorites.session === auth.sessionGeneration) {
+    return favorites
+  }
+}
+
+// 在读取或点星时捕获归属。提示只采用已确认的名单或单项，忽略页面上的乐观更新。
+export function captureInventoryToastFavorites(accountId) {
+  const userId = auth.userInfo?.id
+  if (!auth.isLoggedIn || auth.endingSession || !userId || !accountId || accountId !== activeAccount.id) return () => {}
+  const favorites = currentToastFavorites(accountId) || { userId, accountId, session: auth.sessionGeneration, ids: new Set() }
+  inventoryToastFavorites = favorites
+  return function applyFavorites(data) {
+    if (currentToastFavorites(accountId) !== favorites) return
+    if (data?.account_id !== accountId) return favorites.ids.clear()
+    if (Array.isArray(data.agent_ids)) {
+      favorites.ids = new Set(data.agent_ids)
+    } else if (data.agent_id && typeof data.favorite === 'boolean') {
+      if (data.favorite) favorites.ids.add(data.agent_id)
+      else favorites.ids.delete(data.agent_id)
+    }
+  }
 }
 
 export function previewAccountEvent(kind) {

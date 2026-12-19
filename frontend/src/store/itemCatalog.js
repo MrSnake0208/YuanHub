@@ -1,6 +1,6 @@
 import { computed, shallowRef } from 'vue'
 import { getCatalog } from '../api/inventory.js'
-import { avatarUrl } from '../api/request.js'
+import { avatarUrl } from '../api/images.js'
 import { ITEM_CATALOG } from '../data/inventory/catalog.js'
 
 const fallbackItems = new Map(ITEM_CATALOG.map(item => [item.id, { ...item, entity_type: 'item' }]))

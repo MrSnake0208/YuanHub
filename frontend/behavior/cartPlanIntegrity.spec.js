@@ -1,6 +1,7 @@
+import { installViewport } from '../test-support/viewport.js'
 import { legacyLedgerFixture } from '../test-support/ledgerCatalog.js'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
 import CartPage from '../src/pages/tools/cart.vue'
 import { resetCartDraft } from '../src/store/cartDraft.js'
 import PlanListDialog from '../src/components/cart/PlanListDialog.vue'
@@ -18,7 +19,7 @@ vi.mock('../src/store/auth.js', async () => {
   const { reactive } = await import('vue')
   return { auth: reactive({ isLoggedIn: false, userInfo: null }) }
 })
-vi.mock('../src/api/ledger.js', () => ({ createPlan: vi.fn(), updatePlan: vi.fn(), getPlan: vi.fn(), listPlans: vi.fn(), deletePlan: vi.fn() }))
+vi.mock('../src/api/ledger.js', () => ({ listLedgerPurchases: vi.fn(), createPlan: vi.fn(), updatePlan: vi.fn(), getPlan: vi.fn(), listPlans: vi.fn(), deletePlan: vi.fn() }))
 vi.mock('html2canvas', () => ({ default: vi.fn() }))
 
 const render = () => mount(CartPage, { attachTo: document.body, global: {
@@ -36,17 +37,27 @@ function plan(version = 'daihao', { missing = false, localId = `${version}-local
   }
 }
 async function loadLocal(wrapper, fixture) {
-  await wrapper.get('.cart-plan-list').trigger('click')
+  await wrapper.get('.plan-status').trigger('click')
   wrapper.getComponent(PlanListDialog).vm.$emit('load-guest', fixture)
   await flushPromises()
 }
 async function save(wrapper, name, overwrite = false) {
-  await wrapper.get('.cart-plan-save').trigger('click')
+  await wrapper.get('.mobile-bar-save').trigger('click')
   wrapper.getComponent(PlanSaveDialog).vm.$emit('save', { name, overwrite })
   await flushPromises()
 }
-const total = wrapper => wrapper.get('.receipt .grand-total .v').text()
-const switchGame = (wrapper, index) => wrapper.get('.cart-version-selector').setValue(index ? 'ru' : 'daihao')
+const total = wrapper => wrapper.get('.mobile-bar-total').text()
+async function switchGame(wrapper, index) {
+  if (auth.isLoggedIn) activeAccount.set(index ? 'other' : 'main')
+  else await wrapper.findAll('.ver-btn')[index].trigger('click')
+  await flushPromises()
+}
+function withGameAccounts() {
+  listAccounts.mockResolvedValue([
+    { id: 'main', name: '主账号', game: '代号鸢' },
+    { id: 'other', name: '如鸢账号', game: '如鸢' },
+  ])
+}
 function deferred() {
   let resolve, reject
   const promise = new Promise((ok, fail) => { resolve = ok; reject = fail })
@@ -56,6 +67,8 @@ function deferred() {
 beforeEach(() => {
   resetCartDraft()
   vi.resetAllMocks()
+  installViewport()
+  ledger.listLedgerPurchases.mockResolvedValue([])
   auth.isLoggedIn = false
   auth.userInfo = null
   activeAccount.clear()
@@ -69,17 +82,17 @@ it('account saves include accountId while legacy renaming keeps ownership unchan
   listAccounts.mockResolvedValue([{ id: 'main', name: '主账号', game: '代号鸢' }])
   const wrapper = render()
   await flushPromises()
-  expect(wrapper.find('.cart-version-selector').exists()).toBe(false)
-  await wrapper.get('.pkg-card .stepper button:last-child').trigger('click')
+  expect(wrapper.find('.ver-switch').exists()).toBe(false)
+  await wrapper.get('.crow-stepper button:last-child').trigger('click')
   ledger.createPlan.mockResolvedValue({ ...plan(), id: 'bound', name: '账号预算', account_id: 'main' })
   await save(wrapper, '账号预算')
-  expect(ledger.createPlan).toHaveBeenCalledWith(expect.objectContaining({ accountId: 'main', version: 'daihao' }))
+  expect(ledger.createPlan).toHaveBeenCalledWith(expect.objectContaining({ accountId: 'main', version: 'daihao', expectedUserId: 'user-a' }))
 
   const legacy = { ...plan(), id: 'legacy', account_id: null }
   ledger.listPlans.mockResolvedValue([legacy])
   ledger.getPlan.mockResolvedValue(legacy)
   ledger.updatePlan.mockResolvedValue({ ...legacy, name: '改名' })
-  await wrapper.get('.cart-plan-list').trigger('click')
+  await wrapper.get('.plan-status').trigger('click')
   await flushPromises()
   expect(ledger.listPlans).toHaveBeenLastCalledWith({ accountId: 'main', version: 'daihao' })
   const list = wrapper.getComponent(PlanListDialog)
@@ -87,7 +100,7 @@ it('account saves include accountId while legacy renaming keeps ownership unchan
   expect(document.body.textContent).toContain('未归属账号的旧方案（保存后归入当前账号）')
   list.vm.$emit('rename', legacy, '改名')
   await flushPromises()
-  expect(ledger.updatePlan).toHaveBeenCalledWith('legacy', expect.objectContaining({ name: '改名' }))
+  expect(ledger.updatePlan).toHaveBeenCalledWith('legacy', expect.objectContaining({ name: '改名', expectedUserId: 'user-a' }))
   expect(ledger.updatePlan.mock.lastCall[1]).not.toHaveProperty('accountId')
   wrapper.unmount()
 })
@@ -95,15 +108,12 @@ it('account saves include accountId while legacy renaming keeps ownership unchan
 it('switching accounts ignores an earlier account plan response', async () => {
   auth.isLoggedIn = true
   auth.userInfo = { id: 'user-a' }
-  listAccounts.mockResolvedValue([
-    { id: 'main', name: '主账号', game: '代号鸢' },
-    { id: 'other', name: '如鸢账号', game: '如鸢' },
-  ])
+  withGameAccounts()
   const wrapper = render()
   await flushPromises()
   const pending = deferred()
   ledger.getPlan.mockReturnValueOnce(pending.promise)
-  await wrapper.get('.cart-plan-list').trigger('click')
+  await wrapper.get('.plan-status').trigger('click')
   await flushPromises()
   wrapper.getComponent(PlanListDialog).vm.$emit('load', { id: 'old', version: 'daihao' })
   activeAccount.set('other')
@@ -111,8 +121,8 @@ it('switching accounts ignores an earlier account plan response', async () => {
   pending.resolve({ ...plan(), id: 'old', account_id: 'main' })
   await flushPromises()
   expect(wrapper.findComponent(PlanListDialog).exists()).toBe(false)
-  expect(wrapper.get('.cart-mbar .sum .v').text()).toBe('¥0.00')
-  await wrapper.get('.cart-plan-list').trigger('click')
+  expect(wrapper.get('.mobile-bar-total').text()).toBe('¥0.00')
+  await wrapper.get('.plan-status').trigger('click')
   await flushPromises()
   expect(ledger.listPlans).toHaveBeenLastCalledWith({ accountId: 'other', version: 'ru' })
   wrapper.unmount()
@@ -122,10 +132,10 @@ it('existing catalog IDs use saved price, points and draws and preserve the snap
   const wrapper = render()
   await loadLocal(wrapper, plan())
   expect(total(wrapper)).toBe('¥42.00')
-  expect(wrapper.get('.receipt-metrics > div:nth-child(2) strong').text()).toBe('6.0')
-  expect(wrapper.get('.receipt-metrics > div:first-child strong').text()).toBe('19')
-  expect(wrapper.get('.receipt').text()).toContain('daihao存档礼包')
-  expect(wrapper.findAll('.pkg-card').some(card => card.text().includes('方案快照'))).toBe(true)
+  expect(wrapper.get('.wb-metric-v').text()).toBe('6抽')
+  expect(wrapper.get('.wb-metric:nth-child(2) strong').text()).toBe('19')
+  expect(wrapper.get('.cart-receipt-desktop').text()).toContain('daihao存档礼包')
+  expect(wrapper.get('.crow.is-selected').text()).toContain('daihao存档礼包')
   await save(wrapper, '快照再次保存')
   const saved = JSON.parse(localStorage.getItem('yh_ledger_plans'))[0]
   expect(saved.cart_items[0].package_snapshot).toMatchObject({ price_usd: 2, points: 5, draws: 2 })
@@ -141,7 +151,7 @@ it('loading the other game retains removed packages and each game owns its overw
   expect(total(wrapper)).toBe('¥9.00')
   await switchGame(wrapper, 0)
   expect(total(wrapper)).toBe('¥42.00')
-  expect(wrapper.get('.receipt').text()).toContain('daihao存档礼包')
+  expect(wrapper.get('.cart-receipt-desktop').text()).toContain('daihao存档礼包')
   await save(wrapper, '代号鸢覆盖', true)
   const records = JSON.parse(localStorage.getItem('yh_ledger_plans'))
   expect(records).toHaveLength(2)
@@ -155,8 +165,8 @@ it('switching to a game without an active plan creates a new plan instead of ove
   const wrapper = render()
   await loadLocal(wrapper, daihao)
   await switchGame(wrapper, 1)
-  await wrapper.get('.pkg-card .stepper button:last-child').trigger('click')
-  await wrapper.get('.cart-plan-save').trigger('click')
+  await wrapper.get('.crow-stepper button:last-child').trigger('click')
+  await wrapper.get('.mobile-bar-save').trigger('click')
   expect(wrapper.getComponent(PlanSaveDialog).props('existing')).toBe(false)
   wrapper.getComponent(PlanSaveDialog).vm.$emit('save', { name: '如鸢新方案', overwrite: true })
   await flushPromises()
@@ -168,39 +178,41 @@ it('switching to a game without an active plan creates a new plan instead of ove
 it('incomplete and negative FX retain the effective amount and block persistence/export until corrected', async () => {
   const wrapper = render()
   await loadLocal(wrapper, plan())
-  const input = wrapper.get('[aria-label="美元兑人民币汇率"]')
+  await wrapper.get('.pricing-trigger').trigger('click')
+  const pricing = new DOMWrapper(document.body).get('.pricing-pop')
+  const input = pricing.get('.pricing-rates-grid input')
   await input.setValue('')
   expect(total(wrapper)).toBe('¥42.00')
   expect(input.attributes('aria-invalid')).toBe('true')
-  await wrapper.get('.cart-plan-save').trigger('click')
+  await wrapper.get('.mobile-bar-save').trigger('click')
   expect(wrapper.findComponent(PlanSaveDialog).exists()).toBe(false)
-  await wrapper.get('.cart-actions .receipt-export').trigger('click')
+  await wrapper.get('.wb-actions .wb-btn.is-ghost').trigger('click')
   expect(html2canvas).not.toHaveBeenCalled()
   await input.setValue('-1')
   expect(total(wrapper)).toBe('¥42.00')
   await input.setValue('8')
   expect(total(wrapper)).toBe('¥48.00')
-  expect(wrapper.find('#cart-rate-error').exists()).toBe(false)
+  expect(pricing.find('#cart-usd-error').exists()).toBe(false)
   await input.setValue('0')
   expect(total(wrapper)).toBe('¥0.00')
 })
 
 it('search and optional ordering do not affect full receipt, quantity or persisted content', async () => {
   const wrapper = render()
-  await wrapper.get('.pkg-card .stepper button:last-child').trigger('click')
+  await wrapper.get('.crow-stepper button:last-child').trigger('click')
   const before = total(wrapper)
-  expect(wrapper.findAll('.pkg-card').some(card => card.text().includes('每抽成本不适用'))).toBe(true)
+  expect(wrapper.find('.crow-cost-empty').exists()).toBe(true)
   expect(wrapper.text()).not.toContain('Infinity')
   await wrapper.get('input[type="search"]').setValue('不存在的礼包')
-  await wrapper.get('.cart-sort select').setValue('drawCost')
-  await wrapper.get('.cart-selected input').setValue(true)
-  expect(wrapper.findAll('.pkg-card')).toHaveLength(0)
-  expect(wrapper.get('.cart-filter-empty').text()).toContain('没有已选礼包')
+  await wrapper.get('.sort-select-wrap select').setValue('drawCost')
+  await wrapper.get('.filter-pill').trigger('click')
+  expect(wrapper.findAll('.crow')).toHaveLength(0)
+  expect(wrapper.get('.catalog-empty').isVisible()).toBe(true)
   expect(total(wrapper)).toBe(before)
   await save(wrapper, '筛选不丢数量')
   expect(JSON.parse(localStorage.getItem('yh_ledger_plans'))[0].cart_items).toHaveLength(1)
-  await wrapper.get('.cart-filter-empty button').trigger('click')
-  expect(wrapper.findAll('.pkg-card').length).toBeGreaterThan(1)
+  await wrapper.get('.catalog-empty button').trigger('click')
+  expect(wrapper.findAll('.crow').length).toBeGreaterThan(1)
 })
 
 it('export captures explicit click-time receipt values even when the game changes during generation', async () => {
@@ -214,10 +226,10 @@ it('export captures explicit click-time receipt values even when the game change
     expect(element.querySelector('input')).toBeNull()
     return pending.promise
   })
-  await wrapper.get('.cart-actions .receipt-export').trigger('click')
+  await wrapper.get('.wb-actions .wb-btn.is-ghost').trigger('click')
   await flushPromises()
   await switchGame(wrapper, 1)
-  await wrapper.get('.cart-actions .receipt-export').trigger('click')
+  await wrapper.get('.wb-actions .wb-btn.is-ghost').trigger('click')
   expect(html2canvas).toHaveBeenCalledTimes(1)
   expect(document.querySelector('.cart-export-view').textContent).toContain('¥42.00')
   pending.resolve({ toDataURL: () => 'data:image/png;base64,AA' })
@@ -230,22 +242,24 @@ it('export captures explicit click-time receipt values even when the game change
 it('cloud overwrite targets only the active game', async () => {
   auth.isLoggedIn = true
   auth.userInfo = { id: 'user-a' }
+  withGameAccounts()
   const wrapper = render()
+  await flushPromises()
   const fixture = plan()
   ledger.getPlan.mockResolvedValue(fixture)
-  await wrapper.get('.cart-plan-list').trigger('click')
+  await wrapper.get('.plan-status').trigger('click')
   await flushPromises()
   wrapper.getComponent(PlanListDialog).vm.$emit('load', fixture)
   await flushPromises()
   await switchGame(wrapper, 1)
   ledger.createPlan.mockResolvedValue({ ...plan('ru'), name: '如鸢云方案' })
   await save(wrapper, '如鸢云方案', true)
-  expect(ledger.createPlan).toHaveBeenCalledWith(expect.objectContaining({ version: 'ru' }))
+  expect(ledger.createPlan).toHaveBeenCalledWith(expect.objectContaining({ version: 'ru', accountId: 'other', expectedUserId: 'user-a' }))
   expect(ledger.updatePlan).not.toHaveBeenCalled()
   await switchGame(wrapper, 0)
   ledger.updatePlan.mockResolvedValue(fixture)
   await save(wrapper, '代号鸢覆盖', true)
-  expect(ledger.updatePlan).toHaveBeenCalledWith(fixture.id, expect.objectContaining({ version: 'daihao', cartItems: [expect.objectContaining({ package_snapshot: expect.objectContaining({ price_usd: 2 }) })] }))
+  expect(ledger.updatePlan).toHaveBeenCalledWith(fixture.id, expect.objectContaining({ version: 'daihao', accountId: 'main', expectedUserId: 'user-a', cartItems: [expect.objectContaining({ package_snapshot: expect.objectContaining({ price_usd: 2 }) })] }))
 })
 
 it('save restores canonical custom IDs from the response before the next overwrite', async () => {
@@ -281,33 +295,35 @@ it('edits made in the saving game are not replaced by an earlier save response',
   const wrapper = render()
   await loadLocal(wrapper, plan())
   await save(wrapper, '保存期间仍可编辑')
-  await wrapper.get('.receipt input').setValue('20')
+  await wrapper.get('.wb-initial-input').setValue('20')
   pending.resolve(plan())
   await flushPromises()
-  expect(wrapper.get('.receipt input').element.value).toBe('20')
-  expect(wrapper.get('.receipt-metrics > div:first-child strong').text()).toBe('35')
+  expect(wrapper.get('.wb-initial-input').element.value).toBe('20')
+  expect(wrapper.get('.wb-metric:nth-child(2) strong').text()).toBe('35')
   expect(wrapper.get('.cart-operation-message[role="status"]').text()).toContain('当前编辑内容已保留')
 })
 
 it('duplicate cloud save is single flight and late responses retain edits or a switched game', async () => {
   auth.isLoggedIn = true
   auth.userInfo = { id: 'user-a' }
+  withGameAccounts()
   const pending = deferred()
   ledger.createPlan.mockReturnValue(pending.promise)
   const wrapper = render()
+  await flushPromises()
   await loadLocal(wrapper, plan())
   await save(wrapper, '进行中方案')
   const dialog = wrapper.getComponent(PlanSaveDialog)
   dialog.vm.$emit('save', { name: '重复方案', overwrite: false })
   await switchGame(wrapper, 1)
-  await wrapper.get('.pkg-card .stepper button:last-child').trigger('click')
+  await wrapper.get('.crow-stepper button:last-child').trigger('click')
   const ruTotal = total(wrapper)
   pending.resolve(plan())
   await flushPromises()
   expect(ledger.createPlan).toHaveBeenCalledTimes(1)
-  expect(wrapper.get('.cart-version-selector').element.value).toBe('ru')
+  expect(activeAccount.id).toBe('other')
   expect(total(wrapper)).toBe(ruTotal)
-  expect(wrapper.get('.cart-operation-message[role="status"]').text()).toContain('当前编辑内容已保留')
+  expect(wrapper.text()).not.toContain('进行中方案')
 })
 
 it('failure allows retry and a cloud response from a previous login cannot replace current state', async () => {
@@ -328,7 +344,7 @@ it('failure allows retry and a cloud response from a previous login cannot repla
   await flushPromises()
   pending.resolve({ ...plan(), name: '旧账号响应' })
   await flushPromises()
-  expect(wrapper.get('.cart-mbar .sum .v').text()).toBe('¥0.00')
+  expect(wrapper.get('.mobile-bar-total').text()).toBe('¥0.00')
   expect(wrapper.findComponent(PlanSaveDialog).exists()).toBe(false)
   expect(wrapper.text()).not.toContain('旧账号响应')
   expect(ledger.createPlan).toHaveBeenCalledTimes(2)
@@ -337,10 +353,12 @@ it('failure allows retry and a cloud response from a previous login cannot repla
 it('latest detail request wins; a detail from the previous game does not switch the current game back', async () => {
   auth.isLoggedIn = true
   auth.userInfo = { id: 'user-a' }
+  withGameAccounts()
   const first = deferred(), second = deferred()
   ledger.getPlan.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
   const wrapper = render()
-  await wrapper.get('.cart-plan-list').trigger('click')
+  await flushPromises()
+  await wrapper.get('.plan-status').trigger('click')
   await flushPromises()
   const list = wrapper.getComponent(PlanListDialog)
   list.vm.$emit('load', { id: 'first' })
@@ -350,12 +368,13 @@ it('latest detail request wins; a detail from the previous game does not switch 
   first.resolve(plan('ru'))
   await flushPromises()
   expect(total(wrapper)).toBe('¥42.00')
-  await wrapper.get('.cart-plan-list').trigger('click')
+  await wrapper.get('.plan-status').trigger('click')
   const late = deferred()
   ledger.getPlan.mockReturnValueOnce(late.promise)
   wrapper.getComponent(PlanListDialog).vm.$emit('load', { id: 'late' })
   await switchGame(wrapper, 1)
   late.resolve(plan())
   await flushPromises()
-  expect(wrapper.get('.cart-version-selector').element.value).toBe('ru')
+  expect(activeAccount.id).toBe('other')
+  expect(total(wrapper)).toBe('¥0.00')
 })

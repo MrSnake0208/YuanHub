@@ -1025,7 +1025,7 @@ import BackupImportDetails from "../../components/BackupImportDetails.vue";
 import { useAccountListUpdates } from '../../store/accountList.js'
 import { usePersistedTab } from "../../utils/persistedTab.js";
 import { batchImageDirective as vBatchImage } from "../../utils/batchImage.js";
-import { onXinzhiLoad, fallbackXinzhiIcon } from "../../api/request.js";
+import { onXinzhiLoad, fallbackXinzhiIcon } from "../../api/images.js";
 import { xinzhiIconUrl } from "../../store/operatorCatalog.js";
 import { ref, computed, nextTick, watch, onMounted, onBeforeUnmount, shallowRef } from "vue";
 import { useRoute } from "vue-router";
@@ -1096,7 +1096,8 @@ import { auth } from "../../store/auth.js";
 import { dialog } from "../../utils/dialog.js";
 import {
   hasLiveAccountEvents,
-  setInventoryToastFavoriteAgentIds,
+  captureInventoryToastFavorites,
+  clearInventoryToastFavorites,
   subscribeAccountEvents,
 } from "../../store/accountEvents.js";
 import { activeAccount } from "../../store/activeAccount.js";
@@ -1553,7 +1554,7 @@ function clearAgentFavorites() {
   favoriteLoading.value = false;
   favoriteError.value = "";
   favoriteLoadedAccount.value = "";
-  setInventoryToastFavoriteAgentIds([]);
+  clearInventoryToastFavorites();
 }
 
 async function loadAgentFavorites(force) {
@@ -1565,6 +1566,7 @@ async function loadAgentFavorites(force) {
   const targetAccount = accountId.value;
   if (!force && (favoriteLoading.value || favoriteLoadedAccount.value === targetAccount)) return;
   const seq = ++favoriteLoadSeq;
+  const applyToastFavorites = captureInventoryToastFavorites(targetAccount);
   favoriteLoading.value = true;
   favoriteError.value = "";
   try {
@@ -1573,12 +1575,12 @@ async function loadAgentFavorites(force) {
     favoriteAgentIds.value = new Set(
       Array.isArray(data && data.agent_ids) ? data.agent_ids : [],
     );
-    setInventoryToastFavoriteAgentIds(Array.from(favoriteAgentIds.value));
+    applyToastFavorites(data);
     favoriteLoadedAccount.value = targetAccount;
   } catch (err) {
     if (inventoryDisposed || seq !== favoriteLoadSeq || accountId.value !== targetAccount) return;
     favoriteAgentIds.value = new Set();
-    setInventoryToastFavoriteAgentIds([]);
+    applyToastFavorites(null);
     favoriteLoadedAccount.value = "";
     favoriteError.value = humanErr(err, "特别关注同步失败");
   } finally {
@@ -1590,6 +1592,9 @@ async function loadAgentFavorites(force) {
 async function toggleAgentFavorite(entry) {
   const id = entry && entry.id;
   const targetAccount = accountId.value;
+  const expectedUserId = String(auth.userInfo?.id || "");
+  const context = inventoryContextSeq;
+  const isCurrent = () => !inventoryDisposed && context === inventoryContextSeq && accountId.value === targetAccount;
   if (
     !id ||
     !auth.isLoggedIn ||
@@ -1597,6 +1602,7 @@ async function toggleAgentFavorite(entry) {
     favoriteBusyIds.value.has(id)
   )
     return;
+  const applyToastFavorites = captureInventoryToastFavorites(targetAccount);
   const wasFavorite = favoriteAgentIds.value.has(id);
   const nextFavorites = new Set(favoriteAgentIds.value);
   if (wasFavorite) nextFavorites.delete(id);
@@ -1606,25 +1612,24 @@ async function toggleAgentFavorite(entry) {
   favoriteError.value = "";
   try {
     const data = wasFavorite
-      ? await removeAgentFavorite(targetAccount, id)
-      : await addAgentFavorite(targetAccount, id);
-    if (accountId.value !== targetAccount) return;
+      ? await removeAgentFavorite(targetAccount, id, { expectedUserId })
+      : await addAgentFavorite(targetAccount, id, { expectedUserId });
+    if (!isCurrent()) return;
     const confirmed = new Set(favoriteAgentIds.value);
     if (data && data.favorite === false) confirmed.delete(id);
     else confirmed.add(id);
     favoriteAgentIds.value = confirmed;
-    setInventoryToastFavoriteAgentIds(Array.from(confirmed));
+    applyToastFavorites(data);
     favoriteLoadedAccount.value = targetAccount;
   } catch (err) {
-    if (accountId.value !== targetAccount) return;
+    if (!isCurrent()) return;
     const rollback = new Set(favoriteAgentIds.value);
     if (wasFavorite) rollback.add(id);
     else rollback.delete(id);
     favoriteAgentIds.value = rollback;
-    setInventoryToastFavoriteAgentIds(Array.from(rollback));
     favoriteError.value = humanErr(err, "关注状态保存失败，请重试");
   } finally {
-    if (accountId.value === targetAccount) {
+    if (isCurrent()) {
       const busy = new Set(favoriteBusyIds.value);
       busy.delete(id);
       favoriteBusyIds.value = busy;
@@ -2288,6 +2293,7 @@ async function saveStockEdit() {
   stockEditError.value = stockDraftError.value;
   if (!canSaveStock.value) return;
   const seq = stockEditSeq;
+  const expectedUserId = String(auth.userInfo?.id || "");
   const context = stockContext.value;
   const targetAccount = accountId.value;
   const targetType = entityType.value;
@@ -2316,7 +2322,7 @@ async function saveStockEdit() {
         if (entry.name === entry.id) delete entry.name;
       });
     }
-    const result = await importInventory(pendingStockDocument.value);
+    const result = await importInventory(pendingStockDocument.value, { expectedUserId });
     if (!isCurrent()) return;
     if (result && result.superseded) {
       pendingStockDocument.value = null;
@@ -2656,6 +2662,7 @@ async function beforeAccountSwitch() {
 
 async function doImport() {
   if (inventoryImportInputDisabled.value) return;
+  const expectedUserId = String(auth.userInfo?.id || "");
   if (!auth.isLoggedIn) {
     goLogin();
     return;
@@ -2686,9 +2693,7 @@ async function doImport() {
   importing.value = true;
   importResult.value = null;
   try {
-    const res = inventoryBackupPreview.value
-      ? await importInventory(doc, { expectedUserId: String(auth.userInfo?.id || "") })
-      : await importInventory(doc);
+    const res = await importInventory(doc, { expectedUserId });
     if (contextSeq !== inventoryContextSeq) return;
     importResult.value = res || {};
     void refreshAfterInventoryImport();
@@ -3008,6 +3013,7 @@ onBeforeUnmount(function () {
   document.removeEventListener("visibilitychange", onInventoryVisible);
   window.removeEventListener("pageshow", onInventoryVisible);
   inventoryDisposed = true;
+  clearInventoryToastFavorites();
   inventoryContextSeq += 1;
   recordsBusyId.value = "";
   inventoryPageReady = false;

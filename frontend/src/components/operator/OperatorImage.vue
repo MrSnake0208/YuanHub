@@ -14,7 +14,7 @@
 
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { avatarUrl } from '@/api/request.js'
+import { avatarUrl } from '@/api/images.js'
 import { getOperator } from '@/store/operatorCatalog.js'
 import { batchImageDirective as vBatchImage } from '@/utils/batchImage.js'
 import { operatorImageFade as vFadeIn } from '@/utils/operatorImageFade.js'

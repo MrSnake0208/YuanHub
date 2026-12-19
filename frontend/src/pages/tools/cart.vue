@@ -760,7 +760,7 @@ async function loadAccounts() {
     if (alive && sequence === accountsLoadSequence) accountsLoading.value = false;
   }
 }
-const cloudContext = () => `${cloudGeneration}:${cloudIdentity()}:${accountId.value}`;
+const cloudContext = () => `${cloudGeneration}:${auth.sessionGeneration}:${cloudIdentity()}:${accountId.value}`;
 watch([accountId, () => account.value?.game], () => {
   // 账号列表未就绪或加载失败时保持当前草稿，不切到空草稿。
   if (accountId.value) selectCartDraftAccount(accountId.value);
@@ -1549,6 +1549,7 @@ function toLedgerArgs(body) {
 // ---- E2：保存（命名 / 另存为 / 覆盖） ----
 async function onConfirmSave(payload) {
   if (planSaving.value || !validCurrentRate()) return;
+  const expectedUserId = String(auth.userInfo?.id || "");
   const name = payload.name || "";
   if (!name || !name.trim()) {
     await dialog.alert("请填写方案名（最长 50 字）");
@@ -1583,7 +1584,7 @@ async function onConfirmSave(payload) {
   const sourceState = JSON.stringify(body);
   try {
     // 本地和云端 id 都是 string；用 isLocal 区分，上传本机方案走 POST。
-    const args = { ...toLedgerArgs(body), ...(account.value ? { accountId: accountId.value } : {}) };
+    const args = { ...toLedgerArgs(body), expectedUserId, ...(account.value ? { accountId: accountId.value } : {}) };
     const saved =
       savingPlan.id && overwrite && !savingPlan.isLocal
         ? await updatePlan(savingPlan.id, args) // 覆盖：PUT {id}
@@ -1771,6 +1772,7 @@ function loadGuestPlan(rec) {
 // 重命名：本质 = 读取当前云端方案 → 改名 → PUT 整体替换
 async function renamePlan(plan, newName) {
   if (!newName || !newName.trim()) return;
+  const expectedUserId = String(auth.userInfo?.id || "");
   const identity = cloudContext();
   planListWrites.value++;
   try {
@@ -1778,7 +1780,7 @@ async function renamePlan(plan, newName) {
     if (!alive || identity !== cloudContext()) return;
     const payload = payloadFromDto(full); // DTO → 请求体
     payload.name = newName.trim();
-    await updatePlan(full.id, toLedgerArgs(payload)); // 整体替换
+    await updatePlan(full.id, { ...toLedgerArgs(payload), expectedUserId }); // 整体替换
     if (!alive || identity !== cloudContext()) return;
     const plans = account.value ? await listPlans({ accountId: accountId.value, version: version.value }) : await listPlans();
     if (!alive || identity !== cloudContext()) return;

@@ -60,7 +60,7 @@
 import { ref } from 'vue'
 import OperatorUpgradeUndo from '../operator/OperatorUpgradeUndo.vue'
 import { xinzhiRarity } from '../../utils/xinzhiRarity.js'
-import { onXinzhiLoad, fallbackXinzhiIcon } from '../../api/request.js'
+import { onXinzhiLoad, fallbackXinzhiIcon } from '../../api/images.js'
 import { fallbackItemIcon } from '../../store/itemCatalog.js'
 import { ChevronDown, Clock3, Eye, Gift, Leaf, Minus, RefreshCw, Trash2 } from '@lucide/vue'
 import { recordsViewProps, recordTypeLabel, entityTypeLabel, splitEntrySummary } from './inventoryRecordsView.js'

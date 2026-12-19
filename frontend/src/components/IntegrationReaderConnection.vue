@@ -51,7 +51,8 @@
 import { copyText } from '../utils/copyText.js'
 import { Bot, ChevronDown } from '@lucide/vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { API_BASE, request } from '../api/request.js'
+import { API_BASE } from '../api/base.js'
+import { request } from '../api/request.js'
 import { instanceAllows, lastInstanceRefreshFailure, refreshInstanceFeatures } from '../config/instanceFeatures.js'
 import { dialog } from '../utils/dialog.js'
 

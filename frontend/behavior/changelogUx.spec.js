@@ -7,7 +7,7 @@ import { listChangelog } from '../src/api/changelog.js'
 import { changelogHighlights } from '../src/utils/changelogHighlights.js'
 
 vi.mock('../src/api/changelog.js', () => ({ listChangelog: vi.fn() }))
-vi.mock('../src/api/request.js', () => ({ avatarUrl: path => 'https://assets.example.invalid' + path }))
+vi.mock('../src/api/images.js', () => ({ avatarUrl: path => 'https://assets.example.invalid' + path }))
 
 const paragraph = text => ({ type: 'paragraph', content: [{ type: 'text', text }] })
 const body = () => ({ type: 'doc', content: [paragraph('可以查看更新内容')] })

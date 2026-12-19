@@ -10,7 +10,7 @@ beforeEach(() => { vi.clearAllMocks(); auth.userInfo = { id: 'user-a' }; auth.ac
 it.each(['save', 'read'])('库存%s迟到401不使用另一身份重放，不刷新或登出新用户', async kind => {
   let resolve
   fetch.mockReturnValueOnce(new Promise(done => { resolve = done }))
-  const outcome = (kind === 'save' ? importInventory(doc, { expectedUserId: 'user-a' }) : getCurrent({ accountId: 'game-a', entityType: 'item' }, { expectedUserId: 'user-a', fresh: true })).catch(error => error)
+  const outcome = (kind === 'save' ? importInventory(doc) : getCurrent({ accountId: 'game-a', entityType: 'item' }, { expectedUserId: 'user-a', fresh: true })).catch(error => error)
   await flushPromises()
   auth.userInfo = { id: 'user-b' }; auth.accessToken = 'token-b'
   resolve(response(401))

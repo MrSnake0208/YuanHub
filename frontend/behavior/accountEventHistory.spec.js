@@ -30,6 +30,7 @@ it('含物品明细的成功事件延长展示，消失后仍可追溯', async (
   await flushPromises()
   const wrapper = mount(AccountEventToasts)
   expect(accountEvents.toasts[0].entries.length).toBeGreaterThan(0)
+  expect(accountEvents.toasts[0].entries.find(entry => entry.entityType === 'agent').highlight).toBe('')
   await vi.advanceTimersByTimeAsync(3800)
   expect(accountEvents.toasts).toHaveLength(1)
   await vi.advanceTimersByTimeAsync(6200)

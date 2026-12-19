@@ -1,5 +1,5 @@
 import { watch } from 'vue'
-import { API_BASE } from '../api/request.js'
+import { API_BASE } from '../api/base.js'
 import { activeAccount } from '../store/activeAccount.js'
 
 function androidPlugins() {

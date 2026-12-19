@@ -65,7 +65,7 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, useId } from 'vue'
 import { ChevronRight, Search, SlidersHorizontal, X } from '@lucide/vue'
-import { avatarUrl } from '../../api/request.js'
+import { avatarUrl } from '../../api/images.js'
 import { resolveOperatorPortrait } from '../../utils/operatorPortrait.js'
 import { AGENT_PROFS } from '../../data/inventory/catalog.js'
 import { BATTLE_STARTER_SLOTS, sameBattleOperator } from '../../utils/battleImages.js'

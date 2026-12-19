@@ -1617,7 +1617,7 @@ import {
   getCurrentOperatorPanels,
 } from "../../api/operator.js";
 import { createOperatorPanelRequest, operatorPanelHint, operatorPanelPreviewBody } from "../../utils/operatorPanelRequest.js";
-import { avatarUrl } from "../../api/request.js";
+import { avatarUrl } from "../../api/images.js";
 import { subscribeAccountEvents } from "../../store/accountEvents.js";
 import {
   OPERATOR_STATUS_OPTIONS,
@@ -2732,6 +2732,9 @@ function toggleCatalogFavorite(entry, event) {
 async function toggleAgentFavorite(entry) {
   const id = entry && entry.id;
   const targetAccount = accountId.value;
+  const expectedUserId = String(auth.userInfo?.id || "");
+  const context = currentContextSeq;
+  const isCurrent = () => !operatorPageDisposed && context === currentContextSeq && accountId.value === targetAccount;
   if (
     !id ||
     !auth.isLoggedIn ||
@@ -2746,20 +2749,20 @@ async function toggleAgentFavorite(entry) {
   favoriteError.value = "";
   try {
     const data = wasFavorite
-      ? await removeAgentFavorite(targetAccount, id)
-      : await addAgentFavorite(targetAccount, id);
-    if (accountId.value !== targetAccount) return;
+      ? await removeAgentFavorite(targetAccount, id, { expectedUserId })
+      : await addAgentFavorite(targetAccount, id, { expectedUserId });
+    if (!isCurrent()) return;
     const confirmedFavorite =
       data && typeof data.favorite === "boolean" ? data.favorite : !wasFavorite;
     if (confirmedFavorite) favoriteAgentIds.value.add(id);
     else favoriteAgentIds.value.delete(id);
   } catch (err) {
-    if (accountId.value !== targetAccount) return;
+    if (!isCurrent()) return;
     if (wasFavorite) favoriteAgentIds.value.add(id);
     else favoriteAgentIds.value.delete(id);
     favoriteError.value = humanErr(err, "关注状态保存失败，请重试");
   } finally {
-    if (accountId.value === targetAccount) {
+    if (isCurrent()) {
       favoriteBusyIds.value.delete(id);
     }
   }

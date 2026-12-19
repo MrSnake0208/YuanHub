@@ -26,7 +26,7 @@ vi.mock('../src/api/rewardCatalog.js', () => ({ getRewardCatalog: vi.fn() }))
 vi.mock('../src/api/operator.js', () => ({ getOperatorCatalog: vi.fn() }))
 vi.mock('../src/store/accountEvents.js', () => ({
   hasLiveAccountEvents: () => false,
-  setInventoryToastFavoriteAgentIds: vi.fn(), subscribeAccountEvents: vi.fn(() => () => {}),
+  captureInventoryToastFavorites: () => vi.fn(), clearInventoryToastFavorites: vi.fn(), subscribeAccountEvents: vi.fn(() => () => {}),
 }))
 vi.mock('../src/utils/dialog.js', () => ({ dialog: { confirm: vi.fn() } }))
 
@@ -51,7 +51,7 @@ function render(options = {}, realRewards = false) {
   return mount(InventoryPage, { ...mountOptions, global: { plugins: [createPinia()],
     stubs: {
       RouterLink: RouterLinkStub, IslandSidebar: true, SiteFooter: true,
-      AccountWorkspace: true, DataAccountContextBar: true,
+      MailboxReserve: true, AccountWorkspace: true, DataAccountContextBar: true,
       AcquiredPeriodReport: true, RewardEntryWorkspace: realRewards ? false : rewardStub,
       ...stubs,
     },
@@ -192,7 +192,7 @@ it('首次全零库存必须明确确认，提交完整零快照且建立基准�
   const wrapper = render()
   await enterStockEditor(wrapper)
   expect(save(wrapper).element.disabled).toBe(true)
-  expect(wrapper.findAll('.stock-count-input').every(input => input.element.value === '0')).toBe(true)
+  expect(wrapper.findAll('.stock-count-input').every(input => input.element.value === (input.attributes('placeholder') === '未填写' ? '' : '0'))).toBe(true)
   await confirmation(wrapper).setValue(true)
   expect(save(wrapper).text()).toContain('确认盘点')
   expect(save(wrapper).element.disabled).toBe(false)
@@ -200,6 +200,7 @@ it('首次全零库存必须明确确认，提交完整零快照且建立基准�
   await save(wrapper).trigger('click')
   await flushPromises()
   expect(inventoryApi.importInventory).toHaveBeenCalledTimes(1)
+  expect(inventoryApi.importInventory.mock.calls[0][1]).toEqual({ expectedUserId: 'user-fixture' })
   expect(inventoryApi.importInventory.mock.calls[0][0].records[0]).toMatchObject({
     account_id: 'acc-a', entity_type: 'item', record_type: 'stock_snapshot', snapshot_scope: 'full', entries: [],
   })
@@ -249,7 +250,7 @@ it.each([null, fullBaseline])('分类录入只发送该分类 listed 快照，�
   await wrapper.get('[aria-label="编辑鸟食礼包的库存"]').trigger('click')
   const fields = wrapper.findAll('.stock-count-input')
   expect(fields.length).toBeGreaterThan(1)
-  await fields[0].setValue('17')
+  await wrapper.get('[aria-label="鸡炙当前库存"]').setValue('17')
   await wrapper.get('[aria-label="麻籽当前库存"]').setValue('0')
   expect(wrapper.find('.stock-baseline-confirmation').exists()).toBe(false)
   expect(save(wrapper).element.disabled).toBe(false)
@@ -259,6 +260,7 @@ it.each([null, fullBaseline])('分类录入只发送该分类 listed 快照，�
   expect(record.snapshot_scope).toBe('listed')
   expect(record.entries).toHaveLength(fields.length)
   expect(record.entries.filter(entry => entry.count === 0)).toHaveLength(fields.length - 1)
+  expect(record.entries).toContainEqual(expect.objectContaining({ id: 'jizhi', count: 17 }))
   expect(record.entries).toContainEqual(expect.objectContaining({ id: 'mazi', count: 0 }))
   expect(record.entries.some(entry => entry.id === 'zhuangjinboli')).toBe(false)
   expect(wrapper.find('.inventory-freshness time').exists()).toBe(Boolean(baseline))
@@ -502,26 +504,22 @@ it('类型后台刷新保留目录主体，迟到类型数据不覆盖当前库�
   read.resolve([{ entity_type: 'agent', entries: { char_001_test: { count: 9 } } }])
   await flushPromises()
   await wrapper.get('.inventory-entry').trigger('click')
-  expect(wrapper.findAll('.stock-count-input').every(input => input.element.value === '0')).toBe(true)
+  expect(wrapper.findAll('.stock-count-input').every(input => input.element.value === (input.attributes('placeholder') === '未填写' ? '' : '0'))).toBe(true)
 })
 
-it('报告无基准入口聚焦日期、进入道具盘点或复用原报告导入工作台，不自动写数据', async () => {
+it('无基准时查看统计日期、从历史导入报告或进入清单盘点，不自动写数据', async () => {
   localStorage.setItem('inventory-tabs', 'acquired')
   const wrapper = render({ attachTo: document.body })
   await flushPromises()
-  expect(wrapper.find('.backpack').exists()).toBe(true)
-  await wrapper.findAll('.inventory-tabs button').find(button => button.text() === '统计报告').trigger('click')
+  await wrapper.get('.sh-date-range-btn').trigger('click')
+  expect(wrapper.get('.sh-custom-date-pop [role="dialog"]').isVisible()).toBe(true)
+  await wrapper.get('#inventory-tab-records').trigger('click')
   await flushPromises()
-  const focus = vi.spyOn(wrapper.get('#acquired-range-from').element, 'focus')
-  await wrapper.findAll('.report-empty-actions button').find(node => node.text() === '调整日期范围').trigger('click')
-  expect(focus).toHaveBeenCalled()
-  await wrapper.findAll('.report-empty-actions button').find(node => node.text() === '导入库存报告').trigger('click')
-  await flushPromises()
+  await wrapper.get('.sh-hc-more > button').trigger('click')
+  await wrapper.get('.sh-hc-more .sh-popover-item').trigger('click')
   expect(openReport).toHaveBeenCalledTimes(1)
-  await wrapper.findAll('.inventory-tabs button').find(node => node.text() === '统计报告').trigger('click')
-  await flushPromises()
-  await wrapper.findAll('.report-empty-actions button').find(node => node.text() === '盘点道具库存').trigger('click')
-  await flushPromises()
+  await wrapper.get('#inventory-tab-manifest').trigger('click')
+  await enterStockEditor(wrapper)
   expect(confirmation(wrapper).element.checked).toBe(false)
   expect(inventoryApi.importInventory).not.toHaveBeenCalled()
   wrapper.unmount()
@@ -591,7 +589,7 @@ it('旧账号的切页丢弃确认迟到不会关闭新账号草稿或切换其�
   const wrapper = render()
   await enterStockEditor(wrapper)
   await confirmation(wrapper).setValue(true)
-  await wrapper.findAll('.inventory-tabs button').find(node => node.text() === '统计报告').trigger('click')
+  await wrapper.get('#inventory-tab-acquired').trigger('click')
   activeAccount.set('acc-b')
   await flushPromises()
   await wrapper.get('.inventory-entry').trigger('click')
@@ -599,7 +597,7 @@ it('旧账号的切页丢弃确认迟到不会关闭新账号草稿或切换其�
   answer.resolve(true)
   await flushPromises()
   expect(confirmation(wrapper).element.checked).toBe(true)
-  expect(wrapper.findAll('.inventory-tabs button').find(node => node.text() === '库存清单').attributes('aria-selected')).toBe('true')
+  expect(wrapper.get('#inventory-tab-manifest').attributes('aria-selected')).toBe('true')
 })
 
 it('编辑库存时方向键只移动焦点，不触发丢弃确认或读取另一工作区', async () => {
@@ -620,13 +618,15 @@ it('编辑库存时方向键只移动焦点，不触发丢弃确认或读取另�
 })
 
 
-it('历史页的页头录入入口返回清单，开启编辑但不提交库存', async () => {
+it('历史页切回清单后开启编辑但不提交库存', async () => {
   localStorage.setItem('inventory-tabs', 'records')
   const wrapper = render()
   await flushPromises()
+  await wrapper.get('#inventory-tab-manifest').trigger('click')
+  await flushPromises()
   await wrapper.get('.inventory-entry').trigger('click')
   await flushPromises()
-  expect(wrapper.get('.inventory-tabs [role="tab"]').attributes('aria-selected')).toBe('true')
+  expect(wrapper.get('#inventory-tab-manifest').attributes('aria-selected')).toBe('true')
   expect(wrapper.find('.stock-editor').exists()).toBe(true)
   expect(inventoryApi.importInventory).not.toHaveBeenCalled()
 })
@@ -701,33 +701,33 @@ it.each(['manifest', 'acquired', 'records'])('%s 直接记录奖励，共用一�
   expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1)
   expect(document.querySelector('[role="dialog"] h3').textContent).toBe('记一笔')
   expect(document.activeElement).toBe(document.querySelector('[role="dialog"] h3'))
-  expect(document.querySelector('.baseline-note').textContent).toContain('只补历史，不会再次增加库存')
   expect(inventoryApi.listRecords).toHaveBeenCalledTimes(historyReads)
-  expect(wrapper.get('.inventory-entry').element.disabled).toBe(true)
+  if (tab === 'manifest') expect(wrapper.get('.inventory-entry').element.disabled).toBe(true)
+  else expect(wrapper.find('.inventory-entry').exists()).toBe(false)
   await closeReward()
   expect(document.activeElement).toBe(trigger.element)
-  expect(wrapper.get('.inventory-tabs [aria-selected="true"]').text()).toBe({ manifest: '库存清单', acquired: '统计报告', records: '操作历史' }[tab])
+  expect(wrapper.get('#inventory-tab-' + tab).attributes('aria-selected')).toBe('true')
   expect(window.scrollTo).toHaveBeenCalledTimes(scrollCalls)
   expect(inventoryApi.importInventory).not.toHaveBeenCalled()
   wrapper.unmount()
 })
 
-it('历史只保留报告入口，关闭回到报告按钮，统计空态报告入口不切页', async () => {
+it('历史菜单打开报告，统计空态记一笔不切页', async () => {
   inventoryApi.getCurrent.mockResolvedValue(fullStock())
   localStorage.setItem('inventory-tabs', 'records')
   const wrapper = render({ attachTo: document.body }, true)
   await flushPromises()
-  expect(wrapper.get('.records-overview-actions').text()).not.toContain('添加奖励流水')
-  const trigger = wrapper.get('.records-report-entry')
+  await wrapper.get('.sh-hc-more > button').trigger('click')
+  const trigger = wrapper.get('.sh-hc-more .sh-popover-item')
   await trigger.trigger('click'); await flushPromises()
   expect(document.querySelector('.report-workbench')).not.toBeNull()
   await closeReward()
-  expect(document.activeElement).toBe(trigger.element)
-  await wrapper.findAll('.inventory-tabs button').find(node => node.text() === '统计报告').trigger('click')
+  expect(document.querySelector('#reward-entry-panel')).toBeNull()
+  await wrapper.get('#inventory-tab-acquired').trigger('click')
   await flushPromises()
-  const report = wrapper.findAll('.report-empty-actions button').find(node => node.text() === '导入库存报告')
+  const report = wrapper.get('.sh-empty-primary')
   await report.trigger('click'); await flushPromises()
-  expect(wrapper.get('.inventory-tabs [aria-selected="true"]').text()).toBe('统计报告')
+  expect(wrapper.get('#inventory-tab-acquired').attributes('aria-selected')).toBe('true')
   await closeReward()
   expect(document.activeElement).toBe(report.element)
   wrapper.unmount()
@@ -757,7 +757,7 @@ it('库存草稿时奖励禁用；奖励草稿关闭与切视图后保留，账�
   dialog.confirm.mockResolvedValueOnce(false)
   expect(await wrapper.findComponent({ name: 'DataAccountContextBar' }).props('beforeSwitch')()).toBe(false)
   expect(dialog.confirm).toHaveBeenLastCalledWith(expect.objectContaining({ title: '放弃当前账号的录入草稿？' }))
-  await wrapper.findAll('.inventory-tabs button').find(node => node.text() === '操作历史').trigger('click'); await flushPromises()
+  await wrapper.get('#inventory-tab-records').trigger('click'); await flushPromises()
   await wrapper.get('.reward-entry').trigger('click'); await flushPromises()
   expect(document.querySelector('.basket-list li').textContent).toContain('白金币')
   await closeReward()
@@ -792,10 +792,10 @@ it('混合获得结果未知时锁定库存、账号和视图，原样重试两�
   expect(original.records.map(record => record.entity_type)).toEqual(['item', 'agent'])
   expect(original.records.every(record => record.account_id === 'acc-a')).toBe(true)
   expect(wrapper.get('.reward-entry').element.disabled).toBe(true)
-  expect(wrapper.get('.inventory-entry').element.disabled).toBe(true)
+  expect(wrapper.find('.inventory-entry').exists()).toBe(false)
   expect(await wrapper.findComponent({ name: 'DataAccountContextBar' }).props('beforeSwitch')()).toBe(false)
-  await wrapper.findAll('.inventory-tabs button').find(node => node.text() === '操作历史').trigger('click')
-  expect(wrapper.get('.inventory-tabs [aria-selected="true"]').text()).toBe('统计报告')
+  await wrapper.get('#inventory-tab-records').trigger('click')
+  expect(wrapper.get('#inventory-tab-acquired').attributes('aria-selected')).toBe('true')
   await closeReward()
   expect(document.querySelector('[role="dialog"]')).not.toBeNull()
   const currentReads = inventoryApi.getCurrent.mock.calls.length
@@ -807,7 +807,7 @@ it('混合获得结果未知时锁定库存、账号和视图，原样重试两�
   expect(inventoryApi.getCurrent.mock.calls.length).toBeGreaterThan(currentReads)
   expect(inventoryApi.listRecords.mock.calls.length).toBeGreaterThan(historyReads)
   expect(document.querySelector('.result').textContent).toContain('已计入当前数量的部分不会重复增加')
-  expect(wrapper.get('.inventory-tabs [aria-selected="true"]').text()).toBe('统计报告')
+  expect(wrapper.get('#inventory-tab-acquired').attributes('aria-selected')).toBe('true')
   await closeReward()
   expect(document.activeElement).toBe(wrapper.get('.reward-entry').element)
   wrapper.unmount()

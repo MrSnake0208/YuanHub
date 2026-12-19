@@ -6,7 +6,7 @@ import { request } from '../src/api/request.js'
 import { createAccount, deleteAccount, listAccounts, updateAccount } from '../src/api/accounts.js'
 import { accountListChange, publishAccountList, useAccountListUpdates } from '../src/store/accountList.js'
 
-vi.mock('../src/api/request.js', () => ({ request: vi.fn(), API_BASE: '' }))
+vi.mock('../src/api/request.js', () => ({ request: vi.fn() }))
 vi.mock('../src/store/auth.js', async () => {
   const { reactive } = await import('vue')
   return { auth: reactive({ userInfo: { id: 'owner-a' }, accessToken: 'synthetic' }) }

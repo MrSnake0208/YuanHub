@@ -4,7 +4,7 @@ import { auth } from '../src/store/auth.js'
 import { openNotificationEventStream } from '../src/api/notificationEvents.js'
 
 vi.mock('../src/store/auth.js', () => ({ auth: { accessToken: 'synthetic', userInfo: { id: 'a' }, refreshToken: '', refresh: vi.fn() } }))
-vi.mock('../src/api/request.js', () => ({ API_BASE: 'https://api.invalid' }))
+vi.mock('../src/api/base.js', () => ({ API_BASE: 'https://api.invalid' }))
 let stream, pipes
 const encoder = new TextEncoder()
 beforeEach(() => {

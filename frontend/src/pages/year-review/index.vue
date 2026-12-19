@@ -196,7 +196,7 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vu
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowDownLeft, ArrowUpRight, ChevronLeft, ChevronRight, X } from '@lucide/vue'
 import { listAccounts } from '@/api/accounts.js'
-import { fallbackXinzhiIcon, onXinzhiLoad } from '@/api/request.js'
+import { fallbackXinzhiIcon, onXinzhiLoad } from '@/api/images.js'
 import { itemIconUrl, hideFailedItemIcon, showItemIcon, fallbackItemIcon } from '@/store/itemCatalog.js'
 import DataAccountContextBar from '@/components/DataAccountContextBar.vue'
 import { FEATURE_KEYS } from '@/config/features.js'

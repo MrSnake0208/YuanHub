@@ -91,7 +91,7 @@ import { nextTick, ref } from 'vue'
 import { ArrowRight, Copy } from '@lucide/vue'
 import IslandSidebar from '../../components/IslandSidebar.vue'
 import DocumentCode from '../../components/developers/DocumentCode.vue'
-import { API_BASE } from '../../api/request.js'
+import { API_BASE } from '../../api/base.js'
 import { operatorReadGuide as guide } from '../../data/developerUseCases.js'
 
 const apiBase = new URL(API_BASE || '/', window.location.origin).href.replace(/\/$/, '')

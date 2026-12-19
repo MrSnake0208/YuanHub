@@ -8,7 +8,7 @@
 </template>
 
 <script setup>
-import { avatarUrl } from '../../api/request.js'
+import { avatarUrl } from '../../api/images.js'
 import OperatorImage from '@/components/operator/OperatorImage.vue'
 import { computed } from 'vue'
 const props = defineProps({ operatorId: String, avatar: { type: String, default: '' }, name: { type: String, default: '' }, rarity: { type: Number, default: 3 }, fadeIn: Boolean })

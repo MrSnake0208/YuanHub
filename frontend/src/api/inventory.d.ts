@@ -29,8 +29,8 @@ export function updateAccountGame(accountId: string, game: '代号鸢' | '如鸢
 export function renameAccount(accountId: string, name: string): Promise<InventoryAccount>
 export function deleteAccount(accountId: string): Promise<unknown>
 export function listAgentFavorites(accountId?: string, onRevalidated?: () => void): Promise<unknown>
-export function addAgentFavorite(accountId: string | undefined, agentId: string): Promise<unknown>
-export function removeAgentFavorite(accountId: string | undefined, agentId: string): Promise<unknown>
+export function addAgentFavorite(accountId: string | undefined, agentId: string, options?: { expectedUserId?: string }): Promise<unknown>
+export function removeAgentFavorite(accountId: string | undefined, agentId: string, options?: { expectedUserId?: string }): Promise<unknown>
 export function getCatalog(options?: { fresh?: boolean }): Promise<unknown>
 export function importInventory(document: ImportDocument, options?: { expectedUserId?: string }): Promise<InventoryImportResult>
 export function importInventoryOpenApi(document: ImportDocument, token: string): Promise<InventoryImportResult>

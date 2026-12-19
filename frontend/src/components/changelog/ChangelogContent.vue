@@ -6,7 +6,7 @@
 <script setup>
 import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { Editor, EditorContent } from '@tiptap/vue-3'
-import { avatarUrl } from '../../api/request.js'
+import { avatarUrl } from '../../api/images.js'
 import { changelogExtensions, emptyChangelogBody } from '../../utils/changelogContent.js'
 
 const props = defineProps({ body: { type: Object, default: emptyChangelogBody } })
