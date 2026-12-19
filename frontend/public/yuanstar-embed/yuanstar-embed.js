@@ -1823,17 +1823,23 @@ var kt = class {
 		e(t), this.apply(Et(t, this.catalog, this.createId));
 	}
 	addInstance(e) {
-		let t = this.createId();
-		if (!t || this.current.inventory.some((e) => e.starInstanceId === t)) throw new L("star_instance_id_invalid", "starInstanceId 必须在 workspace 内唯一");
-		let n = {
-			...this.current,
-			inventory: [...this.current.inventory, {
+		return this.addInstances([e])[0];
+	}
+	addInstances(e) {
+		if (e.length === 0) return [];
+		let t = new Set(this.current.inventory.map((e) => e.starInstanceId)), n = e.map((e) => {
+			let n = this.createId();
+			if (!n || t.has(n)) throw new L("star_instance_id_invalid", "starInstanceId 必须在 workspace 内唯一");
+			return t.add(n), {
 				...e,
-				starInstanceId: t
-			}],
+				starInstanceId: n
+			};
+		});
+		return this.apply({
+			...this.current,
+			inventory: [...this.current.inventory, ...n],
 			postprocessRevision: this.current.postprocessRevision + 1
-		};
-		return this.apply(n), t;
+		}), n.map((e) => e.starInstanceId);
 	}
 	updateInstance(e, t) {
 		let n = this.current.inventory.find((t) => t.starInstanceId === e);
@@ -2956,7 +2962,7 @@ function Dn(e, t = {}, n) {
 		}])),
 		occurrences: y
 	}, {
-		workspace: Be(m, n.catalog),
+		workspace: ze(m, n.catalog),
 		sourceImageIds: e.sourceImages.map((e) => e.sourceImageId),
 		starInstanceIds: c.map((e) => e.starInstanceId)
 	};
@@ -24557,63 +24563,64 @@ var IC = null, LC = [], RC = null, zC = "", BC = null, B, VC, HC = "/", UC = !1,
 	kind: "",
 	name: "",
 	quality: "",
-	level: null
-}, Nw = null, Pw = null, Fw, Iw = /* @__PURE__ */ new Set(), Lw = "main", Rw = null, zw = "bag", Bw = "yuanstar.product.review-display", Vw, Hw = "images", Uw = {
+	level: null,
+	quantity: 1
+}, Nw = 1e3, Pw = null, Fw = null, Iw, Lw = /* @__PURE__ */ new Set(), Rw = "main", zw = null, Bw = "bag", Vw = "yuanstar.product.review-display", Hw, Uw = "images", Ww = {
 	bag: "主星",
 	plan: "主星"
-}, Ww = "main", Gw = null, Kw = null, qw = /* @__PURE__ */ new Set(), Jw = "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M18 6 6 18M6 6l12 12\"/></svg>", Yw = null, Xw = null, Zw = "", Qw = {
+}, Gw = "main", Kw = null, qw = null, Jw = /* @__PURE__ */ new Set(), Yw = "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M18 6 6 18M6 6l12 12\"/></svg>", Xw = null, Zw = null, Qw = "", $w = {
 	jiezhuping: null,
 	jiezheping: null,
 	jieyangping: null
-}, $w = "", eT = "", tT = !1, nT = 0, rT = !1, iT = null, aT = null, oT = 0, sT = 0, cT = !1, lT = /* @__PURE__ */ new Set(), uT = null, dT = null, fT, pT, mT, hT;
-function gT() {
-	return UC && zw === "plan";
-}
+}, eT = "", tT = "", nT = !1, rT = 0, iT = !1, aT = null, oT = null, sT = 0, cT = 0, lT = !1, uT = /* @__PURE__ */ new Set(), dT = null, fT = null, pT, mT, hT, gT;
 function _T() {
-	return UC && WC !== void 0;
+	return UC && Bw === "plan";
 }
 function vT() {
-	return _T() && Hw === "images" && zw === "bag";
+	return UC && WC !== void 0;
 }
 function yT() {
-	return _T() && Hw === "images" && gT();
+	return vT() && Uw === "images" && Bw === "bag";
 }
 function bT() {
-	return yT() || vT() && window.matchMedia("(max-width: 767px)").matches;
+	return vT() && Uw === "images" && _T();
 }
 function xT() {
-	return !vT() && !yT();
+	return bT() || yT() && window.matchMedia("(max-width: 767px)").matches;
 }
-var ST = !1, CT = null, wT = null, TT = "", ET = [], DT = "loading", OT = 0, kT = !1, AT = null, jT = null, MT = null, NT = null, PT = !1, FT = null, IT = {
+function ST() {
+	return !yT() && !bT();
+}
+var CT = !1, wT = null, TT = null, ET = "", DT = [], OT = "loading", kT = 0, AT = !1, jT = null, MT = null, NT = null, PT = null, FT = !1, IT = null, LT = {
 	主星: 0,
 	辅星: 0,
 	经验星曜: 0
-}, LT = {
+}, RT = {
 	orange: "",
 	purple: "",
 	white: ""
-}, G = [], RT = [], K, zT = 0, BT = !1, VT = null, HT = Promise.resolve(), UT = null, q = {
+}, G = [], zT = [], K, BT = 0, VT = !1, HT = null, UT = Promise.resolve(), WT = null, q = {
 	status: "idle",
 	completed: 0,
 	total: 0,
 	sourceImageId: null,
 	message: "",
 	error: ""
-}, WT = "", GT = !1, KT = !1, qT = null, JT = /* @__PURE__ */ new Set(), YT = /* @__PURE__ */ new Set(), XT = /* @__PURE__ */ new Set(), ZT = /* @__PURE__ */ new Set(), QT = /* @__PURE__ */ new Map(), $T = /* @__PURE__ */ new Set(), eE = /* @__PURE__ */ new Set(), tE = null, nE = /* @__PURE__ */ new Map(), rE = null, iE = null, aE = 0, oE = null, sE = [], cE = [], lE = /* @__PURE__ */ new Map(), uE = null, dE = "", fE = "error", pE = null, mE = null;
-function hE(e) {
+}, GT = "", KT = !1, qT = !1, JT = null, YT = /* @__PURE__ */ new Set(), XT = /* @__PURE__ */ new Set(), ZT = /* @__PURE__ */ new Set(), QT = /* @__PURE__ */ new Set(), $T = /* @__PURE__ */ new Map(), eE = /* @__PURE__ */ new Set(), tE = /* @__PURE__ */ new Set(), nE = null, rE = /* @__PURE__ */ new Map(), iE = null, aE = null, oE = 0, sE = null, cE = [], lE = [], uE = /* @__PURE__ */ new Map(), dE = null, fE = "", pE = "error", mE = null, hE = null;
+function gE(e) {
 	try {
 		return JSON.parse(window.localStorage.getItem(e) ?? "null");
 	} catch {
 		return null;
 	}
 }
-function gE(e, t) {
+function _E(e, t) {
 	try {
 		window.localStorage.setItem(e, JSON.stringify(t));
 	} catch {}
 }
-function _E() {
-	let e = hE(Bw), t = hE("yuanstar.product.inventory-display") === "table" ? "table" : "images", n = (n) => {
+function vE() {
+	let e = gE(Vw), t = gE("yuanstar.product.inventory-display") === "table" ? "table" : "images", n = (n) => {
 		let r = e?.[n];
 		return {
 			display: r?.display === "images" || r?.display === "table" ? r.display : t,
@@ -24625,16 +24632,16 @@ function _E() {
 		plan: n("plan")
 	};
 }
-function vE() {
-	Vw[zw] = {
-		display: Hw,
-		view: Sw
-	}, gE(Bw, Vw);
-}
 function yE() {
+	Hw[Bw] = {
+		display: Uw,
+		view: Sw
+	}, _E(Vw, Hw);
+}
+function bE() {
 	return LC;
 }
-function bE(e = V) {
+function xE(e = V) {
 	return BC || (BC = (async () => {
 		try {
 			let t = await fetch(lC(zv, HC), { cache: "no-store" });
@@ -24649,68 +24656,68 @@ function bE(e = V) {
 		pw === "review" && H && X();
 	})(), BC);
 }
-function xE(e) {
-	mw = e, hw = e === "", jw = null, Rw = null, Yw = null, Xw = null, Zw = "";
-}
-function SE() {
-	if (!eD() || hw) return;
-	let e = $E();
-	e.some((e) => e.starInstanceId === mw) || xE(e[0]?.starInstanceId ?? "");
+function SE(e) {
+	mw = e, hw = e === "", jw = null, zw = null, Xw = null, Zw = null, Qw = "";
 }
 function CE() {
+	if (!tD() || hw) return;
+	let e = eD();
+	e.some((e) => e.starInstanceId === mw) || SE(e[0]?.starInstanceId ?? "");
+}
+function wE() {
 	if (Sw === "summary") {
-		(mw || Yw != null || Xw != null) && xE("");
+		(mw || Xw != null || Zw != null) && SE("");
 		return;
 	}
 	if (hw) return;
-	let e = $E();
-	e.some((e) => e.starInstanceId === mw) || xE(e[0]?.starInstanceId ?? "");
+	let e = eD();
+	e.some((e) => e.starInstanceId === mw) || SE(e[0]?.starInstanceId ?? "");
 }
-function wE() {
-	if (gT() && CE(), hw) return null;
-	SE();
-	let e = gT() || eD() ? $E() : xT() ? yE().filter((e) => e.kind === Uw.bag) : yE();
+function TE() {
+	if (_T() && wE(), hw) return null;
+	CE();
+	let e = _T() || tD() ? eD() : ST() ? bE().filter((e) => e.kind === Ww.bag) : bE();
 	return e.find((e) => e.starInstanceId === mw) ?? e[0] ?? null;
 }
-function TE(e) {
-	H?.account.accountId !== e.account.accountId && NE(), H = e, IC && (IC.owner !== e.account.accountId || IC.revision !== e.record.revision) && (IC = null), sT++, aT?.preview && (aT.preview = null, aT.error = Vn), $w !== e.account.accountId && (aT = null, lT.clear(), uT?.(), uT = null, Yw = null, Xw = null, Zw = "", rT = !1, tT = !1, iT = null, $w = e.account.accountId, Qw = {
+function EE(e) {
+	H?.account.accountId !== e.account.accountId && PE(), H = e, IC && (IC.owner !== e.account.accountId || IC.revision !== e.record.revision) && (IC = null), cT++, oT?.preview && (oT.preview = null, oT.error = Vn), eT !== e.account.accountId && (oT = null, uT.clear(), dT?.(), dT = null, Xw = null, Zw = null, Qw = "", iT = !1, nT = !1, aT = null, eT = e.account.accountId, $w = {
 		jiezhuping: null,
 		jiezheping: null,
 		jieyangping: null
-	}, eT = "", nT++, gT() && eO()), LC = e.record.snapshot.inventory.map((t) => ({
+	}, tT = "", rT++, _T() && tO()), LC = e.record.snapshot.inventory.map((t) => ({
 		...t,
 		targetLevel: e.record.snapshot.planTargets[t.starInstanceId] ?? t.level
-	})), Nw?.starId && !LC.some((e) => e.starInstanceId === Nw?.starId) && (Nw = null);
+	})), Pw?.starId && !LC.some((e) => e.starInstanceId === Pw?.starId) && (Pw = null);
 	let t = new Set(LC.filter((e) => e.targetLevel > e.level).map((e) => e.starInstanceId));
-	lT.forEach((e) => {
-		t.has(e) || lT.delete(e);
-	}), gT() ? CE() : eD() ? SE() : !hw && !LC.some((e) => e.starInstanceId === mw) && xE(LC[0]?.starInstanceId ?? ""), LT.orange = e.record.snapshot.experience.orange == null ? "" : String(e.record.snapshot.experience.orange), LT.purple = e.record.snapshot.experience.purple == null ? "" : String(e.record.snapshot.experience.purple), LT.white = e.record.snapshot.experience.white == null ? "" : String(e.record.snapshot.experience.white), GC?.({
+	uT.forEach((e) => {
+		t.has(e) || uT.delete(e);
+	}), _T() ? wE() : tD() ? CE() : !hw && !LC.some((e) => e.starInstanceId === mw) && SE(LC[0]?.starInstanceId ?? ""), RT.orange = e.record.snapshot.experience.orange == null ? "" : String(e.record.snapshot.experience.orange), RT.purple = e.record.snapshot.experience.purple == null ? "" : String(e.record.snapshot.experience.purple), RT.white = e.record.snapshot.experience.white == null ? "" : String(e.record.snapshot.experience.white), GC?.({
 		planInheritancePending: !!$C || !!ew,
 		planInheritanceOpen: iw,
 		currentCount: e.record.snapshot.inventory.length,
 		planCount: Object.keys(e.record.snapshot.planTargets).filter((t) => e.record.snapshot.inventory.some((e) => e.starInstanceId === t)).length,
 		gameVersion: e.account.gameVersion
-	}), dT?.invalidate(), wA();
+	}), fT?.invalidate(), OA();
 }
-function EE() {
-	qT || !H || DE();
+function DE() {
+	JT || !H || OE();
 }
-function DE(e = {}) {
+function OE(e = {}) {
 	if (!H) return;
 	let t = fS(H.record.snapshot);
 	if (!t) {
-		qT = null;
+		JT = null;
 		return;
 	}
-	let n = qT, r = e.evidence ?? n?.evidence ?? t.evidence;
-	qT = {
+	let n = JT, r = e.evidence ?? n?.evidence ?? t.evidence;
+	JT = {
 		...t,
 		evidence: r,
 		runContext: NC(e, n?.runContext ?? null),
 		persisted: e.persisted ?? !0
-	}, pS(t.draft, t.resolution, r).filter((e) => e.displayPriority === 0).forEach((e) => JT.add(e.sourceImageId)), Ij(qT);
+	}, pS(t.draft, t.resolution, r).filter((e) => e.displayPriority === 0).forEach((e) => YT.add(e.sourceImageId)), Hj(JT);
 }
-function OE(e) {
+function kE(e) {
 	let t = {}, n = /* @__PURE__ */ new Map();
 	e.occurrences.forEach((e) => n.set(e.sourceImageId, /* @__PURE__ */ new Set([...n.get(e.sourceImageId) ?? [], e.row])));
 	for (let [r, i] of n) for (let n of i) {
@@ -24719,15 +24726,15 @@ function OE(e) {
 	}
 	return t;
 }
-function kE() {
+function AE() {
 	return W === "loading" ? "正在读取本机数据" : W === "saving" ? "正在保存到本机" : W === "failed" ? "本机保存未完成，请核对数据" : W === "reloaded" ? "本机数据已重新读取" : "本机已保存";
 }
-async function AE(e, t, n = {}) {
-	if (dT?.pending) {
-		yD("完成结果仍待确认，请先恢复原操作。");
+async function jE(e, t, n = {}) {
+	if (fT?.pending) {
+		bD("完成结果仍待确认，请先恢复原操作。");
 		return;
 	}
-	let r = V, i = n.intent ?? "keep", a = mw, o = $E().findIndex((e) => e.starInstanceId === a), s = i === "top" ? null : dk(n.anchorOccurrenceId);
+	let r = V, i = n.intent ?? "keep", a = mw, o = eD().findIndex((e) => e.starInstanceId === a), s = i === "top" ? null : hk(n.anchorOccurrenceId);
 	if (Y()) {
 		Aw = "识别正在运行，暂时不能修改当前工作区。", X(i, s);
 		return;
@@ -24736,8 +24743,8 @@ async function AE(e, t, n = {}) {
 	try {
 		let s = await U.mutate(e, n.bulkDeleteIds);
 		if (!Q(r)) return;
-		TE(s.context), BE(), DE(), t?.(s.result), W = "saved";
-		let c = $E().findIndex((e) => e.starInstanceId === mw);
+		EE(s.context), VE(), OE(), t?.(s.result), W = "saved";
+		let c = eD().findIndex((e) => e.starInstanceId === mw);
 		i === "keep" && !hw && c >= 0 && (n.selectsNewInstance || mw === a && c !== o) && (i = {
 			starInstanceId: mw,
 			targetVisualRow: 5
@@ -24747,16 +24754,16 @@ async function AE(e, t, n = {}) {
 		if (e instanceof It) {
 			let e = await U.reload();
 			if (!Q(r)) return;
-			TE(e), DE(), W = "reloaded", Aw = "";
-		} else e instanceof Pn && U.current === e.context && (TE(e.context), BE(), DE()), W = "failed", Aw = e instanceof Error ? e.message : "保存失败，请稍后重试。";
+			EE(e), OE(), W = "reloaded", Aw = "";
+		} else e instanceof Pn && U.current === e.context && (EE(e.context), VE(), OE()), W = "failed", Aw = e instanceof Error ? e.message : "保存失败，请稍后重试。";
 	}
 	X(i, s);
 }
-function jE() {
+function ME() {
 	return {
 		viewMode: Sw,
 		kindFilter: _w,
-		tableKind: xT() ? Uw[zw] : void 0,
+		tableKind: ST() ? Ww[Bw] : void 0,
 		qualityFilter: vw,
 		nameFilter: yw,
 		appliedNameFilter: bw,
@@ -24764,174 +24771,174 @@ function jE() {
 		preFilterSortFilter: Tw,
 		reviewFilterWasActive: Ew,
 		summarySelectedGroupKey: ww,
-		summaryGroupIndex: ND().findIndex((e) => e.key === ww),
+		summaryGroupIndex: PD().findIndex((e) => e.key === ww),
 		selectedId: mw,
 		selectionCleared: hw,
-		viewport: dk()
+		viewport: hk()
 	};
 }
-function ME(e) {
-	({viewMode: Sw, kindFilter: _w, qualityFilter: vw, nameFilter: yw, appliedNameFilter: bw, sortFilter: xw, preFilterSortFilter: Tw, reviewFilterWasActive: Ew, summarySelectedGroupKey: ww, selectedId: mw, selectionCleared: hw} = e), xT() && e.tableKind && (Uw[zw] = e.tableKind), yT() && (_w = "全部"), vT() && (_w = "全部"), gT() || (xw === "target" && (xw = "catalog"), Tw === "target" && (Tw = "catalog")), mw && !yE().some((e) => e.starInstanceId === mw) && xE($E()[0]?.starInstanceId ?? "");
-	let t = ND();
+function NE(e) {
+	({viewMode: Sw, kindFilter: _w, qualityFilter: vw, nameFilter: yw, appliedNameFilter: bw, sortFilter: xw, preFilterSortFilter: Tw, reviewFilterWasActive: Ew, summarySelectedGroupKey: ww, selectedId: mw, selectionCleared: hw} = e), ST() && e.tableKind && (Ww[Bw] = e.tableKind), bT() && (_w = "全部"), yT() && (_w = "全部"), _T() || (xw === "target" && (xw = "catalog"), Tw === "target" && (Tw = "catalog")), mw && !bE().some((e) => e.starInstanceId === mw) && SE(eD()[0]?.starInstanceId ?? "");
+	let t = PD();
 	ww && !t.some((e) => e.key === ww) && (ww = t[Math.min(Math.max(0, e.summaryGroupIndex), t.length - 1)]?.key ?? null);
 }
-function NE({ keepPosition: e = !1 } = {}) {
-	IC = null, Nw = null, Iw.clear(), Gw = null, Kw = null, qw.clear(), aT = null, e || (nE.clear(), tE = null, Uw.bag = "主星", Uw.plan = "主星", Lw = "main", Ww = "main", rE = null, iE = null), aE++;
-}
-function PE() {
-	rE === H?.account.accountId && iE === zw && nE.set(zw, {
-		navigation: jE(),
-		origin: tE
-	});
+function PE({ keepPosition: e = !1 } = {}) {
+	IC = null, Pw = null, Lw.clear(), Kw = null, qw = null, Jw.clear(), oT = null, e || (rE.clear(), nE = null, Ww.bag = "主星", Ww.plan = "主星", Rw = "main", Gw = "main", iE = null, aE = null), oE++;
 }
 function FE() {
+	iE === H?.account.accountId && aE === Bw && rE.set(Bw, {
+		navigation: ME(),
+		origin: nE
+	});
+}
+function IE() {
 	return {
-		...jE(),
-		resolution: JSON.parse(JSON.stringify(qT?.resolution ?? {})),
-		completedOccurrenceIds: [...$T].sort(),
-		drillDownOrigin: tE ? { ...tE } : null
+		...ME(),
+		resolution: JSON.parse(JSON.stringify(JT?.resolution ?? {})),
+		completedOccurrenceIds: [...eE].sort(),
+		drillDownOrigin: nE ? { ...nE } : null
 	};
 }
-function IE(e) {
-	ME(e), tE = e.drillDownOrigin ? { ...e.drillDownOrigin } : null, qT && (qT.resolution = JSON.parse(JSON.stringify(e.resolution))), $T.clear(), e.completedOccurrenceIds.forEach((e) => $T.add(e)), eE.clear(), XT.clear(), ZT.clear(), QT.clear();
+function LE(e) {
+	NE(e), nE = e.drillDownOrigin ? { ...e.drillDownOrigin } : null, JT && (JT.resolution = JSON.parse(JSON.stringify(e.resolution))), eE.clear(), e.completedOccurrenceIds.forEach((e) => eE.add(e)), tE.clear(), ZT.clear(), QT.clear(), $T.clear();
 }
-function LE(e, t = !0) {
-	if (H) if (sE.push({
+function RE(e, t = !0) {
+	if (H) if (cE.push({
 		before: e,
-		after: FE(),
+		after: IE(),
 		revisionAfter: H.record.revision,
 		workspaceMutation: t,
-		reviewView: zw
-	}), t) cE.length = 0;
-	else for (let e = cE.length - 1; e >= 0; e--) !cE[e].workspaceMutation && cE[e].reviewView === zw && cE.splice(e, 1);
+		reviewView: Bw
+	}), t) lE.length = 0;
+	else for (let e = lE.length - 1; e >= 0; e--) !lE[e].workspaceMutation && lE[e].reviewView === Bw && lE.splice(e, 1);
 }
-function RE(e) {
-	let t = e === "undo" ? sE : cE;
+function zE(e) {
+	let t = e === "undo" ? cE : lE;
 	for (let e = t.length - 1; e >= 0; e--) {
 		let n = t[e];
-		if (n.workspaceMutation || n.reviewView === zw) return n;
+		if (n.workspaceMutation || n.reviewView === Bw) return n;
 	}
 	return null;
 }
-function zE(e) {
-	let t = RE(e);
+function BE(e) {
+	let t = zE(e);
 	return !t || !H || !oC(t, H.record.revision) ? !1 : t.workspaceMutation ? e === "undo" ? t.revisionAfter === H.record.revision && U.canUndo : U.canRedo : !0;
 }
-function BE() {
+function VE() {
 	if (!H) return;
 	let e = H.record.revision, t = (t) => {
 		let n = aC(t, e);
 		t.splice(0, t.length, ...n);
 	};
-	t(sE), t(cE);
+	t(cE), t(lE);
 }
-function VE(e, t, n) {
-	let r = FE();
-	AE(t, (e) => {
-		n(e), LE(r);
+function HE(e, t, n) {
+	let r = IE();
+	jE(t, (e) => {
+		n(e), RE(r);
 	}, { anchorOccurrenceId: e });
 }
-var HE = {
+var UE = {
 	橙: 0,
 	紫: 1,
 	蓝: 2,
 	绿: 3,
 	白: 4
-}, UE = {
+}, WE = {
 	主星: 0,
 	辅星: 1
 };
-function WE(e = bw) {
+function GE(e = bw) {
 	return e.split(/[\s,，、;；]+/).map((e) => e.trim()).filter(Boolean);
 }
-function GE() {
-	return _w !== "全部" || vw !== "全部" || WE().length > 0;
-}
 function KE() {
-	let e = GE();
+	return _w !== "全部" || vw !== "全部" || GE().length > 0;
+}
+function qE() {
+	let e = KE();
 	!Ew && e ? (Tw = xw, xw = "name") : Ew && e ? xw = "name" : Ew && !e && (xw = Tw ?? xw, Tw = null), Ew = e;
 }
-function qE(e, t, n) {
+function JE(e, t, n) {
 	return (t === "全部" || e.quality === t) && (n.length === 0 || n.some((t) => e.name.includes(t)));
 }
-function JE() {
-	let e = WE(), t = xT() ? Uw[zw] : _w;
-	return yE().filter((n) => (t === "全部" || n.kind === t) && qE(n, vw, e));
+function YE() {
+	let e = GE(), t = ST() ? Ww[Bw] : _w;
+	return bE().filter((n) => (t === "全部" || n.kind === t) && JE(n, vw, e));
 }
-function YE(e = xw) {
-	return JE().sort((t, n) => QE(t, n, e));
+function XE(e = xw) {
+	return YE().sort((t, n) => $E(t, n, e));
 }
-function XE(e, t, n) {
-	let r = f.orderIndex(e.name) - f.orderIndex(t.name), i = t.level - e.level, a = (HE[e.quality] ?? 5) - (HE[t.quality] ?? 5);
+function ZE(e, t, n) {
+	let r = f.orderIndex(e.name) - f.orderIndex(t.name), i = t.level - e.level, a = (UE[e.quality] ?? 5) - (UE[t.quality] ?? 5);
 	if (n === "level") return i || a || r;
 	let o = n === "name" ? r || i : i || r;
-	return UE[e.kind] - UE[t.kind] || o || a;
+	return WE[e.kind] - WE[t.kind] || o || a;
 }
-function ZE(e, t, n, r) {
-	let i = WE(n);
-	return e.filter((e) => qE(e, t, i)).sort((e, t) => XE(e, t, r));
+function QE(e, t, n, r) {
+	let i = GE(n);
+	return e.filter((e) => JE(e, t, i)).sort((e, t) => ZE(e, t, r));
 }
-function QE(e, t, n) {
-	let r = gT() ? H?.record.snapshot.inventory.find((t) => t.starInstanceId === e.starInstanceId) : null, i = gT() ? H?.record.snapshot.inventory.find((e) => e.starInstanceId === t.starInstanceId) : null, a = r && i ? Hn(r, i) : e.starInstanceId.localeCompare(t.starInstanceId);
-	return n === "target" ? t.targetLevel - e.targetLevel || HE[e.quality] - HE[t.quality] || f.orderIndex(e.name) - f.orderIndex(t.name) || a : XE(e, t, n) || a;
-}
-function $E() {
-	let e = YE();
-	return eD() ? e.filter((e) => e.targetLevel > e.level) : e;
+function $E(e, t, n) {
+	let r = _T() ? H?.record.snapshot.inventory.find((t) => t.starInstanceId === e.starInstanceId) : null, i = _T() ? H?.record.snapshot.inventory.find((e) => e.starInstanceId === t.starInstanceId) : null, a = r && i ? Hn(r, i) : e.starInstanceId.localeCompare(t.starInstanceId);
+	return n === "target" ? t.targetLevel - e.targetLevel || UE[e.quality] - UE[t.quality] || f.orderIndex(e.name) - f.orderIndex(t.name) || a : ZE(e, t, n) || a;
 }
 function eD() {
-	return gT() && Cw;
+	let e = XE();
+	return tD() ? e.filter((e) => e.targetLevel > e.level) : e;
 }
-function tD(e) {
-	if (gT() && e.targetLevel > e.level) return Zy(e.level, e.targetLevel, !0);
+function tD() {
+	return _T() && Cw;
+}
+function nD(e) {
+	if (_T() && e.targetLevel > e.level) return Zy(e.level, e.targetLevel, !0);
 	let t = `<span class="planned-level${e.targetLevel === e.level ? "" : " is-planned"}">${e.targetLevel}</span>`;
 	return e.targetLevel > e.level ? `${e.level}<span class="level-arrow">→</span>${t}` : t;
 }
-function nD(e) {
-	let t = e.starInstanceId === mw && Rw != null && Number.isInteger(Rw) ? Math.min(R[e.quality], Math.max(e.level, Rw)) : e.targetLevel;
+function rD(e) {
+	let t = e.starInstanceId === mw && zw != null && Number.isInteger(zw) ? Math.min(R[e.quality], Math.max(e.level, zw)) : e.targetLevel;
 	return {
 		starInstanceId: e.starInstanceId,
 		currentLevel: e.level,
 		targetLevel: t
 	};
 }
-function rD(e) {
+function iD(e) {
 	return {
 		starInstanceId: e.starInstanceId,
 		currentLevel: e.level,
 		targetLevel: e.targetLevel
 	};
 }
-function iD(e) {
+function aD(e) {
 	return `紫星曜 ${e.purple} 颗　白星曜 ${e.white} 颗`;
 }
-function aD(e) {
+function oD(e) {
 	let t = zC ? `经验星曜规则加载失败，暂无法计算计划需求。${zC ? ` ${zC}` : ""}` : "正在加载经验星曜规则…";
-	if (!RC) return `<article class="experience-needs"><h3>计划经验星曜需求</h3><dl><div><dt>当前选中行</dt><dd>${J(t)}</dd><strong></strong></div><div><dt>${eD() || GE() ? "完成当前筛选计划所需" : "完成全部计划所需"}</dt><dd>${J(t)}</dd><strong></strong></div><div><dt>扣除当前背包后仍缺</dt><dd>${J(t)}</dd><strong></strong></div></dl></article>`;
-	let n = H.record.snapshot.experience, r = uy(e ? [nD(e)] : [], RC, n), i = uy($E().map(nD), RC, n), a = e ? nD(e) : null, o = i.remaining == null, s = ly(i.required.experience, RC), c = o ? null : ly(i.remaining.experience, RC);
-	return `<article class="experience-needs"><h3>计划经验星曜需求</h3><dl><div><dt>当前选中行</dt><dd>${e && a ? J(`${e.name} ${e.level}级 → ${a.targetLevel}级`) : "—"}</dd><strong>需要 ${iD(r.required)}</strong></div><div><dt>${eD() || GE() ? "完成当前筛选计划所需" : "完成全部计划所需"}</dt><dd>还需6-24 ${s} 次</dd><strong>${iD(i.required)}</strong></div><div><dt>扣除当前背包后仍缺</dt><dd>${o ? "当前经验星曜数量未完整确认，暂无法计算缺口" : `还需6-24 ${c} 次`}</dd><strong>${o ? "" : iD(i.remaining)}</strong></div></dl></article>`;
+	if (!RC) return `<article class="experience-needs"><h3>计划经验星曜需求</h3><dl><div><dt>当前选中行</dt><dd>${J(t)}</dd><strong></strong></div><div><dt>${tD() || KE() ? "完成当前筛选计划所需" : "完成全部计划所需"}</dt><dd>${J(t)}</dd><strong></strong></div><div><dt>扣除当前背包后仍缺</dt><dd>${J(t)}</dd><strong></strong></div></dl></article>`;
+	let n = H.record.snapshot.experience, r = uy(e ? [rD(e)] : [], RC, n), i = uy(eD().map(rD), RC, n), a = e ? rD(e) : null, o = i.remaining == null, s = ly(i.required.experience, RC), c = o ? null : ly(i.remaining.experience, RC);
+	return `<article class="experience-needs"><h3>计划经验星曜需求</h3><dl><div><dt>当前选中行</dt><dd>${e && a ? J(`${e.name} ${e.level}级 → ${a.targetLevel}级`) : "—"}</dd><strong>需要 ${aD(r.required)}</strong></div><div><dt>${tD() || KE() ? "完成当前筛选计划所需" : "完成全部计划所需"}</dt><dd>还需6-24 ${s} 次</dd><strong>${aD(i.required)}</strong></div><div><dt>扣除当前背包后仍缺</dt><dd>${o ? "当前经验星曜数量未完整确认，暂无法计算缺口" : `还需6-24 ${c} 次`}</dd><strong>${o ? "" : aD(i.remaining)}</strong></div></dl></article>`;
 }
-function oD() {
-	if (gT()) {
-		tO();
+function sD() {
+	if (_T()) {
+		nO();
 		return;
 	}
 	let e = B.querySelector(".experience-needs");
 	if (Sw === "summary") {
-		e && (e.outerHTML = BD());
+		e && (e.outerHTML = VD());
 		return;
 	}
-	let t = wE();
-	e && (e.outerHTML = aD(t));
-}
-function sD(e) {
-	return `<span class="quality quality-${e}">${e}</span>`;
+	let t = TE();
+	e && (e.outerHTML = oD(t));
 }
 function cD(e) {
+	return `<span class="quality quality-${e}">${e}</span>`;
+}
+function lD(e) {
 	let t = new Date(e);
 	return Number.isNaN(t.getTime()) ? e : t.toLocaleString("zh-CN", { hour12: !1 });
 }
-function lD(e) {
+function uD(e) {
 	return {
 		pre_ocr_rebuild: "识别前自动恢复点",
 		import_data_safety: "导入前自动恢复点",
@@ -24940,20 +24947,20 @@ function lD(e) {
 		手动恢复前安全点: "恢复前自动安全点"
 	}[e] ?? e;
 }
-function uD(e, t = !1) {
+function dD(e, t = !1) {
 	return GS(e, xw, t && xw === "target" ? e.targetLevel : void 0);
 }
-function dD(e) {
+function fD(e) {
 	return f.entry(e)?.description ?? null;
 }
 function J(e) {
 	return e.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\"/g, "&quot;");
 }
-function fD(e, t) {
+function pD(e, t) {
 	return `${t === "" ? "<option value=\"\" selected>请选择</option>" : ""}${f.namesForKind(e).map((e) => `<option value="${J(e)}" ${e === t ? "selected" : ""}>${J(e)}</option>`).join("")}`;
 }
-function pD() {
-	return UT?.active != null || [
+function mD() {
+	return WT?.active != null || [
 		"initializing",
 		"running",
 		"cancelling",
@@ -24961,19 +24968,19 @@ function pD() {
 		"committing"
 	].includes(q.status);
 }
-function mD() {
-	return UT?.active != null && q.status !== "cancelling";
+function hD() {
+	return WT?.active != null && q.status !== "cancelling";
 }
 function Y() {
-	return pD();
+	return mD();
 }
-function hD() {
+function gD() {
 	return G.some((e) => e.classificationStatus === "classifying");
 }
-function gD(e) {
+function _D(e) {
 	return e.classificationStatus === "classifying" ? "正在判断" : e.classificationStatus === "failed" ? e.poolSource === "manual" ? e.confirmed ? "已手动调整并确认" : "已手动调整，待确认" : e.confirmed ? "已确认" : "未能确定分类，请手动选择" : e.poolSource === "manual" ? e.confirmed ? "已手动调整并确认" : "已手动调整，待确认" : e.confirmed ? "已确认" : e.classificationReviewRequired ? "分类存疑，请确认" : "建议分类，待确认";
 }
-function _D(e = q.status) {
+function vD(e = q.status) {
 	return {
 		idle: "等待开始",
 		validating: "正在校验",
@@ -24990,229 +24997,229 @@ function _D(e = q.status) {
 		failed: "识别失败"
 	}[e];
 }
-function vD(e, t = !1) {
+function yD(e, t = !1) {
 	q.message = t ? "" : e, q.error = t ? e : "";
 }
-function yD(e, t = "error") {
-	dE = e, fE = t, pE != null && window.clearTimeout(pE), SD(), pE = window.setTimeout(() => {
-		pE = null, dE = "", SD();
+function bD(e, t = "error") {
+	fE = e, pE = t, mE != null && window.clearTimeout(mE), CD(), mE = window.setTimeout(() => {
+		mE = null, fE = "", CD();
 	}, 2600);
 }
-function bD(e) {
-	e && yD("重复行标记已取消，请核对背包数量。");
-}
-function xD() {
-	return dE ? `<div class="product-toast${fE === "info" ? " product-toast-info" : ""}" role="status" aria-live="polite">${J(dE)}</div>` : "";
+function xD(e) {
+	e && bD("重复行标记已取消，请核对背包数量。");
 }
 function SD() {
+	return fE ? `<div class="product-toast${pE === "info" ? " product-toast-info" : ""}" role="status" aria-live="polite">${J(fE)}</div>` : "";
+}
+function CD() {
 	if (!dw.renderingAllowed) return;
 	let e = B.querySelector(".product-toast");
-	e ? e.outerHTML = xD() : dE && B.insertAdjacentHTML("beforeend", xD());
+	e ? e.outerHTML = SD() : fE && B.insertAdjacentHTML("beforeend", SD());
 }
-function CD(e) {
-	return qT?.runContext?.images.find((t) => t.sourceImageId === e)?.filename ?? H?.record.snapshot.importReview.imageAudit[e]?.filename ?? e;
+function wD(e) {
+	return JT?.runContext?.images.find((t) => t.sourceImageId === e)?.filename ?? H?.record.snapshot.importReview.imageAudit[e]?.filename ?? e;
 }
-function wD(e, t = "pending-name-option") {
+function TD(e, t = "pending-name-option") {
 	return ["主星", "辅星"].flatMap((e) => f.namesForKind(e)).map((n) => `<button class="${t}${n === e ? " is-selected" : ""}" data-review-edit-name-option="${J(n)}" type="button" role="option" aria-selected="${n === e}">${J(n)}</button>`).join("");
 }
-function TD(e) {
+function ED(e) {
 	return e === "main" ? "主星" : e === "support" ? "辅星" : e === "experience" ? "经验星曜" : "类型未知";
 }
-function ED(e, t, n = "截图中的这一行") {
-	let r = lE.get(mS(e, t));
+function DD(e, t, n = "截图中的这一行") {
+	let r = uE.get(mS(e, t));
 	return r?.status === "ready" && r.objectUrl ? `<figure class="review-row-crop"><img src="${r.objectUrl}" alt="${J(n)}" /><figcaption>${J(n)}</figcaption></figure>` : r?.status === "loading" ? "<div class=\"review-row-crop is-placeholder\">正在生成预览…</div>" : "<div class=\"review-row-crop is-placeholder\">这一行暂时无法预览，请查看整页。</div>";
 }
-function DD(e) {
+function OD(e) {
 	return e.processed === "ignored" ? "已忽略" : e.processed === "checked" || e.edited ? "已核对" : e.kind === "required" ? "待核对" : e.kind === "duplicate" ? e.overlapPending ? "重复行待确认" : "重复项" : e.kind === "fragment" ? "已忽略：截图不完整" : "已识别";
 }
-function OD(e) {
-	let t = e.overlapPending, n = XT.has(e.occurrenceId);
-	eE.has(e.occurrenceId);
-	let r = QT.get(e.occurrenceId) ?? e.name ?? "", i = n ? `<div class="pending-inline-editor"><div class="pending-edit-grid"><div class="pending-edit-field pending-name-combobox" data-review-name-combobox><span>标准名称</span><input data-review-edit-name type="hidden" value="${J(r)}" /><button class="pending-name-trigger" data-toggle-review-edit-name type="button" aria-expanded="false">${J(r || "请选择")}</button></div><label>等级<input data-review-edit-level type="number" min="1" max="${e.quality ? R[e.quality] : 60}" value="${e.level ?? ""}" /></label><label>品质<select data-review-edit-quality><option value="">请选择</option>${[
+function kD(e) {
+	let t = e.overlapPending, n = ZT.has(e.occurrenceId);
+	tE.has(e.occurrenceId);
+	let r = $T.get(e.occurrenceId) ?? e.name ?? "", i = n ? `<div class="pending-inline-editor"><div class="pending-edit-grid"><div class="pending-edit-field pending-name-combobox" data-review-name-combobox><span>标准名称</span><input data-review-edit-name type="hidden" value="${J(r)}" /><button class="pending-name-trigger" data-toggle-review-edit-name type="button" aria-expanded="false">${J(r || "请选择")}</button></div><label>等级<input data-review-edit-level type="number" min="1" max="${e.quality ? R[e.quality] : 60}" value="${e.level ?? ""}" /></label><label>品质<select data-review-edit-quality><option value="">请选择</option>${[
 		"橙",
 		"紫",
 		"蓝",
 		"绿",
 		"白"
 	].map((t) => `<option ${t === e.quality ? "selected" : ""}>${t}</option>`).join("")}</select></label></div><div class="pending-editor-actions"><button class="button button-tertiary" data-cancel-ordinary-edit type="button">取消</button><button class="button button-secondary positive-action" data-confirm-ordinary-edit type="button">确认</button></div></div>` : "", a = new Set(gS(e)), o = _S(e), s = t ? "<button class=\"button button-secondary positive-action\" data-confirm-overlap-duplicate type=\"button\">重复</button><button class=\"button button-tertiary\" data-keep-overlap-separate type=\"button\">独立</button>" : `<button class="button button-secondary" data-keep-review-candidate type="button">${o === "保持独立" ? "独立" : o}</button><button class="button button-tertiary danger-action" data-ignore-review-candidate type="button">忽略</button><button class="button button-secondary" data-open-ordinary-edit type="button">修改</button>`;
-	return `<article class="pending-review-item ordinary-review-card kind-${e.kind}" data-review-occurrence="${J(e.occurrenceId)}" ${e.duplicateRowId ? `data-duplicate-row="${J(e.duplicateRowId)}"` : ""}><header class="candidate-card-header"><strong>${t ? "重叠行关系待确认" : `第${e.row + 1}行第${e.column + 1}列`}</strong><span>${DD(e)}</span><span>${e.name ? J(e.name) : "未识别"}</span><span>${e.level == null ? "未识别" : `${e.level}级`}</span><span>${e.quality ?? "未识别"}</span></header>${ED(e.sourceImageId, e.row)}${i}${n ? "" : `<div class="candidate-action-row">${a.has("view_source") ? `<button class="button button-tertiary" data-review-source="${J(e.sourceImageId)}" type="button">整页</button>` : ""}${s}</div>`}</article>`;
+	return `<article class="pending-review-item ordinary-review-card kind-${e.kind}" data-review-occurrence="${J(e.occurrenceId)}" ${e.duplicateRowId ? `data-duplicate-row="${J(e.duplicateRowId)}"` : ""}><header class="candidate-card-header"><strong>${t ? "重叠行关系待确认" : `第${e.row + 1}行第${e.column + 1}列`}</strong><span>${OD(e)}</span><span>${e.name ? J(e.name) : "未识别"}</span><span>${e.level == null ? "未识别" : `${e.level}级`}</span><span>${e.quality ?? "未识别"}</span></header>${DD(e.sourceImageId, e.row)}${i}${n ? "" : `<div class="candidate-action-row">${a.has("view_source") ? `<button class="button button-tertiary" data-review-source="${J(e.sourceImageId)}" type="button">整页</button>` : ""}${s}</div>`}</article>`;
 }
-function kD() {
-	let e = qT;
+function AD() {
+	let e = JT;
 	if (!e) {
 		let e = Object.entries(H?.record.snapshot.importReview.imagePools ?? {}).sort(([e], [t]) => e.localeCompare(t));
 		return e.length ? `<p class="review-detail">识别截图</p><div class="pending-source-list">${e.map(([e, t], n) => `<button class="button button-tertiary" data-review-source="${J(e)}" type="button">查看来源图 ${n + 1} · ${t === "main" ? "主星" : t === "support" ? "辅星" : t === "experience" ? "经验星曜" : "未分类"}</button>`).join("")}</div>` : "<p class=\"review-detail\">没有待核对项。</p>";
 	}
-	let { draft: t, resolution: n } = e, r = xS(t, n, e.evidence, $T), i = pS(t, n, e.evidence, $T).map((e) => {
-		let t = JT.has(e.sourceImageId), n = YT.has(e.sourceImageId), i = r.filter((t) => t.sourceImageId === e.sourceImageId), a = SS(r, e.sourceImageId, n).map(OD).join(""), o = t ? `<div class="image-review-body"><div class="image-review-toolbar"><button class="button button-tertiary" data-review-source="${J(e.sourceImageId)}" type="button">查看整页</button><button class="button button-tertiary" data-show-all-review-image="${J(e.sourceImageId)}" type="button">${n ? "收起全部候选" : "查看全部候选"}</button></div>${a ? `<div class="pending-card-grid">${a}</div>` : "<p class=\"review-detail\">此图没有待处理的候选。</p>"}</div>` : "", s = !i.some((e) => e.processed == null && e.kind !== "clean") && !e.overlapPendingCount;
-		return `<section class="image-review-group${e.attentionRequired ? " needs-attention" : ""}" data-review-image="${J(e.sourceImageId)}"><header><div><strong title="${J(CD(e.sourceImageId))}">${J(CD(e.sourceImageId))}</strong><small>${TD(e.pageType)} · 识别项${e.candidateCount} · 待核对${e.pendingCount} · 已忽略${e.excludedCount} · 重复项${e.overlapDuplicateCount}${s ? " · 已核对" : ""}</small></div><button class="button button-tertiary" data-toggle-review-image="${J(e.sourceImageId)}" type="button" aria-expanded="${t}">${t ? "收起" : "展开"}</button></header>${o}</section>`;
+	let { draft: t, resolution: n } = e, r = xS(t, n, e.evidence, eE), i = pS(t, n, e.evidence, eE).map((e) => {
+		let t = YT.has(e.sourceImageId), n = XT.has(e.sourceImageId), i = r.filter((t) => t.sourceImageId === e.sourceImageId), a = SS(r, e.sourceImageId, n).map(kD).join(""), o = t ? `<div class="image-review-body"><div class="image-review-toolbar"><button class="button button-tertiary" data-review-source="${J(e.sourceImageId)}" type="button">查看整页</button><button class="button button-tertiary" data-show-all-review-image="${J(e.sourceImageId)}" type="button">${n ? "收起全部候选" : "查看全部候选"}</button></div>${a ? `<div class="pending-card-grid">${a}</div>` : "<p class=\"review-detail\">此图没有待处理的候选。</p>"}</div>` : "", s = !i.some((e) => e.processed == null && e.kind !== "clean") && !e.overlapPendingCount;
+		return `<section class="image-review-group${e.attentionRequired ? " needs-attention" : ""}" data-review-image="${J(e.sourceImageId)}"><header><div><strong title="${J(wD(e.sourceImageId))}">${J(wD(e.sourceImageId))}</strong><small>${ED(e.pageType)} · 识别项${e.candidateCount} · 待核对${e.pendingCount} · 已忽略${e.excludedCount} · 重复项${e.overlapDuplicateCount}${s ? " · 已核对" : ""}</small></div><button class="button button-tertiary" data-toggle-review-image="${J(e.sourceImageId)}" type="button" aria-expanded="${t}">${t ? "收起" : "展开"}</button></header>${o}</section>`;
 	}), a = vS(i);
 	return `${r.some((e) => e.tier === 1) ? "" : "<p class=\"review-detail\">没有待核对项，可查看全部候选再次检查。</p>"}<div class="pending-review-scroll pending-review-scroll-desktop"><div class="pending-review-column">${a.left.join("")}</div><div class="pending-review-column">${a.right.join("")}</div></div><div class="pending-review-scroll pending-review-scroll-mobile">${i.join("")}</div>`;
 }
-function AD() {
-	let e = uE, t = e?.items[e.index];
+function jD() {
+	let e = dE, t = e?.items[e.index];
 	return !e || !t ? "" : `<div class="image-lightbox" role="dialog" aria-modal="true" aria-label="图片预览"><button class="lightbox-backdrop" data-close-image-viewer type="button" aria-label="关闭图片预览"></button><article><header><div><strong data-display-locale-ignore>${J(t.filename)}</strong><small>${J(t.detail)} · ${e.index + 1} / ${e.items.length}</small></div><div class="lightbox-tools"><button class="button button-tertiary" type="button" data-image-viewer-zoom="out">缩小</button><output aria-live="polite">${e.zoom}%</output><button class="button button-tertiary" type="button" data-image-viewer-zoom="in">放大</button><button class="icon-button" data-close-image-viewer type="button" aria-label="关闭图片预览">×</button></div></header><div class="lightbox-image" data-image-viewer-wheel><div class="lightbox-media" style="--preview-zoom: ${e.zoom / 100}"><img src="${t.objectUrl}" alt="${J(t.filename)}" data-display-locale-ignore-attributes /></div></div><footer><button class="button button-tertiary" type="button" data-image-viewer-step="previous" ${e.index <= 0 ? "disabled" : ""}>上一张</button><button class="button button-tertiary" data-close-image-viewer type="button">关闭</button><button class="button button-tertiary" type="button" data-image-viewer-step="next" ${e.index >= e.items.length - 1 ? "disabled" : ""}>下一张</button></footer></article></div>`;
 }
-function jD(e) {
-	let t = $E(), n = /* @__PURE__ */ new Map();
+function MD(e) {
+	let t = eD(), n = /* @__PURE__ */ new Map();
 	t.forEach((e) => {
-		let t = uD(e);
+		let t = dD(e);
 		n.set(t, (n.get(t) ?? 0) + 1);
 	});
 	let r = /* @__PURE__ */ new Map();
-	eD() && YE().forEach((e) => {
-		let t = uD(e);
+	tD() && XE().forEach((e) => {
+		let t = dD(e);
 		r.set(t, (r.get(t) ?? 0) + 1);
 	});
-	let i = /* @__PURE__ */ new Set(), a = SO(e);
+	let i = /* @__PURE__ */ new Set(), a = EO(e);
 	return t.map((t) => {
-		let o = !a && t.starInstanceId === mw && e === gw, s = !a && t.starInstanceId === mw && e !== gw, c = uD(t), l = i.has(c) ? "—" : eD() ? `待养 ${n.get(c)} / 共 ${r.get(c)}` : `共${n.get(c)}颗`;
+		let o = !a && t.starInstanceId === mw && e === gw, s = !a && t.starInstanceId === mw && e !== gw, c = dD(t), l = i.has(c) ? "—" : tD() ? `待养 ${n.get(c)} / 共 ${r.get(c)}` : `共${n.get(c)}颗`;
 		i.add(c);
-		let u = J(t.name), d = !a && dD(t.name), f = a && (e === "current" || t.targetLevel > t.level) ? `<label class="inventory-delete-table-choice"><input type="checkbox" data-inventory-delete-id="${J(t.starInstanceId)}" aria-label="勾选 ${u}，${t.quality}色，${t.level}级"${a.has(t.starInstanceId) ? " checked" : ""} /></label>` : "", p = d ? `<button class="star-name-tooltip-trigger" type="button" data-star-description-name="${u}">${u}</button>` : u;
+		let u = J(t.name), d = !a && fD(t.name), f = a && (e === "current" || t.targetLevel > t.level) ? `<label class="inventory-delete-table-choice"><input type="checkbox" data-inventory-delete-id="${J(t.starInstanceId)}" aria-label="勾选 ${u}，${t.quality}色，${t.level}级"${a.has(t.starInstanceId) ? " checked" : ""} /></label>` : "", p = d ? `<button class="star-name-tooltip-trigger" type="button" data-star-description-name="${u}">${u}</button>` : u;
 		return `<tr class="inventory-row${o ? " is-selected" : ""}${s ? " is-counterpart" : ""}" data-star-id="${J(t.starInstanceId)}" data-pane="${e}"${a ? "" : ` tabindex="0" aria-selected="${o}"`}>
       ${a ? `<td class="inventory-delete-cell">${f}</td>` : ""}
       <td class="name-cell">${a ? `<span class="inventory-delete-name">${u}</span>` : p}</td>
-      <td>${e === "current" ? t.level : tD(t)}</td>
-      <td>${sD(t.quality)}</td><td class="quantity-cell${eD() ? " pending-summary-count" : ""}">${l}</td>
+      <td>${e === "current" ? t.level : nD(t)}</td>
+      <td>${cD(t.quality)}</td><td class="quantity-cell${tD() ? " pending-summary-count" : ""}">${l}</td>
     </tr>`;
 	}).join("");
 }
-function MD(e, t) {
+function ND(e, t) {
 	return HS(e, (e) => f.orderIndex(e), t);
 }
-function ND() {
-	return MD($E(), eD() ? YE() : void 0);
+function PD() {
+	return ND(eD(), tD() ? XE() : void 0);
 }
-function PD(e) {
-	return ND().map((t) => {
-		let n = t.key === ww, r = dD(t.name), i = vw === "全部" ? "—" : sD(vw);
+function FD(e) {
+	return PD().map((t) => {
+		let n = t.key === ww, r = fD(t.name), i = vw === "全部" ? "—" : cD(vw);
 		return `<tr class="inventory-row summary-row${n ? " is-selected" : ""}" data-summary-group-key="${J(t.key)}" data-pane="${e}" tabindex="0" aria-selected="${n}">
       <td class="name-cell">${r ? `<button class="star-name-tooltip-trigger" type="button" data-star-description-name="${J(t.name)}">${J(t.name)}</button>` : J(t.name)}</td>
-      <td>—</td><td>${i}</td><td class="quantity-cell${eD() ? " pending-summary-count" : ""}">${eD() ? `待养 ${t.count} / 共 ${t.totalCount}` : `共${t.count}颗`}</td>
+      <td>—</td><td>${i}</td><td class="quantity-cell${tD() ? " pending-summary-count" : ""}">${tD() ? `待养 ${t.count} / 共 ${t.totalCount}` : `共${t.count}颗`}</td>
     </tr>`;
 	}).join("");
 }
-function FD(e) {
-	let t = !!SO(e);
-	return (Sw === "summary" && !t ? PD(e) : jD(e)) || `<tr class="review-filter-empty"><td colspan="${t ? 5 : 4}">${eD() ? "当前显示范围暂无待养成星石。" : "暂无星石。"}</td></tr>`;
-}
 function ID(e) {
-	if (!bT()) return;
-	let t = e === "current" ? Lw : Ww;
-	return JS.find(([e]) => e === t)?.[1];
+	let t = !!EO(e);
+	return (Sw === "summary" && !t ? FD(e) : MD(e)) || `<tr class="review-filter-empty"><td colspan="${t ? 5 : 4}">${tD() ? "当前显示范围暂无待养成星石。" : "暂无星石。"}</td></tr>`;
 }
 function LD(e) {
-	let t = ID(e), n = (e) => !t || e.kind === t, r = $E().filter(n).length;
-	if (Sw === "detail" || xT() && SO(e)) return e === "current" ? `（${r} 颗）` : `（对应 ${r} 颗）`;
-	let i = ND().filter(n).length;
+	if (!xT()) return;
+	let t = e === "current" ? Rw : Gw;
+	return JS.find(([e]) => e === t)?.[1];
+}
+function RD(e) {
+	let t = LD(e), n = (e) => !t || e.kind === t, r = eD().filter(n).length;
+	if (Sw === "detail" || ST() && EO(e)) return e === "current" ? `（${r} 颗）` : `（对应 ${r} 颗）`;
+	let i = PD().filter(n).length;
 	return e === "current" ? `（${i} 组 · ${r} 颗）` : `（对应 ${i} 组 · ${r} 颗）`;
 }
-function RD() {
+function zD() {
 	return WS({
-		allStars: yE(),
-		filteredStars: $E(),
+		allStars: bE(),
+		filteredStars: eD(),
 		selectedGroupKey: ww,
-		hasActiveFilter: eD() || GE()
+		hasActiveFilter: tD() || KE()
 	});
 }
-function zD(e) {
+function BD(e) {
 	return e.kind === "summary-group" ? "完成当前选中组所需" : e.kind === "filtered" ? "完成当前筛选所需" : "完成全部计划所需";
 }
-function BD() {
-	let e = RD(), t = zD(e), n = zC ? `经验星曜规则加载失败，暂无法计算计划需求。 ${zC}` : "正在加载经验星曜规则…";
-	if (!RC) return `<article class="experience-needs"><h3>计划经验星曜需求</h3><dl><div><dt>当前选中行</dt><dd>—</dd><strong>需要 紫星曜 0 颗　白星曜 0 颗</strong></div><div><dt>${t}</dt><dd>${J(n)}</dd><strong></strong></div><div><dt>扣除当前背包后仍缺</dt><dd>${J(n)}</dd><strong></strong></div></dl></article>`;
-	let r = new Map(yE().map((e) => [e.starInstanceId, e])), i = uy(e.starIds.map((e) => r.get(e)).filter((e) => e != null).map(rD), RC, H.record.snapshot.experience), a = i.remaining == null, o = ly(i.required.experience, RC), s = a ? null : ly(i.remaining.experience, RC);
-	return `<article class="experience-needs"><h3>计划经验星曜需求</h3><dl><div><dt>当前选中行</dt><dd>—</dd><strong>需要 紫星曜 0 颗　白星曜 0 颗</strong></div><div><dt>${t}</dt><dd>还需6-24 ${o} 次</dd><strong>${iD(i.required)}</strong></div><div><dt>扣除当前背包后仍缺</dt><dd>${a ? "当前经验星曜数量未完整确认，暂无法计算缺口" : `还需6-24 ${s} 次`}</dd><strong>${a ? "" : iD(i.remaining)}</strong></div></dl></article>`;
-}
 function VD() {
-	let e = yE().filter((e) => e.targetLevel > e.level).sort((e, t) => QE(e, t, "catalog")), t = new Map((H?.record.snapshot.growthRouteOrder ?? []).map((e, t) => [e, t]));
-	return e.sort((e, n) => (t.get(e.starInstanceId) ?? Infinity) - (t.get(n.starInstanceId) ?? Infinity));
+	let e = zD(), t = BD(e), n = zC ? `经验星曜规则加载失败，暂无法计算计划需求。 ${zC}` : "正在加载经验星曜规则…";
+	if (!RC) return `<article class="experience-needs"><h3>计划经验星曜需求</h3><dl><div><dt>当前选中行</dt><dd>—</dd><strong>需要 紫星曜 0 颗　白星曜 0 颗</strong></div><div><dt>${t}</dt><dd>${J(n)}</dd><strong></strong></div><div><dt>扣除当前背包后仍缺</dt><dd>${J(n)}</dd><strong></strong></div></dl></article>`;
+	let r = new Map(bE().map((e) => [e.starInstanceId, e])), i = uy(e.starIds.map((e) => r.get(e)).filter((e) => e != null).map(iD), RC, H.record.snapshot.experience), a = i.remaining == null, o = ly(i.required.experience, RC), s = a ? null : ly(i.remaining.experience, RC);
+	return `<article class="experience-needs"><h3>计划经验星曜需求</h3><dl><div><dt>当前选中行</dt><dd>—</dd><strong>需要 紫星曜 0 颗　白星曜 0 颗</strong></div><div><dt>${t}</dt><dd>还需6-24 ${o} 次</dd><strong>${aD(i.required)}</strong></div><div><dt>扣除当前背包后仍缺</dt><dd>${a ? "当前经验星曜数量未完整确认，暂无法计算缺口" : `还需6-24 ${s} 次`}</dd><strong>${a ? "" : aD(i.remaining)}</strong></div></dl></article>`;
 }
 function HD() {
-	let e = wE();
-	Wk();
-	let t = Kw ? void 0 : YD(), n = FO();
-	return CA() + rb({
+	let e = bE().filter((e) => e.targetLevel > e.level).sort((e, t) => $E(e, t, "catalog")), t = new Map((H?.record.snapshot.growthRouteOrder ?? []).map((e, t) => [e, t]));
+	return e.sort((e, n) => (t.get(e.starInstanceId) ?? Infinity) - (t.get(n.starInstanceId) ?? Infinity));
+}
+function UD() {
+	let e = TE();
+	Jk();
+	let t = qw ? void 0 : XD(), n = zO();
+	return DA() + rb({
 		groupEditor: t,
-		inventoryActions: xT() ? DO("plan") : void 0,
-		selectingInventory: !!SO("plan"),
+		inventoryActions: ST() ? jO("plan") : void 0,
+		selectingInventory: !!EO("plan"),
 		addPlanEditor: n,
-		imageInventory: yT() ? AO(e, t, n) : void 0,
-		rows: FD("plan"),
-		countLabel: LD("plan"),
+		imageInventory: bT() ? PO(e, t, n) : void 0,
+		rows: ID("plan"),
+		countLabel: RD("plan"),
 		summary: Sw === "summary",
 		selected: e,
-		drilldownReturnAvailable: Sw === "detail" && tE?.viewMode === "summary",
-		currentDraft: Yw ?? e?.level ?? 1,
-		targetDraft: Xw ?? e?.targetLevel ?? 1,
+		drilldownReturnAvailable: Sw === "detail" && nE?.viewMode === "summary",
+		currentDraft: Xw ?? e?.level ?? 1,
+		targetDraft: Zw ?? e?.targetLevel ?? 1,
 		rules: RC,
 		ruleError: zC,
-		editError: Zw,
-		route: VD(),
-		selectedRouteIds: lT,
+		editError: Qw,
+		route: HD(),
+		selectedRouteIds: uT,
 		routeSaving: W === "saving",
-		completionEnabled: fT?.enabled === !0,
-		completionPending: GD(),
+		completionEnabled: pT?.enabled === !0,
+		completionPending: KD(),
 		pendingOnly: Cw,
-		tableKind: Uw.plan,
+		tableKind: Ww.plan,
 		nameFilter: yw,
 		sortFilter: xw,
 		experience: H.record.snapshot.experience,
-		experienceDraft: LT,
-		tutorialSwitchBlocked: UD(),
+		experienceDraft: RT,
+		tutorialSwitchBlocked: WD(),
 		saveState: W,
-		bottles: Ky(Qw, iT, rT || tT),
-		bottleError: eT,
-		bottleLoading: tT,
-		bottleSaving: rT,
-		bottleCanEdit: !!hT && !!pT,
-		bottlePending: iT,
-		bottleCanAccept: !!mT
+		bottles: Ky($w, aT, iT || nT),
+		bottleError: tT,
+		bottleLoading: nT,
+		bottleSaving: iT,
+		bottleCanEdit: !!gT && !!mT,
+		bottlePending: aT,
+		bottleCanAccept: !!hT
 	});
 }
-function UD() {
-	if ($C || iw || !H || W === "loading" || W === "saving" || W === "failed" || tT || rT || iT || eT || GD()) return !0;
-	let e = wE();
-	return e && (Yw != null && Yw !== e.level || Xw != null && Xw !== e.targetLevel) || Kw || KD() || aT?.preview ? !0 : [
+function WD() {
+	if ($C || iw || !H || W === "loading" || W === "saving" || W === "failed" || nT || iT || aT || tT || KD()) return !0;
+	let e = TE();
+	return e && (Xw != null && Xw !== e.level || Zw != null && Zw !== e.targetLevel) || qw || qD() || oT?.preview ? !0 : [
 		"orange",
 		"purple",
 		"white"
 	].some((e) => {
-		let t = LT[e].trim();
+		let t = RT[e].trim();
 		return (t === "" ? null : /^\d+$/.test(t) && Number.isSafeInteger(Number(t)) ? Number(t) : NaN) !== H.record.snapshot.experience[e];
 	});
 }
-function WD() {
-	let e = B.querySelector(".growth-filters #view-mode-toggle");
-	e?.setAttribute("data-growth-tutorial-blocked", String(UD())), e?.setAttribute("data-growth-save-state", W);
-}
 function GD() {
-	if (dT?.pending) return !0;
-	let e = fT?.scope();
-	if (!e || !fT) return !1;
+	let e = B.querySelector(".growth-filters #view-mode-toggle");
+	e?.setAttribute("data-growth-tutorial-blocked", String(WD())), e?.setAttribute("data-growth-save-state", W);
+}
+function KD() {
+	if (fT?.pending) return !0;
+	let e = pT?.scope();
+	if (!e || !pT) return !1;
 	try {
-		return fT.storage.getItem(ky(e)) != null;
+		return pT.storage.getItem(ky(e)) != null;
 	} catch {
 		return !0;
 	}
 }
-function KD() {
-	return !!aT && (aT.dirty || aT.inactiveRows.size > 0);
+function qD() {
+	return !!oT && (oT.dirty || oT.inactiveRows.size > 0);
 }
-function qD(e, t = /* @__PURE__ */ new Map()) {
+function JD(e, t = /* @__PURE__ */ new Map()) {
 	if (!H) return;
 	let n = `${e.kind}|${e.name}`, r = Bn.filter((t) => Un(H.record.snapshot, {
 		...e,
 		quality: t
 	}).length > 0), i = t.get(e.quality);
-	t.delete(e.quality), aT = {
+	t.delete(e.quality), oT = {
 		owner: H.account.accountId,
 		groupKey: n,
 		group: e,
 		qualities: r,
 		inactiveRows: t,
 		rows: i ?? Gn(H.record.snapshot, e).map((e) => ({
-			key: ++oT,
+			key: ++sT,
 			level: String(e.level),
 			count: String(e.count)
 		})),
@@ -25223,45 +25230,45 @@ function qD(e, t = /* @__PURE__ */ new Map()) {
 		error: ""
 	};
 }
-function JD(e, t) {
-	e !== aT || t === e.group.quality || !e.qualities.includes(t) || (e.dirty && e.inactiveRows.set(e.group.quality, e.rows), qD({
+function YD(e, t) {
+	e !== oT || t === e.group.quality || !e.qualities.includes(t) || (e.dirty && e.inactiveRows.set(e.group.quality, e.rows), JD({
 		...e.group,
 		quality: t
-	}, e.inactiveRows), ZD("growth-group-quality"));
+	}, e.inactiveRows), QD("growth-group-quality"));
 }
-function YD() {
-	if (Sw !== "summary" || !H || !ww || yT() && !Gw) {
-		aT = null;
+function XD() {
+	if (Sw !== "summary" || !H || !ww || bT() && !Kw) {
+		oT = null;
 		return;
 	}
-	let e = ND().find((e) => e.key === ww);
+	let e = PD().find((e) => e.key === ww);
 	if (!e) {
-		aT = null;
+		oT = null;
 		return;
 	}
-	if (!aT || aT.owner !== H.account.accountId || aT.groupKey !== e.key) {
+	if (!oT || oT.owner !== H.account.accountId || oT.groupKey !== e.key) {
 		let t = H.record.snapshot.inventory.filter((t) => t.kind === e.kind && t.name === e.name), n = t.find((e) => e.starInstanceId === mw)?.quality ?? Bn.find((e) => t.some((t) => t.quality === e));
 		if (!n) return;
-		qD({
+		JD({
 			kind: e.kind,
 			name: e.name,
 			quality: n
 		});
 	}
-	if (aT && !aT.dirty && !aT.preview) {
-		let e = Gn(H.record.snapshot, aT.group);
-		JSON.stringify(e) !== JSON.stringify(aT.rows.map((e) => ({
+	if (oT && !oT.dirty && !oT.preview) {
+		let e = Gn(H.record.snapshot, oT.group);
+		JSON.stringify(e) !== JSON.stringify(oT.rows.map((e) => ({
 			level: Number(e.level),
 			count: Number(e.count)
-		}))) && qD(aT.group, aT.inactiveRows);
+		}))) && JD(oT.group, oT.inactiveRows);
 	}
-	let t = dD(e.name), n = yT() ? jO(t ? ve(t, VC.locale) : "") : void 0;
-	return LS(H.record.snapshot, aT, W === "saving", n);
-}
-function XD(e) {
-	return !!H && e === aT && e.owner === H.account.accountId && e.previewRevision === H.record.revision && e.previewEpoch === sT && !!e.preview && e.preview.fingerprint === qn(H.record.snapshot);
+	let t = fD(e.name), n = bT() ? FO(t ? ve(t, VC.locale) : "") : void 0;
+	return LS(H.record.snapshot, oT, W === "saving", n);
 }
 function ZD(e) {
+	return !!H && e === oT && e.owner === H.account.accountId && e.previewRevision === H.record.revision && e.previewEpoch === cT && !!e.preview && e.preview.fingerprint === qn(H.record.snapshot);
+}
+function QD(e) {
 	let t = B.querySelector(".growth-group-slots")?.scrollTop ?? 0;
 	X();
 	let n = B.querySelector(".growth-group-slots");
@@ -25269,12 +25276,12 @@ function ZD(e) {
 	let r = [...B.querySelectorAll("[id]")].find((t) => t.id === e);
 	(r?.matches("select.soft-dropdown-native") ? r.closest(".soft-dropdown")?.querySelector(".soft-dropdown-trigger") : r)?.focus({ preventScroll: !0 });
 }
-function QD() {
+function $D() {
 	if ($C) return;
-	let e = aT;
+	let e = oT;
 	if (!e || !H) return;
 	B.querySelector("#growth-group-quality")?.addEventListener("change", (t) => {
-		JD(e, t.target.value);
+		YD(e, t.target.value);
 	});
 	let t = () => e.rows.sort((e, t) => (Number(t.level) || 0) - (Number(e.level) || 0));
 	B.querySelectorAll("[data-group-level], [data-group-count]").forEach((n) => {
@@ -25284,10 +25291,10 @@ function QD() {
 		n.addEventListener("input", o), n.addEventListener("change", () => {
 			o(), a === "level" && t();
 		}), n.addEventListener("keydown", (e) => {
-			e.key === "Enter" && (e.preventDefault(), e.stopPropagation(), o(), t(), ZD(n.id));
+			e.key === "Enter" && (e.preventDefault(), e.stopPropagation(), o(), t(), QD(n.id));
 		});
 	}), B.querySelectorAll("[data-group-remove]").forEach((t) => t.addEventListener("click", () => {
-		e.rows = e.rows.filter((e) => e.key !== Number(t.dataset.groupRemove)), e.dirty = !0, e.error = "", ZD("growth-group-add");
+		e.rows = e.rows.filter((e) => e.key !== Number(t.dataset.groupRemove)), e.dirty = !0, e.error = "", QD("growth-group-add");
 	})), B.querySelector("#growth-group-add")?.addEventListener("click", () => {
 		let t = R[e.group.quality], n = new Set(e.rows.map((e) => Number(e.level))), r = n.has(t - 5) ? Array.from({ length: t }, (e, n) => t - n).find((e) => !n.has(e)) : t - 5;
 		if (!r) {
@@ -25295,223 +25302,223 @@ function QD() {
 			return;
 		}
 		e.dirty = !0;
-		let i = ++oT;
+		let i = ++sT;
 		e.rows.push({
 			key: i,
 			level: String(r),
 			count: "0"
-		}), e.rows.sort((e, t) => Number(t.level) - Number(e.level)), ZD(`growth-group-count-${i}`);
+		}), e.rows.sort((e, t) => Number(t.level) - Number(e.level)), QD(`growth-group-count-${i}`);
 	}), B.querySelector("#growth-group-preview")?.addEventListener("click", () => {
 		try {
 			let t = e.rows.map((e) => ({
 				level: /^\d+$/.test(e.level) ? Number(e.level) : NaN,
 				count: /^\d+$/.test(e.count) ? Number(e.count) : NaN
 			}));
-			e.preview = Xn(H.record.snapshot, e.group, t), e.dirty = !0, e.previewRevision = H.record.revision, e.previewEpoch = sT, e.error = "", ZD("growth-group-confirm");
+			e.preview = Xn(H.record.snapshot, e.group, t), e.dirty = !0, e.previewRevision = H.record.revision, e.previewEpoch = cT, e.error = "", QD("growth-group-confirm");
 		} catch (t) {
-			e.error = t instanceof Error ? t.message : "无法预览", ZD("growth-group-preview");
+			e.error = t instanceof Error ? t.message : "无法预览", QD("growth-group-preview");
 		}
 	}), B.querySelectorAll("[data-group-slot]").forEach((t) => t.addEventListener("change", () => {
 		try {
-			if (!XD(e)) throw Error(Vn);
-			e.preview = Qn(H.record.snapshot, e.preview, Number(t.dataset.groupSlot), t.value), ZD(t.id);
+			if (!ZD(e)) throw Error(Vn);
+			e.preview = Qn(H.record.snapshot, e.preview, Number(t.dataset.groupSlot), t.value), QD(t.id);
 		} catch (t) {
 			e.preview = null, e.error = t instanceof Error ? t.message : Vn, X();
 		}
 	})), B.querySelector("#growth-group-back")?.addEventListener("click", () => {
-		e.preview = null, e.error = "", ZD("growth-group-preview");
+		e.preview = null, e.error = "", QD("growth-group-preview");
 	}), B.querySelector("#growth-group-confirm")?.addEventListener("click", () => {
 		if (W === "saving") return;
-		if (!XD(e)) {
+		if (!ZD(e)) {
 			e.preview = null, e.error = Vn, X();
 			return;
 		}
-		let t = e.preview, n = sT, r = V, i = FE();
-		cT = !0, AE((i) => {
-			if (!Q(r) || n !== sT || e.owner !== H?.account.accountId) throw Error(Vn);
+		let t = e.preview, n = cT, r = V, i = IE();
+		lT = !0, jE((i) => {
+			if (!Q(r) || n !== cT || e.owner !== H?.account.accountId) throw Error(Vn);
 			$n(i.state, t), i.setPlanTargets(t.updates);
 		}, () => {
-			aT === e && (Kw ? (Kw = null, aT = null) : yT() ? (Gw = null, ww = null, aT = null) : qD(e.group, e.inactiveRows)), LE(i), yD("组目标已应用，可撤销", "info");
+			oT === e && (qw ? (qw = null, oT = null) : bT() ? (Kw = null, ww = null, oT = null) : JD(e.group, e.inactiveRows)), RE(i), bD("组目标已应用，可撤销", "info");
 		}).then(() => {
-			W === "failed" && aT && (aT.error = Aw || "背包或计划数据已变化，请重新预览。", X());
+			W === "failed" && oT && (oT.error = Aw || "背包或计划数据已变化，请重新预览。", X());
 		}).finally(() => {
-			Q(r) && (cT = !1);
+			Q(r) && (lT = !1);
 		});
 	});
 }
-function $D(e, t) {
-	!e || document.activeElement !== document.body && document.activeElement?.isConnected || (eT ? B.querySelector("#growth-retry-inventory") : t ? B.querySelector(`#growth-bottle-${t}`) : null)?.focus({ preventScroll: !0 });
+function eO(e, t) {
+	!e || document.activeElement !== document.body && document.activeElement?.isConnected || (tT ? B.querySelector("#growth-retry-inventory") : t ? B.querySelector(`#growth-bottle-${t}`) : null)?.focus({ preventScroll: !0 });
 }
-async function eO() {
-	if (rT || tT) return;
-	let e = document.activeElement?.id === "growth-retry-inventory", t = iT?.id, n = H?.account.accountId, r = ++nT, i = V;
-	if (Qw = {
+async function tO() {
+	if (iT || nT) return;
+	let e = document.activeElement?.id === "growth-retry-inventory", t = aT?.id, n = H?.account.accountId, r = ++rT, i = V;
+	if ($w = {
 		jiezhuping: null,
 		jiezheping: null,
 		jieyangping: null
-	}, eT = "", !n || !hT) {
-		tT = !1;
+	}, tT = "", !n || !gT) {
+		nT = !1;
 		return;
 	}
-	tT = !0;
-	let a = () => Q(i) && r === nT && n === H?.account.accountId;
+	nT = !0;
+	let a = () => Q(i) && r === rT && n === H?.account.accountId;
 	try {
-		let e = await hT(n);
+		let e = await gT(n);
 		if (!a()) return;
 		if (dy.some((t) => e[t] != null && (!Number.isSafeInteger(e[t]) || e[t] < 0))) throw Error("突破瓶子库存数量无效");
-		Qw = Object.freeze({ ...e }), iT = null;
+		$w = Object.freeze({ ...e }), aT = null;
 	} catch (e) {
 		if (!a()) return;
-		rO(e, n);
+		iO(e, n);
 	} finally {
-		a() && (tT = !1, gT() && pw === "review" && (X(), $D(e, t)));
+		a() && (nT = !1, _T() && pw === "review" && (X(), eO(e, t)));
 	}
 }
-function tO() {
-	let e = NO();
+function nO() {
+	let e = LO();
 	if (!e) return;
-	let t = Yw ?? e.level, n = Xw ?? e.targetLevel, r = B.querySelector(".growth-edit-experience"), i = B.querySelector(".growth-edit-materials"), a = Number.isInteger(t) && Number.isInteger(n) && t >= 1 && n <= R[e.quality] && t <= n;
+	let t = Xw ?? e.level, n = Zw ?? e.targetLevel, r = B.querySelector(".growth-edit-experience"), i = B.querySelector(".growth-edit-materials"), a = Number.isInteger(t) && Number.isInteger(n) && t >= 1 && n <= R[e.quality] && t <= n;
 	r && (r.innerHTML = $y(t, n, RC, R[e.quality])), i && (i.innerHTML = a ? Qy(t, n, RC, e.level === t ? e.breakthroughStage : void 0) : "—");
 }
-function nO() {
+function rO() {
 	let e = B.querySelector(".growth-workspace");
 	for (let t of [
 		"input",
 		"change",
 		"click"
-	]) e?.addEventListener(t, WD);
+	]) e?.addEventListener(t, GD);
 	B.querySelector("[data-growth-complete]")?.addEventListener("click", () => {
 		if ($C) {
-			yD("请先处理旧养成计划。");
+			bD("请先处理旧养成计划。");
 			return;
 		}
-		if (!dT || !H || fT?.enabled !== !0) return;
-		if (GD()) {
-			dT.recover();
+		if (!fT || !H || pT?.enabled !== !0) return;
+		if (KD()) {
+			fT.recover();
 			return;
 		}
-		let e = VD().filter((e) => lT.has(e.starInstanceId)), t = eT ? {
+		let e = HD().filter((e) => uT.has(e.starInstanceId)), t = tT ? {
 			jiezhuping: null,
 			jiezheping: null,
 			jieyangping: null
-		} : Ky(Qw, iT, rT || tT), n = my(e, RC, H.record.snapshot.experience, t);
-		(n === "ready" || n === "adjustable") && dT.open([...lT]);
-	}), QD(), B.querySelectorAll("[data-growth-experience]").forEach((e) => {
+		} : Ky($w, aT, iT || nT), n = my(e, RC, H.record.snapshot.experience, t);
+		(n === "ready" || n === "adjustable") && fT.open([...uT]);
+	}), $D(), B.querySelectorAll("[data-growth-experience]").forEach((e) => {
 		let t = e.dataset.growthExperience;
 		e.addEventListener("input", () => {
-			LT[t] = e.value;
+			RT[t] = e.value;
 			let n = [
 				"orange",
 				"purple",
 				"white"
-			].map((e) => LT[e].trim()), r = B.querySelector(".growth-owned-total b");
+			].map((e) => RT[e].trim()), r = B.querySelector(".growth-owned-total b");
 			if (r) {
 				let e = n.every((e) => /^\d+$/.test(e) && Number.isSafeInteger(Number(e)));
-				r.textContent = RC && e ? iO(n.map(Number)) : "—";
+				r.textContent = RC && e ? aO(n.map(Number)) : "—";
 			}
 		});
 		let n = () => {
 			let n = e.value.trim();
 			if (n !== "" && (!/^\d+$/.test(n) || !Number.isSafeInteger(Number(n)))) {
-				yD("数量请输入0或正整数");
+				bD("数量请输入0或正整数");
 				return;
 			}
 			let r = n === "" ? null : Number(n);
-			if (H?.record.snapshot.experience[t] !== r) return AE((e) => e.setExperienceQuantity(t, r)).then(() => W !== "failed" && W !== "reloaded");
+			if (H?.record.snapshot.experience[t] !== r) return jE((e) => e.setExperienceQuantity(t, r)).then(() => W !== "failed" && W !== "reloaded");
 		};
-		_j.set(e, n), e.addEventListener("change", () => {
-			gj.active || n();
+		Cj.set(e, n), e.addEventListener("change", () => {
+			Sj.active || n();
 		}), e.addEventListener("keydown", (t) => {
 			t.key === "Enter" && (t.preventDefault(), e.blur());
 		});
 	}), B.querySelectorAll("[data-growth-bottle]").forEach((e) => {
 		let t = async () => {
 			let t = e.dataset.growthBottle, n = e.value.trim();
-			return !/^\d+$/.test(n) || !Number.isSafeInteger(Number(n)) ? (yD("瓶子数量请输入0或正整数"), !1) : (Number(n) !== Qw[t] && await aO(t, Number(n)), !eT && !iT);
+			return !/^\d+$/.test(n) || !Number.isSafeInteger(Number(n)) ? (bD("瓶子数量请输入0或正整数"), !1) : (Number(n) !== $w[t] && await oO(t, Number(n)), !tT && !aT);
 		};
-		_j.set(e, t), e.addEventListener("change", () => {
-			gj.active || t();
+		Cj.set(e, t), e.addEventListener("change", () => {
+			Sj.active || t();
 		}), e.addEventListener("keydown", (t) => {
 			t.key === "Enter" && (t.preventDefault(), e.blur());
 		});
 	}), B.querySelectorAll("[data-growth-select-id]").forEach((e) => {
 		e.addEventListener("change", () => {
 			let t = e.dataset.growthSelectId;
-			e.checked ? lT.add(t) : lT.delete(t), X();
+			e.checked ? uT.add(t) : uT.delete(t), X();
 		});
 	});
 	let t = B.querySelector("#growth-select-all");
 	if (t) {
-		let e = VD().map((e) => e.starInstanceId);
-		t.indeterminate = e.some((e) => lT.has(e)) && !e.every((e) => lT.has(e)), t.addEventListener("change", () => {
-			lT = t.checked ? new Set(e) : /* @__PURE__ */ new Set(), X();
+		let e = HD().map((e) => e.starInstanceId);
+		t.indeterminate = e.some((e) => uT.has(e)) && !e.every((e) => uT.has(e)), t.addEventListener("change", () => {
+			uT = t.checked ? new Set(e) : /* @__PURE__ */ new Set(), X();
 		});
 	}
 	let n = B.querySelector(".growth-route-list");
-	n && (uT = RS(n, (e, t) => {
-		let n = VD().map((e) => e.starInstanceId);
+	n && (dT = RS(n, (e, t) => {
+		let n = HD().map((e) => e.starInstanceId);
 		try {
 			let r = py(n, e, t);
 			if (JSON.stringify(n) === JSON.stringify(r)) return;
 			let i = !1;
-			return AE((e) => e.setGrowthRouteOrder(r), () => {
+			return jE((e) => e.setGrowthRouteOrder(r), () => {
 				i = !0;
-			}).then(() => (i || yD(Aw || "路线顺序未保存，请重试"), i));
+			}).then(() => (i || bD(Aw || "路线顺序未保存，请重试"), i));
 		} catch (e) {
-			yD(e instanceof Error ? e.message : "路线序号无效");
+			bD(e instanceof Error ? e.message : "路线序号无效");
 		}
-	}, yD, W !== "saving", {
-		isOpen: () => gj.active,
-		bind: (e, t) => _j.set(e, t)
+	}, bD, W !== "saving", {
+		isOpen: () => Sj.active,
+		bind: (e, t) => Cj.set(e, t)
 	}));
-	let r = NO(), i = B.querySelector("#growth-current-level"), a = B.querySelector("#growth-target-level");
+	let r = LO(), i = B.querySelector("#growth-current-level"), a = B.querySelector("#growth-target-level");
 	i?.addEventListener("input", () => {
-		Yw = i.valueAsNumber, tO();
+		Xw = i.valueAsNumber, nO();
 	}), a?.addEventListener("input", () => {
-		Xw = a.valueAsNumber, tO();
+		Zw = a.valueAsNumber, nO();
 	}), B.querySelector("#growth-restore-current")?.addEventListener("click", () => {
-		r && (Xw = Yw ?? r.level, a && (a.value = String(Xw)), tO());
+		r && (Zw = Xw ?? r.level, a && (a.value = String(Zw)), nO());
 	}), B.querySelector("#growth-quick-sixty")?.addEventListener("click", () => {
-		r && (Xw = R[r.quality], a && (a.value = String(Xw)), tO());
+		r && (Zw = R[r.quality], a && (a.value = String(Zw)), nO());
 	});
 	let o = () => {
 		if (!r || W === "saving" || $C) return;
-		let e = Yw ?? r.level, t = Xw ?? r.targetLevel, n = R[r.quality];
+		let e = Xw ?? r.level, t = Zw ?? r.targetLevel, n = R[r.quality];
 		if (!Number.isInteger(e) || !Number.isInteger(t) || e < 1 || e > n || t < 1 || t > n) {
-			Zw = `${r.quality}色星石的等级请输入1至${n}的整数。`, X();
+			Qw = `${r.quality}色星石的等级请输入1至${n}的整数。`, X();
 			return;
 		}
-		Zw = "", AE((n) => {
+		Qw = "", jE((n) => {
 			e !== r.level && n.updateInstance(r.starInstanceId, { level: e }), n.setPlanTarget(r.starInstanceId, t);
 		}, () => {
-			Gw = null, Kw = null, xE(r.starInstanceId);
+			Kw = null, qw = null, SE(r.starInstanceId);
 		});
 	};
 	B.querySelector("#growth-save")?.addEventListener("click", o), B.querySelector("[data-growth-editor]")?.addEventListener("keydown", (e) => {
 		Sw !== "summary" && e.key === "Enter" && e.target instanceof HTMLInputElement && (e.preventDefault(), o());
 	}), B.querySelector("#growth-retry-inventory")?.addEventListener("click", () => {
-		iT?.phase === "unconfirmed" ? aO(iT.id, iT.count) : (eO(), X());
+		aT?.phase === "unconfirmed" ? oO(aT.id, aT.count) : (tO(), X());
 	}), B.querySelector("#growth-accept-inventory")?.addEventListener("click", () => {
-		iT?.canAccept && aO(iT.id, iT.count, !0);
+		aT?.canAccept && oO(aT.id, aT.count, !0);
 	});
 }
-function rO(e, t) {
-	if (eT = e instanceof Error ? e.message : "瓶子库存读取或保存失败", e && typeof e == "object" && "inventoryPending" in e) {
+function iO(e, t) {
+	if (tT = e instanceof Error ? e.message : "瓶子库存读取或保存失败", e && typeof e == "object" && "inventoryPending" in e) {
 		let n = e.inventoryPending;
-		n === null ? iT = null : n.accountId === t && (iT = { ...n });
+		n === null ? aT = null : n.accountId === t && (aT = { ...n });
 	}
 }
-function iO(e) {
+function aO(e) {
 	return xy(sy(e[0], e[1], e[2], RC));
 }
-async function aO(e, t, n = !1) {
-	let r = H?.account.accountId, i = n ? mT : pT;
-	if (!r || !i || rT || tT) {
-		yD("当前瓶子库存尚未就绪，请确认登录状态并等待库存读取完成");
+async function oO(e, t, n = !1) {
+	let r = H?.account.accountId, i = n ? hT : mT;
+	if (!r || !i || iT || nT) {
+		bD("当前瓶子库存尚未就绪，请确认登录状态并等待库存读取完成");
 		return;
 	}
-	let a = ["growth-retry-inventory", "growth-accept-inventory"].includes(document.activeElement?.id ?? ""), o = V, s = ++nT;
-	rT = !0, eT = "", iT ??= {
+	let a = ["growth-retry-inventory", "growth-accept-inventory"].includes(document.activeElement?.id ?? ""), o = V, s = ++rT;
+	iT = !0, tT = "", aT ??= {
 		id: e,
 		count: t,
 		phase: "unconfirmed",
@@ -25520,14 +25527,14 @@ async function aO(e, t, n = !1) {
 	}, X();
 	try {
 		let n = await i(r, e, t);
-		Q(o) && H?.account.accountId === r && s === nT && (Qw = n, iT = null);
+		Q(o) && H?.account.accountId === r && s === rT && ($w = n, aT = null);
 	} catch (e) {
-		Q(o) && H?.account.accountId === r && s === nT && rO(e, r);
+		Q(o) && H?.account.accountId === r && s === rT && iO(e, r);
 	} finally {
-		Q(o) && s === nT && (rT = !1, gT() && (X(), $D(a, e)));
+		Q(o) && s === rT && (iT = !1, _T() && (X(), eO(a, e)));
 	}
 }
-function oO(e, t, n, r) {
+function sO(e, t, n, r) {
 	let i = !t.includes("currentCount") && e.includes("inventory_current_conflict"), a = !t.includes("capacity") && e.includes("inventory_capacity_conflict");
 	if (i && a) return "多张截图中的背包数量和容量不一致，请核对后填写。";
 	if (a) return "多张截图中的背包容量不一致，请核对游戏内的背包容量后填写。";
@@ -25536,8 +25543,8 @@ function oO(e, t, n, r) {
 	let o = e.some((e) => /^inventory_(current|capacity)_/.test(e)), s = n == null || !t.includes("currentCount") && e.includes("inventory_current_requires_review"), c = r == null || !t.includes("capacity") && e.includes("inventory_capacity_requires_review");
 	return s || c || !o && e.length && !(t.includes("currentCount") && t.includes("capacity")) ? "未能确认截图中的背包数量或容量，请核对后填写。" : "";
 }
-function sO(e = !1) {
-	let t = Sw === "summary", n = YE(t ? "name" : xw);
+function cO(e = !1) {
+	let t = Sw === "summary", n = XE(t ? "name" : xw);
 	return ZS({
 		stars: e && Cw ? n.filter((e) => e.targetLevel > e.level) : n,
 		...e ? {
@@ -25545,49 +25552,49 @@ function sO(e = !1) {
 			openSummaryGroup: !0,
 			pane: "plan"
 		} : {},
-		detailGroupKey: (t) => uD(t, e),
-		summaryGroups: t ? ND() : null,
-		collapsed: e ? qw : Iw,
-		deleteSelection: SO(e ? "plan" : "current"),
-		editingId: e ? Gw : Nw?.starId ?? null,
+		detailGroupKey: (t) => dD(t, e),
+		summaryGroups: t ? PD() : null,
+		collapsed: e ? Jw : Lw,
+		deleteSelection: EO(e ? "plan" : "current"),
+		editingId: e ? Kw : Pw?.starId ?? null,
 		discUrl: WC,
 		escape: J
 	});
 }
-function cO(e) {
+function lO(e) {
 	return !!e.quality && e.level !== null && Ee(e.level, e.quality);
 }
-function lO(e) {
+function uO(e) {
 	return e.breakthroughStage == null || e.level === null ? "" : e.breakthroughStage === e.level / 10 ? "after" : "before";
 }
-function uO(e, t, n, r = "") {
-	let i = cO(e), a = t === "grid", o = `<label data-bag-kind-field${i && n ? " hidden" : ""}>大类<select data-current-field="kind" aria-label="大类"${a && n ? " disabled" : r}>${a ? "<option value=\"\">请选择</option>" : ""}${["主星", "辅星"].map((t) => `<option${t === e.kind ? " selected" : ""}>${t}</option>`).join("")}</select></label>`, s = `<label data-bag-quality-field>品质<select data-current-field="quality" aria-label="品质"${r}>${a ? "<option value=\"\">请选择</option>" : ""}${[
+function dO(e, t, n, r = "") {
+	let i = lO(e), a = t === "grid", o = `<label data-bag-kind-field${i && n ? " hidden" : ""}>大类<select data-current-field="kind" aria-label="大类"${a && n ? " disabled" : r}>${a ? "<option value=\"\">请选择</option>" : ""}${["主星", "辅星"].map((t) => `<option${t === e.kind ? " selected" : ""}>${t}</option>`).join("")}</select></label>`, s = `<label data-bag-quality-field>品质<select data-current-field="quality" aria-label="品质"${r}>${a ? "<option value=\"\">请选择</option>" : ""}${[
 		"橙",
 		"紫",
 		"蓝",
 		"绿",
 		"白"
-	].map((t) => `<option${t === e.quality ? " selected" : ""}>${t}</option>`).join("")}</select></label>`, c = a || i ? "名称" : "标准名称", l = `<label data-bag-name-field><span>${c}</span><select data-current-field="name" aria-label="${c}"${e.kind ? r : " disabled"}>${mO(e)}</select></label>`, u = `<label>当前等级<input data-current-field="level" type="number" min="1" max="${e.quality ? R[e.quality] : 60}" value="${e.level ?? ""}"${a ? " placeholder=\"设置等级\"" : ""}${r} /></label>`, d = lO(e), f = `<label data-stage-field${i ? "" : " hidden"}>本级突破<select aria-label="本级突破" data-stage-choice${r}><option value=""${d === "" ? " selected" : ""}>未知</option><option value="before"${d === "before" ? " selected" : ""}>未突破</option><option value="after"${d === "after" ? " selected" : ""}>已突破</option></select></label>`;
+	].map((t) => `<option${t === e.quality ? " selected" : ""}>${t}</option>`).join("")}</select></label>`, c = a || i ? "名称" : "标准名称", l = `<label data-bag-name-field><span>${c}</span><select data-current-field="name" aria-label="${c}"${e.kind ? r : " disabled"}>${hO(e)}</select></label>`, u = `<label>当前等级<input data-current-field="level" type="number" min="1" max="${e.quality ? R[e.quality] : 60}" value="${e.level ?? ""}"${a ? " placeholder=\"设置等级\"" : ""}${r} /></label>`, d = uO(e), f = `<label data-stage-field${i ? "" : " hidden"}>本级突破<select aria-label="本级突破" data-stage-choice${r}><option value=""${d === "" ? " selected" : ""}>未知</option><option value="before"${d === "before" ? " selected" : ""}>未突破</option><option value="after"${d === "after" ? " selected" : ""}>已突破</option></select></label>`;
 	return `<div class="${a ? "bag-editor-fields" : "field-grid"} bag-editor-field-layout" data-bag-editor-mode="${t}"${n ? " data-existing-star" : ""}${i ? " data-breakthrough-gate" : ""}>${o}${a || i ? s + l + u : l + u + s}${f}</div>`;
 }
-function dO(e, t) {
+function fO(e, t) {
 	let n = e.querySelector(".bag-editor-field-layout");
 	if (!n) return;
-	let r = cO(t), i = n.querySelector("[data-stage-field]"), a = i.querySelector("select"), o = n.querySelector("[data-bag-quality-field]"), s = n.querySelector("[data-bag-name-field]"), c = n.querySelector("[data-current-field=\"level\"]");
-	if (c.max = String(t.quality ? R[t.quality] : 60), i.hidden = !r, a.value = lO(t), iA(a), n.hasAttribute("data-breakthrough-gate") !== r && (n.toggleAttribute("data-breakthrough-gate", r), n.querySelector("[data-bag-kind-field]").hidden = r && n.hasAttribute("data-existing-star"), n.dataset.bagEditorMode === "table")) {
+	let r = lO(t), i = n.querySelector("[data-stage-field]"), a = i.querySelector("select"), o = n.querySelector("[data-bag-quality-field]"), s = n.querySelector("[data-bag-name-field]"), c = n.querySelector("[data-current-field=\"level\"]");
+	if (c.max = String(t.quality ? R[t.quality] : 60), i.hidden = !r, a.value = uO(t), cA(a), n.hasAttribute("data-breakthrough-gate") !== r && (n.toggleAttribute("data-breakthrough-gate", r), n.querySelector("[data-bag-kind-field]").hidden = r && n.hasAttribute("data-existing-star"), n.dataset.bagEditorMode === "table")) {
 		n.insertBefore(o, r ? s : i);
 		let e = r ? "名称" : "标准名称";
 		s.querySelector("span").textContent = e, s.querySelector("select").setAttribute("aria-label", e), s.querySelector(".soft-dropdown-trigger")?.setAttribute("aria-label", e);
 	}
 }
-function fO(e, t, n, r) {
+function pO(e, t, n, r) {
 	if (e.level === t && e.quality === n) return;
 	let i = e.level === t ? e.breakthroughStage : void 0;
 	if (e.level = t, e.quality = n, !n || t === null || !Number.isInteger(t) || t < 1 || t > R[n]) {
 		delete e.breakthroughStage;
 		return;
 	}
-	if (typeof i == "number" && Ae(i, t, n) || i === null && cO(e)) return;
+	if (typeof i == "number" && Ae(i, t, n) || i === null && Ee(t, n)) return;
 	if (r?.level === t && r.quality === n) {
 		r.breakthroughStage === void 0 ? delete e.breakthroughStage : e.breakthroughStage = r.breakthroughStage;
 		return;
@@ -25595,276 +25602,289 @@ function fO(e, t, n, r) {
 	let a = r?.level === t ? r.breakthroughStage : void 0;
 	e.breakthroughStage = typeof a == "number" && Ae(a, t, n) ? a : Oe(t, n);
 }
-function pO(e, t) {
+function mO(e, t) {
 	let n = e.querySelector("[data-stage-choice]");
 	n && n.addEventListener("change", () => {
 		let e = t();
 		e.level && e.quality && Ee(e.level, e.quality) && (e.breakthroughStage = n.value === "" ? null : n.value === "after" ? e.level / 10 : De(e.level));
 	});
 }
-function mO(e) {
-	return e.kind ? fD(e.kind, e.name) : "<option value=\"\">请先选择大类</option>";
+function hO(e) {
+	return e.kind ? pD(e.kind, e.name) : "<option value=\"\">请先选择大类</option>";
 }
-function hO() {
-	if (!Nw) return "";
-	let { draft: e, starId: t, original: n } = Nw, r = W === "saving", i = r ? " disabled" : "", a = dD(n?.name ?? e.name), o = a ? ve(a, VC.locale) : "";
+function gO(e, t = !1) {
+	return `<div class="bag-edit-actions">
+    <button class="button button-${t ? "tertiary" : "secondary"} danger-action" id="delete-current-row" type="button"${e}>${t ? "删除当前行" : "删除本颗"}</button>
+    <button class="button button-secondary" data-copy-bag-star type="button"${e}>复制本颗</button>
+  </div>`;
+}
+function _O() {
+	return UC ? Math.max(0, Nw - (H?.record.snapshot.inventory.length ?? 0)) : Nw;
+}
+function vO(e) {
+	return e == null ? "新增星石" : `新增 ${e} 颗`;
+}
+function yO() {
+	if (!Pw) return "";
+	let { draft: e, starId: t, original: n } = Pw, r = W === "saving", i = r ? " disabled" : "", a = t === null ? _O() : Nw, o = a === 0 ? `背包已达到 ${Nw} 颗记录上限。` : "", s = W === "failed" ? Aw : o, c = r || o ? " disabled" : "", l = fD(n?.name ?? e.name), u = l ? ve(l, VC.locale) : "";
 	return `<section class="current-editor bag-grid-editor" id="bag-grid-editor" role="dialog" aria-labelledby="bag-editor-title"${r ? " aria-busy=\"true\"" : ""}>
     <header>
       <h3 id="bag-editor-title">${t ? "编辑星石" : "新增星石"}</h3>
-      <button class="bag-editor-close" type="button" data-close-bag-editor aria-label="关闭"${i}>${Jw}</button>
+      <button class="bag-editor-close" type="button" data-close-bag-editor aria-label="关闭"${i}>${Yw}</button>
     </header>
-    ${n ? `<div class="bag-editor-recap"><span>${J(n.name)} · ${n.quality} · Lv.${n.level}</span><span class="bag-editor-description">${J(o)}</span></div>` : `<div class="bag-editor-recap" data-bag-new-recap${o ? "" : " hidden"}><span class="bag-editor-description">${J(o)}</span></div>`}
+    ${n ? `<div class="bag-editor-recap"><span>${J(n.name)} · ${n.quality} · Lv.${n.level}</span><span class="bag-editor-description">${J(u)}</span></div>` : `<div class="bag-editor-recap" data-bag-new-recap${u ? "" : " hidden"}><span class="bag-editor-description">${J(u)}</span></div>`}
     <fieldset${i}>
-      ${uO(e, "grid", !!t, i)}
+      ${dO(e, "grid", !!t, i)}
     </fieldset>
-    <p class="bag-editor-error" data-bag-editor-error role="alert"${W === "failed" && Aw ? "" : " hidden"}>${J(W === "failed" ? Aw : "")}</p>
-    <footer>${t ? `<button class="button button-secondary danger-action" id="delete-current-row" type="button"${i}>删除本颗</button>` : ""}
-      <button class="button button-secondary positive-action" data-save-bag-editor type="button"${i}>${r ? "保存中…" : "保存修改"}</button></footer>
+    <p class="bag-editor-error" data-bag-editor-error role="alert"${s ? "" : " hidden"}>${J(s)}</p>
+    <footer>${t ? gO(i) : `<label class="bag-add-quantity" for="bag-add-quantity">数量
+      <input id="bag-add-quantity" type="number" min="1" max="${Math.max(1, a)}" value="${e.quantity ?? ""}" aria-label="新增数量"${c} />颗</label>`}
+      <button class="button button-secondary positive-action" data-save-bag-editor type="button"${c}>${r ? "保存中…" : t ? "保存修改" : vO(e.quantity)}</button></footer>
   </section>`;
 }
-function gO(e = !1) {
-	return `<section class="bag-filters bag-grid-filters${e ? " growth-filters" : ""}" aria-label="筛选与视图">${_O(yw, Sw, e)}</section>`;
+function bO(e = !1) {
+	return `<section class="bag-filters bag-grid-filters${e ? " growth-filters" : ""}" aria-label="筛选与视图">${xO(yw, Sw, e)}</section>`;
 }
-function _O(e, t, n = !1) {
+function xO(e, t, n = !1) {
 	return `
     ${n ? "<div class=\"growth-filter-search-row\">" : ""}
     <div class="bag-grid-filter bag-compact-field bag-compact-quality"><label for="quality-filter">品质</label><select id="quality-filter" aria-label="品质"><option>全部</option><option>橙</option><option>紫</option><option>蓝</option><option>绿</option><option>白</option></select></div>
     <div class="bag-grid-filter bag-compact-field"><label for="name-filter">名称</label><div class="bag-grid-search bag-compact-search"><input id="name-filter" type="search" value="${J(e)}" /><button id="apply-filter" type="button">搜索</button></div></div>
     ${n ? "</div><div class=\"growth-filter-view-row\">" : ""}
     <div class="bag-grid-filter bag-compact-field"><label for="${n ? "view-mode-toggle" : "bag-view-filter"}">视图</label>${n ? nb(t === "summary", {
-		drilldownReturn: t === "detail" && tE?.viewMode === "summary",
-		tutorialSwitchBlocked: UD(),
+		drilldownReturn: t === "detail" && nE?.viewMode === "summary",
+		tutorialSwitchBlocked: WD(),
 		saveState: W
 	}) : `<select id="bag-view-filter" aria-label="视图"><option value="detail"${t === "detail" ? " selected" : ""}>星石明细</option><option value="summary"${t === "summary" ? " selected" : ""}>名称汇总</option></select>`}</div>
     <div class="bag-grid-filter bag-compact-field"><label for="${t === "summary" ? "bag-fixed-sort" : "sort-filter"}">排序</label>${t === "summary" ? "<select id=\"bag-fixed-sort\" aria-label=\"排序\" disabled title=\"名称汇总固定使用名称排序\"><option>名称排序</option></select>" : `<select id="sort-filter" aria-label="排序"><option value="catalog">默认综合</option><option value="name">名称排序</option><option value="level">当前等级</option>${n ? "<option value=\"target\">计划等级</option>" : ""}</select>`}</div>
     ${n ? `<label class="pending-only-toggle"><input id="pending-only" type="checkbox" ${Cw ? "checked" : ""} />仅看待养成</label></div>` : ""}`;
 }
-function vO(e) {
-	let t = e === "plan", n = t ? "add-growth-plan" : "add-current-row", r = t ? Sw === "summary" ? "新增组计划" : "新增单颗计划" : "新增星石", i = W === "saving" || Y() || t && !!$C, a = t ? !!Kw : Nw?.starId === null;
+function SO(e) {
+	let t = e === "plan", n = t ? "add-growth-plan" : "add-current-row", r = t ? Sw === "summary" ? "新增组计划" : "新增单颗计划" : "新增星石", i = W === "saving" || Y() || t && !!$C, a = t ? !!qw : Pw?.starId === null;
 	return `<button class="button button-secondary positive-action inventory-add" id="${n}" type="button" aria-label="${r}" aria-haspopup="dialog" aria-expanded="${a}"${a ? ` aria-controls="${t ? "growth-grid-editor" : "bag-grid-editor"}"` : ""}${i ? " disabled" : ""}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>新增</span></button>`;
 }
-function yO(e) {
-	return xT() ? Uw[e === "plan" ? "plan" : "bag"] : ID(e);
-}
-function bO(e) {
-	let t = yO(e);
-	return $E().filter((n) => (!t || n.kind === t) && (e === "current" || n.targetLevel > n.level)).map((e) => e.starInstanceId);
-}
-function xO(e) {
-	let t = e === "plan";
-	return pw === "review" && gT() === t && !!H && W !== "saving" && W !== "loading" && !Y() && !dT?.pending && !(t && $C);
-}
-function SO(e) {
-	return IC?.pane === e ? IC.ids : void 0;
-}
-function CO(e, t) {
-	let n = bO(e).filter((e) => t.has(e)).length, r = e === "plan" ? "条" : "颗";
-	return `已选 ${t.size} ${r} · 隐藏 ${t.size - n} ${r}`;
+function CO(e) {
+	return ST() ? Ww[e === "plan" ? "plan" : "bag"] : LD(e);
 }
 function wO(e) {
+	let t = CO(e);
+	return eD().filter((n) => (!t || n.kind === t) && (e === "current" || n.targetLevel > n.level)).map((e) => e.starInstanceId);
+}
+function TO(e) {
+	let t = e === "plan";
+	return pw === "review" && _T() === t && !!H && W !== "saving" && W !== "loading" && !Y() && !fT?.pending && !(t && $C);
+}
+function EO(e) {
+	return IC?.pane === e ? IC.ids : void 0;
+}
+function DO(e, t) {
+	let n = wO(e).filter((e) => t.has(e)).length, r = e === "plan" ? "条" : "颗";
+	return `已选 ${t.size} ${r} · 隐藏 ${t.size - n} ${r}`;
+}
+function OO(e) {
 	let t = B.querySelector("#bulk-delete-" + e);
 	if (!t) return;
-	let n = SO(e);
-	t.disabled = !xO(e) || (n?.size ?? bO(e).length) === 0;
+	let n = EO(e);
+	t.disabled = !TO(e) || (n?.size ?? wO(e).length) === 0;
 	let r = B.querySelector("#inventory-delete-count");
 	if (r && n) {
-		let t = CO(e, n);
+		let t = DO(e, n);
 		r.textContent !== t && (r.textContent = t);
 	}
 }
-function TO(e) {
-	let t = e === "plan", n = t ? JS.find(([e]) => e === Ww)?.[1] : void 0;
-	return KS(JE().filter((e) => (!n || e.kind === n) && (!eD() || e.targetLevel > e.level)), (e) => uD(e, t));
+function kO(e) {
+	let t = e === "plan", n = t ? JS.find(([e]) => e === Gw)?.[1] : void 0;
+	return KS(YE().filter((e) => (!n || e.kind === n) && (!tD() || e.targetLevel > e.level)), (e) => dD(e, t));
 }
-function EO(e, t) {
-	let n = t === "plan" ? qw : Iw, r = TO(t), i = r.length > 0 && r.every((e) => !n.has(e)), a = i ? "全部折叠" : "全部展开";
+function AO(e, t) {
+	let n = t === "plan" ? Jw : Lw, r = kO(t), i = r.length > 0 && r.every((e) => !n.has(e)), a = i ? "全部折叠" : "全部展开";
 	e.disabled = !r.length || W === "saving", e.setAttribute("aria-label", a), e.querySelector("span").textContent = a, e.querySelector("polyline").setAttribute("points", i ? "6 15 12 9 18 15" : "6 9 12 15 18 9");
 }
-function DO(e) {
-	let t = SO(e), n = !xO(e) || (t?.size ?? bO(e).length) === 0;
+function jO(e) {
+	let t = EO(e), n = !TO(e) || (t?.size ?? wO(e).length) === 0;
 	if (t) return `<div class="bag-inventory-actions is-selecting">
-    <span id="inventory-delete-count" role="status" title="隐藏数量包括因筛选或分类标签暂未显示的已选项">${CO(e, t)}</span>
+    <span id="inventory-delete-count" role="status" title="隐藏数量包括因筛选或分类标签暂未显示的已选项">${DO(e, t)}</span>
     <button class="button button-secondary" id="exit-inventory-delete" type="button"${W === "saving" ? " disabled" : ""}>退出勾选</button>
     <button class="button button-secondary danger-action inventory-delete-confirm" id="bulk-delete-${e}" type="button" aria-describedby="inventory-delete-count"${n ? " disabled" : ""}>确认删除</button>
   </div>`;
 	let r = e === "plan" ? "批量删除养成计划" : "批量删除";
 	return `<div class="bag-inventory-actions">
-    ${Sw === "detail" && (e === "plan" ? yT() : vT()) ? "<button type=\"button\" class=\"button button-secondary bag-group-toggle\" data-bag-toggle-all aria-label=\"全部展开\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><polyline points=\"6 9 12 15 18 9\"/></svg><span>全部展开</span></button>" : ""}
-    <button class="button button-secondary danger-action bag-bulk-delete" id="bulk-delete-${e}" type="button" data-open-inventory-delete aria-label="${r}" title="${r}" aria-expanded="false"${n ? " disabled" : ""}>${Jw}<span>批量删除</span></button>
-    ${vO(e)}
+    ${Sw === "detail" && (e === "plan" ? bT() : yT()) ? "<button type=\"button\" class=\"button button-secondary bag-group-toggle\" data-bag-toggle-all aria-label=\"全部展开\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><polyline points=\"6 9 12 15 18 9\"/></svg><span>全部展开</span></button>" : ""}
+    <button class="button button-secondary danger-action bag-bulk-delete" id="bulk-delete-${e}" type="button" data-open-inventory-delete aria-label="${r}" title="${r}" aria-expanded="false"${n ? " disabled" : ""}>${Yw}<span>批量删除</span></button>
+    ${SO(e)}
   </div>`;
 }
-function OO() {
-	return `<article class="bag-inventory bag-grid-inventory" data-active-kind="${Lw}">
+function MO() {
+	return `<article class="bag-inventory bag-grid-inventory" data-active-kind="${Rw}">
     <header>
-      <h2>当前背包 <span id="current-count">${LD("current")}</span></h2>
-      ${DO("current")}
-      ${kO(Lw)}
+      <h2>当前背包 <span id="current-count">${RD("current")}</span></h2>
+      ${jO("current")}
+      ${NO(Rw)}
     </header>
-    <div id="current-rows" class="bag-star-regions" data-bag-view="${Sw}">${sO()}</div>
-    ${hO()}
+    <div id="current-rows" class="bag-star-regions" data-bag-view="${Sw}">${cO()}</div>
+    ${yO()}
   </article>`;
 }
-function kO(e) {
+function NO(e) {
 	return `<div class="bag-category-tabs" role="tablist" aria-label="星石类别">
     ${JS.map(([t, n]) => `<button type="button" role="tab" id="bag-tab-${t}" aria-controls="bag-region-${t}" data-bag-tab="${t}" aria-selected="${e === t}" tabindex="${e === t ? 0 : -1}">${n}</button>`).join("")}
   </div>`;
 }
-function AO(e, t, n) {
-	let r = Gw ? LC.find((e) => e.starInstanceId === Gw) : void 0, i = r && dD(r.name), a = r && Sw === "detail" && e?.starInstanceId === r.starInstanceId ? tb({
+function PO(e, t, n) {
+	let r = Kw ? LC.find((e) => e.starInstanceId === Kw) : void 0, i = r && fD(r.name), a = r && Sw === "detail" && e?.starInstanceId === r.starInstanceId ? tb({
 		selected: e,
-		currentDraft: Yw ?? e.level,
-		targetDraft: Xw ?? e.targetLevel,
+		currentDraft: Xw ?? e.level,
+		targetDraft: Zw ?? e.targetLevel,
 		rules: RC,
-		editError: Zw
-	}, jO(i ? ve(i, VC.locale) : "")) : "", o = t ?? a;
+		editError: Qw
+	}, FO(i ? ve(i, VC.locale) : "")) : "", o = t ?? a;
 	return {
-		filters: `<div class="growth-grid-toolbar bag-grid-toolbar">${gO(!0)}</div>`,
-		content: `<article class="growth-inventory bag-grid-inventory growth-grid-inventory" data-active-kind="${Ww}">
-      <header><h2>计划背包 <span id="plan-count">${LD("plan")}</span></h2>${DO("plan")}${kO(Ww)}</header>
-      <div id="plan-rows" class="bag-star-regions" data-bag-view="${Sw}">${sO(!0)}</div>
-      ${n ?? (o ? PO("growth-grid-title", o) : "")}
+		filters: `<div class="growth-grid-toolbar bag-grid-toolbar">${bO(!0)}</div>`,
+		content: `<article class="growth-inventory bag-grid-inventory growth-grid-inventory" data-active-kind="${Gw}">
+      <header><h2>计划背包 <span id="plan-count">${RD("plan")}</span></h2>${jO("plan")}${NO(Gw)}</header>
+      <div id="plan-rows" class="bag-star-regions" data-bag-view="${Sw}">${cO(!0)}</div>
+      ${n ?? (o ? RO("growth-grid-title", o) : "")}
     </article>`
 	};
 }
-function jO(e) {
+function FO(e) {
 	return {
 		purpose: e,
-		close: `<button class="bag-editor-close" type="button" data-close-growth-editor aria-label="关闭"${W === "saving" ? " disabled" : ""}>${Jw}</button>`
+		close: `<button class="bag-editor-close" type="button" data-close-growth-editor aria-label="关闭"${W === "saving" ? " disabled" : ""}>${Yw}</button>`
 	};
 }
-function MO(e) {
-	return e ? yE().filter((t) => t.kind === e).sort((e, t) => QE(e, t, "catalog")) : [];
+function IO(e) {
+	return e ? bE().filter((t) => t.kind === e).sort((e, t) => $E(e, t, "catalog")) : [];
 }
-function NO() {
-	return Kw ? Sw === "detail" ? yE().find((e) => e.kind === Kw?.kind && e.starInstanceId === Kw.choice) ?? null : null : wE();
+function LO() {
+	return qw ? Sw === "detail" ? bE().find((e) => e.kind === qw?.kind && e.starInstanceId === qw.choice) ?? null : null : TE();
 }
-function PO(e, t) {
+function RO(e, t) {
 	return `<article class="growth-editor bag-grid-editor growth-grid-editor" id="growth-grid-editor" data-growth-editor role="dialog" aria-labelledby="${e}">${t}</article>`;
 }
-function FO() {
-	if (!Kw || !H) return;
-	let { kind: e, choice: t } = Kw, n = Sw === "summary", r = MO(e), i = NO(), a = W === "saving", o = n ? [...new Set(r.map((e) => e.name))].map((e) => ({
+function zO() {
+	if (!qw || !H) return;
+	let { kind: e, choice: t } = qw, n = Sw === "summary", r = IO(e), i = LO(), a = W === "saving", o = n ? [...new Set(r.map((e) => e.name))].map((e) => ({
 		value: e,
 		label: e
 	})) : r.map((e, t) => ({
 		value: e.starInstanceId,
 		label: `${t + 1}. ${e.name} · ${e.quality} · Lv.${e.level}${e.targetLevel > e.level ? ` → ${e.targetLevel}` : ""}`
-	})), s = o.map((e) => `<option value="${J(e.value)}"${e.value === t ? " selected" : ""}>${J(e.label)}</option>`).join(""), c = n && aT?.owner === H.account.accountId ? aT : null, l = c ? LS(H.record.snapshot, c, a) : i ? tb({
+	})), s = o.map((e) => `<option value="${J(e.value)}"${e.value === t ? " selected" : ""}>${J(e.label)}</option>`).join(""), c = n && oT?.owner === H.account.accountId ? oT : null, l = c ? LS(H.record.snapshot, c, a) : i ? tb({
 		selected: i,
-		currentDraft: Yw ?? i.level,
-		targetDraft: Xw ?? i.targetLevel,
+		currentDraft: Xw ?? i.level,
+		targetDraft: Zw ?? i.targetLevel,
 		rules: RC,
-		editError: Zw
+		editError: Qw
 	}) : "";
-	return PO("growth-add-title", `
-    <header><h2 id="growth-add-title">${n ? "新增组计划" : "新增单颗计划"}</h2>${jO("").close}</header>
+	return RO("growth-add-title", `
+    <header><h2 id="growth-add-title">${n ? "新增组计划" : "新增单颗计划"}</h2>${FO("").close}</header>
     <div class="growth-add-fields">
       <label>大类<select id="growth-add-kind" aria-label="大类"${a ? " disabled" : ""}><option value="">请选择</option>${JS.map(([, t]) => `<option value="${t}"${t === e ? " selected" : ""}>${t}</option>`).join("")}</select></label>
       <label>${n ? "名称" : "背包星石"}<select id="growth-add-choice" aria-label="${n ? "名称" : "背包星石"}"${a || !o.length ? " disabled" : ""}><option value="">${e ? "请选择" : "请先选择大类"}</option>${s}</select></label>
     </div>
     ${l ? `<div class="growth-add-contents">${l}</div>` : `<p class="growth-add-empty">${e && !o.length ? "这个大类的背包暂时没有星石。" : ""}</p>`}`);
 }
-function IO() {
-	if (!H || $C || Y() || W === "saving" || !BO()) return;
-	let e = yT() ? Ww === "main" ? "主星" : "辅星" : Uw.plan;
-	aT = null, Yw = null, Xw = null, Zw = "", Kw = {
+function BO() {
+	if (!H || $C || Y() || W === "saving" || !WO()) return;
+	let e = bT() ? Gw === "main" ? "主星" : "辅星" : Ww.plan;
+	oT = null, Xw = null, Zw = null, Qw = "", qw = {
 		kind: e,
 		choice: ""
-	}, ZD(e ? "growth-add-choice" : "growth-add-kind");
+	}, QD(e ? "growth-add-choice" : "growth-add-kind");
 }
-function LO(e) {
-	let t = Kw;
+function VO(e) {
+	let t = qw;
 	t && e.querySelectorAll("#growth-add-kind, #growth-add-choice").forEach((e) => {
 		e.addEventListener("change", () => {
-			if (Kw !== t || W === "saving") return;
+			if (qw !== t || W === "saving") return;
 			let n = e.id === "growth-add-kind", r = n ? e.value : t.kind, i = n ? "" : e.value;
-			if (Kw = {
+			if (qw = {
 				kind: r,
 				choice: i
-			}, aT = null, Yw = null, Xw = null, Zw = "", Sw === "summary" && i) {
-				let e = MO(r).find((e) => e.name === i);
-				e && qD({
+			}, oT = null, Xw = null, Zw = null, Qw = "", Sw === "summary" && i) {
+				let e = IO(r).find((e) => e.name === i);
+				e && JD({
 					kind: e.kind,
 					name: e.name,
 					quality: e.quality
 				});
 			}
-			ZD(n && r && MO(r).length ? "growth-add-choice" : e.id);
+			QD(n && r && IO(r).length ? "growth-add-choice" : e.id);
 		});
 	});
 }
-function RO() {
-	return Kw ? B.querySelector("#add-growth-plan") ?? void 0 : GA(Gw);
+function HO() {
+	return qw ? B.querySelector("#add-growth-plan") ?? void 0 : YA(Kw);
 }
-function zO() {
-	let e = NO();
-	return KD() || !!aT?.preview || Yw != null && Yw !== e?.level || Xw != null && Xw !== e?.targetLevel;
+function UO() {
+	let e = LO();
+	return qD() || !!oT?.preview || Xw != null && Xw !== e?.level || Zw != null && Zw !== e?.targetLevel;
 }
-function BO() {
-	if (!Gw && !Kw) return !0;
-	if (W === "saving" || cT) return !1;
-	let e = !!Kw, t = RO();
-	t?.setAttribute("aria-expanded", "false"), t?.removeAttribute("aria-controls"), t?.closest(".bag-stone")?.classList.remove("is-selected"), Gw = null, Kw = null, aT = null, e || (ww = null), Yw = null, Xw = null, Zw = "", Pw?.(), Pw = null;
+function WO() {
+	if (!Kw && !qw) return !0;
+	if (W === "saving" || lT) return !1;
+	let e = !!qw, t = HO();
+	t?.setAttribute("aria-expanded", "false"), t?.removeAttribute("aria-controls"), t?.closest(".bag-stone")?.classList.remove("is-selected"), Kw = null, qw = null, oT = null, e || (ww = null), Xw = null, Zw = null, Qw = "", Fw?.(), Fw = null;
 	let n = B.querySelector("#growth-grid-editor");
-	return n?.contains(MT) && Yk(), n?.remove(), gj.invalidate(), e && !yT() && pw === "review" && X(), !0;
+	return n?.contains(NT) && $k(), n?.remove(), Sj.invalidate(), e && !bT() && pw === "review" && X(), !0;
 }
-function VO(e) {
+function GO(e) {
 	if (!H || $C || Y() || W === "saving") return;
-	let t = $E().find((t) => t.starInstanceId === e);
+	let t = eD().find((t) => t.starInstanceId === e);
 	if (t) {
-		if (Gw === e) {
+		if (Kw === e) {
 			B.querySelector("[data-close-growth-editor]")?.focus({ preventScroll: !0 });
 			return;
 		}
-		BO() && (Gw = e, Sw === "summary" ? (xE(""), ww = `${t.kind}|${t.name}`, qD({
+		WO() && (Kw = e, Sw === "summary" ? (SE(""), ww = `${t.kind}|${t.name}`, JD({
 			kind: t.kind,
 			name: t.name,
 			quality: t.quality
-		})) : (xE(e), gE("yuanstar.product.selected", e)), X(), B.querySelector("[data-close-growth-editor]")?.focus({ preventScroll: !0 }));
+		})) : (SE(e), _E("yuanstar.product.selected", e)), X(), B.querySelector("[data-close-growth-editor]")?.focus({ preventScroll: !0 }));
 	}
 }
-function HO() {
-	B.querySelector("#add-growth-plan")?.addEventListener("click", IO);
+function KO() {
+	B.querySelector("#add-growth-plan")?.addEventListener("click", BO);
 	let e = B.querySelector("#growth-grid-editor");
-	e && (LO(e), e.querySelector("[data-close-growth-editor]")?.addEventListener("click", () => {
-		UO();
-	}), fj(e, WO));
+	e && (VO(e), e.querySelector("[data-close-growth-editor]")?.addEventListener("click", () => {
+		qO();
+	}), vj(e, JO));
 }
-function UO() {
-	let e = !!Kw, t = RO();
-	BO() && (e ? B.querySelector("#add-growth-plan") : t)?.focus({ preventScroll: !0 });
+function qO() {
+	let e = !!qw, t = HO();
+	WO() && (e ? B.querySelector("#add-growth-plan") : t)?.focus({ preventScroll: !0 });
 }
-function WO() {
-	let e = B.querySelector("#growth-grid-editor"), t = RO(), n = t?.closest(".bag-stone") ?? t;
-	e && n && QA(e, n);
+function JO() {
+	let e = B.querySelector("#growth-grid-editor"), t = HO(), n = t?.closest(".bag-stone") ?? t;
+	e && n && ij(e, n);
 }
-function GO() {
-	if (gT() && H) return HD();
+function YO() {
+	if (_T() && H) return UD();
 	gw = "current";
-	let e = wE(), t = UC ? "<div class=\"review-workspace-card\">" : "", n = UC ? "</div>" : "";
+	let e = TE(), t = UC ? "<div class=\"review-workspace-card\">" : "", n = UC ? "</div>" : "";
 	if (!H) return `<section class="review-page is-bag-view" aria-label="背包整理">${t}<p class="review-overview">${Aw || "正在加载当前工作区…"}</p>${n}</section>`;
 	e && e.starInstanceId !== mw && (mw = e.starInstanceId);
-	let r = jw ?? e, i = W === "saving" ? " disabled" : "", a = yE().length, o = H.record.snapshot.bag.currentCount, s = H.record.snapshot.bag.capacity, c = qT?.runContext?.images.find((e) => e.pool === "经验星曜")?.sourceImageId ?? Object.entries(H.record.snapshot.importReview.imagePools).find(([, e]) => e === "experience")?.[0] ?? null, l = (e) => LT[e], u = H.record.snapshot.experience.evidence && typeof H.record.snapshot.experience.evidence == "object" && !Array.isArray(H.record.snapshot.experience.evidence) ? H.record.snapshot.experience.evidence.reviewReasonCodes : [], d = Array.isArray(u) && u.length ? "部分数量需要确认" : "", f = H.record.snapshot.bag.resolution && typeof H.record.snapshot.bag.resolution == "object" && !Array.isArray(H.record.snapshot.bag.resolution) ? H.record.snapshot.bag.resolution.reviewReasonCodes : [], p = H.record.snapshot.bag, m = Array.isArray(f) ? f : [], h = m.some((e) => /^inventory_(current|capacity)_(conflict|requires_review)$/.test(e)), g = (p.manualFields.includes("currentCount") || o != null && Array.isArray(f) && !(h ? m.includes("inventory_current_requires_review") : m.some((e) => /single_observation|no_confirmed|below_confidence|conflict|invalid/.test(e)))) && o != null ? a - o : null, _ = g == null ? "" : g === 0 ? "，数量一致。" : g > 0 ? `当前识别结果比游戏内实际数量多 ${g} 颗，请检查重复行标记。` : `当前识别结果比游戏内实际数量少 ${Math.abs(g)} 颗，请检查漏识别的星石。`, v = oO(m, p.manualFields, o, s), y = vT(), b = Sw === "summary" || !e || !r ? `<article class="edit-panel current-editor bag-editor is-empty${Sw === "summary" ? " is-summary-hint" : ""}" data-edit-panel="current" aria-label="当前背包编辑"><p class="bag-editor-message">${Sw === "summary" ? "双击名称汇总行，查看星石明细。" : "选择一颗星石以编辑当前背包。"}</p></article>` : `<article class="edit-panel current-editor bag-editor" data-edit-panel="current"><header><p class="section-kicker">当前背包编辑</p><h2>${e.name} <span>${e.kind} · ${sD(e.quality)}</span></h2></header>${uO(r, "table", !0, i)}<div class="editor-actions"><button class="button button-tertiary danger-action" id="delete-current-row" type="button"${i}>删除当前行</button><button class="button button-secondary positive-action" id="save-current-row" type="button"${i}>保存修改</button></div></article>`;
+	let r = jw ?? e, i = W === "saving" ? " disabled" : "", a = bE().length, o = H.record.snapshot.bag.currentCount, s = H.record.snapshot.bag.capacity, c = JT?.runContext?.images.find((e) => e.pool === "经验星曜")?.sourceImageId ?? Object.entries(H.record.snapshot.importReview.imagePools).find(([, e]) => e === "experience")?.[0] ?? null, l = (e) => RT[e], u = H.record.snapshot.experience.evidence && typeof H.record.snapshot.experience.evidence == "object" && !Array.isArray(H.record.snapshot.experience.evidence) ? H.record.snapshot.experience.evidence.reviewReasonCodes : [], d = Array.isArray(u) && u.length ? "部分数量需要确认" : "", f = H.record.snapshot.bag.resolution && typeof H.record.snapshot.bag.resolution == "object" && !Array.isArray(H.record.snapshot.bag.resolution) ? H.record.snapshot.bag.resolution.reviewReasonCodes : [], p = H.record.snapshot.bag, m = Array.isArray(f) ? f : [], h = m.some((e) => /^inventory_(current|capacity)_(conflict|requires_review)$/.test(e)), g = (p.manualFields.includes("currentCount") || o != null && Array.isArray(f) && !(h ? m.includes("inventory_current_requires_review") : m.some((e) => /single_observation|no_confirmed|below_confidence|conflict|invalid/.test(e)))) && o != null ? a - o : null, _ = g == null ? "" : g === 0 ? "，数量一致。" : g > 0 ? `当前识别结果比游戏内实际数量多 ${g} 颗，请检查重复行标记。` : `当前识别结果比游戏内实际数量少 ${Math.abs(g)} 颗，请检查漏识别的星石。`, v = sO(m, p.manualFields, o, s), y = yT(), b = Sw === "summary" || !e || !r ? `<article class="edit-panel current-editor bag-editor is-empty${Sw === "summary" ? " is-summary-hint" : ""}" data-edit-panel="current" aria-label="当前背包编辑"><p class="bag-editor-message">${Sw === "summary" ? "双击名称汇总行，查看星石明细。" : "选择一颗星石以编辑当前背包。"}</p></article>` : `<article class="edit-panel current-editor bag-editor" data-edit-panel="current"><header><p class="section-kicker">当前背包编辑</p><h2>${e.name} <span>${e.kind} · ${cD(e.quality)}</span></h2></header>${dO(r, "table", !0, i)}<div class="editor-actions">${gO(i, !0)}<button class="button button-secondary positive-action" id="save-current-row" type="button"${i}>保存修改</button></div></article>`;
 	return `<section class="review-page is-bag-view" aria-label="背包整理">${t}
     <p class="review-overview"><span class="review-overview-count">当前汇总 ${a} 颗，背包数量 ${o ?? "—"} 颗${g == null || g === 0 ? _ || "。" : "，"}</span>${g != null && g !== 0 ? `<span class="inventory-delta-warning">${J(_.replace(/^，/, ""))}</span>` : ""}${v ? `<span class="inconsistent-warning">${J(v.trim())}</span>` : ""}${Aw ? `<span class="inconsistent-warning">${J(Aw)}</span>` : ""}</p>
     <section class="bag-workspace${y ? " bag-grid-workspace" : ""}" aria-label="当前背包工作区">
-      ${y ? gO() : `<section class="review-toolbar bag-filters bag-table-filters" aria-label="筛选与视图">
+      ${y ? bO() : `<section class="review-toolbar bag-filters bag-table-filters" aria-label="筛选与视图">
         <div class="bag-filter-line">
-          <label class="bag-table-kind">大类<select id="kind-filter">${JS.map(([, e]) => `<option${e === Uw.bag ? " selected" : ""}>${e}</option>`).join("")}</select></label>
+          <label class="bag-table-kind">大类<select id="kind-filter">${JS.map(([, e]) => `<option${e === Ww.bag ? " selected" : ""}>${e}</option>`).join("")}</select></label>
           <div class="bag-compact-field bag-compact-quality"><label for="quality-filter">品质</label><select id="quality-filter" aria-label="品质"><option>全部</option><option>橙</option><option>紫</option><option>蓝</option><option>绿</option><option>白</option></select></div>
         </div>
         <div class="bag-filter-line">
           <div class="bag-compact-field bag-table-name"><label for="name-filter">名称</label>${Uy(J(yw), "可用空格或逗号分隔")}</div>
         </div>
         <div class="bag-filter-line">
-          <div class="bag-compact-field"><label for="view-mode-toggle">视图</label><select id="view-mode-toggle" aria-label="视图"><option value="detail"${Sw === "detail" ? " selected" : ""}>星石明细</option><option value="summary"${Sw === "summary" ? " selected" : ""}>${tE ? "返回名称汇总" : "名称汇总"}</option></select></div>
+          <div class="bag-compact-field"><label for="view-mode-toggle">视图</label><select id="view-mode-toggle" aria-label="视图"><option value="detail"${Sw === "detail" ? " selected" : ""}>星石明细</option><option value="summary"${Sw === "summary" ? " selected" : ""}>${nE ? "返回名称汇总" : "名称汇总"}</option></select></div>
           <div class="bag-compact-field"><label for="sort-filter">排序</label>${Sw === "summary" ? "<button class=\"review-sort-locked\" id=\"sort-filter\" type=\"button\" aria-disabled=\"true\">名称排序</button>" : "<select id=\"sort-filter\" aria-label=\"排序\"><option value=\"catalog\">默认综合</option><option value=\"name\">名称排序</option><option value=\"level\">当前等级</option></select>"}</div>
         </div>
       </section>
-      <article class="inventory-panel bag-inventory"><header><div class="inventory-heading"><h2>当前背包 <span id="current-count">${LD("current")}</span></h2><small>${Sw === "summary" ? "双击名称查看星石明细" : "点击任意行进行核对"}</small></div>${DO("current")}</header>${Gy("current", Uw.bag, FD("current"), !!SO("current"))}${hO()}</article>
+      <article class="inventory-panel bag-inventory"><header><div class="inventory-heading"><h2>当前背包 <span id="current-count">${RD("current")}</span></h2><small>${Sw === "summary" ? "双击名称查看星石明细" : "点击任意行进行核对"}</small></div>${jO("current")}</header>${Gy("current", Ww.bag, ID("current"), !!EO("current"))}${yO()}</article>
       ${b}`}
-      ${y ? OO() : ""}
+      ${y ? MO() : ""}
       <section class="bag-summary" aria-label="背包数量与经验星曜摘要">
         ${y ? "" : "<h3 class=\"bag-summary-title\">背包情况</h3>"}
         <dl class="bag-counts"><div><dt>背包数量</dt><dd><input id="bag-quantity" type="number" min="0" value="${o ?? ""}" aria-label="背包数量" /></dd></div><div><dt>背包容量</dt><dd><input id="bag-capacity" type="number" min="1" value="${s ?? ""}" aria-label="背包容量" /></dd></div></dl>
@@ -25873,128 +25893,128 @@ function GO() {
 		["purple", "紫"],
 		["white", "白"]
 	].map(([e, t]) => `<label class="growth-resource-quantity">${Xy(t)}<span>×</span><input class="bag-stock-input" data-experience-field="${e}" inputmode="numeric" aria-label="${t}星曜数量" value="${J(l(e))}" /></label>`).join("")}</div>${d ? `<small class="experience-inline-warning">${J(d)}</small>` : ""}</article>
-        ${y && W === "saved" ? "" : `<small class="save-state${W === "failed" ? " warning-value" : W === "saved" ? " is-saved" : ""}" role="status">${kE()}</small>`}
+        ${y && W === "saved" ? "" : `<small class="save-state${W === "failed" ? " warning-value" : W === "saved" ? " is-saved" : ""}" role="status">${AE()}</small>`}
       </section>
     </section>
-    <section class="ocr-review" aria-labelledby="ocr-review-title"><button class="ocr-summary" id="toggle-ocr-review" type="button" aria-expanded="${Ow}"><span><strong id="ocr-review-title">识别结果核对</strong> <em>${qT && !qT.persisted ? "识别后补充检查" : ""}</em></span><span class="ocr-toggle-label">${Ow ? "收起" : "展开"}</span></button><div class="ocr-review-list${Ow ? "" : " is-collapsed"}">${kD()}</div></section>
+    <section class="ocr-review" aria-labelledby="ocr-review-title"><button class="ocr-summary" id="toggle-ocr-review" type="button" aria-expanded="${Ow}"><span><strong id="ocr-review-title">识别结果核对</strong> <em>${JT && !JT.persisted ? "识别后补充检查" : ""}</em></span><span class="ocr-toggle-label">${Ow ? "收起" : "展开"}</span></button><div class="ocr-review-list${Ow ? "" : " is-collapsed"}">${AD()}</div></section>
   ${n}</section>`;
 }
-function KO(e) {
+function XO(e) {
 	return `${(e / 1e6).toFixed(1)} MB`;
 }
-function qO(e) {
+function ZO(e) {
 	return G.find((t) => t.sourceImageId === e);
 }
-function JO(e, t) {
+function QO(e, t) {
 	return G.filter((t) => t.pool === e).map((e) => `<option value="${e.sourceImageId}" data-display-locale-ignore ${e.sourceImageId === t ? "selected" : ""}>${J(e.filename)}</option>`).join("");
 }
-function YO(e) {
-	let t = qx(G.filter((t) => t.pool === e)), n = hD();
-	return `<section class="import-pool import-pool-${e}" data-import-pool="${e}" aria-label="${e}池"><header><h2>${e}池 <span>（${t.length} 张）</span></h2><button class="button button-secondary positive-action" data-confirm-pool="${e}" type="button" ${Y() || n || !t.length ? "disabled" : ""}>确认本池</button></header><div class="pool-thumbnail-scroll" data-pool-scroll="${e}">${t.length ? t.map((t) => `<article class="thumbnail-card${t.confirmed ? " is-confirmed" : " is-unconfirmed"}${t.classificationStatus === "classifying" ? " is-classifying" : ""}" draggable="${!Y() && t.classificationStatus !== "classifying"}" data-import-image="${t.sourceImageId}" aria-label="${J(t.filename)}" data-display-locale-ignore-attributes><button class="thumbnail-preview" type="button" data-preview-image="${t.sourceImageId}" aria-label="查看 ${J(t.filename)}" data-display-locale-ignore-attributes><span class="thumbnail-image"><img draggable="false" src="${t.objectUrl}" alt="${J(t.filename)}" data-display-locale-ignore-attributes /></span><span class="thumbnail-caption"><em>${G.findIndex((e) => e.sourceImageId === t.sourceImageId) + 1}</em><strong data-display-locale-ignore>${J(t.filename)}</strong><small>${J(gD(t))}</small></span></button><button class="thumbnail-delete danger-action" type="button" data-delete-image="${t.sourceImageId}" aria-label="从${e}池移除 ${J(t.filename)}" data-display-locale-ignore-attributes title="移除图片" ${Y() ? "disabled" : ""}>×</button></article>`).join("") : `<div class="empty-pool-card"><span>暂无图片</span><small>${e === "经验星曜" ? "可在此查看经验星曜完整页" : "添加图片后自动推荐分类"}</small></div>`}</div></section>`;
+function $O(e) {
+	let t = qx(G.filter((t) => t.pool === e)), n = gD();
+	return `<section class="import-pool import-pool-${e}" data-import-pool="${e}" aria-label="${e}池"><header><h2>${e}池 <span>（${t.length} 张）</span></h2><button class="button button-secondary positive-action" data-confirm-pool="${e}" type="button" ${Y() || n || !t.length ? "disabled" : ""}>确认本池</button></header><div class="pool-thumbnail-scroll" data-pool-scroll="${e}">${t.length ? t.map((t) => `<article class="thumbnail-card${t.confirmed ? " is-confirmed" : " is-unconfirmed"}${t.classificationStatus === "classifying" ? " is-classifying" : ""}" draggable="${!Y() && t.classificationStatus !== "classifying"}" data-import-image="${t.sourceImageId}" aria-label="${J(t.filename)}" data-display-locale-ignore-attributes><button class="thumbnail-preview" type="button" data-preview-image="${t.sourceImageId}" aria-label="查看 ${J(t.filename)}" data-display-locale-ignore-attributes><span class="thumbnail-image"><img draggable="false" src="${t.objectUrl}" alt="${J(t.filename)}" data-display-locale-ignore-attributes /></span><span class="thumbnail-caption"><em>${G.findIndex((e) => e.sourceImageId === t.sourceImageId) + 1}</em><strong data-display-locale-ignore>${J(t.filename)}</strong><small>${J(_D(t))}</small></span></button><button class="thumbnail-delete danger-action" type="button" data-delete-image="${t.sourceImageId}" aria-label="从${e}池移除 ${J(t.filename)}" data-display-locale-ignore-attributes title="移除图片" ${Y() ? "disabled" : ""}>×</button></article>`).join("") : `<div class="empty-pool-card"><span>暂无图片</span><small>${e === "经验星曜" ? "可在此查看经验星曜完整页" : "添加图片后自动推荐分类"}</small></div>`}</div></section>`;
 }
-function XO(e) {
-	let t = G.filter((t) => t.pool === e), n = RT.filter((t) => t.pool === e && qO(t.beforeId)?.pool === e && qO(t.afterId)?.pool === e);
-	return `<article class="overlap-section"><header><div><p class="section-kicker">${e === "主星" ? "主星池重复行标记" : "辅星池重复行标记"}</p><h2>已标记 ${n.length} 组重复行</h2></div></header><div class="overlap-controls"><label>前一张图片<select data-overlap-before="${e}" ${Y() ? "disabled" : ""}>${t.length ? JO(e, t[0]?.sourceImageId) : "<option>选择前图</option>"}</select></label><span>→</span><label>后一张图片<select data-overlap-after="${e}" ${Y() ? "disabled" : ""}>${t.length ? JO(e, t[1]?.sourceImageId ?? t[0]?.sourceImageId) : "<option>选择后图</option>"}</select></label><button class="button button-secondary" type="button" data-add-overlap="${e}" ${t.length < 2 || Y() ? "disabled" : ""}>添加关系</button></div><div class="overlap-links">${n.length ? n.map((e) => {
-		let t = qO(e.beforeId), n = qO(e.afterId);
+function ek(e) {
+	let t = G.filter((t) => t.pool === e), n = zT.filter((t) => t.pool === e && ZO(t.beforeId)?.pool === e && ZO(t.afterId)?.pool === e);
+	return `<article class="overlap-section"><header><div><p class="section-kicker">${e === "主星" ? "主星池重复行标记" : "辅星池重复行标记"}</p><h2>已标记 ${n.length} 组重复行</h2></div></header><div class="overlap-controls"><label>前一张图片<select data-overlap-before="${e}" ${Y() ? "disabled" : ""}>${t.length ? QO(e, t[0]?.sourceImageId) : "<option>选择前图</option>"}</select></label><span>→</span><label>后一张图片<select data-overlap-after="${e}" ${Y() ? "disabled" : ""}>${t.length ? QO(e, t[1]?.sourceImageId ?? t[0]?.sourceImageId) : "<option>选择后图</option>"}</select></label><button class="button button-secondary" type="button" data-add-overlap="${e}" ${t.length < 2 || Y() ? "disabled" : ""}>添加关系</button></div><div class="overlap-links">${n.length ? n.map((e) => {
+		let t = ZO(e.beforeId), n = ZO(e.afterId);
 		return t && n ? `<div class="overlap-link"><span class="overlap-link-name">${J(t.filename)} → ${J(n.filename)}</span><div class="overlap-link-actions"><button class="button button-tertiary" type="button" data-preview-image="${t.sourceImageId}">前图</button><button class="button button-tertiary" type="button" data-preview-image="${n.sourceImageId}">后图</button><button class="button button-tertiary danger-action" type="button" data-remove-overlap="${e.pairId}" ${Y() ? "disabled" : ""}>移除</button></div></div>` : "";
 	}).join("") : `<p class="overlap-link is-empty">暂未标记${e}重叠关系。</p>`}</div></article>`;
 }
-function ZO() {
-	let e = G.reduce((e, t) => e + t.size, 0), t = q.sourceImageId ? qO(q.sourceImageId)?.filename ?? q.sourceImageId : "—", n = q.total ? Math.min(100, Math.round(q.completed / q.total * 100)) : 0, r = mD() || q.status === "cancelling" ? "取消识别" : "开始识别", i = H?.account ?? null, a = i ? `${i.gameVersion} · ${i.displayName}` : W === "failed" ? "工作区未加载" : "正在加载工作区", o = i?.gameVersion ?? "—", s = i?.displayName ?? "—", c = (kw.length ? kw : i ? [i] : []).map((e) => `<option value="${J(e.accountId)}" data-display-locale-ignore ${e.accountId === i?.accountId ? "selected" : ""}>${J(`${e.gameVersion} · ${e.displayName}`)}</option>`).join("");
+function tk() {
+	let e = G.reduce((e, t) => e + t.size, 0), t = q.sourceImageId ? ZO(q.sourceImageId)?.filename ?? q.sourceImageId : "—", n = q.total ? Math.min(100, Math.round(q.completed / q.total * 100)) : 0, r = hD() || q.status === "cancelling" ? "取消识别" : "开始识别", i = H?.account ?? null, a = i ? `${i.gameVersion} · ${i.displayName}` : W === "failed" ? "工作区未加载" : "正在加载工作区", o = i?.gameVersion ?? "—", s = i?.displayName ?? "—", c = (kw.length ? kw : i ? [i] : []).map((e) => `<option value="${J(e.accountId)}" data-display-locale-ignore ${e.accountId === i?.accountId ? "selected" : ""}>${J(`${e.gameVersion} · ${e.displayName}`)}</option>`).join("");
 	return `<section class="import-page" aria-label="导入识别">
     <section class="import-account-requirements"><article class="import-account-panel"><header><p class="section-kicker">当前账号</p><h2>本机工作区账号</h2></header><div class="account-fields"><label>当前账号<select data-current-account aria-label="当前账号" ${Y() ? "disabled" : ""}>${c || `<option>${J(a)}</option>`}</select></label><label>游戏版本<select data-account-game-version aria-label="游戏版本" ${Y() ? "disabled" : ""}>${["如鸢", "代号鸢"].map((e) => `<option value="${e}" ${e === o ? "selected" : ""}>${e}</option>`).join("")}</select></label><label>账号名称<input data-account-name value="${J(s)}" ${Y() ? "disabled" : ""} /></label></div><div class="account-actions"><button class="button button-secondary positive-action" data-create-account type="button" ${Y() ? "disabled" : ""}>新增账号</button><button class="button button-tertiary danger-action" data-delete-current-account type="button" ${Y() ? "disabled" : ""}>删除当前账号</button></div></article><article class="screenshot-requirements"><header><p class="section-kicker">截图要求</p><h2>导入前确认</h2></header><ul><li>请上传同一账号、同一设备、同一次背包查看过程中的截图；截图过程中不要分解、升级、获得或消耗星石。</li><li>优先上传清晰、完整的原始截图；主星和辅星尽量减少前后截图重叠。</li><li>每张截图优先保证顶部第一行完整；页面底部半隐没行可以保留，后续可作为残片忽略。</li><li>若两张截图存在重复行，请明确标记前图和后图；主星、辅星通常各 1–2 组。</li><li>经验星石建议上传一张完整清晰页面；若未标记重叠不会阻断识别，但可能导致识别的星石数量偏高。</li></ul></article></section>
-    <section class="import-pick-progress"><article class="file-picker-panel"><input id="image-file-input" type="file" accept="image/*" multiple hidden ${Y() || K.persistenceFailure ? "disabled" : ""}/><button id="file-drop-zone" class="file-drop-zone" type="button" ${Y() || K.persistenceFailure ? "disabled" : ""}><span class="drop-icon">＋</span><strong>点击选择图片或拖拽图片到这里</strong><small>支持选择、拖拽或 Ctrl+V 粘贴多张本地图片；文件只保留在本机。</small></button><p id="file-summary">已选文件：${G.length} 张　·　总大小：${KO(e)}　·　${hD() ? "正在判断图片类型" : G.some((e) => !e.confirmed) ? "存在待确认分类" : G.length ? "分类均已确认" : "等待添加图片"}</p></article><article class="import-progress" id="import-progress-panel"><header><div><p class="section-kicker">导入任务进度</p><h2>${q.status === "initializing" ? "<span class=\"ocr-preparing-spinner\" aria-hidden=\"true\"></span>" : ""}${_D()}</h2></div></header><dl><div><dt>当前文件</dt><dd title="${J(t)}">${J(t)}</dd></div></dl><p>已处理 ${q.completed}/${q.total || G.length} 张</p><div class="progress-track"><span style="width:${n}%"></span></div>${K.persistenceFailure ? Sk() : q.error ? `<small class="import-error">${J(q.error)}</small>` : `<small>${J(q.message && q.message !== _D() ? q.message : "图片识别在本机完成；MaaYuan 截图从临时服务器读取。")}</small>`}</article></section>
-    <section class="import-pools" aria-label="图片分类池">${YO("主星")}${YO("辅星")}${YO("经验星曜")}</section>
-    <section class="overlap-grid" aria-label="主星与辅星重复行标记">${XO("主星")}${XO("辅星")}</section>
-    <footer class="import-footer"><div><button class="button button-secondary positive-action" data-confirm-all-pools type="button" ${Y() || hD() || !G.length ? "disabled" : ""}>一键确认全部分类</button><button class="button button-tertiary danger-action" data-clear-import-images type="button" ${Y() || !G.length ? "disabled" : ""}>清空待识别图片</button></div><div><button class="button button-secondary" data-open-restore type="button" ${Y() ? "disabled" : ""}>恢复快照</button>${WT ? `<p class="ocr-action-error" role="alert">${J(WT)}</p>` : ""}<button class="button button-secondary start-recognition-action" data-start-ocr type="button" ${pD() && !mD() ? "disabled" : ""}>${r}</button></div></footer>
+    <section class="import-pick-progress"><article class="file-picker-panel"><input id="image-file-input" type="file" accept="image/*" multiple hidden ${Y() || K.persistenceFailure ? "disabled" : ""}/><button id="file-drop-zone" class="file-drop-zone" type="button" ${Y() || K.persistenceFailure ? "disabled" : ""}><span class="drop-icon">＋</span><strong>点击选择图片或拖拽图片到这里</strong><small>支持选择、拖拽或 Ctrl+V 粘贴多张本地图片；文件只保留在本机。</small></button><p id="file-summary">已选文件：${G.length} 张　·　总大小：${XO(e)}　·　${gD() ? "正在判断图片类型" : G.some((e) => !e.confirmed) ? "存在待确认分类" : G.length ? "分类均已确认" : "等待添加图片"}</p></article><article class="import-progress" id="import-progress-panel"><header><div><p class="section-kicker">导入任务进度</p><h2>${q.status === "initializing" ? "<span class=\"ocr-preparing-spinner\" aria-hidden=\"true\"></span>" : ""}${vD()}</h2></div></header><dl><div><dt>当前文件</dt><dd title="${J(t)}">${J(t)}</dd></div></dl><p>已处理 ${q.completed}/${q.total || G.length} 张</p><div class="progress-track"><span style="width:${n}%"></span></div>${K.persistenceFailure ? Ek() : q.error ? `<small class="import-error">${J(q.error)}</small>` : `<small>${J(q.message && q.message !== vD() ? q.message : "图片识别在本机完成；MaaYuan 截图从临时服务器读取。")}</small>`}</article></section>
+    <section class="import-pools" aria-label="图片分类池">${$O("主星")}${$O("辅星")}${$O("经验星曜")}</section>
+    <section class="overlap-grid" aria-label="主星与辅星重复行标记">${ek("主星")}${ek("辅星")}</section>
+    <footer class="import-footer"><div><button class="button button-secondary positive-action" data-confirm-all-pools type="button" ${Y() || gD() || !G.length ? "disabled" : ""}>一键确认全部分类</button><button class="button button-tertiary danger-action" data-clear-import-images type="button" ${Y() || !G.length ? "disabled" : ""}>清空待识别图片</button></div><div><button class="button button-secondary" data-open-restore type="button" ${Y() ? "disabled" : ""}>恢复快照</button>${GT ? `<p class="ocr-action-error" role="alert">${J(GT)}</p>` : ""}<button class="button button-secondary start-recognition-action" data-start-ocr type="button" ${mD() && !hD() ? "disabled" : ""}>${r}</button></div></footer>
   </section>`;
 }
-function QO() {
-	let e = G.reduce((e, t) => e + t.size, 0), t = q.sourceImageId ? qO(q.sourceImageId)?.filename ?? q.sourceImageId : "—", n = q.total ? Math.min(100, Math.round(q.completed / q.total * 100)) : 0, r = mD() || q.status === "cancelling" ? "取消识别" : "开始识别";
-	return `<section class="import-page yuanstar-embedded-import" aria-label="导入识别"><div class="import-workspace-card"><section class="import-pick-progress"><article class="file-picker-panel"><input id="image-file-input" type="file" accept="image/*" multiple hidden ${Y() || K.persistenceFailure ? "disabled" : ""}/><h2 class="embedded-drop-title">导入截图</h2><button id="file-drop-zone" class="file-drop-zone" type="button" ${Y() || K.persistenceFailure ? "disabled" : ""}><span class="file-drop-content"><span class="drop-icon" aria-hidden="true">＋</span><strong>点击选择图片或拖拽图片到这里</strong></span><small class="file-picker-hint">支持选择、拖拽或 Ctrl+V 粘贴多张本地图片。请使用清晰、完整的原始游戏截图，不要裁剪、拼接或涂改。</small></button><p id="file-summary">已选文件：${G.length} 张　·　总大小：${KO(e)}　·　${hD() ? "正在判断图片类型" : G.some((e) => !e.confirmed) ? "存在待确认分类" : G.length ? "分类均已确认" : "等待添加图片"}</p></article><article class="import-progress" id="import-progress-panel"><header><div><p class="section-kicker">导入任务进度</p><h2>${q.status === "initializing" ? "<span class=\"ocr-preparing-spinner\" aria-hidden=\"true\"></span>" : ""}${_D()}</h2></div></header><dl><div><dt>当前文件</dt><dd title="${J(t)}">${J(t)}</dd></div></dl><p>已处理 ${q.completed}/${q.total || G.length} 张</p><div class="progress-track"><span style="width:${n}%"></span></div>${K.persistenceFailure ? Sk() : q.error ? `<small class="import-error">${J(q.error)}</small>` : `<small>${J(q.message && q.message !== _D() ? q.message : "图片识别在本机完成；MaaYuan 截图从临时服务器读取。")}</small>`}</article></section><section class="import-pools" aria-label="图片分类池">${YO("主星")}${YO("辅星")}${YO("经验星曜")}</section><section class="overlap-grid" aria-label="主星与辅星重复行标记">${XO("主星")}${XO("辅星")}</section><footer class="import-footer"><div><button class="button button-secondary positive-action" data-confirm-all-pools type="button" ${Y() || hD() || !G.length ? "disabled" : ""}>一键确认全部分类</button><button class="button button-tertiary danger-action" data-clear-import-images type="button" ${Y() || !G.length ? "disabled" : ""}>清空待识别图片</button></div><div><button class="button button-secondary" data-open-restore type="button" ${Y() ? "disabled" : ""}>恢复快照</button>${WT ? `<p class="ocr-action-error" role="alert">${J(WT)}</p>` : ""}<button class="button button-secondary start-recognition-action" data-start-ocr type="button" ${pD() && !mD() ? "disabled" : ""}>${r}</button></div></footer></div></section>`;
-}
-function $O() {
-	return UC ? QO() : ZO();
-}
-function ek() {
-	return GT ? "<div class=\"data-dialog\" role=\"dialog\" aria-modal=\"true\" aria-label=\"确认开始本机离线识别\"><button class=\"dialog-backdrop\" data-cancel-ocr-confirm type=\"button\" aria-label=\"取消\"></button><article><header><div><p class=\"section-kicker\">本机离线 OCR</p><h2>确认开始本机离线识别？</h2></div><button class=\"icon-button\" data-cancel-ocr-confirm type=\"button\" aria-label=\"取消\">×</button></header><p class=\"dialog-note\">识别结果将替换当前背包，并更新经验星曜、背包数量和容量。能够按名称、品质、当前等级及主辅类型匹配的密探佩戴会自动保留，无法匹配的槽位将清空。替换前会自动保存恢复点；旧养成计划仍可在养成计划页面继承。如需找回原背包，可使用「恢复快照」。</p><div class=\"dialog-actions\"><button class=\"button button-tertiary\" data-cancel-ocr-confirm type=\"button\">取消</button><button class=\"button button-secondary positive-action\" data-confirm-start-ocr type=\"button\">确认开始</button></div></article></div>" : "";
-}
-function tk() {
-	return !KT || !H ? "" : `<div class="data-dialog" role="dialog" aria-modal="true" aria-label="删除账号"><button class="dialog-backdrop" data-cancel-delete-account type="button" aria-label="取消"></button><article><header><div><h2>删除账号</h2></div><button class="icon-button" data-cancel-delete-account type="button" aria-label="关闭">×</button></header><p class="dialog-note">确定删除账号「<span data-display-locale-ignore>${J(H.account.displayName)}</span>」吗？</p><p class="dialog-note">该账号的背包数据将一并删除，此操作无法撤销。</p><div class="dialog-actions"><button class="button button-tertiary" data-cancel-delete-account type="button">取消</button><button class="button button-tertiary danger-action" data-confirm-delete-account type="button">确认删除</button></div></article></div>`;
-}
 function nk() {
-	if (!CT) return "";
-	if (CT === "restore") return `<div class="data-dialog" role="dialog" aria-modal="true" aria-label="恢复工作区"><button class="dialog-backdrop" data-close-tool-dialog type="button" aria-label="关闭"></button><article><header><div><p class="section-kicker">恢复工作区</p><h2>最近恢复点</h2></div><button class="icon-button" data-close-tool-dialog type="button" aria-label="关闭">×</button></header><p class="dialog-note">恢复将替换当前背包、计划和资源，并清空当前撤销记录。开始前会自动保存恢复点；恢复操作本身不可撤销，如需回退，可恢复这份自动备份。</p>${TT ? `<p class="dialog-error">${J(TT)}</p>` : ""}<div class="restore-point-list">${ET.length ? ET.map((e) => `<article><div><strong>${J(lD(e.reason))}</strong><small>${cD(e.createdAt)}</small><small class="restore-point-summary">背包 ${e.bagCurrentCount ?? "—"} / ${e.bagCapacity ?? "—"} · 当前 ${e.inventoryCount} 颗 · 计划 ${e.plannedCount} 颗 · 密探装配：${e.loadoutCount == null ? "无历史数据" : `${e.loadoutOperatorCount ?? 0} 人 · ${e.loadoutCount} 槽`}</small></div><div class="restore-point-actions">${e.localCompanion && e.plannedCount ? `<button class="button button-tertiary" data-restore-plan="${J(e.restorePointId)}" type="button">仅继承计划</button>` : ""}<button class="button button-secondary" data-restore-point="${J(e.restorePointId)}" type="button">恢复此点</button></div></article>`).join("") : DT === "loading" ? "<p class=\"dialog-empty\" role=\"status\">正在读取恢复点…</p>" : DT === "failed" ? "<p class=\"dialog-empty\">暂时无法确认恢复点列表，请关闭后重新打开。</p>" : "<p class=\"dialog-empty\">暂无恢复点。替换数据或恢复前会自动创建恢复点。</p>"}</div></article></div>`;
-	let e = wT;
-	return `<div class="data-dialog" role="dialog" aria-modal="true" aria-label="数据交换"><button class="dialog-backdrop" data-close-tool-dialog type="button" aria-label="关闭"></button><article><header><div><p class="section-kicker">数据交换</p><h2>替换当前账号工作区</h2></div><button class="icon-button" data-close-tool-dialog type="button" aria-label="关闭">×</button></header><p class="dialog-note">仅支持 JSON，最大 20 MB。确认后会先创建“导入数据前安全恢复点”，再以导入内容完全替换当前账号的背包、计划、经验星曜；不会合并，也不会保留旧 OCR 证据。</p><div class="dialog-actions data-exchange-export"><span>导出当前业务数据</span><button class="button button-tertiary" data-data-action="export-json" type="button">导出 JSON</button></div><input id="workspace-data-file" type="file" accept=".json,application/json" hidden />${e ? `<section class="import-preview"><h3>导入预览</h3><dl><div><dt>文件</dt><dd>${J(e.fileName)} · ${e.format.toUpperCase()}</dd></div><div><dt>星石</dt><dd>${e.inventoryCount} 颗，其中 ${e.plannedCount} 颗有计划等级</dd></div><div><dt>背包</dt><dd>${e.bag.currentCount ?? "—"} / ${e.bag.capacity ?? "—"}</dd></div><div><dt>经验星曜</dt><dd>橙 ${e.experience.orange ?? "—"} · 紫 ${e.experience.purple ?? "—"} · 白 ${e.experience.white ?? "—"}</dd></div></dl><div class="dialog-actions"><button class="button button-tertiary" data-select-data-file type="button">重新选择</button><button class="button button-secondary positive-action" data-confirm-data-import type="button">确认替换当前账号数据</button></div></section>` : "<div class=\"dialog-actions\"><button class=\"button button-secondary positive-action\" data-select-data-file type=\"button\">选择 JSON 文件</button></div>"}${TT ? `<p class="dialog-error">${J(TT)}</p>` : ""}</article></div>`;
+	let e = G.reduce((e, t) => e + t.size, 0), t = q.sourceImageId ? ZO(q.sourceImageId)?.filename ?? q.sourceImageId : "—", n = q.total ? Math.min(100, Math.round(q.completed / q.total * 100)) : 0, r = hD() || q.status === "cancelling" ? "取消识别" : "开始识别";
+	return `<section class="import-page yuanstar-embedded-import" aria-label="导入识别"><div class="import-workspace-card"><section class="import-pick-progress"><article class="file-picker-panel"><input id="image-file-input" type="file" accept="image/*" multiple hidden ${Y() || K.persistenceFailure ? "disabled" : ""}/><h2 class="embedded-drop-title">导入截图</h2><button id="file-drop-zone" class="file-drop-zone" type="button" ${Y() || K.persistenceFailure ? "disabled" : ""}><span class="file-drop-content"><span class="drop-icon" aria-hidden="true">＋</span><strong>点击选择图片或拖拽图片到这里</strong></span><small class="file-picker-hint">支持选择、拖拽或 Ctrl+V 粘贴多张本地图片。请使用清晰、完整的原始游戏截图，不要裁剪、拼接或涂改。</small></button><p id="file-summary">已选文件：${G.length} 张　·　总大小：${XO(e)}　·　${gD() ? "正在判断图片类型" : G.some((e) => !e.confirmed) ? "存在待确认分类" : G.length ? "分类均已确认" : "等待添加图片"}</p></article><article class="import-progress" id="import-progress-panel"><header><div><p class="section-kicker">导入任务进度</p><h2>${q.status === "initializing" ? "<span class=\"ocr-preparing-spinner\" aria-hidden=\"true\"></span>" : ""}${vD()}</h2></div></header><dl><div><dt>当前文件</dt><dd title="${J(t)}">${J(t)}</dd></div></dl><p>已处理 ${q.completed}/${q.total || G.length} 张</p><div class="progress-track"><span style="width:${n}%"></span></div>${K.persistenceFailure ? Ek() : q.error ? `<small class="import-error">${J(q.error)}</small>` : `<small>${J(q.message && q.message !== vD() ? q.message : "图片识别在本机完成；MaaYuan 截图从临时服务器读取。")}</small>`}</article></section><section class="import-pools" aria-label="图片分类池">${$O("主星")}${$O("辅星")}${$O("经验星曜")}</section><section class="overlap-grid" aria-label="主星与辅星重复行标记">${ek("主星")}${ek("辅星")}</section><footer class="import-footer"><div><button class="button button-secondary positive-action" data-confirm-all-pools type="button" ${Y() || gD() || !G.length ? "disabled" : ""}>一键确认全部分类</button><button class="button button-tertiary danger-action" data-clear-import-images type="button" ${Y() || !G.length ? "disabled" : ""}>清空待识别图片</button></div><div><button class="button button-secondary" data-open-restore type="button" ${Y() ? "disabled" : ""}>恢复快照</button>${GT ? `<p class="ocr-action-error" role="alert">${J(GT)}</p>` : ""}<button class="button button-secondary start-recognition-action" data-start-ocr type="button" ${mD() && !hD() ? "disabled" : ""}>${r}</button></div></footer></div></section>`;
 }
 function rk() {
-	return `<aside class="review-workspace-tools" aria-label="工作区工具"><button class="tool-button" id="undo-workspace" type="button" aria-label="撤销" title="撤销（Ctrl+Z）" ${zE("undo") || U.canUndo ? "" : "disabled"}><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 7 4 12l5 5M5 12h9a5 5 0 0 1 5 5"/></svg></button><button class="tool-button" id="redo-workspace" type="button" aria-label="重做" title="重做（Ctrl+Y）" ${zE("redo") || U.canRedo ? "" : "disabled"}><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m15 7 5 5-5 5m4-5h-9a5 5 0 0 0-5 5"/></svg></button><button class="tool-button" data-open-restore type="button" aria-label="恢复快照" title="恢复快照"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 12a8 8 0 1 0 2.3-5.7M4 4v5h5M12 8v5l3 2"/></svg></button></aside>`;
+	return UC ? nk() : tk();
 }
 function ik() {
-	let e = pw === "import", t = VC.locale === "zh-Hant", n = t ? "繁" : "简", r = t ? "切換為簡體" : "切换为繁体";
-	return `<div class="product-shell"><header class="product-header"><div class="product-title-row"><h1>YuanStar 星石整理</h1><button class="display-locale-toggle" data-display-locale-toggle data-display-locale-ignore type="button" title="${r}" aria-label="${r}">${n}</button></div><div class="product-nav-row"><nav class="product-tabs" aria-label="产品页面"><button class="product-tab${pw === "import" ? " is-active" : ""}" data-tab="import" type="button">导入识别</button><button class="product-tab${pw === "review" ? " is-active" : ""}" data-tab="review" type="button">背包整理</button></nav><div class="data-menu"><button class="data-menu-trigger" id="data-menu-trigger" aria-expanded="${ST}" aria-haspopup="menu" type="button">数据 <span>▾</span></button>${ST ? "<div class=\"data-menu-popover\" role=\"menu\"><button data-data-action=\"import\" type=\"button\" role=\"menuitem\">导入数据</button><button data-data-action=\"export-json\" type=\"button\" role=\"menuitem\">导出 JSON</button></div>" : ""}</div></div></header><main id="page-content">${e ? $O() : GO()}${e ? "" : rk()}</main>${AD()}${nk()}${ek()}${tk()}${xD()}</div>`;
+	return KT ? "<div class=\"data-dialog\" role=\"dialog\" aria-modal=\"true\" aria-label=\"确认开始本机离线识别\"><button class=\"dialog-backdrop\" data-cancel-ocr-confirm type=\"button\" aria-label=\"取消\"></button><article><header><div><p class=\"section-kicker\">本机离线 OCR</p><h2>确认开始本机离线识别？</h2></div><button class=\"icon-button\" data-cancel-ocr-confirm type=\"button\" aria-label=\"取消\">×</button></header><p class=\"dialog-note\">识别结果将替换当前背包，并更新经验星曜、背包数量和容量。能够按名称、品质、当前等级及主辅类型匹配的密探佩戴会自动保留，无法匹配的槽位将清空。替换前会自动保存恢复点；旧养成计划仍可在养成计划页面继承。如需找回原背包，可使用「恢复快照」。</p><div class=\"dialog-actions\"><button class=\"button button-tertiary\" data-cancel-ocr-confirm type=\"button\">取消</button><button class=\"button button-secondary positive-action\" data-confirm-start-ocr type=\"button\">确认开始</button></div></article></div>" : "";
 }
 function ak() {
-	if (!UC) return ik();
-	let e = pw === "import";
-	return `<div class="product-shell yuanstar-embedded-shell"><main id="page-content">${e ? $O() : GO()}${e ? "" : rk()}</main>${AD()}${nk()}${ek()}${xD()}</div>`;
+	return !qT || !H ? "" : `<div class="data-dialog" role="dialog" aria-modal="true" aria-label="删除账号"><button class="dialog-backdrop" data-cancel-delete-account type="button" aria-label="取消"></button><article><header><div><h2>删除账号</h2></div><button class="icon-button" data-cancel-delete-account type="button" aria-label="关闭">×</button></header><p class="dialog-note">确定删除账号「<span data-display-locale-ignore>${J(H.account.displayName)}</span>」吗？</p><p class="dialog-note">该账号的背包数据将一并删除，此操作无法撤销。</p><div class="dialog-actions"><button class="button button-tertiary" data-cancel-delete-account type="button">取消</button><button class="button button-tertiary danger-action" data-confirm-delete-account type="button">确认删除</button></div></article></div>`;
 }
 function ok() {
+	if (!wT) return "";
+	if (wT === "restore") return `<div class="data-dialog" role="dialog" aria-modal="true" aria-label="恢复工作区"><button class="dialog-backdrop" data-close-tool-dialog type="button" aria-label="关闭"></button><article><header><div><p class="section-kicker">恢复工作区</p><h2>最近恢复点</h2></div><button class="icon-button" data-close-tool-dialog type="button" aria-label="关闭">×</button></header><p class="dialog-note">恢复将替换当前背包、计划和资源，并清空当前撤销记录。开始前会自动保存恢复点；恢复操作本身不可撤销，如需回退，可恢复这份自动备份。</p>${ET ? `<p class="dialog-error">${J(ET)}</p>` : ""}<div class="restore-point-list">${DT.length ? DT.map((e) => `<article><div><strong>${J(uD(e.reason))}</strong><small>${lD(e.createdAt)}</small><small class="restore-point-summary">背包 ${e.bagCurrentCount ?? "—"} / ${e.bagCapacity ?? "—"} · 当前 ${e.inventoryCount} 颗 · 计划 ${e.plannedCount} 颗 · 密探装配：${e.loadoutCount == null ? "无历史数据" : `${e.loadoutOperatorCount ?? 0} 人 · ${e.loadoutCount} 槽`}</small></div><div class="restore-point-actions">${e.localCompanion && e.plannedCount ? `<button class="button button-tertiary" data-restore-plan="${J(e.restorePointId)}" type="button">仅继承计划</button>` : ""}<button class="button button-secondary" data-restore-point="${J(e.restorePointId)}" type="button">恢复此点</button></div></article>`).join("") : OT === "loading" ? "<p class=\"dialog-empty\" role=\"status\">正在读取恢复点…</p>" : OT === "failed" ? "<p class=\"dialog-empty\">暂时无法确认恢复点列表，请关闭后重新打开。</p>" : "<p class=\"dialog-empty\">暂无恢复点。替换数据或恢复前会自动创建恢复点。</p>"}</div></article></div>`;
+	let e = TT;
+	return `<div class="data-dialog" role="dialog" aria-modal="true" aria-label="数据交换"><button class="dialog-backdrop" data-close-tool-dialog type="button" aria-label="关闭"></button><article><header><div><p class="section-kicker">数据交换</p><h2>替换当前账号工作区</h2></div><button class="icon-button" data-close-tool-dialog type="button" aria-label="关闭">×</button></header><p class="dialog-note">仅支持 JSON，最大 20 MB。确认后会先创建“导入数据前安全恢复点”，再以导入内容完全替换当前账号的背包、计划、经验星曜；不会合并，也不会保留旧 OCR 证据。</p><div class="dialog-actions data-exchange-export"><span>导出当前业务数据</span><button class="button button-tertiary" data-data-action="export-json" type="button">导出 JSON</button></div><input id="workspace-data-file" type="file" accept=".json,application/json" hidden />${e ? `<section class="import-preview"><h3>导入预览</h3><dl><div><dt>文件</dt><dd>${J(e.fileName)} · ${e.format.toUpperCase()}</dd></div><div><dt>星石</dt><dd>${e.inventoryCount} 颗，其中 ${e.plannedCount} 颗有计划等级</dd></div><div><dt>背包</dt><dd>${e.bag.currentCount ?? "—"} / ${e.bag.capacity ?? "—"}</dd></div><div><dt>经验星曜</dt><dd>橙 ${e.experience.orange ?? "—"} · 紫 ${e.experience.purple ?? "—"} · 白 ${e.experience.white ?? "—"}</dd></div></dl><div class="dialog-actions"><button class="button button-tertiary" data-select-data-file type="button">重新选择</button><button class="button button-secondary positive-action" data-confirm-data-import type="button">确认替换当前账号数据</button></div></section>` : "<div class=\"dialog-actions\"><button class=\"button button-secondary positive-action\" data-select-data-file type=\"button\">选择 JSON 文件</button></div>"}${ET ? `<p class="dialog-error">${J(ET)}</p>` : ""}</article></div>`;
+}
+function sk() {
+	return `<aside class="review-workspace-tools" aria-label="工作区工具"><button class="tool-button" id="undo-workspace" type="button" aria-label="撤销" title="撤销（Ctrl+Z）" ${BE("undo") || U.canUndo ? "" : "disabled"}><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 7 4 12l5 5M5 12h9a5 5 0 0 1 5 5"/></svg></button><button class="tool-button" id="redo-workspace" type="button" aria-label="重做" title="重做（Ctrl+Y）" ${BE("redo") || U.canRedo ? "" : "disabled"}><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m15 7 5 5-5 5m4-5h-9a5 5 0 0 0-5 5"/></svg></button><button class="tool-button" data-open-restore type="button" aria-label="恢复快照" title="恢复快照"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 12a8 8 0 1 0 2.3-5.7M4 4v5h5M12 8v5l3 2"/></svg></button></aside>`;
+}
+function ck() {
+	let e = pw === "import", t = VC.locale === "zh-Hant", n = t ? "繁" : "简", r = t ? "切換為簡體" : "切换为繁体";
+	return `<div class="product-shell"><header class="product-header"><div class="product-title-row"><h1>YuanStar 星石整理</h1><button class="display-locale-toggle" data-display-locale-toggle data-display-locale-ignore type="button" title="${r}" aria-label="${r}">${n}</button></div><div class="product-nav-row"><nav class="product-tabs" aria-label="产品页面"><button class="product-tab${pw === "import" ? " is-active" : ""}" data-tab="import" type="button">导入识别</button><button class="product-tab${pw === "review" ? " is-active" : ""}" data-tab="review" type="button">背包整理</button></nav><div class="data-menu"><button class="data-menu-trigger" id="data-menu-trigger" aria-expanded="${CT}" aria-haspopup="menu" type="button">数据 <span>▾</span></button>${CT ? "<div class=\"data-menu-popover\" role=\"menu\"><button data-data-action=\"import\" type=\"button\" role=\"menuitem\">导入数据</button><button data-data-action=\"export-json\" type=\"button\" role=\"menuitem\">导出 JSON</button></div>" : ""}</div></div></header><main id="page-content">${e ? rk() : YO()}${e ? "" : sk()}</main>${jD()}${ok()}${ik()}${ak()}${SD()}</div>`;
+}
+function lk() {
+	if (!UC) return ck();
+	let e = pw === "import";
+	return `<div class="product-shell yuanstar-embedded-shell"><main id="page-content">${e ? rk() : YO()}${e ? "" : sk()}</main>${jD()}${ok()}${ik()}${SD()}</div>`;
+}
+function uk() {
 	return {
 		current: B.querySelector("#current-scroll")?.scrollTop ?? 0,
 		plan: B.querySelector("#plan-scroll")?.scrollTop ?? 0
 	};
 }
-function sk(e) {
+function dk(e) {
 	let t = B.querySelector("#current-scroll"), n = B.querySelector("#plan-scroll");
 	t && (t.scrollTop = Math.min(Math.max(0, e.current), Math.max(0, t.scrollHeight - t.clientHeight))), n && (n.scrollTop = Math.min(Math.max(0, e.plan), Math.max(0, n.scrollHeight - n.clientHeight)));
 }
-function ck() {
+function fk() {
 	let e = B.querySelector(".bag-star-regions");
 	return e ? {
 		view: e.dataset.bagView,
 		positions: Array.from(e.children, (e) => e.scrollTop)
 	} : void 0;
 }
-function lk(e) {
+function pk(e) {
 	let t = B.querySelector(".bag-star-regions");
 	!e || !t || t.dataset.bagView !== e.view || Array.from(t.children).forEach((t, n) => {
 		t.scrollTop = e.positions[n] ?? 0;
 	});
 }
-function uk(e) {
+function mk(e) {
 	return [...aS(B)?.querySelectorAll("[data-review-occurrence]") ?? []].find((t) => t.dataset.reviewOccurrence === e) ?? null;
 }
-function dk(e) {
-	let t = e ? uk(e) : null;
+function hk(e) {
+	let t = e ? mk(e) : null;
 	return {
 		owner: H?.account.accountId ?? null,
-		page: zw,
-		bagScroll: ck(),
+		page: Bw,
+		bagScroll: fk(),
 		pageScrollY: window.scrollY,
 		reviewScrollTop: aS(B)?.scrollTop ?? 0,
-		panes: ok(),
+		panes: uk(),
 		routeScrollTop: B.querySelector(".growth-route-list")?.scrollTop ?? 0,
 		anchorOccurrenceId: e ?? null,
 		anchorTop: t?.getBoundingClientRect().top ?? null
 	};
 }
-function fk(e) {
+function gk(e) {
 	let t = Math.max(document.documentElement.scrollHeight, document.body.scrollHeight);
 	window.scrollTo({
 		top: Math.min(Math.max(0, e), Math.max(0, t - window.innerHeight)),
 		behavior: "instant"
 	});
 }
-function pk(e) {
+function _k(e) {
 	if (!e) return;
-	sk(e.panes), lk(e.bagScroll);
+	dk(e.panes), pk(e.bagScroll);
 	let t = B.querySelector(".growth-route-list");
 	t && (t.scrollTop = Math.min(Math.max(0, e.routeScrollTop), Math.max(0, t.scrollHeight - t.clientHeight)), t.dispatchEvent(new Event("scroll")));
 	let n = aS(B);
-	if (n && (n.scrollTop = Math.min(Math.max(0, e.reviewScrollTop), Math.max(0, n.scrollHeight - n.clientHeight))), fk(e.pageScrollY), e.anchorOccurrenceId && e.anchorTop != null) {
-		let t = uk(e.anchorOccurrenceId);
+	if (n && (n.scrollTop = Math.min(Math.max(0, e.reviewScrollTop), Math.max(0, n.scrollHeight - n.clientHeight))), gk(e.pageScrollY), e.anchorOccurrenceId && e.anchorTop != null) {
+		let t = mk(e.anchorOccurrenceId);
 		t && window.scrollBy({
 			top: t.getBoundingClientRect().top - e.anchorTop,
 			behavior: "auto"
@@ -26003,287 +26023,287 @@ function pk(e) {
 }
 function X(e = "keep", t) {
 	if (!dw.renderingAllowed || pw !== "review") return;
-	t === void 0 && (t = e === "top" ? null : dk()), Xk(), BA();
+	t === void 0 && (t = e === "top" ? null : hk()), eA(), WA();
 	let n = B.querySelector("#page-content");
 	if (!n) return;
-	let r = rE === H?.account.accountId && iE === zw, i = t && (t.owner !== (H?.account.accountId ?? null) || t.page !== zw);
-	i && (e = "keep"), r ? i && (t = dk()) : t = nE.get(zw)?.navigation.viewport ?? null;
+	let r = iE === H?.account.accountId && aE === Bw, i = t && (t.owner !== (H?.account.accountId ?? null) || t.page !== Bw);
+	i && (e = "keep"), r ? i && (t = hk()) : t = rE.get(Bw)?.navigation.viewport ?? null;
 	let a = t?.panes ?? {
 		current: 0,
 		plan: 0
 	}, o = r && B.contains(document.activeElement) && document.activeElement instanceof HTMLInputElement ? document.activeElement : null, s = o?.id, c = o && ["text", "search"].includes(o.type) ? [o.selectionStart, o.selectionEnd] : null, l = t?.routeScrollTop ?? 0;
-	uT?.(), uT = null, Pw?.(), Pw = null, gj.invalidate(), n.innerHTML = `${GO()}${rk()}`, sk(a), lk(t?.bagScroll), Sj(), bj();
+	dT?.(), dT = null, Fw?.(), Fw = null, Sj.invalidate(), n.innerHTML = `${YO()}${sk()}`, dk(a), pk(t?.bagScroll), Oj(), Ej();
 	let u = B.querySelector(".growth-route-list");
-	if (u && (u.scrollTop = l, u.dispatchEvent(new Event("scroll"))), oA(), s) {
+	if (u && (u.scrollTop = l, u.dispatchEvent(new Event("scroll"))), uA(), s) {
 		let e = [...B.querySelectorAll("input[id]")].find((e) => e.id === s);
 		e?.focus({ preventScroll: !0 }), e && c && e.setSelectionRange(c[0], c[1]);
 	}
 	if (e !== "keep") {
-		let t = H?.account.accountId, n = zw;
+		let t = H?.account.accountId, n = Bw;
 		requestAnimationFrame(() => {
-			pw === "review" && t === H?.account.accountId && n === zw && (e === "top" ? Vk() : "starInstanceId" in e ? Hk(e) : "summaryPane" in e ? Bk(e) : Rk(e));
+			pw === "review" && t === H?.account.accountId && n === Bw && (e === "top" ? Gk() : "starInstanceId" in e ? Kk(e) : "summaryPane" in e ? Wk(e) : Hk(e));
 		});
 	}
-	mk(e === "keep" ? t : null);
+	vk(e === "keep" ? t : null);
 }
-function mk(e) {
-	rE = H?.account.accountId ?? null, iE = zw;
-	let t = ++aE, n = rE, r = zw;
-	pk(e), requestAnimationFrame(() => {
-		t === aE && n === H?.account.accountId && r === zw && pw === "review" && pk(e);
+function vk(e) {
+	iE = H?.account.accountId ?? null, aE = Bw;
+	let t = ++oE, n = iE, r = Bw;
+	_k(e), requestAnimationFrame(() => {
+		t === oE && n === H?.account.accountId && r === Bw && pw === "review" && _k(e);
 	});
 }
-function hk() {
+function yk() {
 	B.querySelectorAll("[data-pool-scroll]").forEach((e) => {
-		let t = wj(e.dataset.poolScroll);
-		t && (IT[t] = e.scrollLeft);
+		let t = Aj(e.dataset.poolScroll);
+		t && (LT[t] = e.scrollLeft);
 	});
 }
-function gk() {
+function bk() {
 	B.querySelectorAll("[data-pool-scroll]").forEach((e) => {
-		let t = wj(e.dataset.poolScroll);
-		t && (e.scrollLeft = Math.min(IT[t], Math.max(0, e.scrollWidth - e.clientWidth)));
+		let t = Aj(e.dataset.poolScroll);
+		t && (e.scrollLeft = Math.min(LT[t], Math.max(0, e.scrollWidth - e.clientWidth)));
 	});
 }
 function Z() {
 	if (!dw.renderingAllowed) return;
-	Fw?.(), Fw = void 0, PE();
-	let e = nE.get(zw)?.navigation.viewport ?? null, t = pw === "import" && B.querySelector(".import-page") ? window.scrollY : null;
-	if (uT?.(), uT = null, Pw?.(), Pw = null, FT?.(), Xk(), BA(), pw === "import" && hk(), gj.invalidate(), B.innerHTML = ak(), Kk(), pw === "review" ? Sj() : Kj(), VC.apply(), bj(), oA(), pw === "review") mk(e);
+	Iw?.(), Iw = void 0, FE();
+	let e = rE.get(Bw)?.navigation.viewport ?? null, t = pw === "import" && B.querySelector(".import-page") ? window.scrollY : null;
+	if (dT?.(), dT = null, Fw?.(), Fw = null, IT?.(), eA(), WA(), pw === "import" && yk(), Sj.invalidate(), B.innerHTML = lk(), Xk(), pw === "review" ? Oj() : Qj(), VC.apply(), Ej(), uA(), pw === "review") vk(e);
 	else {
-		iE = null;
-		let e = ++aE, n = () => {
-			gk(), t !== null && fk(t);
+		aE = null;
+		let e = ++oE, n = () => {
+			bk(), t !== null && gk(t);
 		};
 		n(), requestAnimationFrame(() => {
-			e === aE && pw === "import" && n();
+			e === oE && pw === "import" && n();
 		});
 	}
 }
-function _k(e) {
-	pw = e, e !== "import" && (WT = ""), gE("yuanstar.product.tab", e), KC?.(e);
+function xk(e) {
+	pw = e, e !== "import" && (GT = ""), _E("yuanstar.product.tab", e), KC?.(e);
 }
-function vk(e) {
-	pw !== e && (pw === "review" && e !== "review" && !UA() || (BA(), PE(), pw === "import" && hk(), IC = null, _k(e), Z(), e === "review" && !H ? Pk() : e === "review" && (aw = "", wA())));
+function Sk(e) {
+	pw !== e && (pw === "review" && e !== "review" && !qA() || (WA(), FE(), pw === "import" && yk(), IC = null, xk(e), Z(), e === "review" && !H ? Rk() : e === "review" && (aw = "", OA())));
 }
-function yk() {
+function Ck() {
 	let e = B.querySelector("[data-account-name]"), t = B.querySelector("[data-account-game-version]");
 	return !e || !t ? null : {
 		displayName: e.value,
 		gameVersion: t.value === "如鸢" ? "如鸢" : "代号鸢"
 	};
 }
-function bk() {
-	NE(), oE = null, QC.cancel(), $C = null, ew = null, tw++, rw++, aw = "", iw = !1, zT += 1, VT = null, G.forEach((e) => URL.revokeObjectURL(e.objectUrl)), G = [], RT = [], Pj(), qT = null, uE?.revocableUrls.forEach((e) => URL.revokeObjectURL(e)), uE = null, mw = "", jw = null, Rw = null, Aw = "", GT = !1, KT = !1, q = {
+function wk() {
+	PE(), sE = null, QC.cancel(), $C = null, ew = null, tw++, rw++, aw = "", iw = !1, BT += 1, HT = null, G.forEach((e) => URL.revokeObjectURL(e.objectUrl)), G = [], zT = [], Bj(), JT = null, dE?.revocableUrls.forEach((e) => URL.revokeObjectURL(e)), dE = null, mw = "", jw = null, zw = null, Aw = "", KT = !1, qT = !1, q = {
 		status: "idle",
 		completed: 0,
 		total: 0,
 		sourceImageId: null,
 		message: "",
 		error: ""
-	}, WT = "";
+	}, GT = "";
 }
-function xk() {
+function Tk() {
 	return K.persistenceFailure?.name === "QuotaExceededError" ? "本机存储空间不足，图片更改尚未保存。请释放空间后重试。" : "图片更改尚未保存到本机，请保留当前页面并重试保存。";
 }
-function Sk() {
-	return K.persistenceFailure ? `<div><p class="import-error" role="alert">${J(xk())}</p><button class="button button-secondary" data-retry-import-draft type="button" ${Y() || BT ? "disabled" : ""}>重试保存图片</button></div>` : "";
+function Ek() {
+	return K.persistenceFailure ? `<div><p class="import-error" role="alert">${J(Tk())}</p><button class="button button-secondary" data-retry-import-draft type="button" ${Y() || VT ? "disabled" : ""}>重试保存图片</button></div>` : "";
 }
-function Ck(e, t = "保存") {
-	vD(xk(), !0), Z();
+function Dk(e, t = "保存") {
+	yD(Tk(), !0), Z();
 }
-async function wk() {
+async function Ok() {
 	let e = V, t = H?.account.accountId, n = K.generation;
 	try {
-		return await K.flush(), Q(e) && !!t && K.isCurrent(t, n) && H?.account.accountId === t && !BT;
+		return await K.flush(), Q(e) && !!t && K.isCurrent(t, n) && H?.account.accountId === t && !VT;
 	} catch (t) {
-		return Q(e) && Ck(t), !1;
+		return Q(e) && Dk(t), !1;
 	}
 }
-async function Tk() {
-	if (Y() || BT || !H || VT !== H.account.accountId) return;
-	let e = V, t = H.account.accountId, n = ++zT, r = K.generation;
-	BT = !0, Z();
+async function kk() {
+	if (Y() || VT || !H || HT !== H.account.accountId) return;
+	let e = V, t = H.account.accountId, n = ++BT, r = K.generation;
+	VT = !0, Z();
 	try {
-		if (await K.save(G, RT, G), !Q(e) || n !== zT || !K.isCurrent(t, r)) return;
-		BT = !1, vD("图片已保存到本机。"), Dj(G.filter((e) => e.classificationStatus === "classifying"));
+		if (await K.save(G, zT, G), !Q(e) || n !== BT || !K.isCurrent(t, r)) return;
+		VT = !1, yD("图片已保存到本机。"), Nj(G.filter((e) => e.classificationStatus === "classifying"));
 	} catch (i) {
-		Q(e) && n === zT && K.isCurrent(t, r) && Ck(i);
+		Q(e) && n === BT && K.isCurrent(t, r) && Dk(i);
 	} finally {
-		Q(e) && n === zT && (BT = !1, Z());
+		Q(e) && n === BT && (VT = !1, Z());
 	}
 }
-function Ek(e) {
-	let t = V, n = zT, r = H?.account.accountId;
+function Ak(e) {
+	let t = V, n = BT, r = H?.account.accountId;
 	e.catch((e) => {
-		n === zT && Q(t) && H?.account.accountId === r && Ck(e);
+		n === BT && Q(t) && H?.account.accountId === r && Dk(e);
 	});
 }
-async function Dk(e) {
+async function jk(e) {
 	let t = await K.activate(e);
-	G = t.images, G.length && $j(), RT = t.overlapPairs, VT = e, K.resumeClassifying(G);
+	G = t.images, G.length && aM(), zT = t.overlapPairs, HT = e, K.resumeClassifying(G);
 }
-async function Ok(e) {
-	H?.account.accountId === e && VT !== e && await Dk(e);
+async function Mk(e) {
+	H?.account.accountId === e && HT !== e && await jk(e);
 }
-async function kk(e = !0) {
-	let t = V, n = H, r = yk();
+async function Nk(e = !0) {
+	let t = V, n = H, r = Ck();
 	if (!n || !r) return !1;
 	try {
 		let i = await U.updateAccountMetadata(n.account.accountId, r);
 		if (!Q(t)) return !1;
 		let a = await U.listAccounts();
-		return Q(t) ? (TE(i), kw = a, e && Z(), !0) : !1;
+		return Q(t) ? (EE(i), kw = a, e && Z(), !0) : !1;
 	} catch (n) {
 		if (!Q(t)) return !1;
 		let r = n instanceof Error ? n.message : "账号信息未保存。";
-		return vD(r, !0), n instanceof L && n.code === "account_name_conflict" && yD(r), e && Z(), !1;
+		return yD(r, !0), n instanceof L && n.code === "account_name_conflict" && bD(r), e && Z(), !1;
 	}
 }
-async function Ak(e) {
+async function Pk(e) {
 	let t = V, n = H;
-	if (!n || e === n.account.accountId || Y() || BT) {
+	if (!n || e === n.account.accountId || Y() || VT) {
 		Z();
 		return;
 	}
-	BT = !0, zT += 1;
+	VT = !0, BT += 1;
 	try {
 		await K.flush();
-		let n = await kk(!1);
+		let n = await Nk(!1);
 		if (!Q(t) || !n) return;
-		bk();
+		wk();
 		let r = await U.switchAccount(e);
 		if (!Q(t)) return;
 		let i = await U.listAccounts();
-		if (!Q(t) || (TE(r), kw = i, await Dk(r.account.accountId), !Q(t))) return;
-		EE(), W = "saved";
+		if (!Q(t) || (EE(r), kw = i, await jk(r.account.accountId), !Q(t))) return;
+		DE(), W = "saved";
 	} catch (e) {
 		if (!Q(t)) return;
 		try {
-			await Ok(n.account.accountId);
+			await Mk(n.account.accountId);
 		} catch {}
-		vD(e instanceof Error ? e.message : "账号切换失败。", !0), yD(e instanceof Error ? e.message : "账号切换失败。");
+		yD(e instanceof Error ? e.message : "账号切换失败。", !0), bD(e instanceof Error ? e.message : "账号切换失败。");
 	} finally {
-		BT = !1, Z();
+		VT = !1, Z();
 	}
 }
-async function jk() {
+async function Fk() {
 	let e = V, t = H?.account.accountId;
-	if (Y() || BT) {
+	if (Y() || VT) {
 		Z();
 		return;
 	}
-	BT = !0, zT += 1;
+	VT = !0, BT += 1;
 	try {
 		await K.flush();
 		let t = await U.createDefaultAccount();
 		if (!Q(e)) return;
-		bk();
+		wk();
 		let n = await U.switchAccount(t.accountId);
 		if (!Q(e)) return;
 		let r = await U.listAccounts();
-		if (!Q(e) || (TE(n), kw = r, await Dk(n.account.accountId), !Q(e))) return;
-		EE(), W = "saved";
+		if (!Q(e) || (EE(n), kw = r, await jk(n.account.accountId), !Q(e))) return;
+		DE(), W = "saved";
 	} catch (n) {
 		if (!Q(e)) return;
 		if (t) try {
-			await Ok(t);
+			await Mk(t);
 		} catch {}
 		let r = n instanceof Error ? n.message : "账号未创建。";
-		vD(r, !0), n instanceof L && n.code === "account_name_conflict" && yD(r);
+		yD(r, !0), n instanceof L && n.code === "account_name_conflict" && bD(r);
 	} finally {
-		BT = !1, Z();
+		VT = !1, Z();
 	}
 }
-async function Mk() {
+async function Ik() {
 	let e = V, t = H;
-	if (!t || Y() || BT) {
+	if (!t || Y() || VT) {
 		Z();
 		return;
 	}
-	KT = !1, BT = !0, zT += 1;
+	qT = !1, VT = !0, BT += 1;
 	try {
-		await K.flush(), bk();
+		await K.flush(), wk();
 		let n = await U.deleteAccount(t.account.accountId);
 		if (!Q(e)) return;
 		if (!n) throw Error("删除后未能解析有效账号。");
 		let r = await U.listAccounts();
-		if (!Q(e) || (TE(n), kw = r, await Dk(n.account.accountId), !Q(e))) return;
-		EE(), W = "saved";
+		if (!Q(e) || (EE(n), kw = r, await jk(n.account.accountId), !Q(e))) return;
+		DE(), W = "saved";
 	} catch (n) {
 		if (!Q(e)) return;
 		try {
-			await Ok(t.account.accountId);
+			await Mk(t.account.accountId);
 		} catch {}
-		vD(n instanceof Error ? n.message : "账号未删除。", !0), yD(n instanceof Error ? n.message : "账号未删除。");
+		yD(n instanceof Error ? n.message : "账号未删除。", !0), bD(n instanceof Error ? n.message : "账号未删除。");
 	} finally {
-		BT = !1, Z();
+		VT = !1, Z();
 	}
 }
-function Nk() {
-	!H || Y() || (KT = !0, Z());
+function Lk() {
+	!H || Y() || (qT = !0, Z());
 }
-async function Pk(e = V) {
-	BT = !0, W = "loading", Aw = "", Z();
+async function Rk(e = V) {
+	VT = !0, W = "loading", Aw = "", Z();
 	try {
 		let t = await U.load(), n = await U.listAccounts();
-		if (e !== V || !dw.renderingAllowed || (TE(t), kw = n, await Dk(t.account.accountId), e !== V || !dw.renderingAllowed)) return;
-		EE(), W = "saved";
+		if (e !== V || !dw.renderingAllowed || (EE(t), kw = n, await jk(t.account.accountId), e !== V || !dw.renderingAllowed)) return;
+		DE(), W = "saved";
 	} catch (t) {
 		if (e !== V || !dw.renderingAllowed) return;
-		W = "failed", Aw = t instanceof Error ? t.message : "无法打开当前工作区。", vD(`待识别图片恢复失败：${Aw}`, !0), yD(Aw);
+		W = "failed", Aw = t instanceof Error ? t.message : "无法打开当前工作区。", yD(`待识别图片恢复失败：${Aw}`, !0), bD(Aw);
 	}
-	BT = !1, Z();
+	VT = !1, Z();
 }
-async function Fk(e) {
+async function zk(e) {
 	if (!UC) return;
-	if (cT) throw Error("组目标正在保存，请处理完成后再切换账号。");
+	if (lT) throw Error("组目标正在保存，请处理完成后再切换账号。");
 	let t = H;
 	if (e && t?.account.accountId !== e.accountId && Y()) throw Error("识别进行中，暂不能切换账号。");
 	let n = V, r = !t || e && t.account.accountId !== e.accountId;
-	r && (BT = !0, zT += 1);
+	r && (VT = !0, BT += 1);
 	try {
-		if (r && (await K.flush(), bk()), !Q(n)) return;
+		if (r && (await K.flush(), wk()), !Q(n)) return;
 		let t = e ? await U.setHostAccount(e) : await U.load();
-		if (!Q(n) || (TE(t), kw = [], VT !== t.account.accountId && await Dk(t.account.accountId), !Q(n))) return;
-		EE(), W = "saved", Z();
+		if (!Q(n) || (EE(t), kw = [], HT !== t.account.accountId && await jk(t.account.accountId), !Q(n))) return;
+		DE(), W = "saved", Z();
 	} catch (e) {
 		if (Q(n)) {
 			if (t) try {
-				await Ok(t.account.accountId);
+				await Mk(t.account.accountId);
 			} catch {}
-			vD(e instanceof Error ? e.message : "待识别图片恢复失败。", !0), Z();
+			yD(e instanceof Error ? e.message : "待识别图片恢复失败。", !0), Z();
 		}
 		throw e;
 	} finally {
-		BT = !1;
+		VT = !1;
 	}
 }
-function Ik(e) {
-	let t = HT.then(() => Fk(e));
-	return HT = t.catch(() => {}), t;
+function Bk(e) {
+	let t = UT.then(() => zk(e));
+	return UT = t.catch(() => {}), t;
 }
-function Lk(e, t) {
-	if (xT() && t === "current" && jw && (e === mw || !UA())) return;
+function Vk(e, t) {
+	if (ST() && t === "current" && jw && (e === mw || !qA())) return;
 	let n = B.querySelector(`#${t}-scroll`), r = B.querySelector(`[data-star-id="${e}"][data-pane="${t}"]`), i = n?.scrollTop ?? 0, a = r ? r.offsetTop - i : 0;
-	xE(e), gw = t, gE("yuanstar.product.selected", e), X({
+	SE(e), gw = t, _E("yuanstar.product.selected", e), X({
 		pane: t,
 		sourceScroll: i,
 		relativeTop: a
 	});
 }
-function Rk(e) {
+function Hk(e) {
 	let t = B.querySelector(`#${e.pane}-scroll`), n = e.pane === "current" ? "plan" : "current", r = B.querySelector(`[data-star-id="${mw}"][data-pane="${n}"]`), i = B.querySelector(`#${n}-scroll`);
 	t && (t.scrollTop = e.sourceScroll), i && r && (i.scrollTop = Math.max(0, r.offsetTop - e.relativeTop));
 }
-function zk(e, t) {
+function Uk(e, t) {
 	return [...B.querySelectorAll(`[data-pane="${e}"][data-summary-group-key]`)].find((e) => e.dataset.summaryGroupKey === t) ?? null;
 }
-function Bk(e) {
-	let t = B.querySelector(`#${e.summaryPane}-scroll`), n = e.summaryPane === "current" ? "plan" : "current", r = B.querySelector(`#${n}-scroll`), i = zk(n, e.groupKey);
+function Wk(e) {
+	let t = B.querySelector(`#${e.summaryPane}-scroll`), n = e.summaryPane === "current" ? "plan" : "current", r = B.querySelector(`#${n}-scroll`), i = Uk(n, e.groupKey);
 	t && (t.scrollTop = e.sourceScroll), r && i && (r.scrollTop = Math.min(Math.max(0, i.offsetTop - e.relativeTop), Math.max(0, r.scrollHeight - r.clientHeight)));
 }
-function Vk() {
+function Gk() {
 	["current", "plan"].forEach((e) => {
 		let t = B.querySelector(`#${e}-scroll`), n = B.querySelector(`[data-star-id="${mw}"][data-pane="${e}"]`);
 		if (!t || !n) return;
@@ -26291,10 +26311,10 @@ function Vk() {
 		t.scrollTop = Math.max(0, n.offsetTop - r);
 	});
 }
-function Hk(e) {
-	if (!(mw !== e.starInstanceId || !$E().some((t) => t.starInstanceId === e.starInstanceId))) {
-		if (vT()) {
-			GA(e.starInstanceId)?.scrollIntoView?.({ block: "nearest" });
+function Kk(e) {
+	if (!(mw !== e.starInstanceId || !eD().some((t) => t.starInstanceId === e.starInstanceId))) {
+		if (yT()) {
+			YA(e.starInstanceId)?.scrollIntoView?.({ block: "nearest" });
 			return;
 		}
 		["current", "plan"].forEach((t) => {
@@ -26307,32 +26327,32 @@ function Hk(e) {
 		});
 	}
 }
-function Uk() {
-	if (gT()) {
+function qk() {
+	if (_T()) {
 		X();
 		return;
 	}
-	if (eD()) {
+	if (tD()) {
 		let e = mw;
-		if (SE(), e !== mw) {
+		if (CE(), e !== mw) {
 			X();
 			return;
 		}
 	}
-	BA();
+	WA();
 	let e = B.querySelector("#current-rows"), t = B.querySelector("#plan-rows");
-	if (Wk(), e) {
-		let t = ck();
-		e.innerHTML = vT() ? sO() : FD("current"), lk(t);
+	if (Jk(), e) {
+		let t = fk();
+		e.innerHTML = yT() ? cO() : ID("current"), pk(t);
 	}
-	t && (t.innerHTML = FD("plan"));
+	t && (t.innerHTML = ID("plan"));
 	let n = B.querySelector("#current-count"), r = B.querySelector("#plan-count");
-	n && (n.textContent = LD("current")), wO("current"), r && (r.textContent = LD("plan")), oD(), jA(), vT() && ZA();
+	n && (n.textContent = RD("current")), OO("current"), r && (r.textContent = RD("plan")), sD(), FA(), yT() && rj();
 }
-function Wk() {
-	US(ND(), ww) || (ww = null);
+function Jk() {
+	US(PD(), ww) || (ww = null);
 }
-function Gk(e) {
+function Yk(e) {
 	gw !== e && (gw = e, B.querySelectorAll(".inventory-row").forEach((t) => {
 		let n = t.dataset.starId === mw && t.dataset.pane === e, r = t.dataset.starId === mw && t.dataset.pane !== e;
 		t.classList.toggle("is-selected", n), t.classList.toggle("is-counterpart", r), t.setAttribute("aria-selected", String(n));
@@ -26340,197 +26360,197 @@ function Gk(e) {
 		i && (i.checked = n);
 	}));
 }
-function Kk() {
-	B.querySelectorAll("[data-tab]").forEach((e) => e.addEventListener("click", () => vk(e.dataset.tab === "import" ? "import" : "review"))), B.querySelector("[data-current-account]")?.addEventListener("change", (e) => {
-		Ak(e.target.value);
+function Xk() {
+	B.querySelectorAll("[data-tab]").forEach((e) => e.addEventListener("click", () => Sk(e.dataset.tab === "import" ? "import" : "review"))), B.querySelector("[data-current-account]")?.addEventListener("change", (e) => {
+		Pk(e.target.value);
 	});
 	let e = B.querySelector("[data-account-name]");
 	e?.addEventListener("blur", () => {
-		kk();
+		Nk();
 	}), e?.addEventListener("keydown", (e) => {
-		e.key === "Enter" && (e.preventDefault(), kk());
+		e.key === "Enter" && (e.preventDefault(), Nk());
 	}), B.querySelector("[data-account-game-version]")?.addEventListener("blur", () => {
-		kk();
+		Nk();
 	}), B.querySelector("[data-create-account]")?.addEventListener("click", () => {
-		jk();
-	}), B.querySelector("[data-delete-current-account]")?.addEventListener("click", Nk), B.querySelectorAll("[data-cancel-delete-account]").forEach((e) => e.addEventListener("click", () => {
-		KT = !1, Z();
+		Fk();
+	}), B.querySelector("[data-delete-current-account]")?.addEventListener("click", Lk), B.querySelectorAll("[data-cancel-delete-account]").forEach((e) => e.addEventListener("click", () => {
+		qT = !1, Z();
 	})), B.querySelector("[data-confirm-delete-account]")?.addEventListener("click", () => {
-		Mk();
+		Ik();
 	}), B.querySelector("#data-menu-trigger")?.addEventListener("click", (e) => {
-		e.stopPropagation(), ST = !ST, Z();
+		e.stopPropagation(), CT = !CT, Z();
 	}), B.querySelector("[data-display-locale-toggle]")?.addEventListener("click", () => VC.toggle()), B.querySelectorAll("[data-data-action]").forEach((e) => e.addEventListener("click", () => {
 		let t = e.dataset.dataAction;
-		if (ST = !1, t === "import") {
+		if (CT = !1, t === "import") {
 			if (Y()) {
-				TT = "识别正在运行，请稍后再导入数据。", CT = "import", Z();
+				ET = "识别正在运行，请稍后再导入数据。", wT = "import", Z();
 				return;
 			}
-			CT = "import", wT = null, TT = "", Z();
+			wT = "import", TT = null, ET = "", Z();
 			return;
 		}
 		if (!H) return;
 		let n = jS(H.record.snapshot, H.account.displayName);
-		X(), t === "export-json" && gA(new Blob([JSON.stringify(n, null, 2)], { type: "application/json" }), MS(n.accountDisplayName));
+		X(), t === "export-json" && bA(new Blob([JSON.stringify(n, null, 2)], { type: "application/json" }), MS(n.accountDisplayName));
 	})), B.querySelectorAll("[data-close-tool-dialog]").forEach((e) => e.addEventListener("click", () => {
-		CT = null, TT = "", Z();
+		wT = null, ET = "", Z();
 	})), B.querySelector("[data-select-data-file]")?.addEventListener("click", () => B.querySelector("#workspace-data-file")?.click()), B.querySelector("#workspace-data-file")?.addEventListener("change", () => {
 		let e = B.querySelector("#workspace-data-file")?.files?.[0];
-		e && bA(e);
+		e && wA(e);
 	}), B.querySelector("[data-confirm-data-import]")?.addEventListener("click", () => {
-		xA();
+		TA();
 	}), B.querySelectorAll("[data-restore-plan]").forEach((e) => e.addEventListener("click", () => {
-		e.dataset.restorePlan && kA(e.dataset.restorePlan);
+		e.dataset.restorePlan && NA(e.dataset.restorePlan);
 	})), B.querySelectorAll("[data-restore-point]").forEach((e) => e.addEventListener("click", () => {
 		let t = e.dataset.restorePoint;
-		t && AA(t);
+		t && PA(t);
 	})), B.querySelectorAll("[data-cancel-ocr-confirm]").forEach((e) => e.addEventListener("click", () => {
-		GT = !1, Z();
+		KT = !1, Z();
 	})), B.querySelector("[data-confirm-start-ocr]")?.addEventListener("click", () => {
-		zj();
-	}), Hj(), mA();
+		Gj();
+	}), Jj(), vA();
 }
-function qk() {
-	ZT.clear(), B.querySelectorAll(".pending-name-listbox").forEach((e) => e.remove()), B.querySelectorAll("[data-toggle-review-edit-name]").forEach((e) => e.setAttribute("aria-expanded", "false")), jT === "review-name" && (AT?.remove(), AT = null, jT = null, MT = null);
+function Zk() {
+	QT.clear(), B.querySelectorAll(".pending-name-listbox").forEach((e) => e.remove()), B.querySelectorAll("[data-toggle-review-edit-name]").forEach((e) => e.setAttribute("aria-expanded", "false")), MT === "review-name" && (jT?.remove(), jT = null, MT = null, NT = null);
 }
-function Jk(e) {
+function Qk(e) {
 	return e.matches("#kind-filter, #quality-filter");
 }
-function Yk() {
+function $k() {
 	B.querySelectorAll(".soft-dropdown-local-listbox").forEach((e) => e.remove()), B.querySelectorAll(".soft-dropdown.is-open").forEach((e) => {
 		e.classList.remove("is-open"), e.querySelector(".soft-dropdown-trigger")?.setAttribute("aria-expanded", "false");
-	}), jT === "soft" && (MT?.setAttribute("aria-expanded", "false"), AT?.remove(), AT = null, jT = null, MT = null);
+	}), MT === "soft" && (NT?.setAttribute("aria-expanded", "false"), jT?.remove(), jT = null, MT = null, NT = null);
 }
-function Xk() {
-	qk(), Yk();
+function eA() {
+	Zk(), $k();
 }
-function Zk(e, t) {
-	AT?.remove();
+function tA(e, t) {
+	jT?.remove();
 	let n = fr(e, "yuanstar-dropdown-portal");
-	return n.dataset.dropdownKind = t, n.style.visibility = "hidden", document.body.append(n), AT = n, jT = t, MT = e, n;
+	return n.dataset.dropdownKind = t, n.style.visibility = "hidden", document.body.append(n), jT = n, MT = t, NT = e, n;
 }
-function Qk(e, t) {
+function nA(e, t) {
 	mr(e, t);
 }
-function $k(e) {
+function rA(e) {
 	let t = e.getBoundingClientRect();
 	return t.width > 0 && t.height > 0 && t.bottom > 0 && t.right > 0 && t.top < window.innerHeight && t.left < window.innerWidth;
 }
-function eA() {
-	let e = AT, t = MT;
+function iA() {
+	let e = jT, t = NT;
 	if (!(!e || !t)) {
-		if (!e.isConnected || !t.isConnected || !$k(t)) {
-			Xk();
+		if (!e.isConnected || !t.isConnected || !rA(t)) {
+			eA();
 			return;
 		}
-		Qk(e, t);
+		nA(e, t);
 	}
 }
-function tA(e, t) {
+function aA(e, t) {
 	let n = e.closest(".soft-dropdown");
 	if (!n || e.disabled) return;
-	let r = Zk(t, "soft");
+	let r = tA(t, "soft");
 	return e.closest(".bag-grid-filters") ? r.dataset.preferredPlacement = "bottom" : e.matches("#sort-filter") && (r.dataset.preferredPlacement = "bottom", r.dataset.control = "sort"), lr(r, e, () => {
-		Yk(), aA();
-	}, !e.closest(".growth-group-editor")), r.scrollTop = 0, n.classList.add("is-open"), t.setAttribute("aria-expanded", "true"), Qk(r, t), r;
+		$k(), lA();
+	}, !e.closest(".growth-group-editor")), r.scrollTop = 0, n.classList.add("is-open"), t.setAttribute("aria-expanded", "true"), nA(r, t), r;
 }
-function nA(e, t) {
+function oA(e, t) {
 	let n = e.closest(".soft-dropdown");
 	if (!n || e.disabled) return;
 	let r = fr(t, "soft-dropdown-local-listbox");
-	return lr(r, e, Yk, !0), n.append(r), n.classList.add("is-open"), t.setAttribute("aria-expanded", "true"), r;
+	return lr(r, e, $k, !0), n.append(r), n.classList.add("is-open"), t.setAttribute("aria-expanded", "true"), r;
 }
-function rA(e, t) {
+function sA(e, t) {
 	let n = e.closest("[data-review-occurrence]"), r = n?.querySelector("[data-review-edit-name]");
 	if (!n || !r) return;
-	let i = Zk(e, "review-name");
-	i.innerHTML = wD(QT.get(t) ?? r.value ?? null, "yuanstar-dropdown-portal-option"), i.querySelectorAll("[data-review-edit-name-option]").forEach((n) => n.addEventListener("click", () => {
+	let i = tA(e, "review-name");
+	i.innerHTML = TD($T.get(t) ?? r.value ?? null, "yuanstar-dropdown-portal-option"), i.querySelectorAll("[data-review-edit-name-option]").forEach((n) => n.addEventListener("click", () => {
 		let i = n.dataset.reviewEditNameOption;
-		i && (QT.set(t, i), r.value = i, e.textContent = i, qk(), e.focus());
-	})), e.setAttribute("aria-expanded", "true"), Qk(i, e);
+		i && ($T.set(t, i), r.value = i, e.textContent = i, Zk(), e.focus());
+	})), e.setAttribute("aria-expanded", "true"), nA(i, e);
 }
-function iA(e) {
+function cA(e) {
 	cr(e);
 }
-function aA() {
-	B.querySelectorAll("select.soft-dropdown-native").forEach(iA);
+function lA() {
+	B.querySelectorAll("select.soft-dropdown-native").forEach(cA);
 }
-function oA() {
+function uA() {
 	B.querySelectorAll("select").forEach((e) => {
 		if (e.classList.contains("soft-dropdown-native")) {
-			iA(e);
+			cA(e);
 			return;
 		}
 		dr(e, {
 			label: e.getAttribute("aria-label") || e.labels?.[0]?.textContent?.replace(e.textContent ?? "", "").trim(),
-			close: Xk,
-			open: (t) => Jk(e) ? nA(e, t) : tA(e, t)
+			close: eA,
+			open: (t) => Qk(e) ? oA(e, t) : aA(e, t)
 		});
 	});
 }
-function sA(e) {
+function dA(e) {
 	return !!e?.closest("select, .soft-dropdown, .soft-select, .yuanstar-dropdown-portal, .account-switcher, .account-switch-mask, .tool-more");
 }
-function cA(e) {
-	let t = jw && B.querySelector("[data-edit-panel='current']");
-	e && t && !WA(t, e) && UA(t);
-}
-function lA(e) {
-	cA(e.target instanceof Element ? e.target : null);
-}
-function uA(e) {
-	let t = e.target instanceof Element ? e.target : null;
-	cA(t), t?.closest("[data-open-inventory-delete], [data-review-name-combobox], .soft-dropdown, .yuanstar-dropdown-portal") || Xk();
-}
-function dA(e) {
-	let t = B.querySelector("#bag-grid-editor, #growth-grid-editor"), n = e.target instanceof Element ? e.target : null;
-	!t || !n || n.closest(".bag-grid-editor, .yuanstar-level-picker, [data-bag-toggle-all]") || sA(n) || (Gw || Kw ? BO() : YA(!1));
-}
 function fA(e) {
-	(e.target instanceof Element ? e.target : null)?.closest("[data-open-inventory-delete], [data-review-name-combobox], .soft-dropdown, .yuanstar-dropdown-portal") || Xk(), ST && !(e.target instanceof Element && e.target.closest(".data-menu")) && (ST = !1, Z());
+	let t = jw && B.querySelector("[data-edit-panel='current']");
+	e && t && !JA(t, e) && qA(t);
 }
 function pA(e) {
+	fA(e.target instanceof Element ? e.target : null);
+}
+function mA(e) {
+	let t = e.target instanceof Element ? e.target : null;
+	fA(t), t?.closest("[data-open-inventory-delete], [data-review-name-combobox], .soft-dropdown, .yuanstar-dropdown-portal") || eA();
+}
+function hA(e) {
+	let t = B.querySelector("#bag-grid-editor, #growth-grid-editor"), n = e.target instanceof Element ? e.target : null;
+	!t || !n || n.closest(".bag-grid-editor, .yuanstar-level-picker, [data-bag-toggle-all]") || dA(n) || (Kw || qw ? WO() : tj(!1));
+}
+function gA(e) {
+	(e.target instanceof Element ? e.target : null)?.closest("[data-open-inventory-delete], [data-review-name-combobox], .soft-dropdown, .yuanstar-dropdown-portal") || eA(), CT && !(e.target instanceof Element && e.target.closest(".data-menu")) && (CT = !1, Z());
+}
+function _A(e) {
 	if (e.key === "Escape" && e.target instanceof Element && e.target.closest(".account-switch-mask, .account-switcher [aria-expanded=\"true\"], .soft-select.is-open, .tool-more[open]")) return;
-	if (e.key === "Escape" && (AT || ZT.size || B.querySelector(".soft-dropdown.is-open"))) {
-		let t = AT?.dataset.control === "inventory-delete" ? MT : null;
-		Xk(), t && (e.preventDefault(), t.focus({ preventScroll: !0 }));
+	if (e.key === "Escape" && (jT || QT.size || B.querySelector(".soft-dropdown.is-open"))) {
+		let t = jT?.dataset.control === "inventory-delete" ? NT : null;
+		eA(), t && (e.preventDefault(), t.focus({ preventScroll: !0 }));
 		return;
 	}
-	if (e.key === "Escape" && IC && pw === "review" && !CT && !uE && !gj.active && W !== "saving") {
-		e.preventDefault(), aj();
+	if (e.key === "Escape" && IC && pw === "review" && !wT && !dE && !Sj.active && W !== "saving") {
+		e.preventDefault(), dj();
 		return;
 	}
-	if (e.key === "Escape" && (Gw || Kw) && !gj.active && !CT && !uE) {
-		e.preventDefault(), UO();
+	if (e.key === "Escape" && (Kw || qw) && !Sj.active && !wT && !dE) {
+		e.preventDefault(), qO();
 		return;
 	}
-	if (e.key === "Escape" && pw === "review" && Nw && !gj.active && !CT && !uE) {
-		e.preventDefault(), YA();
+	if (e.key === "Escape" && pw === "review" && Pw && !Sj.active && !wT && !dE) {
+		e.preventDefault(), tj();
 		return;
 	}
 	if (e.key === "Escape") {
-		KT ? (KT = !1, Z()) : ST ? (ST = !1, Z()) : CT && (CT = null, Z());
+		qT ? (qT = !1, Z()) : CT ? (CT = !1, Z()) : wT && (wT = null, Z());
 		return;
 	}
-	if (pw !== "review" || CT || e.altKey || e.shiftKey || e.isComposing || !e.ctrlKey) return;
+	if (pw !== "review" || wT || e.altKey || e.shiftKey || e.isComposing || !e.ctrlKey) return;
 	let t = document.activeElement;
 	if (t instanceof HTMLElement && t.matches("input, textarea, select, [contenteditable]")) return;
 	let n = e.key.toLowerCase() === "z" ? "undo" : e.key.toLowerCase() === "y" ? "redo" : null;
-	!n || !(zE(n) || (n === "undo" ? U.canUndo : U.canRedo)) || (e.preventDefault(), Cj(n));
+	!n || !(BE(n) || (n === "undo" ? U.canUndo : U.canRedo)) || (e.preventDefault(), kj(n));
 }
-function mA() {
-	kT || (kT = !0, document.addEventListener("pointerdown", uA, !0), document.addEventListener("focusin", lA, !0), document.addEventListener("click", dA, !0), document.addEventListener("click", fA), document.addEventListener("keydown", pA), document.addEventListener("scroll", hA, !0), window.addEventListener("scroll", hA, !0), window.addEventListener("resize", $A));
+function vA() {
+	AT || (AT = !0, document.addEventListener("pointerdown", mA, !0), document.addEventListener("focusin", pA, !0), document.addEventListener("click", hA, !0), document.addEventListener("click", gA), document.addEventListener("keydown", _A), document.addEventListener("scroll", yA, !0), window.addEventListener("scroll", yA, !0), window.addEventListener("resize", aj));
 }
-function hA(e) {
-	(e.target instanceof Element ? e.target : null)?.closest(".yuanstar-dropdown-portal") || !AT || NT != null || (NT = window.requestAnimationFrame(() => {
-		NT = null, eA();
+function yA(e) {
+	(e.target instanceof Element ? e.target : null)?.closest(".yuanstar-dropdown-portal") || !jT || PT != null || (PT = window.requestAnimationFrame(() => {
+		PT = null, iA();
 	}));
 }
-function gA(e, t) {
+function bA(e, t) {
 	let n = document.createElement("a");
 	n.href = URL.createObjectURL(e), n.download = t, n.click(), window.setTimeout(() => URL.revokeObjectURL(n.href), 0);
 }
-function _A() {
+function xA() {
 	if (!H) throw Error("当前工作区尚未加载完成。");
 	let e = jS(H.record.snapshot, H.account.displayName);
 	return {
@@ -26538,17 +26558,17 @@ function _A() {
 		filename: MS(e.accountDisplayName)
 	};
 }
-async function vA(e) {
+async function SA(e) {
 	let t = H;
 	if (!t) throw Error("当前工作区尚未加载完成。");
 	if (e.size > 20971520) throw Error("文件超过 20 MB 限制，请先精简后再导入。");
 	if (e.name.split(".").pop()?.toLowerCase() !== "json") throw Error("只支持 .json 文件。");
 	return FS(e.name, await e.text(), t.account.accountId, t.account.gameVersion);
 }
-async function yA(e) {
+async function CA(e) {
 	let t = V;
 	if (Y()) throw Error("识别正在运行，当前工作区未替换。");
-	await U.assertNoPendingPlanInheritance(), await TA();
+	await U.assertNoPendingPlanInheritance(), await kA();
 	let n = JC ? await JC(tt(e.workspace)) : null, r = n?.recovery_point?.recovery_point_id ?? n?.recoveryPoint?.recoveryPointId, i;
 	try {
 		let t = n?.snapshot ? {
@@ -26565,60 +26585,60 @@ async function yA(e) {
 		}
 		throw e;
 	}
-	Q(t) && (NE({ keepPosition: !0 }), TE(i), W = "saved", Z());
+	Q(t) && (PE({ keepPosition: !0 }), EE(i), W = "saved", Z());
 }
-async function bA(e) {
+async function wA(e) {
 	let t = V;
 	try {
-		let n = await vA(e);
+		let n = await SA(e);
 		if (!Q(t)) return;
-		wT = n, TT = "";
+		TT = n, ET = "";
 	} catch (e) {
 		if (!Q(t)) return;
-		wT = null, TT = e instanceof Error ? e.message : "导入文件解析失败。";
+		TT = null, ET = e instanceof Error ? e.message : "导入文件解析失败。";
 	}
 	Q(t) && Z();
 }
-async function xA() {
+async function TA() {
 	let e = V;
-	if (!wT || Y()) {
-		TT = "识别正在运行，当前工作区未替换。", Z();
+	if (!TT || Y()) {
+		ET = "识别正在运行，当前工作区未替换。", Z();
 		return;
 	}
-	let t = wT;
+	let t = TT;
 	try {
-		if (await yA(t), !Q(e)) return;
-		CT = null, wT = null, TT = "", Z();
+		if (await CA(t), !Q(e)) return;
+		wT = null, TT = null, ET = "", Z();
 	} catch (t) {
 		if (!Q(e)) return;
 		let n = t?.code;
-		(n === "star_rebuild_uncertain" || n === "cloud_replacement_local_pending") && (wT = null);
+		(n === "star_rebuild_uncertain" || n === "cloud_replacement_local_pending") && (TT = null);
 		let r = t && typeof t == "object" && "status" in t ? Number(t.status) : 0;
-		TT = n === "star_rebuild_uncertain" ? "尚无法确认档案是否已替换，请先重新加载核对，不要重复导入。" : n === "cloud_replacement_local_pending" ? t.message : r === 409 ? "云端数据已更新，请重新加载后重试。导入预览仍保留。" : r === 422 ? `导入数据无效：${t instanceof Error ? t.message : "请检查文件内容。"}` : t instanceof Error ? `导入未完成：${t.message}` : "导入未完成，当前数据保持不变。", Z();
+		ET = n === "star_rebuild_uncertain" ? "尚无法确认档案是否已替换，请先重新加载核对，不要重复导入。" : n === "cloud_replacement_local_pending" ? t.message : r === 409 ? "云端数据已更新，请重新加载后重试。导入预览仍保留。" : r === 422 ? `导入数据无效：${t instanceof Error ? t.message : "请检查文件内容。"}` : t instanceof Error ? `导入未完成：${t.message}` : "导入未完成，当前数据保持不变。", Z();
 	}
 }
-async function SA() {
+async function EA() {
 	let e = V;
 	if (Y()) {
-		TT = "识别正在运行，请稍后查看恢复点。", CT = "restore", Z();
+		ET = "识别正在运行，请稍后查看恢复点。", wT = "restore", Z();
 		return;
 	}
-	let t = ++OT;
-	CT = "restore", ET = [], DT = "loading", TT = "", Z();
+	let t = ++kT;
+	wT = "restore", DT = [], OT = "loading", ET = "", Z();
 	try {
 		let n = H?.account.accountId, [r, i] = await Promise.allSettled([U.listLatestRestorePoints(), cw?.() ?? Promise.resolve([])]);
-		if (!Q(e) || n !== H?.account.accountId || t !== OT || CT !== "restore") return;
-		ET = cC(i.status === "fulfilled" ? i.value : [], r.status === "fulfilled" ? r.value : []), DT = r.status === "rejected" || i.status === "rejected" ? "failed" : "ready", TT = [r.status === "rejected" ? "本机恢复点暂时无法读取。" : "", i.status === "rejected" ? "云端恢复点暂时无法读取。" : ""].filter(Boolean).join(" ") + (DT === "failed" && ET.length ? "仍可使用下方已读取的恢复点。" : "");
+		if (!Q(e) || n !== H?.account.accountId || t !== kT || wT !== "restore") return;
+		DT = cC(i.status === "fulfilled" ? i.value : [], r.status === "fulfilled" ? r.value : []), OT = r.status === "rejected" || i.status === "rejected" ? "failed" : "ready", ET = [r.status === "rejected" ? "本机恢复点暂时无法读取。" : "", i.status === "rejected" ? "云端恢复点暂时无法读取。" : ""].filter(Boolean).join(" ") + (OT === "failed" && DT.length ? "仍可使用下方已读取的恢复点。" : "");
 	} catch {
-		if (!Q(e) || t !== OT || CT !== "restore") return;
-		DT = "failed", TT = "暂时无法读取恢复点，请关闭后重新打开。";
+		if (!Q(e) || t !== kT || wT !== "restore") return;
+		OT = "failed", ET = "暂时无法读取恢复点，请关闭后重新打开。";
 	}
 	Q(e) && Z();
 }
-function CA() {
-	return !$C && !ew ? "" : $C?.phase === "prepared" || $C?.confirmation ? "<section class=\"inheritance-pending-banner\" role=\"alert\"><strong>保存结果待确认</strong><span>旧计划已保留，请先重新加载并核对背包，不要再次完整识别。</span></section>" : zw === "bag" ? "<section class=\"inheritance-pending-banner\" role=\"status\"><strong>旧计划待继承</strong></section>" : `<section class="inheritance-pending-banner" role="status"><strong>旧养成计划待处理</strong><div><button class="button button-secondary" data-open-pending-plan type="button" ${iw ? "disabled" : ""}>预览继承</button><button class="button button-tertiary" data-discard-pending-plan type="button" ${iw ? "disabled" : ""}>放弃旧计划…</button></div></section>`;
+function DA() {
+	return !$C && !ew ? "" : $C?.phase === "prepared" || $C?.confirmation ? "<section class=\"inheritance-pending-banner\" role=\"alert\"><strong>保存结果待确认</strong><span>旧计划已保留，请先重新加载并核对背包，不要再次完整识别。</span></section>" : Bw === "bag" ? "<section class=\"inheritance-pending-banner\" role=\"status\"><strong>旧计划待继承</strong></section>" : `<section class="inheritance-pending-banner" role="status"><strong>旧养成计划待处理</strong><div><button class="button button-secondary" data-open-pending-plan type="button" ${iw ? "disabled" : ""}>预览继承</button><button class="button button-tertiary" data-discard-pending-plan type="button" ${iw ? "disabled" : ""}>放弃旧计划…</button></div></section>`;
 }
-async function wA() {
+async function OA() {
 	if (!H || !dw.renderingAllowed || Y()) return;
 	let e = ++rw, t = H.account.accountId;
 	try {
@@ -26633,7 +26653,7 @@ async function wA() {
 		$C = r, ew = i;
 		let a = U.current;
 		if (a && a.account.accountId === t && a.record.revision > H.record.revision) {
-			TE(a), pw === "review" && X();
+			EE(a), pw === "review" && X();
 			return;
 		}
 		if (GC?.({
@@ -26642,25 +26662,25 @@ async function wA() {
 			gameVersion: H.account.gameVersion,
 			planInheritancePending: !!r || !!i,
 			planInheritanceOpen: iw
-		}), pw === "review" && zw === "plan") {
+		}), pw === "review" && Bw === "plan") {
 			X();
 			let e = r ? `${t}:${r.sourceRestorePointId}` : i ? `${t}:cloud:${i.targetGeneration}:${i.sourceRecoveryPointId}` : "";
-			(r || i) && (n !== void 0 || !ZC) && (!r || r.phase === "pending" && !r.confirmation) && aw !== e && !iw && !Y() && !KD() && Yw === null && Xw === null && (aw = e, DA());
+			(r || i) && (n !== void 0 || !ZC) && (!r || r.phase === "pending" && !r.confirmation) && aw !== e && !iw && !Y() && !qD() && Xw === null && Zw === null && (aw = e, jA());
 		}
 	} catch (n) {
 		e === rw && t === H?.account.accountId && (Aw = n instanceof Error ? n.message : "无法读取待继承计划。");
 	}
 }
-async function TA() {
+async function kA() {
 	if (!nw) return;
 	let e = ZC?.();
 	if (!e) throw Error("云端背包尚未就绪，请重新加载后操作。");
 	if (await nw.read(e)) throw Error("旧养成计划待继承，请先继承或明确放弃，再进行完整识别、替换或恢复。");
 }
-async function EA() {
+async function AA() {
 	if (!ew || !nw || !H || iw || Y()) return;
-	if (KD() || Yw !== null || Xw !== null || jw !== null || KA() || Rw !== null || W === "saving") {
-		yD("请先处理当前未保存编辑，再预览旧计划。");
+	if (qD() || Xw !== null || Zw !== null || jw !== null || XA() || zw !== null || W === "saving") {
+		bD("请先处理当前未保存编辑，再预览旧计划。");
 		return;
 	}
 	let e = ew, t = nw, n = H.account.accountId, r = V, i = ++tw, a = () => i === tw && Q(r) && H?.account.accountId === n;
@@ -26678,18 +26698,18 @@ async function EA() {
 		let l = sr(o.old, c.record.snapshot, s, f, o.taskId), u = c;
 		await t.confirm(e, tt(l), r, async (e) => {
 			u = await U.applyRecoveredPlan(l, c.record.revision, async () => e, !1, null, !0);
-		}), a() && (ew = null, TE(u), yD(rr(s).replace("原恢复点仍保留", "旧来源恢复普通恢复点保留规则"), "info"));
+		}), a() && (ew = null, EE(u), bD(rr(s).replace("原恢复点仍保留", "旧来源恢复普通恢复点保留规则"), "info"));
 	} catch (e) {
 		a() && (Aw = e instanceof er ? "" : e instanceof Error ? e.message : "云端计划保存未完成。");
 	} finally {
-		a() && (iw = !1, await wA(), pw === "review" && X());
+		a() && (iw = !1, await OA(), pw === "review" && X());
 	}
 }
-async function DA() {
-	if (!$C && ew) return EA();
+async function jA() {
+	if (!$C && ew) return AA();
 	if (iw || Y() || !H) return;
-	if (KD() || Yw !== null || Xw !== null || W === "saving") {
-		yD("请先处理当前未保存编辑，再预览旧计划。");
+	if (qD() || Xw !== null || Zw !== null || W === "saving") {
+		bD("请先处理当前未保存编辑，再预览旧计划。");
 		return;
 	}
 	let e = H.account.accountId, t = V;
@@ -26707,18 +26727,18 @@ async function DA() {
 		}), c = await U.readLatestCommitted();
 		if (c.account.accountId !== e || c.record.revision !== i.record.revision || !Q(t)) throw Error("当前背包已变化，请重新预览。");
 		let l = sr(a.snapshot, c.record.snapshot, s, f, r.taskId), u = await U.applyRecoveredPlan(l, c.record.revision, XC && n ? (e) => XC(e, n) : void 0, !0, n ? n.revision + +!!Object.keys(l.planTargets).length : null);
-		Q(t) && H?.account.accountId === e && ($C = null, TE(u), yD(rr(s), "info"));
+		Q(t) && H?.account.accountId === e && ($C = null, EE(u), bD(rr(s), "info"));
 	} catch (n) {
 		Q(t) && H?.account.accountId === e && (Aw = n instanceof er ? "" : n instanceof Error ? n.message : "计划保存未完成。");
 	} finally {
-		iw = !1, Q(t) && H?.account.accountId === e && (await wA(), pw === "review" && X());
+		iw = !1, Q(t) && H?.account.accountId === e && (await OA(), pw === "review" && X());
 	}
 }
-async function OA() {
+async function MA() {
 	let e = H, t = $C, n = t ? null : ew, r = nw;
 	if (!e || iw || !t && (!n || !r)) return;
-	if (n && (KD() || Yw !== null || Xw !== null || jw !== null || KA() || Rw !== null || W === "saving")) {
-		yD("请先处理当前未保存编辑，再放弃旧计划。");
+	if (n && (qD() || Xw !== null || Zw !== null || jw !== null || XA() || zw !== null || W === "saving")) {
+		bD("请先处理当前未保存编辑，再放弃旧计划。");
 		return;
 	}
 	let i = e.account.accountId, a = V, o = ++tw, s = () => o === tw && Q(a) && H?.account.accountId === i, c = t ? "当前背包和恢复点会保留。如想稍后再继承，请取消。" : "当前背包和计划会保留，旧来源将恢复普通恢复点保留规则。", l = !1;
@@ -26730,25 +26750,25 @@ async function OA() {
 		if (l = !0, t) {
 			if ($C?.taskId !== t.taskId) throw Error("待继承计划已变化，请重新确认。");
 			let n = await U.discardPendingPlanInheritance(e.record.revision);
-			s() && ($C = null, TE(n));
+			s() && ($C = null, EE(n));
 		} else if (n && r && i) {
 			if (ew?.sourceRecoveryPointId !== n.sourceRecoveryPointId || ew.targetGeneration !== n.targetGeneration) throw Error("待继承计划已变化，请重新确认。");
-			await r.discard(n, i), s() && (ew = null, yD("已放弃旧计划继承。当前背包与计划保持不变。", "info"));
+			await r.discard(n, i), s() && (ew = null, bD("已放弃旧计划继承。当前背包与计划保持不变。", "info"));
 		}
 	} catch (e) {
 		s() && (l = !0, Aw = e instanceof Error ? e.message : "未放弃旧计划。");
 	} finally {
-		s() && (iw = !1, l && (await wA(), s() && pw === "review" && X()));
+		s() && (iw = !1, l && (await OA(), s() && pw === "review" && X()));
 	}
 }
-async function kA(e) {
+async function NA(e) {
 	let t = V;
 	if (!Y()) {
 		try {
 			let n = await U.pendingPlanInheritance();
 			if (n) {
 				if (n.sourceRestorePointId === e) {
-					await DA();
+					await jA();
 					return;
 				}
 				throw Error("请先处理待继承旧计划，再从其他恢复点继承。");
@@ -26766,27 +26786,27 @@ async function kA(e) {
 			if (d) {
 				let e = await U.applyRecoveredPlan(u, r.record.revision, XC && o ? (e) => XC(e, o) : void 0);
 				if (!Q(t) || H?.account.accountId !== r.account.accountId) return;
-				TE(e);
+				EE(e);
 			}
-			CT = null, TT = "", yD(!d && a ? "本次没有可继承的目标，已保留当前养成计划。" : !d && ir(l).unmatched ? "本次没有可继承的目标，原恢复点仍保留。" : rr(l), "info");
+			wT = null, ET = "", bD(!d && a ? "本次没有可继承的目标，已保留当前养成计划。" : !d && ir(l).unmatched ? "本次没有可继承的目标，原恢复点仍保留。" : rr(l), "info");
 		} catch (e) {
 			if (!Q(t)) return;
-			TT = e instanceof er ? "" : e instanceof Error ? e.message : "计划恢复未完成。";
+			ET = e instanceof er ? "" : e instanceof Error ? e.message : "计划恢复未完成。";
 		}
 		Q(t) && Z();
 	}
 }
-async function AA(e) {
+async function PA(e) {
 	let t = V;
 	if (Y()) {
-		TT = "识别正在运行，当前工作区未恢复。", Z();
+		ET = "识别正在运行，当前工作区未恢复。", Z();
 		return;
 	}
-	if (vT() && !qA()) return;
+	if (yT() && !ZA()) return;
 	let n = null;
 	try {
-		await U.assertNoPendingPlanInheritance(), await TA();
-		let r = ET.find((t) => t.restorePointId === e);
+		await U.assertNoPendingPlanInheritance(), await kA();
+		let r = DT.find((t) => t.restorePointId === e);
 		if (!r) throw Error("恢复点已变化，请重新打开列表。");
 		let i = await U.getLocalRestorePoint(e, r.localCompanion);
 		r.cloud && lw ? n = await lw(e) : uw && i && (n = await uw(tt(i.snapshot)));
@@ -26795,27 +26815,27 @@ async function AA(e) {
 		let s = i ? await U.restoreRestorePoint(e, !n, o) : n ? await U.restoreCloudOnlyPoint(n.snapshot, o) : null;
 		if (!s) throw Error("本地恢复点已不存在，请重新打开列表。");
 		if (n && i && (s = await U.applyCloudBusinessSnapshot(n.snapshot)), !Q(t)) return;
-		NE({ keepPosition: !0 }), TE(s), W = "saved", CT = null, TT = "", Z(), n?.summary && yD(sC(n.summary));
+		PE({ keepPosition: !0 }), EE(s), W = "saved", wT = null, ET = "", Z(), n?.summary && bD(sC(n.summary));
 	} catch (e) {
 		if (!Q(t)) return;
 		if (n) try {
-			TE(await U.applyCloudBusinessSnapshot(n.snapshot));
+			EE(await U.applyCloudBusinessSnapshot(n.snapshot));
 		} catch {}
-		n && (ET = [], DT = "failed"), TT = n ? "云端数据已恢复，本机尚未同步完成。请重新加载核对，不要重复恢复。" : e?.code === "star_restore_uncertain" ? "恢复结果尚未确认，请先重新加载核对，不要重复恢复。" : e instanceof Error ? e.message : "恢复未完成，请重新加载核对。", Z();
+		n && (DT = [], OT = "failed"), ET = n ? "云端数据已恢复，本机尚未同步完成。请重新加载核对，不要重复恢复。" : e?.code === "star_restore_uncertain" ? "恢复结果尚未确认，请先重新加载核对，不要重复恢复。" : e instanceof Error ? e.message : "恢复未完成，请重新加载核对。", Z();
 	}
 }
-function jA() {
-	Fw?.(), Fw = void 0;
-	let e = yT(), t = e || vT() ? B.querySelector(e ? "#plan-rows" : "#current-rows") : null;
-	t && $A();
-	let n = gT() ? "plan" : "current", r = B.querySelector("[data-bag-toggle-all]");
-	if (r && EO(r, n), SO(n)) {
+function FA() {
+	Iw?.(), Iw = void 0;
+	let e = bT(), t = e || yT() ? B.querySelector(e ? "#plan-rows" : "#current-rows") : null;
+	t && aj();
+	let n = _T() ? "plan" : "current", r = B.querySelector("[data-bag-toggle-all]");
+	if (r && AO(r, n), EO(n)) {
 		let e = B.querySelector(".inventory-table-scroll .star-inventory-table.has-inventory-selection");
-		e && (Fw = Wy(e));
-		let t = !xO(n);
+		e && (Iw = Wy(e));
+		let t = !TO(n);
 		B.querySelectorAll("[data-inventory-delete-id]").forEach((e) => {
 			e.disabled = t, e.addEventListener("change", () => {
-				oj(n, e.dataset.inventoryDeleteId, e.checked), wO(n);
+				fj(n, e.dataset.inventoryDeleteId, e.checked), OO(n);
 			});
 		});
 		return;
@@ -26823,26 +26843,26 @@ function jA() {
 	if (t) {
 		iC(t, (n, r) => {
 			if (W === "saving") return;
-			let i = e ? qw : Iw;
+			let i = e ? Jw : Lw;
 			if (i.has(n)) i.delete(n);
 			else {
-				let t = LC.find((t) => t.starInstanceId === (e ? Gw : Nw?.starId));
-				if (t && uD(t, e) === n && !(e ? BO() : qA())) return;
+				let t = LC.find((t) => t.starInstanceId === (e ? Kw : Pw?.starId));
+				if (t && dD(t, e) === n && !(e ? WO() : ZA())) return;
 				i.add(n);
 			}
 			rC(r, e ? () => {
-				let e = ck();
-				t.innerHTML = sO(!0), lk(e), jA(), WO();
-			} : Uk), [...t.querySelectorAll("[data-bag-toggle]")].find((e) => e.dataset.bagToggle === n)?.focus({ preventScroll: !0 });
-		}, e ? VO : XA);
+				let e = fk();
+				t.innerHTML = cO(!0), pk(e), FA(), JO();
+			} : qk), [...t.querySelectorAll("[data-bag-toggle]")].find((e) => e.dataset.bagToggle === n)?.focus({ preventScroll: !0 });
+		}, e ? GO : nj);
 		return;
 	}
 	B.querySelectorAll(".inventory-row").forEach((e) => {
 		let t = e.dataset.pane === "plan" ? "plan" : "current", n = e.dataset.summaryGroupKey;
 		if (n) {
-			let r = () => PA(n, t);
+			let r = () => RA(n, t);
 			e.addEventListener("click", r), e.addEventListener("dblclick", () => {
-				NA(), IA(n);
+				LA(), BA(n);
 			}), e.addEventListener("keydown", (e) => {
 				(e.key === "Enter" || e.key === " ") && (e.preventDefault(), r());
 			}), e.querySelector("input")?.addEventListener("click", (e) => {
@@ -26850,16 +26870,16 @@ function jA() {
 			});
 			return;
 		}
-		let r = () => Lk(e.dataset.starId ?? mw, t);
+		let r = () => Vk(e.dataset.starId ?? mw, t);
 		e.addEventListener("click", r), e.addEventListener("keydown", (e) => {
 			(e.key === "Enter" || e.key === " ") && (e.preventDefault(), r());
 		}), e.querySelector("input")?.addEventListener("click", (e) => {
 			e.stopPropagation(), r();
 		});
-	}), VA();
+	}), GA();
 }
-function MA(e, t) {
-	let n = ww !== e, r = B.querySelector(`#${t}-scroll`), i = zk(t, e), a = r?.scrollTop ?? 0, o = i ? i.offsetTop - a : 0;
+function IA(e, t) {
+	let n = ww !== e, r = B.querySelector(`#${t}-scroll`), i = Uk(t, e), a = r?.scrollTop ?? 0, o = i ? i.offsetTop - a : 0;
 	ww = ww === e ? null : e, X(n ? {
 		summaryPane: t,
 		sourceScroll: a,
@@ -26867,54 +26887,54 @@ function MA(e, t) {
 		groupKey: e
 	} : "keep");
 }
-function NA() {
-	mE != null && window.clearTimeout(mE), mE = null;
+function LA() {
+	hE != null && window.clearTimeout(hE), hE = null;
 }
-function PA(e, t) {
-	mE ??= window.setTimeout(() => {
-		mE = null, MA(e, t);
+function RA(e, t) {
+	hE ??= window.setTimeout(() => {
+		hE = null, IA(e, t);
 	}, 220);
 }
-function FA(e) {
-	LE(e, !1);
+function zA(e) {
+	RE(e, !1);
 }
-function IA(e) {
-	let t = ND().find((t) => t.key === e);
+function BA(e) {
+	let t = PD().find((t) => t.key === e);
 	if (!t) return;
-	let n = FE();
-	tE = jE(), tE.summarySelectedGroupKey = e, tE.summaryGroupIndex = ND().findIndex((e) => e.key === tE.summarySelectedGroupKey), Object.assign(n, tE), Sw = "detail", yw = t.name, bw = t.name, ww = null, (gT() || !$E().some((e) => e.starInstanceId === mw)) && xE($E()[0]?.starInstanceId ?? ""), Ew = GE(), vE(), FA(n), X();
+	let n = IE();
+	nE = ME(), nE.summarySelectedGroupKey = e, nE.summaryGroupIndex = PD().findIndex((e) => e.key === nE.summarySelectedGroupKey), Object.assign(n, nE), Sw = "detail", yw = t.name, bw = t.name, ww = null, (_T() || !eD().some((e) => e.starInstanceId === mw)) && SE(eD()[0]?.starInstanceId ?? ""), Ew = KE(), yE(), zA(n), X();
 }
-function LA() {
-	if (!UA() || !qA() || !BO()) return;
-	let e = FE(), t = dk();
-	Sw === "summary" ? Sw = "detail" : tE ? (t = {
-		...tE.viewport,
+function VA() {
+	if (!qA() || !ZA() || !WO()) return;
+	let e = IE(), t = hk();
+	Sw === "summary" ? Sw = "detail" : nE ? (t = {
+		...nE.viewport,
 		routeScrollTop: t.routeScrollTop
-	}, ME(tE), tE = null) : (Sw = "summary", ww = null), vE(), FA(e), X("keep", t);
+	}, NE(nE), nE = null) : (Sw = "summary", ww = null), yE(), zA(e), X("keep", t);
 }
-function RA() {
+function HA() {
 	let e = B.querySelector("#star-description-floating-tooltip");
 	return e || (e = document.createElement("div"), e.id = "star-description-floating-tooltip", e.className = "star-description-floating-tooltip", e.setAttribute("role", "tooltip"), e.hidden = !0, B.append(e)), e;
 }
-function zA(e) {
-	let t = dD(e.dataset.starDescriptionName ?? "");
+function UA(e) {
+	let t = fD(e.dataset.starDescriptionName ?? "");
 	if (!t) return;
-	let n = RA();
+	let n = HA();
 	n.textContent = ve(t, VC.locale), n.hidden = !1;
 	let r = e.getBoundingClientRect(), i = n.offsetWidth, a = n.offsetHeight;
 	n.style.left = `${Math.max(10, Math.min(window.innerWidth - i - 10, r.left + r.width / 2 - i / 2))}px`, n.style.top = `${Math.max(10, Math.min(window.innerHeight - a - 10, r.bottom + 7))}px`;
 }
-function BA() {
+function WA() {
 	let e = B.querySelector("#star-description-floating-tooltip");
 	e && (e.hidden = !0);
 }
-function VA() {
+function GA() {
 	B.querySelectorAll("[data-star-description-name]").forEach((e) => {
-		e.addEventListener("mouseenter", () => zA(e)), e.addEventListener("focus", () => zA(e)), e.addEventListener("mouseleave", BA), e.addEventListener("blur", BA);
+		e.addEventListener("mouseenter", () => UA(e)), e.addEventListener("focus", () => UA(e)), e.addEventListener("mouseleave", WA), e.addEventListener("blur", WA);
 	});
 }
-function HA() {
-	let e = wE();
+function KA() {
+	let e = TE();
 	if (!e) throw Error("请先选择一颗星石。");
 	return jw ?? {
 		kind: e.kind,
@@ -26924,110 +26944,123 @@ function HA() {
 		...ke(e.breakthroughStage)
 	};
 }
-function UA(e = B.querySelector("[data-edit-panel='current']")) {
-	if (!xT() || gT() || !jw) return !0;
+function qA(e = B.querySelector("[data-edit-panel='current']")) {
+	if (!ST() || _T() || !jw) return !0;
 	if (W === "saving") return !1;
-	let t = wE();
+	let t = TE();
 	return jw = null, e && t && (e.querySelectorAll("[data-current-field]").forEach((e) => {
 		let n = e.dataset.currentField;
-		n === "name" && (e.innerHTML = fD(t.kind, t.name)), e.value = String(t[n]), e instanceof HTMLSelectElement && iA(e);
-	}), dO(e, t)), !0;
+		n === "name" && (e.innerHTML = pD(t.kind, t.name)), e.value = String(t[n]), e instanceof HTMLSelectElement && cA(e);
+	}), fO(e, t)), !0;
 }
-function WA(e, t) {
-	return !!t && (e.contains(t) || !!t.closest(".yuanstar-level-picker") || sA(t));
+function JA(e, t) {
+	return !!t && (e.contains(t) || !!t.closest(".yuanstar-level-picker") || dA(t));
 }
-function GA(e) {
+function YA(e) {
 	return [...B.querySelectorAll("[data-bag-edit]")].find((t) => t.dataset.bagEdit === e);
 }
-function KA() {
-	if (!Nw) return !1;
-	let { initial: e, draft: t } = Nw;
-	return e.kind !== t.kind || e.name !== t.name || e.quality !== t.quality || e.level !== t.level || e.breakthroughStage !== t.breakthroughStage;
+function XA(e = Pw) {
+	if (!e) return !1;
+	let { initial: t, draft: n } = e;
+	return t.kind !== n.kind || t.name !== n.name || t.quality !== n.quality || t.level !== n.level || t.breakthroughStage !== n.breakthroughStage || t.quantity !== n.quantity;
 }
-function qA() {
-	if (!Nw) return !0;
+function ZA() {
+	if (!Pw) return !0;
 	if (W === "saving") return !1;
-	let e = Nw.starId === null ? B.querySelector("#add-current-row") : GA(Nw.starId);
-	e?.setAttribute("aria-expanded", "false"), e?.removeAttribute("aria-controls"), e?.closest(".bag-stone")?.classList.remove("is-selected"), Nw = null, Pw?.(), Pw = null;
+	let e = Pw.starId === null ? B.querySelector("#add-current-row") : YA(Pw.starId);
+	e?.setAttribute("aria-expanded", "false"), e?.removeAttribute("aria-controls"), e?.closest(".bag-stone")?.classList.remove("is-selected"), Pw = null, Fw?.(), Fw = null;
 	let t = B.querySelector("#bag-grid-editor");
-	return t?.contains(MT) && Yk(), t?.remove(), gj.invalidate(), !0;
+	return t?.contains(NT) && $k(), t?.remove(), Sj.invalidate(), !0;
 }
-function JA(e) {
-	(GA(e) ?? B.querySelector("#add-current-row"))?.focus({ preventScroll: !0 });
+function QA(e) {
+	(YA(e) ?? B.querySelector("#add-current-row"))?.focus({ preventScroll: !0 });
 }
-function YA(e = !0) {
-	if (!Nw) return;
-	let t = Nw.starId;
-	qA() && e && JA(t);
+function $A(e) {
+	let t = LC.find((t) => t.starInstanceId === e.starId);
+	return t ? (SE(e.starId), ST() ? Ww.bag = t.kind : Rw = t.kind === "主星" ? "main" : "support", Pw = e.editor, jw = e.tableDraft, !0) : !1;
 }
-function XA(e) {
-	if (!H || W === "saving" || Y()) return;
-	let t = e === null ? null : LC.find((t) => t.starInstanceId === e);
-	if (e !== null && !t) return;
-	if (Nw?.starId === e) {
+function ej() {
+	B.querySelector("[data-copy-bag-star]")?.focus({ preventScroll: !0 });
+}
+function tj(e = !0) {
+	if (!Pw) return;
+	let { starId: t, copyFrom: n } = Pw;
+	ZA() && (n && $A(n) ? (X(), e && ej()) : e && QA(t));
+}
+function nj(e, t) {
+	if (_T() || !H || W === "saving" || Y()) return;
+	let n = e ?? t, r = n === void 0 ? null : LC.find((e) => e.starInstanceId === n);
+	if (n !== void 0 && !r) return;
+	if (t === void 0 && Pw?.starId === e) {
 		B.querySelector("[data-close-bag-editor]")?.focus();
 		return;
 	}
-	if (!UA() || !qA()) return;
-	let n = xT() ? Uw.bag : bT() ? Lw === "main" ? "主星" : "辅星" : _w === "主星" || _w === "辅星" ? _w : "", r = t ? {
-		kind: t.kind,
-		name: t.name,
-		quality: t.quality,
-		level: t.level,
-		...ke(t.breakthroughStage)
+	let i = t === void 0 ? void 0 : {
+		starId: t,
+		editor: Pw?.starId === t ? Pw : null,
+		tableDraft: jw
+	};
+	if (!qA() || !ZA()) return;
+	let a = ST() ? Ww.bag : xT() ? Rw === "main" ? "主星" : "辅星" : _w === "主星" || _w === "辅星" ? _w : "", o = r ? {
+		kind: r.kind,
+		name: r.name,
+		quality: r.quality,
+		level: r.level,
+		...ke(r.breakthroughStage)
 	} : {
 		...Mw,
-		kind: n
+		kind: a
 	};
-	t && (xE(t.starInstanceId), gE("yuanstar.product.selected", t.starInstanceId), Lw = t.kind === "主星" ? "main" : "support"), Nw = {
+	e === null ? o.quantity = 1 : r && (SE(r.starInstanceId), _E("yuanstar.product.selected", r.starInstanceId), Rw = r.kind === "主星" ? "main" : "support"), Pw = {
 		starId: e,
-		original: t ?? null,
-		initial: { ...r },
-		draft: r
+		original: e === null ? null : r ?? null,
+		initial: { ...o },
+		draft: o,
+		copyFrom: i
 	}, X();
-	let i = B.querySelector("#bag-grid-editor");
+	let s = B.querySelector("#bag-grid-editor"), c = i ? "#bag-add-quantity" : e === null ? "[data-current-field=\"kind\"] + .soft-dropdown-trigger" : "[data-close-bag-editor]";
 	requestAnimationFrame(() => {
-		i?.isConnected && i.querySelector(e === null ? "[data-current-field=\"kind\"] + .soft-dropdown-trigger" : "[data-close-bag-editor]")?.focus({ preventScroll: !0 });
+		s?.isConnected && s.querySelector(c)?.focus({ preventScroll: !0 });
 	});
 }
-function ZA() {
+function rj() {
 	let e = B.querySelector("#bag-grid-editor");
 	if (!e) return;
-	let t = GA(Nw?.starId ?? null)?.closest(".bag-stone") ?? e.parentElement?.querySelector("#add-current-row");
-	t && QA(e, t);
+	let t = YA(Pw?.starId ?? Pw?.copyFrom?.starId ?? null)?.closest(".bag-stone") ?? e.parentElement?.querySelector("#add-current-row");
+	t && ij(e, t);
 }
-function QA(e, t) {
+function ij(e, t) {
 	let n = e.parentElement, r = n.getBoundingClientRect(), i = t.getBoundingClientRect(), a = window.visualViewport, o = a?.offsetLeft ?? 0, s = a?.offsetTop ?? 0, c = o + (a?.width ?? window.innerWidth), l = s + (a?.height ?? window.innerHeight), u = r.left + n.clientLeft, d = r.top + n.clientTop, f = Math.max(o + 12, u), p = Math.min(c - 12, r.right) - e.offsetWidth, m = Math.max(f, Math.min(i.left + (i.width - e.offsetWidth) / 2, p)), h = i.bottom + 8, g = i.top - e.offsetHeight - 8, _ = l - 12 - e.offsetHeight, v = Math.max(s + 12, h <= _ ? h : g >= s + 12 ? g : _);
 	e.style.setProperty("--editor-left", `${m - u}px`), e.style.setProperty("--editor-top", `${v - d}px`);
 }
-function $A() {
+function aj() {
 	let e = B.querySelector(".bag-star-regions");
 	if (!e) return;
-	let t = bT(), n = e.querySelector(".bag-star-region[role=\"tabpanel\"]") !== null;
-	if (vT() && t !== n) {
+	let t = xT(), n = e.querySelector(".bag-star-region[role=\"tabpanel\"]") !== null;
+	if (yT() && t !== n) {
 		let e = B.querySelector("#current-count");
-		e && (e.textContent = LD("current")), wO("current");
+		e && (e.textContent = RD("current")), OO("current");
 	}
 	for (let [n] of JS) {
 		let r = e.querySelector("#bag-region-" + n);
 		r && (t ? (r.setAttribute("role", "tabpanel"), r.setAttribute("aria-labelledby", "bag-tab-" + n)) : (r.removeAttribute("role"), r.removeAttribute("aria-labelledby")));
 	}
 }
-function ej(e, t) {
-	if (Uw[zw] === e) return !0;
-	if (W === "saving" || !UA() || !qA()) return !1;
-	if (gT()) {
-		if (cT || Kw && !BO()) return !1;
-		aT = null;
+function oj(e, t) {
+	if (Ww[Bw] === e) return !0;
+	if (W === "saving" || !qA() || !ZA()) return !1;
+	if (_T()) {
+		if (lT || qw && !WO()) return !1;
+		oT = null;
 	}
-	Uw[zw] = e, ww = null, NA(), xE($E()[0]?.starInstanceId ?? "");
-	let n = dk();
-	n.panes[gT() ? "plan" : "current"] = 0, X("keep", n);
+	Ww[Bw] = e, ww = null, LA(), SE(eD()[0]?.starInstanceId ?? "");
+	let n = hk();
+	n.panes[_T() ? "plan" : "current"] = 0, X("keep", n);
 	let r = B.querySelector(`#${t}`);
 	return (r?.closest(".soft-dropdown")?.querySelector(".soft-dropdown-trigger") ?? r)?.focus({ preventScroll: !0 }), !0;
 }
-function tj() {
-	let e = [...B.querySelectorAll(".inventory-table-tabs [data-table-kind]")], t = (e) => ej(e.dataset.tableKind, e.id);
+function sj() {
+	let e = [...B.querySelectorAll(".inventory-table-tabs [data-table-kind]")], t = (e) => oj(e.dataset.tableKind, e.id);
 	e.forEach((n, r) => {
 		n.addEventListener("click", () => t(n)), n.addEventListener("keydown", (n) => {
 			let i;
@@ -27039,27 +27072,27 @@ function tj() {
 		});
 	});
 }
-function nj() {
+function cj() {
 	let e = B.querySelector(".bag-grid-inventory");
 	if (!e) return;
 	let t = [...e.querySelectorAll("[data-bag-tab]")], n = e.querySelector("[data-bag-toggle-all]");
 	n?.addEventListener("click", () => {
-		let e = yT(), t = e ? "plan" : "current", n = e ? qw : Iw, r = TO(t);
+		let e = bT(), t = e ? "plan" : "current", n = e ? Jw : Lw, r = kO(t);
 		if (!r.length || W === "saving") return;
-		let i = e ? Gw : Nw?.starId, a = LC.find((e) => e.starInstanceId === i);
-		a && r.every((e) => !n.has(e)) && r.includes(uD(a, e)) && !(e ? BO() : qA()) || (qS(r, n), Uk(), B.querySelector("[data-bag-toggle-all]")?.focus({ preventScroll: !0 }));
+		let i = e ? Kw : Pw?.starId, a = LC.find((e) => e.starInstanceId === i);
+		a && r.every((e) => !n.has(e)) && r.includes(dD(a, e)) && !(e ? WO() : ZA()) || (qS(r, n), qk(), B.querySelector("[data-bag-toggle-all]")?.focus({ preventScroll: !0 }));
 	});
 	let r = (r) => {
 		let i = t[r], a = JS[r]?.[0];
 		if (!i || !a || W === "saving") return;
-		let o = yT();
+		let o = bT();
 		if (o) {
-			if (!BO()) return;
-			Ww = a;
-		} else a !== Lw && YA(!1), Lw = a;
+			if (!WO()) return;
+			Gw = a;
+		} else a !== Rw && tj(!1), Rw = a;
 		e.dataset.activeKind = a;
 		let s = e.querySelector(o ? "#plan-count" : "#current-count");
-		s && (s.textContent = LD(o ? "plan" : "current")), wO(o ? "plan" : "current"), n && EO(n, o ? "plan" : "current"), t.forEach((e, t) => {
+		s && (s.textContent = RD(o ? "plan" : "current")), OO(o ? "plan" : "current"), n && AO(n, o ? "plan" : "current"), t.forEach((e, t) => {
 			e.setAttribute("aria-selected", String(t === r)), e.tabIndex = t === r ? 0 : -1;
 		}), i.focus({ preventScroll: !0 });
 	};
@@ -27074,73 +27107,73 @@ function nj() {
 		});
 	});
 }
-function rj(e, t) {
-	if (!e.isConnected || !xO(t)) return;
-	let n = MT === e;
-	if (Xk(), n) return;
-	let r = Zk(e, "soft");
+function lj(e, t) {
+	if (!e.isConnected || !TO(t)) return;
+	let n = NT === e;
+	if (eA(), n) return;
+	let r = tA(e, "soft");
 	r.dataset.control = "inventory-delete", r.setAttribute("role", "group"), r.setAttribute("aria-label", "选择删除方式"), r.innerHTML = `<button class="yuanstar-dropdown-portal-option" type="button" data-start-inventory-delete>勾选${t === "plan" ? "计划" : "星石"}</button>
     <button class="yuanstar-dropdown-portal-option" type="button" data-delete-inventory-scope>删除当前筛选结果</button>`;
 	let i = r.querySelector("[data-start-inventory-delete]");
 	i.addEventListener("click", () => {
-		Xk(), ij(t);
+		eA(), uj(t);
 	}), r.querySelector("[data-delete-inventory-scope]").addEventListener("click", () => {
-		Xk(), uj(e, t);
-	}), e.setAttribute("aria-expanded", "true"), Qk(r, e), i.focus({ preventScroll: !0 });
+		eA(), gj(e, t);
+	}), e.setAttribute("aria-expanded", "true"), nA(r, e), i.focus({ preventScroll: !0 });
 }
-function ij(e) {
-	!H || !xO(e) || !UA() || !qA() || !BO() || (NA(), IC = {
+function uj(e) {
+	!H || !TO(e) || !qA() || !ZA() || !WO() || (LA(), IC = {
 		pane: e,
 		owner: H.account.accountId,
 		revision: H.record.revision,
 		ids: /* @__PURE__ */ new Set()
 	}, X(), B.querySelector("#exit-inventory-delete")?.focus({ preventScroll: !0 }));
 }
-function aj() {
+function dj() {
 	if (!IC || W === "saving") return;
 	let { pane: e } = IC;
 	IC = null, X(), B.querySelector("#bulk-delete-" + e)?.focus({ preventScroll: !0 });
 }
-function oj(e, t, n) {
+function fj(e, t, n) {
 	let r = IC;
-	r?.pane !== e || !xO(e) || (n ? r.ids.add(t) : r.ids.delete(t));
+	r?.pane !== e || !TO(e) || (n ? r.ids.add(t) : r.ids.delete(t));
 }
-var sj = "背包数据已变化，请重新选择要删除的内容。";
-function cj(e) {
+var pj = "背包数据已变化，请重新选择要删除的内容。";
+function mj(e) {
 	let t = IC, n = H;
-	if (t?.pane !== e || !t.ids.size || !n || !xO(e)) return;
-	let r = new Set(yE().filter((t) => e === "current" || t.targetLevel > t.level).map((e) => e.starInstanceId));
+	if (t?.pane !== e || !t.ids.size || !n || !TO(e)) return;
+	let r = new Set(bE().filter((t) => e === "current" || t.targetLevel > t.level).map((e) => e.starInstanceId));
 	if (t.owner !== n.account.accountId || t.revision !== n.record.revision || [...t.ids].some((e) => !r.has(e))) {
-		yD(sj);
+		bD(pj);
 		return;
 	}
-	lj(e, new Set(t.ids), n, () => {
+	hj(e, new Set(t.ids), n, () => {
 		IC === t && (IC = null);
 	});
 }
-function lj(e, t, n, r) {
+function hj(e, t, n, r) {
 	let i = U.current;
 	if (!i || n.account.accountId !== i.account.accountId || n.record.revision !== i.record.revision) {
-		yD(sj);
+		bD(pj);
 		return;
 	}
 	let a = V, o = e === "plan";
-	AE((e) => {
-		if (!Q(a) || H !== n || U.current !== i || !o && BT) throw Error(sj);
+	jE((e) => {
+		if (!Q(a) || H !== n || U.current !== i || !o && VT) throw Error(pj);
 		o ? e.setPlanTargets(Object.fromEntries([...t].map((e) => [e, null]))) : e.deleteInstances([...t]);
 	}, () => {
-		r?.(), t.has(mw) && (o ? (Xw = null, Zw = "") : xE("")), yD(`已删除 ${t.size} ${o ? "条养成计划" : "颗星石"}`, "info");
+		r?.(), t.has(mw) && (o ? (Zw = null, Qw = "") : SE("")), bD(`已删除 ${t.size} ${o ? "条养成计划" : "颗星石"}`, "info");
 	}, o ? {} : { bulkDeleteIds: [...t] });
 }
-function uj(e, t) {
+function gj(e, t) {
 	let n = H, r = U.current;
-	if (!n || !r || !xO(t) || n.account.accountId !== r.account.accountId || n.record.revision !== r.record.revision) return;
-	let i = new Set(bO(t)), a = e.closest("#page-content");
+	if (!n || !r || !TO(t) || n.account.accountId !== r.account.accountId || n.record.revision !== r.record.revision) return;
+	let i = new Set(wO(t)), a = e.closest("#page-content");
 	if (!i.size || !a || a.querySelector(".bag-bulk-delete-dialog")) return;
-	let o = yO(t) ?? "主星和辅星", s = t === "plan", c = s ? "养成计划" : "星石", l = s ? "条" : "颗", u = s ? "星石和当前等级会保留。" : "对应的养成计划也会移除。", d = V, f = () => Q(d) && H === n && U.current === r, p = document.createElement("dialog");
+	let o = CO(t) ?? "主星和辅星", s = t === "plan", c = s ? "养成计划" : "星石", l = s ? "条" : "颗", u = s ? "星石和当前等级会保留。" : "对应的养成计划也会移除。", d = V, f = () => Q(d) && H === n && U.current === r, p = document.createElement("dialog");
 	p.className = "bag-bulk-delete-dialog", p.setAttribute("aria-labelledby", "bag-bulk-delete-title"), p.setAttribute("aria-describedby", "bag-bulk-delete-description"), p.innerHTML = `<header>
     <h2 id="bag-bulk-delete-title">批量删除${c}</h2>
-    <button class="button button-tertiary" type="button" data-dismiss-bulk-delete aria-label="关闭">${Jw}</button>
+    <button class="button button-tertiary" type="button" data-dismiss-bulk-delete aria-label="关闭">${Yw}</button>
   </header>
   <p id="bag-bulk-delete-description">该操作会批量删除当前范围内所有${c}（${o}，共 ${i.size} ${l}）。${u}</p>
   <footer><button class="button button-secondary danger-action" type="button" data-confirm-bulk-delete>确定删除</button></footer>`;
@@ -27151,40 +27184,46 @@ function uj(e, t) {
 		e.preventDefault(), h();
 	}), p.addEventListener("keydown", (e) => e.stopPropagation()), p.querySelector("[data-confirm-bulk-delete]").addEventListener("click", () => {
 		if (!p.open || !p.isConnected) return;
-		let e = bO(t);
-		if (h(), !f() || !xO(t) || e.length !== i.size || e.some((e) => !i.has(e))) {
-			yD("筛选范围或背包数据已变化，请重新确认删除范围。");
+		let e = wO(t);
+		if (h(), !f() || !TO(t) || e.length !== i.size || e.some((e) => !i.has(e))) {
+			bD("筛选范围或背包数据已变化，请重新确认删除范围。");
 			return;
 		}
-		lj(t, i, n);
+		hj(t, i, n);
 	}), a.append(p), p.showModal(), m.focus({ preventScroll: !0 });
 }
-function dj() {
-	B.querySelector("#add-current-row")?.addEventListener("click", () => XA(null));
+function _j() {
+	B.querySelector("#add-current-row")?.addEventListener("click", () => nj(null));
 	let e = B.querySelector("#bag-grid-editor");
-	if (!e || !Nw) return;
-	let t = Nw, { draft: n } = t, r = e.querySelector("[data-current-field=\"kind\"]"), i = e.querySelector("[data-current-field=\"name\"]"), a = e.querySelector("[data-current-field=\"quality\"]"), o = e.querySelector("[data-current-field=\"level\"]"), s = e.querySelector("[data-bag-new-recap]"), c = e.querySelector("[data-bag-editor-error]"), l = () => {
-		if (s) {
-			let e = dD(n.name);
-			s.hidden = !e, s.querySelector(".bag-editor-description").textContent = e ? ve(e, VC.locale) : "";
+	if (!e || !Pw) return;
+	let t = Pw, { draft: r } = t, i = e.querySelector("[data-current-field=\"kind\"]"), a = e.querySelector("[data-current-field=\"name\"]"), o = e.querySelector("[data-current-field=\"quality\"]"), s = e.querySelector("[data-current-field=\"level\"]"), c = e.querySelector("[data-bag-new-recap]"), l = e.querySelector("[data-bag-editor-error]"), u = () => {
+		if (c) {
+			let e = fD(r.name);
+			c.hidden = !e, c.querySelector(".bag-editor-description").textContent = e ? ve(e, VC.locale) : "";
 		}
-		c.hidden = !0;
+		l.hidden = !0;
 	};
-	r.addEventListener("change", () => {
-		n.kind = r.value, n.name = "", i.innerHTML = mO(n), i.disabled = !n.kind, iA(i), l();
-	}), i.addEventListener("change", () => {
-		n.name = i.value, l();
-	}), pO(e, () => n);
-	let u = () => {
-		fO(n, o.value === "" ? null : Number(o.value), a.value, t.original), dO(e, n), c.hidden = !0;
+	i.addEventListener("change", () => {
+		r.kind = i.value, r.name = "", a.innerHTML = hO(r), a.disabled = !r.kind, cA(a), u();
+	}), a.addEventListener("change", () => {
+		r.name = a.value, u();
+	}), mO(e, () => r);
+	let d = () => {
+		pO(r, s.value === "" ? null : Number(s.value), o.value, t.original), fO(e, r), l.hidden = !0;
 	};
-	a.addEventListener("change", u), o.addEventListener("input", u), e.querySelector("[data-close-bag-editor]")?.addEventListener("click", () => YA()), e.querySelector("[data-save-bag-editor]")?.addEventListener("click", () => {
-		pj(t);
+	o.addEventListener("change", d), s.addEventListener("input", d);
+	let f = e.querySelector("[data-save-bag-editor]"), p = e.querySelector("#bag-add-quantity");
+	p?.addEventListener("input", () => {
+		r.quantity = n(p.value, 1, Number(p.max)), f.textContent = ve(vO(r.quantity), VC.locale), l.hidden = !0;
+	}), e.querySelector("[data-copy-bag-star]")?.addEventListener("click", () => {
+		t.starId && nj(null, t.starId);
+	}), e.querySelector("[data-close-bag-editor]")?.addEventListener("click", () => tj()), f.addEventListener("click", () => {
+		yj(t);
 	}), e.querySelector("#delete-current-row")?.addEventListener("click", () => {
-		pj(t, !0);
-	}), fj(e, ZA);
+		yj(t, !0);
+	}), vj(e, rj);
 }
-function fj(e, t) {
+function vj(e, t) {
 	t();
 	let n = 0, r = () => {
 		n ||= requestAnimationFrame(() => {
@@ -27198,69 +27237,82 @@ function fj(e, t) {
 		passive: !0
 	}), window.addEventListener("resize", r);
 	let a = window.visualViewport;
-	a?.addEventListener("resize", r), a?.addEventListener("scroll", r), Pw = () => {
+	a?.addEventListener("resize", r), a?.addEventListener("scroll", r), Fw = () => {
 		cancelAnimationFrame(n), i?.disconnect(), window.removeEventListener("scroll", r, !0), window.removeEventListener("resize", r), a?.removeEventListener("resize", r), a?.removeEventListener("scroll", r);
 	};
 }
-async function pj(e, t = !1) {
-	if (e !== Nw || !H || W === "saving" || Y()) return;
-	let n = LC.find((t) => t.starInstanceId === e.starId);
-	if (e.starId !== null && !n) return;
-	let r = H.account.accountId, i = e.starId, a = (e) => {
-		i = e, Nw = null, xE(e ?? "");
+async function yj(e, t = !1) {
+	if (e !== Pw || !H || W === "saving" || Y()) return;
+	let r = LC.find((t) => t.starInstanceId === e.starId);
+	if (e.starId !== null && !r) return;
+	let i = H.account.accountId, a = e.starId, o = !1, s = (e) => {
+		a = e, Pw = null, SE(e ?? "");
 		let t = LC.find((t) => t.starInstanceId === e);
-		t && xT() ? Uw.bag = t.kind : t && (Iw.delete(uD(t)), Lw = t.kind === "主星" ? "main" : "support");
+		t && ST() ? Ww.bag = t.kind : t && (Lw.delete(dD(t)), Rw = t.kind === "主星" ? "main" : "support");
 	};
 	if (t) {
-		if (!n) return;
-		await AE((e) => e.deleteInstance(n.starInstanceId), () => a(null));
+		if (!r) return;
+		await jE((e) => e.deleteInstance(r.starInstanceId), () => s(null));
 	} else {
-		let { kind: t, name: r, quality: i, level: o } = e.draft;
-		if (!t || !i || o === null || !Number.isInteger(o) || o < 1 || o > R[i] || !f.isNameForKind(r, t)) {
+		let { kind: t, name: i, quality: a, level: c } = e.draft;
+		if (!t || !a || c === null || !Number.isInteger(c) || c < 1 || c > R[a] || !f.isNameForKind(i, t)) {
 			let e = B.querySelector("[data-bag-editor-error]");
-			e && (e.textContent = i ? `请核对名称及等级，${i}色星石的等级范围是 1–${R[i]}。` : "请选择大类、名称和品质，并设置当前等级。", e.hidden = !1);
+			e && (e.textContent = a ? `请核对名称及等级，${a}色星石的等级范围是 1–${R[a]}。` : "请选择大类、名称和品质，并设置当前等级。", e.hidden = !1);
 			return;
 		}
-		let s = {
+		let l = {
 			kind: t,
-			name: r,
-			quality: i,
-			level: o,
+			name: i,
+			quality: a,
+			level: c,
 			...ke(e.draft.breakthroughStage)
 		};
-		if (Gk("current"), n) {
-			let t = zS(e.original ?? n, s);
+		if (Yk("current"), r) {
+			let t = zS(e.original ?? r, l);
 			if (!BS(t)) {
-				YA();
+				tj();
 				return;
 			}
-			await AE((e) => e.updateInstance(n.starInstanceId, t), () => a(n.starInstanceId));
-		} else await AE((e) => e.addInstance({
-			...s,
-			equippedState: "not_evaluated",
-			provenance: {
-				sourceOrder: e.state.inventory.length,
-				audit: { productManual: !0 }
-			},
-			manualStatus: "manual"
-		}), a, { selectsNewInstance: !0 });
+			await jE((e) => e.updateInstance(r.starInstanceId, t), () => s(r.starInstanceId));
+		} else {
+			let t = e.draft.quantity, r = _O();
+			if (t == null || n(String(t), 1, r) === null) {
+				let e = B.querySelector("[data-bag-editor-error]");
+				e && (e.textContent = r ? `本次可新增 1–${r} 颗星石。` : `背包已达到 ${Nw} 颗记录上限。`, e.hidden = !1);
+				return;
+			}
+			await jE((e) => {
+				let n = e.state.inventory.length;
+				return e.addInstances(Array.from({ length: t }, (e, t) => ({
+					...l,
+					equippedState: "not_evaluated",
+					provenance: {
+						sourceOrder: n + t,
+						audit: { productManual: !0 }
+					},
+					manualStatus: "manual"
+				})));
+			}, (t) => {
+				s(t[0] ?? null), e.copyFrom && (e.copyFrom.tableDraft || XA(e.copyFrom.editor)) && (o = $A(e.copyFrom)), bD(`已新增 ${t.length} 颗星石。`, "info");
+			}, { selectsNewInstance: !0 });
+		}
 	}
-	!Nw && pw === "review" && !gT() && H?.account.accountId === r && JA(i);
+	pw !== "review" || _T() || H?.account.accountId !== i || (o ? ej() : Pw || QA(a));
 }
-function mj() {
-	let e = wE();
+function bj() {
+	let e = TE();
 	if (!e || W === "saving") return;
-	let t = HA();
+	let t = KA();
 	if (!t.name.trim()) {
-		yD("请选择当前大类中的星石名称，修改尚未保存。");
+		bD("请选择当前大类中的星石名称，修改尚未保存。");
 		return;
 	}
 	if (!f.isNameForKind(t.name, t.kind) || !Number.isInteger(t.level) || t.level < 1 || t.level > R[t.quality]) {
-		yD(`请核对星石名称，当前等级须为 1–${R[t.quality]} 的整数。`);
+		bD(`请核对星石名称，当前等级须为 1–${R[t.quality]} 的整数。`);
 		return;
 	}
 	if (t.kind !== e.kind) {
-		yD("已有星石不能直接改为另一大类；如需新增，请使用「新增星石」。");
+		bD("已有星石不能直接改为另一大类；如需新增，请使用「新增星石」。");
 		return;
 	}
 	let n = zS(e, t);
@@ -27268,128 +27320,129 @@ function mj() {
 		jw = null, X();
 		return;
 	}
-	Gk("current");
+	Yk("current");
 	let r = e.starInstanceId;
-	return AE((e) => e.updateInstance(r, n), () => {
-		xE(r);
+	return jE((e) => e.updateInstance(r, n), () => {
+		SE(r);
 	});
 }
-function hj() {
-	if (Rw === null) return;
-	let e = wE();
+function xj() {
+	if (zw === null) return;
+	let e = TE();
 	if (!e) return;
-	let t = Math.min(R[e.quality], Math.max(e.level, Rw));
-	return Rw = null, Gk("plan"), AE((n) => n.setPlanTarget(e.starInstanceId, t));
+	let t = Math.min(R[e.quality], Math.max(e.level, zw));
+	return zw = null, Yk("plan"), jE((n) => n.setPlanTarget(e.starInstanceId, t));
 }
-var gj = new o(), _j = /* @__PURE__ */ new WeakMap(), vj = [
+var Sj = new o(), Cj = /* @__PURE__ */ new WeakMap(), wj = [
 	"[data-current-field=\"level\"]",
 	"#target-level",
 	"#growth-current-level",
 	"#growth-target-level",
 	"[data-group-level]",
 	"[data-review-edit-level]"
-], yj = [
+], Tj = [
 	"[data-experience-field]",
 	"[data-growth-experience]",
 	"[data-growth-bottle]",
 	"#bag-quantity",
 	"#bag-capacity",
+	"#bag-add-quantity",
 	"[data-group-count]",
 	"[data-growth-route-id]"
 ];
-function bj() {
-	B.querySelectorAll([...vj, ...yj].join(",")).forEach((e) => {
+function Ej() {
+	B.querySelectorAll([...wj, ...Tj].join(",")).forEach((e) => {
 		s(e, () => {
 			if (e.disabled || Y() || W === "saving" || !H) return;
-			let t = H.account.accountId, r = mw, i = V, a = zw, o = pw, s = aT, c = qT, l = e.closest(".growth-add-contents") ? Kw : null, u = e.matches(vj.join(",")), d = [...vj, ...yj].find((t) => e.matches(t)), f = e.closest("[data-review-occurrence]")?.dataset.reviewOccurrence, p = e.dataset.groupLevel ?? e.dataset.groupCount, m = e.dataset.growthRouteId, h = e.dataset.experienceField ?? e.dataset.growthExperience, g = e.dataset.growthBottle, _ = H, v = () => Q(i) && H?.account.accountId === t && mw === r && zw === a && pw === o && (!l || Kw === l) && (p === void 0 || aT === s) && (f === void 0 || qT === c), y = () => [...B.querySelectorAll(d)].find((e) => (e.dataset.groupLevel ?? e.dataset.groupCount) === p && e.dataset.growthRouteId === m && (e.dataset.experienceField ?? e.dataset.growthExperience) === h && e.dataset.growthBottle === g && e.closest("[data-review-occurrence]")?.dataset.reviewOccurrence === f), b = e.closest(".bag-grid-editor") && e.dataset.currentField === "level" && Nw?.starId === null ? null : e.id === "growth-current-level" || e.id === "growth-target-level" ? NO() : wE(), x = u || m || e.id === "bag-capacity" ? 1 : 0, S = u ? Number(e.max || 60) : m ? B.querySelectorAll("[data-growth-card-id]").length : 2 ** 53 - 1, C = (e) => n(e, x, S), w = e.id === "target-level" || e.id === "growth-target-level" || e.dataset.groupLevel !== void 0, T = e.id === "growth-target-level" ? Yw ?? b?.level ?? null : e.id === "target-level" || e.dataset.currentField === "level" || e.id === "growth-current-level" ? b?.level ?? null : C(e.value);
-			gj.open({
-				title: u ? f ? "设置等级 · OCR核对" : w ? "设置目标等级" : "设置当前等级" : m ? "设置路线序号" : e.dataset.groupCount === void 0 ? `设置${e.getAttribute("aria-label") ?? "数量"}` : "设置目标数量",
-				mode: u ? "level" : p !== void 0 || m ? "small-count" : "resource-count",
-				min: x,
-				max: S,
-				allowEmpty: !u && p === void 0 && !m && !g,
-				value: C(e.value),
-				restoreValue: T,
-				anchor: () => y() ?? null,
+			let t = H.account.accountId, r = mw, i = V, a = Bw, o = pw, s = oT, c = JT, l = e.closest(".growth-add-contents") ? qw : null, u = e.matches(wj.join(",")), d = [...wj, ...Tj].find((t) => e.matches(t)), f = e.closest("[data-review-occurrence]")?.dataset.reviewOccurrence, p = e.dataset.groupLevel ?? e.dataset.groupCount, m = e.dataset.growthRouteId, h = e.dataset.experienceField ?? e.dataset.growthExperience, g = e.dataset.growthBottle, _ = e.id === "bag-add-quantity", v = _ ? Pw : null, y = H, b = () => Q(i) && H?.account.accountId === t && mw === r && Bw === a && pw === o && (!l || qw === l) && (p === void 0 || oT === s) && (f === void 0 || JT === c) && (!_ || Pw === v), x = () => [...B.querySelectorAll(d)].find((e) => (e.dataset.groupLevel ?? e.dataset.groupCount) === p && e.dataset.growthRouteId === m && (e.dataset.experienceField ?? e.dataset.growthExperience) === h && e.dataset.growthBottle === g && e.closest("[data-review-occurrence]")?.dataset.reviewOccurrence === f), S = e.closest(".bag-grid-editor") && e.dataset.currentField === "level" && Pw?.starId === null ? null : e.id === "growth-current-level" || e.id === "growth-target-level" ? LO() : TE(), C = u || m || e.id === "bag-capacity" || _ ? 1 : 0, w = u ? Number(e.max || 60) : m ? B.querySelectorAll("[data-growth-card-id]").length : _ ? Number(e.max) : 2 ** 53 - 1, T = (e) => n(e, C, w), E = e.id === "target-level" || e.id === "growth-target-level" || e.dataset.groupLevel !== void 0, D = e.id === "growth-target-level" ? Xw ?? S?.level ?? null : e.id === "target-level" || e.dataset.currentField === "level" || e.id === "growth-current-level" ? S?.level ?? null : T(e.value);
+			Sj.open({
+				title: u ? f ? "设置等级 · OCR核对" : E ? "设置目标等级" : "设置当前等级" : m ? "设置路线序号" : e.dataset.groupCount === void 0 ? `设置${e.getAttribute("aria-label") ?? "数量"}` : "设置目标数量",
+				mode: u ? "level" : p !== void 0 || m || _ ? "small-count" : "resource-count",
+				min: C,
+				max: w,
+				allowEmpty: !u && p === void 0 && !m && !g && !_,
+				value: T(e.value),
+				restoreValue: D,
+				anchor: () => x() ?? null,
 				preferredPlacement: e.closest(".bag-grid-workspace .bag-summary") && e.dataset.experienceField ? "below" : void 0,
-				isCurrent: () => v() && H === _ && !!y(),
-				validate: (t) => t === null && (p !== void 0 || m || u && f === void 0) ? "请选择有效的整数。" : e.id === "target-level" && t !== null && b && t < b.level ? "目标等级不能低于当前等级。" : "",
+				isCurrent: () => b() && H === y && !!x(),
+				validate: (t) => t === null && (p !== void 0 || m || u && f === void 0) ? "请选择有效的整数。" : e.id === "target-level" && t !== null && S && t < S.level ? "目标等级不能低于当前等级。" : "",
 				focusSource: () => {
-					v() && y()?.focus({ preventScroll: !0 });
+					b() && x()?.focus({ preventScroll: !0 });
 				},
 				apply: async (e) => {
-					if (!v() || H !== _) return !1;
-					let t = y();
+					if (!b() || H !== y) return !1;
+					let t = x();
 					if (!t || t.disabled) return !1;
 					if (t.value = e === null ? "" : String(e), t.dispatchEvent(new Event("input", { bubbles: !0 })), p !== void 0) t.dispatchEvent(new Event("change", { bubbles: !0 }));
 					else if (t.id === "target-level") {
-						if (await hj(), W === "failed" || W === "reloaded" || wE()?.targetLevel !== e) return !1;
+						if (await xj(), W === "failed" || W === "reloaded" || TE()?.targetLevel !== e) return !1;
 					} else {
-						let e = _j.get(t);
+						let e = Cj.get(t);
 						if (e && await e() === !1) return !1;
 					}
-					return v() ? (_ = H, !0) : !1;
+					return b() ? (y = H, !0) : !1;
 				}
 			});
 		});
 	});
 }
-function xj(e, t) {
+function Dj(e, t) {
 	e.addEventListener("keydown", (e) => {
 		e.key === "Enter" && (e.preventDefault(), t());
 	}), e.addEventListener("focusout", () => {
-		gj.active || !e.isConnected || requestAnimationFrame(() => {
-			e.isConnected && !gj.active && !e.contains(document.activeElement) && t();
+		Sj.active || !e.isConnected || requestAnimationFrame(() => {
+			e.isConnected && !Sj.active && !e.contains(document.activeElement) && t();
 		});
 	});
 }
-function Sj() {
-	let e = gT() ? "plan" : "current", t = B.querySelector("#bulk-delete-" + e);
+function Oj() {
+	let e = _T() ? "plan" : "current", t = B.querySelector("#bulk-delete-" + e);
 	t?.addEventListener("click", () => {
-		SO(e) ? cj(e) : rj(t, e);
-	}), B.querySelector("#exit-inventory-delete")?.addEventListener("click", aj), B.querySelector("[data-open-pending-plan]")?.addEventListener("click", () => {
-		DA();
+		EO(e) ? mj(e) : lj(t, e);
+	}), B.querySelector("#exit-inventory-delete")?.addEventListener("click", dj), B.querySelector("[data-open-pending-plan]")?.addEventListener("click", () => {
+		jA();
 	}), B.querySelector("[data-discard-pending-plan]")?.addEventListener("click", () => {
-		OA();
-	}), yT() && Gw && !B.querySelector("#growth-grid-editor") && BO(), gT() && nO(), B.querySelector("#pending-only")?.addEventListener("change", (e) => {
+		MA();
+	}), bT() && Kw && !B.querySelector("#growth-grid-editor") && WO(), _T() && rO(), B.querySelector("#pending-only")?.addEventListener("change", (e) => {
 		Cw = e.currentTarget.checked, X();
 	}), B.querySelectorAll("[data-review-source]").forEach((e) => e.addEventListener("click", () => {
 		let t = e.dataset.reviewSource;
-		t && Wj(t);
+		t && Xj(t);
 	})), B.querySelector("[data-experience-source]")?.addEventListener("click", (e) => {
 		let t = e.currentTarget.dataset.experienceSource;
-		t && Wj(t);
+		t && Xj(t);
 	}), B.querySelectorAll("[data-toggle-review-image]").forEach((e) => e.addEventListener("click", () => {
 		let t = e.dataset.toggleReviewImage;
-		t && (JT.has(t) ? JT.delete(t) : JT.add(t), X());
+		t && (YT.has(t) ? YT.delete(t) : YT.add(t), X());
 	})), B.querySelectorAll("[data-show-all-review-image]").forEach((e) => e.addEventListener("click", () => {
 		let t = e.dataset.showAllReviewImage;
-		t && (YT.has(t) ? YT.delete(t) : YT.add(t), X());
+		t && (XT.has(t) ? XT.delete(t) : XT.add(t), X());
 	})), B.querySelectorAll("[data-open-ordinary-edit]").forEach((e) => e.addEventListener("click", () => {
 		let t = e.closest("[data-review-occurrence]")?.dataset.reviewOccurrence;
-		t && (XT.add(t), X());
+		t && (ZT.add(t), X());
 	})), B.querySelectorAll("[data-toggle-review-edit-name]").forEach((e) => e.addEventListener("click", () => {
 		let t = e.closest("[data-review-occurrence]")?.dataset.reviewOccurrence;
 		if (!t) return;
-		let n = ZT.has(t);
-		Xk(), !n && (ZT.add(t), rA(e, t));
+		let n = QT.has(t);
+		eA(), !n && (QT.add(t), sA(e, t));
 	})), B.querySelectorAll("[data-review-name-combobox]").forEach((e) => {
 		let t = e.closest("[data-review-occurrence]")?.dataset.reviewOccurrence;
 		e.addEventListener("keydown", (e) => {
-			e.key === "Escape" && t && ZT.has(t) && (e.preventDefault(), qk());
+			e.key === "Escape" && t && QT.has(t) && (e.preventDefault(), Zk());
 		});
 	}), B.querySelectorAll("[data-cancel-ordinary-edit]").forEach((e) => e.addEventListener("click", () => {
 		let t = e.closest("[data-review-occurrence]")?.dataset.reviewOccurrence;
-		t && (XT.delete(t), ZT.delete(t), QT.delete(t), X());
+		t && (ZT.delete(t), QT.delete(t), $T.delete(t), X());
 	})), B.querySelectorAll("[data-review-edit-quality]").forEach((e) => e.addEventListener("change", () => {
 		let t = e.closest("[data-review-occurrence]")?.querySelector("[data-review-edit-level]");
 		t && (t.max = String(R[e.value] ?? 60));
 	})), B.querySelectorAll("[data-confirm-ordinary-edit]").forEach((e) => e.addEventListener("click", () => {
-		let t = qT, n = e.closest("[data-review-occurrence]"), r = n?.dataset.reviewOccurrence;
+		let t = JT, n = e.closest("[data-review-occurrence]"), r = n?.dataset.reviewOccurrence;
 		if (!t || !n || !r) return;
 		let i = n.querySelector("[data-review-edit-name]")?.value ?? "", a = n.querySelector("[data-review-edit-level]"), o = Number(a?.value), s = n.querySelector("[data-review-edit-quality]")?.value, c = f.entry(f.normalize(i));
 		if (s && o > R[s]) {
-			yD(`${s}色星石的等级上限为${R[s]}，请核对等级或品质。`), a?.focus();
+			bD(`${s}色星石的等级上限为${R[s]}，请核对等级或品质。`), a?.focus();
 			return;
 		}
 		if (!c || c.kind === "经验星石" || !Number.isInteger(o) || o < 1 || ![
@@ -27399,87 +27452,87 @@ function Sj() {
 			"绿",
 			"白"
 		].includes(s)) {
-			eE.add(r), yD("请先补全名称、等级和品质。"), X();
+			tE.add(r), bD("请先补全名称、等级和品质。"), X();
 			return;
 		}
-		VE(r, (e) => e.editOccurrence(r, {
+		HE(r, (e) => e.editOccurrence(r, {
 			name: c.name,
 			level: o,
 			quality: s
 		}), (e) => {
-			eE.delete(r), XT.delete(r), ZT.delete(r), QT.delete(r), bD(e);
+			tE.delete(r), ZT.delete(r), QT.delete(r), $T.delete(r), xD(e);
 		});
 	})), B.querySelectorAll("[data-ignore-review-candidate]").forEach((e) => e.addEventListener("click", () => {
-		let t = qT, n = e.closest("[data-review-occurrence]"), r = n?.dataset.reviewOccurrence;
-		!t || !n || !r || VE(r, (e) => e.resolveOccurrenceReview(r, "ignored"), (e) => {
-			eE.delete(r), XT.delete(r), bD(e);
+		let t = JT, n = e.closest("[data-review-occurrence]"), r = n?.dataset.reviewOccurrence;
+		!t || !n || !r || HE(r, (e) => e.resolveOccurrenceReview(r, "ignored"), (e) => {
+			tE.delete(r), ZT.delete(r), xD(e);
 		});
 	}));
 	let n = (e, t) => {
-		let n = qT, r = e.closest("[data-review-occurrence]"), i = r?.dataset.reviewOccurrence;
+		let n = JT, r = e.closest("[data-review-occurrence]"), i = r?.dataset.reviewOccurrence;
 		if (!n || !r || !i) return;
 		let a = xS(n.draft, n.resolution, n.evidence, /* @__PURE__ */ new Set()).find((e) => e.occurrenceId === i);
-		!a?.overlapPending || !a.duplicateRowId || VE(i, (e) => e.setRowOverlapResolution(a.duplicateRowId, t), () => {
-			eE.delete(i), XT.delete(i);
+		!a?.overlapPending || !a.duplicateRowId || HE(i, (e) => e.setRowOverlapResolution(a.duplicateRowId, t), () => {
+			tE.delete(i), ZT.delete(i);
 		});
 	};
 	B.querySelectorAll("[data-confirm-overlap-duplicate]").forEach((e) => e.addEventListener("click", () => n(e, "merge"))), B.querySelectorAll("[data-keep-overlap-separate]").forEach((e) => e.addEventListener("click", () => n(e, "keep_separate"))), B.querySelectorAll("[data-keep-review-candidate]").forEach((e) => e.addEventListener("click", () => {
-		let t = qT, n = e.closest("[data-review-occurrence]"), r = n?.dataset.reviewOccurrence;
+		let t = JT, n = e.closest("[data-review-occurrence]"), r = n?.dataset.reviewOccurrence;
 		if (!t || !n || !r) return;
 		let i = xS(t.draft, t.resolution, t.evidence, /* @__PURE__ */ new Set()).find((e) => e.occurrenceId === r);
 		if (!i || !CS(i, f)) {
-			XT.add(r), eE.add(r), yD("请先补全名称、等级和品质。"), X();
+			ZT.add(r), tE.add(r), bD("请先补全名称、等级和品质。"), X();
 			return;
 		}
 		if (i.duplicateRowId) {
-			VE(r, (e) => e.setRowOverlapResolution(i.duplicateRowId, "keep_separate"), () => {
-				eE.delete(r), XT.delete(r);
+			HE(r, (e) => e.setRowOverlapResolution(i.duplicateRowId, "keep_separate"), () => {
+				tE.delete(r), ZT.delete(r);
 			});
 			return;
 		}
 		if (i.kind === "fragment") {
-			VE(r, (e) => e.resolveOccurrenceReview(r, "accepted"), () => {
-				eE.delete(r), XT.delete(r);
+			HE(r, (e) => e.resolveOccurrenceReview(r, "accepted"), () => {
+				tE.delete(r), ZT.delete(r);
 			});
 			return;
 		}
-		VE(r, (e) => e.resolveOccurrenceReview(r, "accepted"), () => {
-			eE.delete(r), XT.delete(r);
+		HE(r, (e) => e.resolveOccurrenceReview(r, "accepted"), () => {
+			tE.delete(r), ZT.delete(r);
 		});
 	}));
-	let r = B.querySelector("#kind-filter"), i = B.querySelector("#quality-filter"), a = B.querySelector("#name-filter"), o = B.querySelector("#sort-filter"), s = vT(), c = () => {
-		KE(), o instanceof HTMLSelectElement && (o.value = xw), Uk();
+	let r = B.querySelector("#kind-filter"), i = B.querySelector("#quality-filter"), a = B.querySelector("#name-filter"), o = B.querySelector("#sort-filter"), s = yT(), c = () => {
+		qE(), o instanceof HTMLSelectElement && (o.value = xw), qk();
 	};
 	if (r?.addEventListener("change", () => {
-		ej(r.value, r.id) || (r.value = Uw.bag, iA(r));
+		oj(r.value, r.id) || (r.value = Ww.bag, cA(r));
 	}), i && (i.value = vw, i.addEventListener("change", () => {
 		if (i.value === vw) return;
-		if (!UA() || s && !qA() || yT() && !BO()) {
-			i.value = vw, iA(i);
+		if (!qA() || s && !ZA() || bT() && !WO()) {
+			i.value = vw, cA(i);
 			return;
 		}
-		let e = FE();
-		vw = i.value, c(), FA(e);
+		let e = IE();
+		vw = i.value, c(), zA(e);
 	})), a && (a.addEventListener("compositionstart", () => {
 		Dw = !0;
 	}), a.addEventListener("input", () => {
-		yw = a.value, !Dw && !Nw && c();
+		yw = a.value, !Dw && !Pw && c();
 	}), a.addEventListener("compositionend", () => {
-		Dw = !1, yw = a.value, Nw || c();
+		Dw = !1, yw = a.value, Pw || c();
 	}), a.addEventListener("keydown", (e) => {
 		e.key !== "Enter" || e.isComposing || Dw || (e.preventDefault(), u());
 	})), o instanceof HTMLSelectElement) o.value = xw, o.addEventListener("change", () => {
 		if (o.value !== xw) {
-			if (!UA() || s && !qA() || yT() && !BO()) {
-				o.value = xw, iA(o);
+			if (!qA() || s && !ZA() || bT() && !WO()) {
+				o.value = xw, cA(o);
 				return;
 			}
-			xw = o.value, Uk();
+			xw = o.value, qk();
 		}
 	});
 	else if (o) {
 		let e = (e) => {
-			e.preventDefault(), yD("名称汇总视图固定使用名称排序，请切换到星石明细后修改排序。", "info");
+			e.preventDefault(), bD("名称汇总视图固定使用名称排序，请切换到星石明细后修改排序。", "info");
 		};
 		o.addEventListener("click", e), o.addEventListener("keydown", (t) => {
 			[
@@ -27493,20 +27546,20 @@ function Sj() {
 	let l = B.querySelector("select#bag-view-filter, select#view-mode-toggle");
 	l?.addEventListener("change", () => {
 		if (l.value === Sw) return;
-		LA();
+		VA();
 		let e = B.querySelector(`select#${l.id}`);
-		e && (e.value = Sw, iA(e), (e.closest(".soft-dropdown")?.querySelector(".soft-dropdown-trigger") ?? e).focus({ preventScroll: !0 }));
+		e && (e.value = Sw, cA(e), (e.closest(".soft-dropdown")?.querySelector(".soft-dropdown-trigger") ?? e).focus({ preventScroll: !0 }));
 	});
 	let u = () => {
-		if (s && !qA()) return;
-		let e = FE();
-		bw = yw, KE(), Wk(), FA(e), Uk();
+		if (s && !ZA()) return;
+		let e = IE();
+		bw = yw, qE(), Jk(), zA(e), qk();
 	};
 	B.querySelector("#apply-filter")?.addEventListener("click", u), B.querySelector("#clear-filter")?.addEventListener("click", () => {
-		if (s && !qA()) return;
-		let e = FE();
-		_w = "全部", vw = "全部", yw = "", bw = "", KE(), r && (r.value = Uw.bag), i && (i.value = vw), a && (a.value = yw), o instanceof HTMLSelectElement && (o.value = xw), aA(), FA(e), Uk();
-	}), jA();
+		if (s && !ZA()) return;
+		let e = IE();
+		_w = "全部", vw = "全部", yw = "", bw = "", qE(), r && (r.value = Ww.bag), i && (i.value = vw), a && (a.value = yw), o instanceof HTMLSelectElement && (o.value = xw), lA(), zA(e), qk();
+	}), FA();
 	let d = null, p = () => {
 		let e = B.querySelector("#bag-quantity")?.value.trim() ?? "", t = B.querySelector("#bag-capacity")?.value.trim() ?? "", n = (e) => e === "" ? null : Number(e), r = n(e), i = n(t);
 		if (r !== null && (!Number.isInteger(r) || r < 0) || i !== null && (!Number.isInteger(i) || i < 1)) {
@@ -27516,15 +27569,15 @@ function Sj() {
 		let a = H?.record.snapshot.bag;
 		if (a?.currentCount === r && a.capacity === i) return;
 		let o = `${r ?? ""}/${i ?? ""}`;
-		if (d !== o) return d = o, AE((e) => e.setBagValues(r, i)).then(() => W !== "failed" && W !== "reloaded").finally(() => {
+		if (d !== o) return d = o, jE((e) => e.setBagValues(r, i)).then(() => W !== "failed" && W !== "reloaded").finally(() => {
 			d === o && (d = null);
 		});
 	};
 	B.querySelectorAll("#bag-quantity, #bag-capacity").forEach((e) => {
-		_j.set(e, p), e.addEventListener("change", () => {
-			gj.active || p();
+		Cj.set(e, p), e.addEventListener("change", () => {
+			Sj.active || p();
 		}), e.addEventListener("focusout", () => {
-			e.isConnected && !gj.active && p();
+			e.isConnected && !Sj.active && p();
 		}), e.addEventListener("keydown", (e) => {
 			e.key === "Enter" && (e.preventDefault(), p());
 		});
@@ -27532,42 +27585,45 @@ function Sj() {
 	let m = B.querySelector("[data-edit-panel=\"current\"]");
 	m?.querySelectorAll("[data-current-field]").forEach((e) => {
 		e.addEventListener(e instanceof HTMLSelectElement ? "change" : "input", () => {
-			let t = HA(), n = e.dataset.currentField;
-			if (n === "kind" && (t.kind = e.value === "辅星" ? "辅星" : "主星", t.name = ""), n === "name" && (t.name = e.value), (n === "level" || n === "quality") && (fO(t, n === "level" ? Number(e.value) : t.level, n === "quality" ? e.value : t.quality, wE() ?? null), dO(m, t)), jw = t, Gk("current"), n === "kind") {
+			let t = KA(), n = e.dataset.currentField;
+			if (n === "kind" && (t.kind = e.value === "辅星" ? "辅星" : "主星", t.name = ""), n === "name" && (t.name = e.value), (n === "level" || n === "quality") && (pO(t, n === "level" ? Number(e.value) : t.level, n === "quality" ? e.value : t.quality, TE() ?? null), fO(m, t)), jw = t, Yk("current"), n === "kind") {
 				let e = m.querySelector("[data-current-field=\"name\"]");
-				e && (e.innerHTML = fD(t.kind, t.name), e.value = t.name, iA(e));
+				e && (e.innerHTML = pD(t.kind, t.name), e.value = t.name, cA(e));
 			}
 		});
-	}), m && (pO(m, () => jw ??= HA()), m.querySelector("#save-current-row")?.addEventListener("click", () => {
-		mj();
+	}), m && (mO(m, () => jw ??= KA()), m.querySelector("#save-current-row")?.addEventListener("click", () => {
+		bj();
+	}), m.querySelector("[data-copy-bag-star]")?.addEventListener("click", () => {
+		let e = TE();
+		e && nj(null, e.starInstanceId);
 	}), m.addEventListener("focusout", () => {
 		requestAnimationFrame(() => {
-			!jw || !m.isConnected || gj.active || WA(m, document.activeElement) || UA(m);
+			!jw || !m.isConnected || Sj.active || JA(m, document.activeElement) || qA(m);
 		});
-	})), s || yT() ? nj() : tj(), gT() ? HO() : dj(), s || B.querySelector("#delete-current-row")?.addEventListener("click", () => {
-		Gk("current");
-		let e = wE();
-		e && (jw = null, AE((t) => t.deleteInstance(e.starInstanceId), () => {
-			xE("");
+	})), s || bT() ? cj() : sj(), _T() ? KO() : _j(), s || B.querySelector("#delete-current-row")?.addEventListener("click", () => {
+		Yk("current");
+		let e = TE();
+		e && (jw = null, jE((t) => t.deleteInstance(e.starInstanceId), () => {
+			SE("");
 		}));
 	});
 	let h = B.querySelector("[data-edit-panel=\"plan\"]");
 	h?.querySelector("#target-level")?.addEventListener("input", (e) => {
-		Rw = Number(e.target.value), Gk("plan"), oD();
-	}), h && xj(h, hj), B.querySelector("#restore-current")?.addEventListener("click", () => {
-		let e = wE();
-		e && (Gk("plan"), Rw = null, AE((t) => t.setPlanTarget(e.starInstanceId, e.level)));
+		zw = Number(e.target.value), Yk("plan"), sD();
+	}), h && Dj(h, xj), B.querySelector("#restore-current")?.addEventListener("click", () => {
+		let e = TE();
+		e && (Yk("plan"), zw = null, jE((t) => t.setPlanTarget(e.starInstanceId, e.level)));
 	}), B.querySelector("#quick-sixty")?.addEventListener("click", () => {
-		let e = wE();
-		e && (Gk("plan"), Rw = null, AE((t) => t.setPlanTarget(e.starInstanceId, R[e.quality])));
+		let e = TE();
+		e && (Yk("plan"), zw = null, jE((t) => t.setPlanTarget(e.starInstanceId, R[e.quality])));
 	}), B.querySelector("#reset-plans")?.addEventListener("click", () => {
-		Gk("plan"), Rw = null, AE((e) => e.resetAllPlanTargets());
+		Yk("plan"), zw = null, jE((e) => e.resetAllPlanTargets());
 	}), B.querySelector("#undo-workspace")?.addEventListener("click", () => {
-		Cj("undo");
+		kj("undo");
 	}), B.querySelector("#redo-workspace")?.addEventListener("click", () => {
-		Cj("redo");
+		kj("redo");
 	}), B.querySelectorAll("[data-open-restore]").forEach((e) => e.addEventListener("click", () => {
-		SA();
+		EA();
 	})), B.querySelector("#toggle-ocr-review")?.addEventListener("click", () => {
 		Ow = !Ow, X();
 	});
@@ -27575,60 +27631,60 @@ function Sj() {
 		if (_) return;
 		g?.querySelectorAll("[data-experience-field]").forEach((e) => {
 			let t = e.dataset.experienceField;
-			LT[t] = e.value;
+			RT[t] = e.value;
 		});
-		let e = Object.fromEntries(Object.keys(LT).map((e) => [e, LT[e] === "" ? null : Number(LT[e])]));
+		let e = Object.fromEntries(Object.keys(RT).map((e) => [e, RT[e] === "" ? null : Number(RT[e])]));
 		if (Object.values(e).some((e) => e !== null && (!Number.isInteger(e) || e < 0))) {
 			W = "failed", Aw = "经验星曜数量请输入0或正整数；不确定时可留空。", X();
 			return;
 		}
 		let t = H?.record.snapshot.experience;
-		if (!(t && t.orange === e.orange && t.purple === e.purple && t.white === e.white)) return _ = !0, AE((t) => t.setExperienceQuantities(e)).then(() => W !== "failed" && W !== "reloaded").finally(() => {
+		if (!(t && t.orange === e.orange && t.purple === e.purple && t.white === e.white)) return _ = !0, jE((t) => t.setExperienceQuantities(e)).then(() => W !== "failed" && W !== "reloaded").finally(() => {
 			_ = !1;
 		});
 	};
 	g?.querySelectorAll("[data-experience-field]").forEach((e) => {
 		e.addEventListener("input", () => {
 			let t = e.dataset.experienceField;
-			LT[t] = e.value;
-		}), _j.set(e, v), e.addEventListener("focusout", () => {
-			e.isConnected && !gj.active && v();
+			RT[t] = e.value;
+		}), Cj.set(e, v), e.addEventListener("focusout", () => {
+			e.isConnected && !Sj.active && v();
 		});
 	}), g?.addEventListener("keydown", (e) => {
 		e.key === "Enter" && (e.preventDefault(), v());
 	});
 }
-async function Cj(e) {
-	if (dT?.pending || W === "saving" || !qA() || !BO()) return;
+async function kj(e) {
+	if (fT?.pending || W === "saving" || !ZA() || !WO()) return;
 	let t = V;
 	if (Y()) {
 		Aw = "识别正在运行，暂时不能修改当前工作区。", X();
 		return;
 	}
-	let n = RE(e), r = () => Q(t) && !BT && RE(e) === n;
-	if (n && zE(e)) {
-		let i = dk();
+	let n = zE(e), r = () => Q(t) && !VT && zE(e) === n;
+	if (n && BE(e)) {
+		let i = hk();
 		W = "saving", Aw = "", X();
 		try {
 			if (n.workspaceMutation) {
 				let n = await U[e](r);
 				if (!Q(t) || !n) return;
-				TE(n), BE(), DE();
+				EE(n), VE(), OE();
 			}
 			if (!n.workspaceMutation) {
 				let t = e === "undo" ? n.after : n.before;
 				t.viewport = i;
 				let r = e === "undo" ? n.before : n.after;
-				IE(r), vE(), i = {
+				LE(r), yE(), i = {
 					...r.viewport,
 					routeScrollTop: i.routeScrollTop
 				};
 			}
-			let a = e === "undo" ? sE : cE;
-			a.splice(a.indexOf(n), 1), (e === "undo" ? cE : sE).push(n), W = "saved";
+			let a = e === "undo" ? cE : lE;
+			a.splice(a.indexOf(n), 1), (e === "undo" ? lE : cE).push(n), W = "saved";
 		} catch (e) {
 			if (!Q(t)) return;
-			e instanceof Pn && U.current === e.context && (TE(e.context), BE(), DE()), W = "failed", Aw = e instanceof Error ? e.message : "撤销或重做未完成，请先核对当前背包后再操作。";
+			e instanceof Pn && U.current === e.context && (EE(e.context), VE(), OE()), W = "failed", Aw = e instanceof Error ? e.message : "撤销或重做未完成，请先核对当前背包后再操作。";
 		}
 		X("keep", i);
 		return;
@@ -27638,92 +27694,92 @@ async function Cj(e) {
 		try {
 			let n = await U[e](r);
 			if (!Q(t)) return;
-			n && (TE(n), BE(), DE()), W = "saved";
+			n && (EE(n), VE(), OE()), W = "saved";
 		} catch (e) {
 			if (!Q(t)) return;
-			e instanceof Pn && U.current === e.context && (TE(e.context), BE(), DE()), W = "failed", Aw = e instanceof Error ? e.message : "撤销或重做未完成，请先核对当前背包后再操作。";
+			e instanceof Pn && U.current === e.context && (EE(e.context), VE(), OE()), W = "failed", Aw = e instanceof Error ? e.message : "撤销或重做未完成，请先核对当前背包后再操作。";
 		}
 		X();
 	}
 }
-function wj(e) {
+function Aj(e) {
 	return e === "主星" || e === "辅星" || e === "经验星曜" ? e : null;
 }
-function Tj(e) {
-	if (Y() || BT) {
-		vD("待识别图片正在处理，请稍候。", !0), Z();
+function jj(e) {
+	if (Y() || VT) {
+		yD("待识别图片正在处理，请稍候。", !0), Z();
 		return;
 	}
-	let t = Yx(G, RT, e);
-	t.removed && (URL.revokeObjectURL(t.removed.objectUrl), G = t.images, RT = t.pairs, Ek(K.saveMetadata(G, RT)), uE?.items.some((t) => t.id === e) && (uE = null), Z());
+	let t = Yx(G, zT, e);
+	t.removed && (URL.revokeObjectURL(t.removed.objectUrl), G = t.images, zT = t.pairs, Ak(K.saveMetadata(G, zT)), dE?.items.some((t) => t.id === e) && (dE = null), Z());
 }
-function Ej(e, t) {
-	if (Y() || BT) {
-		vD("待识别图片正在处理，请稍候。", !0), Z();
+function Mj(e, t) {
+	if (Y() || VT) {
+		yD("待识别图片正在处理，请稍候。", !0), Z();
 		return;
 	}
-	if (qO(e)?.classificationStatus === "classifying") {
-		vD("正在判断图片类型，请稍候。", !0), Z();
+	if (ZO(e)?.classificationStatus === "classifying") {
+		yD("正在判断图片类型，请稍候。", !0), Z();
 		return;
 	}
-	let n = Jx(G, RT, e, t);
-	G = n.images, RT = n.pairs, Ek(K.saveMetadata(G, RT)), Z();
+	let n = Jx(G, zT, e, t);
+	G = n.images, zT = n.pairs, Ak(K.saveMetadata(G, zT)), Z();
 }
-async function Dj(e) {
-	let t = V, n = zT, r = H?.account.accountId, i = K.generation, a = !1;
-	for (let o of e) if (!(!qO(o.sourceImageId) || n !== zT)) {
+async function Nj(e) {
+	let t = V, n = BT, r = H?.account.accountId, i = K.generation, a = !1;
+	for (let o of e) if (!(!ZO(o.sourceImageId) || n !== BT)) {
 		try {
-			let e = await UT.classify(o);
-			if (!Q(t) || n !== zT || !r || !K.isCurrent(r, i) || H?.account.accountId !== r) return;
-			if (!qO(o.sourceImageId)) continue;
+			let e = await WT.classify(o);
+			if (!Q(t) || n !== BT || !r || !K.isCurrent(r, i) || H?.account.accountId !== r) return;
+			if (!ZO(o.sourceImageId)) continue;
 			G = Ux(G, o.sourceImageId, e), e.pageType === "unknown" && (a = !0);
 		} catch {
-			if (!Q(t) || n !== zT || !r || !K.isCurrent(r, i) || H?.account.accountId !== r) return;
-			if (!qO(o.sourceImageId)) continue;
+			if (!Q(t) || n !== BT || !r || !K.isCurrent(r, i) || H?.account.accountId !== r) return;
+			if (!ZO(o.sourceImageId)) continue;
 			a = !0, G = Wx(G, o.sourceImageId);
 		}
 		try {
-			await K.saveMetadata(G, RT);
+			await K.saveMetadata(G, zT);
 		} catch (e) {
-			Q(t) && n === zT && r && H?.account.accountId === r && K.isCurrent(r, i) && Ck(e);
+			Q(t) && n === BT && r && H?.account.accountId === r && K.isCurrent(r, i) && Dk(e);
 			return;
 		}
-		if (!Q(t) || n !== zT || !r || H?.account.accountId !== r || !K.isCurrent(r, i)) return;
+		if (!Q(t) || n !== BT || !r || H?.account.accountId !== r || !K.isCurrent(r, i)) return;
 		pw === "import" && Z();
 	}
-	n === zT && (a ? vD("部分图片类型尚未确定，请检查分类后确认。", !0) : vD("请检查并确认图片分类。"), pw === "import" && Z());
+	n === BT && (a ? yD("部分图片类型尚未确定，请检查分类后确认。", !0) : yD("请检查并确认图片分类。"), pw === "import" && Z());
 }
-async function Oj(e) {
-	if (Y() || BT || !H || VT !== H.account.accountId) {
-		vD("请等待当前工作区与待识别图片加载完成。", !0), Z();
+async function Pj(e) {
+	if (Y() || VT || !H || HT !== H.account.accountId) {
+		yD("请等待当前工作区与待识别图片加载完成。", !0), Z();
 		return;
 	}
 	let t = V;
 	if (K.persistenceFailure) {
-		Ck(K.persistenceFailure);
+		Dk(K.persistenceFailure);
 		return;
 	}
-	let n = H.account.accountId, r = zT, i = K.generation;
+	let n = H.account.accountId, r = BT, i = K.generation;
 	try {
 		let a = Vx(e);
-		if (!a.length || (G = [...G, ...a], $j(), q = {
+		if (!a.length || (G = [...G, ...a], aM(), q = {
 			status: "idle",
 			completed: 0,
 			total: G.length,
 			sourceImageId: null,
 			message: "正在保存图片到本机，请稍候。",
 			error: ""
-		}, BT = !0, Z(), await K.save(G, RT, a), !Q(t) || r !== zT || !K.isCurrent(n, i))) return;
-		BT = !1, q.message = "正在判断图片类型，请稍候。", Dj(a);
+		}, VT = !0, Z(), await K.save(G, zT, a), !Q(t) || r !== BT || !K.isCurrent(n, i))) return;
+		VT = !1, q.message = "正在判断图片类型，请稍候。", Nj(a);
 	} catch (e) {
-		Q(t) && r === zT && K.isCurrent(n, i) && Ck(e);
+		Q(t) && r === BT && K.isCurrent(n, i) && Dk(e);
 	} finally {
-		Q(t) && r === zT && (BT = !1, Z());
+		Q(t) && r === BT && (VT = !1, Z());
 	}
 }
-async function kj(e, t = {}) {
+async function Fj(e, t = {}) {
 	if (Y()) throw new Fx("capture_import_locked", "识别正在运行，不能载入新的 CaptureBatch。");
-	if (!H || VT !== H.account.accountId) throw new Fx("capture_workspace_unavailable", "当前工作区尚未加载，不能载入 CaptureBatch。");
+	if (!H || HT !== H.account.accountId) throw new Fx("capture_workspace_unavailable", "当前工作区尚未加载，不能载入 CaptureBatch。");
 	let n = [], r;
 	try {
 		r = Hx(e, {
@@ -27736,43 +27792,43 @@ async function kj(e, t = {}) {
 	} catch (e) {
 		throw n.forEach((e) => URL.revokeObjectURL(e)), e;
 	}
-	r.images.length && $j();
-	let i = V, a = H.account.accountId, o = ++zT;
-	BT = !0;
+	r.images.length && aM();
+	let i = V, a = H.account.accountId, o = ++BT;
+	VT = !0;
 	try {
 		if (!await K.replace(r.images, r.overlapPairs, {
 			source: "maayuan",
 			captureId: e.captureId
-		}) || !Q(i) || o !== zT || H?.account.accountId !== a) {
+		}) || !Q(i) || o !== BT || H?.account.accountId !== a) {
 			n.forEach((e) => URL.revokeObjectURL(e));
 			return;
 		}
-		G.forEach((e) => URL.revokeObjectURL(e.objectUrl)), uE?.revocableUrls.forEach((e) => URL.revokeObjectURL(e)), uE = null, G = r.images, RT = r.overlapPairs, _k("import"), q = {
+		G.forEach((e) => URL.revokeObjectURL(e.objectUrl)), dE?.revocableUrls.forEach((e) => URL.revokeObjectURL(e)), dE = null, G = r.images, zT = r.overlapPairs, xk("import"), q = {
 			status: "idle",
 			completed: 0,
 			total: G.length,
 			sourceImageId: null,
 			message: "截图已导入，请检查分类后点击「开始识别」。",
 			error: ""
-		}, vD("截图已导入，请检查分类后点击「开始识别」。"), Z();
+		}, yD("截图已导入，请检查分类后点击「开始识别」。"), Z();
 	} catch (e) {
-		throw n.forEach((e) => URL.revokeObjectURL(e)), Q(i) && o === zT && Ck(e, "替换"), e;
+		throw n.forEach((e) => URL.revokeObjectURL(e)), Q(i) && o === BT && Dk(e, "替换"), e;
 	} finally {
-		o === zT && (BT = !1);
+		o === BT && (VT = !1);
 	}
 }
-async function Aj() {
-	if (Y() || BT) {
-		vD("待识别图片正在处理，请稍后再清空。", !0), Z();
+async function Ij() {
+	if (Y() || VT) {
+		yD("待识别图片正在处理，请稍后再清空。", !0), Z();
 		return;
 	}
-	let e = V, t = ++zT;
-	BT = !0;
+	let e = V, t = ++BT;
+	VT = !0;
 	try {
-		if (!await K.clear() || !Q(e) || t !== zT) return;
-		if (G.forEach((e) => URL.revokeObjectURL(e.objectUrl)), G = [], RT = [], uE?.revocableUrls.forEach((e) => URL.revokeObjectURL(e)), uE = null, qT?.runContext) {
-			for (let e of lE.values()) e.objectUrl && URL.revokeObjectURL(e.objectUrl);
-			lE.clear(), DE({
+		if (!await K.clear() || !Q(e) || t !== BT) return;
+		if (G.forEach((e) => URL.revokeObjectURL(e.objectUrl)), G = [], zT = [], dE?.revocableUrls.forEach((e) => URL.revokeObjectURL(e)), dE = null, JT?.runContext) {
+			for (let e of uE.values()) e.objectUrl && URL.revokeObjectURL(e.objectUrl);
+			uE.clear(), OE({
 				runContext: null,
 				persisted: !0
 			});
@@ -27784,56 +27840,56 @@ async function Aj() {
 			sourceImageId: null,
 			message: "",
 			error: ""
-		}, WT = "", Z();
+		}, GT = "", Z();
 	} catch (t) {
-		Q(e) && Ck(t, "清空");
+		Q(e) && Dk(t, "清空");
 	} finally {
-		t === zT && (BT = !1);
+		t === BT && (VT = !1);
 	}
 }
-function jj() {
+function Lj() {
 	return `product-ocr-${globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`}`;
 }
-async function Mj() {
+async function Rj() {
 	let e = V;
-	if (BT) {
-		vD("待识别图片正在处理，请稍候。", !0), Z();
+	if (VT) {
+		yD("待识别图片正在处理，请稍候。", !0), Z();
 		return;
 	}
-	if (!H || VT !== H.account.accountId) {
-		vD("待识别图片尚未恢复，请稍候。", !0), Z();
+	if (!H || HT !== H.account.accountId) {
+		yD("待识别图片尚未恢复，请稍候。", !0), Z();
 		return;
 	}
-	if (mD()) {
-		q.status = "cancelling", q.message = "正在取消本次识别。", UT.cancel(), Z();
+	if (hD()) {
+		q.status = "cancelling", q.message = "正在取消本次识别。", WT.cancel(), Z();
 		return;
 	}
-	WT = "";
+	GT = "";
 	try {
-		await U.assertNoPendingPlanInheritance(), await TA();
+		await U.assertNoPendingPlanInheritance(), await kA();
 	} catch (e) {
-		WT = e instanceof Error ? e.message : "请先处理旧计划，再进行完整识别。", Z();
+		GT = e instanceof Error ? e.message : "请先处理旧计划，再进行完整识别。", Z();
 		return;
 	}
-	if (await wk()) {
-		qT &&= (Pj(), null), q.status = "validating", q.error = "", Z();
+	if (await Ok()) {
+		JT &&= (Bj(), null), q.status = "validating", q.error = "", Z();
 		try {
 			let t = H ?? await U.load();
 			if (!Q(e)) return;
-			TE(t);
-			let n = UT.classificationPending ? "正在判断图片类型，请稍候。" : Qx(G, RT);
+			EE(t);
+			let n = WT.classificationPending ? "正在判断图片类型，请稍候。" : Qx(G, zT);
 			if (n) {
-				q.status = "idle", vD(n, !0), Z();
+				q.status = "idle", yD(n, !0), Z();
 				return;
 			}
-			q.status = "idle", GT = !0, Z();
+			q.status = "idle", KT = !0, Z();
 		} catch (t) {
 			if (!Q(e)) return;
-			q.status = "failed", vD(t instanceof Error ? t.message : "当前工作区尚未加载。", !0), Z();
+			q.status = "failed", yD(t instanceof Error ? t.message : "当前工作区尚未加载。", !0), Z();
 		}
 	}
 }
-function Nj(e) {
+function zj(e) {
 	let t = e.phase === "initializing" ? "initializing" : e.phase === "cancelling" ? "cancelling" : e.phase === "cancelled" ? "cancelled" : "running";
 	q = {
 		...q,
@@ -27841,87 +27897,87 @@ function Nj(e) {
 		completed: e.completed,
 		total: e.total,
 		sourceImageId: e.sourceImageId,
-		message: _D(t),
+		message: vD(t),
 		error: ""
 	}, pw === "import" && Z();
 }
-function Pj() {
-	for (let e of lE.values()) e.objectUrl && URL.revokeObjectURL(e.objectUrl);
-	lE.clear(), JT.clear(), YT.clear(), XT.clear(), ZT.clear(), QT.clear(), $T.clear(), eE.clear(), sE.length = 0, cE.length = 0;
+function Bj() {
+	for (let e of uE.values()) e.objectUrl && URL.revokeObjectURL(e.objectUrl);
+	uE.clear(), YT.clear(), XT.clear(), ZT.clear(), QT.clear(), $T.clear(), eE.clear(), tE.clear(), cE.length = 0, lE.length = 0;
 }
-function Fj(e) {
+function Vj(e) {
 	return new Promise((t, n) => e.toBlob((e) => e ? t(e) : n(/* @__PURE__ */ Error("row_crop_failed")), "image/jpeg", .88));
 }
-async function Ij(e) {
+async function Hj(e) {
 	let t = V, n = /* @__PURE__ */ new Map(), r = (e, t) => {
 		n.set(e, /* @__PURE__ */ new Set([...n.get(e) ?? [], t]));
 	};
 	e.evidence.occurrences.forEach((e) => r(e.sourceImageId, e.row)), e.draft.overlapReviewItems.forEach((e) => {
 		r(e.leftSourceImageId, e.leftRow), r(e.rightSourceImageId, e.rightRow);
 	});
-	for (let [e, t] of n) for (let n of t) lE.set(mS(e, n), { status: "loading" });
+	for (let [e, t] of n) for (let n of t) uE.set(mS(e, n), { status: "loading" });
 	pw === "review" && X(), await Promise.all([...n].map(async ([n, r]) => {
 		let i = await PC(e.runContext, n, async (e) => (await U.getCurrentImage(e))?.blob);
 		if (!Q(t)) return;
 		if (!i) {
-			if (qT === e) for (let e of r) lE.set(mS(n, e), { status: "failed" });
+			if (JT === e) for (let e of r) uE.set(mS(n, e), { status: "failed" });
 			return;
 		}
 		let a = null;
 		try {
-			if (a = await createImageBitmap(i), !Q(t) || qT !== e) return;
+			if (a = await createImageBitmap(i), !Q(t) || JT !== e) return;
 			for (let i of r) {
-				if (qT !== e) return;
+				if (JT !== e) return;
 				let r = mS(n, i), o = hS(e.evidence, n, i, {
 					width: a.width,
 					height: a.height
 				});
 				if (!o) {
-					lE.set(r, { status: "failed" });
+					uE.set(r, { status: "failed" });
 					continue;
 				}
 				let s = document.createElement("canvas");
 				s.width = o.width, s.height = o.height;
 				let c = s.getContext("2d");
 				if (!c) {
-					lE.set(r, { status: "failed" });
+					uE.set(r, { status: "failed" });
 					continue;
 				}
 				c.drawImage(a, o.x, o.y, o.width, o.height, 0, 0, o.width, o.height);
-				let l = URL.createObjectURL(await Fj(s));
-				!Q(t) || qT !== e ? URL.revokeObjectURL(l) : lE.set(r, {
+				let l = URL.createObjectURL(await Vj(s));
+				!Q(t) || JT !== e ? URL.revokeObjectURL(l) : uE.set(r, {
 					status: "ready",
 					objectUrl: l
 				});
 			}
 		} catch {
-			if (Q(t) && qT === e) for (let e of r) lE.set(mS(n, e), { status: "failed" });
+			if (Q(t) && JT === e) for (let e of r) uE.set(mS(n, e), { status: "failed" });
 		} finally {
 			a?.close();
 		}
-	})), Q(t) && qT === e && pw === "review" && X();
+	})), Q(t) && JT === e && pw === "review" && X();
 }
 function Q(e) {
 	return dw.renderingAllowed && e === V;
 }
-async function Lj(e, t, n, r) {
-	let i = () => Q(t) && H?.account.accountId === e && VT === e && K.currentAccountId === e && zT === n;
+async function Uj(e, t, n, r) {
+	let i = () => Q(t) && H?.account.accountId === e && HT === e && K.currentAccountId === e && BT === n;
 	if (!i() || K.generation !== r) return !1;
-	BT = !0;
+	VT = !0;
 	try {
-		return !await K.clear() || !i() ? !1 : (zT += 1, G.forEach((e) => URL.revokeObjectURL(e.objectUrl)), G = [], RT = [], uE?.revocableUrls.forEach((e) => URL.revokeObjectURL(e)), uE = null, VT = e, !0);
+		return !await K.clear() || !i() ? !1 : (BT += 1, G.forEach((e) => URL.revokeObjectURL(e.objectUrl)), G = [], zT = [], dE?.revocableUrls.forEach((e) => URL.revokeObjectURL(e)), dE = null, HT = e, !0);
 	} finally {
-		Q(t) && K.currentAccountId === e && (BT = !1);
+		Q(t) && K.currentAccountId === e && (VT = !1);
 	}
 }
-async function Rj(e, t, n, r, i, a, o, s) {
+async function Wj(e, t, n, r, i, a, o, s) {
 	q.status = "committing", q.message = "正在保存识别结果。", q.error = "", Z();
 	let c = ow, l = U.commitOcrReconcile({
 		sessionAccountId: n.accountId,
 		draft: e,
 		resolution: t,
 		sourceImages: eS(n.images),
-		reviewRowRects: OE(r),
+		reviewRowRects: kE(r),
 		pendingCloudGeneration: c ? c.generation + 1 : void 0,
 		beforeCloudRebuild: YC ? (e, t) => YC(e, t, c) : void 0
 	}), u = l.then(() => void 0, () => void 0);
@@ -27930,20 +27986,20 @@ async function Rj(e, t, n, r, i, a, o, s) {
 	try {
 		let e = await FC({
 			commit: () => l,
-			isCurrent: () => Q(i) && H?.account.accountId === n.accountId && K.currentAccountId === n.accountId && zT === a + +!!d,
+			isCurrent: () => Q(i) && H?.account.accountId === n.accountId && K.currentAccountId === n.accountId && BT === a + +!!d,
 			applyCommitted: (e) => {
-				NE({ keepPosition: !0 }), Ow = !0, TE(e), Pj(), DE({
+				PE({ keepPosition: !0 }), Ow = !0, EE(e), Bj(), OE({
 					runContext: n,
 					evidence: r,
 					persisted: !1
 				});
 			},
 			retireDraft: async () => {
-				let e = await Lj(n.accountId, i, a, o);
+				let e = await Uj(n.accountId, i, a, o);
 				return d = e, e;
 			},
 			usePersistedReview: () => {
-				Pj(), DE({
+				Bj(), OE({
 					runContext: null,
 					evidence: r,
 					persisted: !0
@@ -27965,44 +28021,44 @@ async function Rj(e, t, n, r, i, a, o, s) {
 			sourceImageId: null,
 			message: e === "cleanup_failed" ? t : "识别结果已保存，可切换到背包核对。",
 			error: ""
-		}, e === "cleanup_failed" && yD(t, "info"), await wA(), !Q(i) || H?.account.accountId !== n.accountId) return;
+		}, e === "cleanup_failed" && bD(t, "info"), await OA(), !Q(i) || H?.account.accountId !== n.accountId) return;
 		Z();
 	} catch (e) {
 		if (!Q(i) || H?.account.accountId !== n.accountId) return;
 		let t = U.current;
-		if (t?.account.accountId === n.accountId && TE(t), e instanceof Error && "code" in e && e.code === "cloud_ocr_local_pending") {
-			q.status = "local_pending", vD(e.message, !0), Z();
+		if (t?.account.accountId === n.accountId && EE(t), e instanceof Error && "code" in e && e.code === "cloud_ocr_local_pending") {
+			q.status = "local_pending", yD(e.message, !0), Z();
 			return;
 		}
 		if (e instanceof Error && "code" in e && e.code === "star_rebuild_uncertain") {
-			q.status = "commit_unknown", vD(e.message, !0), Z();
+			q.status = "commit_unknown", yD(e.message, !0), Z();
 			return;
 		}
 		if (e instanceof It) {
 			let e = U.current;
-			e && TE(e), Pj(), qT = null, q.status = "failed", vD("数据已刷新，本次识别结果未写入。请重新加载后核对当前状态。", !0);
-		} else q.status = "failed", vD(e instanceof Error ? `识别结果未应用：${e.message}` : "识别结果尚未应用，请核对当前背包。", !0);
+			e && EE(e), Bj(), JT = null, q.status = "failed", yD("数据已刷新，本次识别结果未写入。请重新加载后核对当前状态。", !0);
+		} else q.status = "failed", yD(e instanceof Error ? `识别结果未应用：${e.message}` : "识别结果尚未应用，请核对当前背包。", !0);
 		Z();
 	} finally {
 		fw === u && (fw = null);
 	}
 }
-async function zj() {
+async function Gj() {
 	let e = V;
-	if (GT = !1, !await wk()) return;
+	if (KT = !1, !await Ok()) return;
 	let t = H;
 	if (!t) {
-		q.status = "failed", vD("当前工作区尚未加载。", !0), Z();
+		q.status = "failed", yD("当前工作区尚未加载。", !0), Z();
 		return;
 	}
 	let n = {
-		jobId: jj(),
+		jobId: Lj(),
 		accountId: t.account.accountId,
 		gameVersion: t.account.gameVersion,
 		baseRevision: t.record.revision,
 		images: G.map((e) => ({ ...e })),
-		overlapPairs: RT.map((e) => ({ ...e }))
-	}, r = K.currentTransport, i = zT, a = K.generation;
+		overlapPairs: zT.map((e) => ({ ...e }))
+	}, r = K.currentTransport, i = BT, a = K.generation;
 	q = {
 		status: "initializing",
 		completed: 0,
@@ -28013,19 +28069,19 @@ async function zj() {
 	}, Z();
 	try {
 		ow = ZC?.();
-		let t = await UT.run(n, Nj);
+		let t = await WT.run(n, zj);
 		if (!Q(e)) return;
 		if (t.status === "cancelled") {
-			q.status = "cancelled", q.sourceImageId = null, vD("已取消识别，背包没有改变。"), Z();
+			q.status = "cancelled", q.sourceImageId = null, yD("已取消识别，背包没有改变。"), Z();
 			return;
 		}
 		if (t.status === "failed" || !t.result) {
 			let e = t.error?.code === "engine_initialization_timeout" ? "识别引擎加载超时。手机端也支持识别，请保持页面前台并使用稳定网络后直接重试；若仍失败，可暂时改用电脑浏览器。" : t.error?.code === "engine_initialization_failed" ? "识别引擎启动失败。请刷新页面后重试；手机端请保持页面前台并使用稳定网络。若仍失败，可暂时改用电脑浏览器。" : "识别未完成，背包尚未修改。请检查截图后重试。";
-			q.status = "failed", q.sourceImageId = null, vD(e, !0), Z();
+			q.status = "failed", q.sourceImageId = null, yD(e, !0), Z();
 			return;
 		}
 		if (t.status === "partial" || t.result.job.status === "partial") {
-			q.status = "failed", q.sourceImageId = null, vD("本次识别未完整完成，请重试。", !0), Z();
+			q.status = "failed", q.sourceImageId = null, yD("本次识别未完整完成，请重试。", !0), Z();
 			return;
 		}
 		q.status = "reconciling", q.message = "正在整理识别结果。", q.sourceImageId = null, Z();
@@ -28048,56 +28104,56 @@ async function zj() {
 			if (t) {
 				let t = await U.reload();
 				if (!Q(e)) return;
-				TE(t);
+				EE(t);
 			}
-			q.status = "failed", vD(t ? "当前数据已更新，本次识别结果未保存。请先核对当前背包，再决定是否重新识别。" : "识别结果不完整，暂未保存。请检查截图及待核对项。", !0), Z();
+			q.status = "failed", yD(t ? "当前数据已更新，本次识别结果未保存。请先核对当前背包，再决定是否重新识别。" : "识别结果不完整，暂未保存。请检查截图及待核对项。", !0), Z();
 			return;
 		}
-		Ow = !0, await Rj(s, dn(s), n, sS(t.result), e, i, a, r);
+		Ow = !0, await Wj(s, dn(s), n, sS(t.result), e, i, a, r);
 	} catch {
 		if (!Q(e)) return;
-		q.status = "failed", vD("识别未完成，背包尚未修改。请检查截图后重试。", !0), Z();
+		q.status = "failed", yD("识别未完成，背包尚未修改。请检查截图后重试。", !0), Z();
 	}
 }
-function Bj() {
-	uE?.revocableUrls.forEach((e) => URL.revokeObjectURL(e)), uE = null, Vj();
+function Kj() {
+	dE?.revocableUrls.forEach((e) => URL.revokeObjectURL(e)), dE = null, qj();
 }
-function Vj() {
+function qj() {
 	if (!dw.renderingAllowed) return;
-	let e = B.querySelector(".image-lightbox"), t = AD();
-	e ? e.outerHTML = t : t && B.insertAdjacentHTML("beforeend", t), Hj();
+	let e = B.querySelector(".image-lightbox"), t = jD();
+	e ? e.outerHTML = t : t && B.insertAdjacentHTML("beforeend", t), Jj();
 }
-function Hj() {
-	B.querySelectorAll("[data-close-image-viewer]").forEach((e) => e.addEventListener("click", Bj)), B.querySelectorAll("[data-image-viewer-zoom]").forEach((e) => e.addEventListener("click", () => {
-		uE && (uE.zoom = Math.min(250, Math.max(25, uE.zoom + (e.dataset.imageViewerZoom === "in" ? 10 : -10))), Vj());
+function Jj() {
+	B.querySelectorAll("[data-close-image-viewer]").forEach((e) => e.addEventListener("click", Kj)), B.querySelectorAll("[data-image-viewer-zoom]").forEach((e) => e.addEventListener("click", () => {
+		dE && (dE.zoom = Math.min(250, Math.max(25, dE.zoom + (e.dataset.imageViewerZoom === "in" ? 10 : -10))), qj());
 	})), B.querySelector("[data-image-viewer-wheel]")?.addEventListener("wheel", (e) => {
-		!e.ctrlKey || !uE || (e.preventDefault(), uE.zoom = Math.min(250, Math.max(25, uE.zoom + (e.deltaY < 0 ? 10 : -10))), Vj());
+		!e.ctrlKey || !dE || (e.preventDefault(), dE.zoom = Math.min(250, Math.max(25, dE.zoom + (e.deltaY < 0 ? 10 : -10))), qj());
 	}, { passive: !1 }), B.querySelectorAll("[data-image-viewer-step]").forEach((e) => e.addEventListener("click", () => {
-		if (!uE) return;
+		if (!dE) return;
 		let t = e.dataset.imageViewerStep === "next" ? 1 : -1;
-		uE.index = Math.min(uE.items.length - 1, Math.max(0, uE.index + t)), uE.zoom = 100, Vj();
+		dE.index = Math.min(dE.items.length - 1, Math.max(0, dE.index + t)), dE.zoom = 100, qj();
 	}));
 }
-function Uj(e, t, n = []) {
-	uE?.revocableUrls.forEach((e) => URL.revokeObjectURL(e)), uE = {
+function Yj(e, t, n = []) {
+	dE?.revocableUrls.forEach((e) => URL.revokeObjectURL(e)), dE = {
 		items: e,
 		index: Math.max(0, e.findIndex((e) => e.id === t)),
 		zoom: 100,
 		revocableUrls: n
 	};
 }
-async function Wj(e) {
+async function Xj(e) {
 	let t = V;
 	try {
-		if (qT?.runContext) {
-			let t = qT.runContext.images.map((e) => ({
+		if (JT?.runContext) {
+			let t = JT.runContext.images.map((e) => ({
 				id: e.sourceImageId,
 				objectUrl: e.objectUrl,
 				filename: e.filename,
 				detail: `${e.pool}池 · 本次待复核来源`
 			}));
 			if (!t.some((t) => t.id === e)) throw Error("未找到对应截图，请保留原图并重新核对。");
-			Uj(t, e);
+			Yj(t, e);
 		} else {
 			let n = Object.entries(H?.record.snapshot.importReview.imageAudit ?? {}).sort(([, e], [, t]) => Number(e?.sourceOrder ?? 0) - Number(t?.sourceOrder ?? 0)).map(([e]) => e), r = (await Promise.all(n.map((e) => U.getCurrentImage(e)))).filter((e) => e != null), i = r.map((e) => URL.createObjectURL(e.blob));
 			if (!Q(t)) {
@@ -28111,45 +28167,45 @@ async function Wj(e) {
 				detail: "当前工作区已保存来源"
 			}));
 			if (!a.some((t) => t.id === e)) throw i.forEach((e) => URL.revokeObjectURL(e)), Error("当前工作区暂无可查看的来源图。");
-			Uj(a, e, i);
+			Yj(a, e, i);
 		}
 		Aw = "";
 	} catch (e) {
 		if (!Q(t)) return;
 		Aw = e instanceof Error ? e.message : "无法读取来源图。";
 	}
-	Q(t) && Vj();
+	Q(t) && qj();
 }
-function Gj(e) {
-	let t = qO(e);
-	t && (Uj(G.filter((e) => e.pool === t.pool).map((e) => ({
+function Zj(e) {
+	let t = ZO(e);
+	t && (Yj(G.filter((e) => e.pool === t.pool).map((e) => ({
 		id: e.sourceImageId,
 		objectUrl: e.objectUrl,
 		filename: e.filename,
 		detail: `${e.pool}池`
-	})), e), Vj());
+	})), e), qj());
 }
-function Kj() {
+function Qj() {
 	let e = B.querySelector("#image-file-input"), t = B.querySelector("#file-drop-zone"), n = null, r = null, i = null, a = !1, o = () => {
 		i != null && clearTimeout(i), i = null, r?.card.classList.remove("is-touch-dragging"), r = null, n = null, B.querySelectorAll(".is-drag-target").forEach((e) => e.classList.remove("is-drag-target"));
 	};
-	FT = o;
+	IT = o;
 	let s = (e) => {
 		let t = document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-import-pool]");
-		return wj(t?.dataset.importPool);
+		return Aj(t?.dataset.importPool);
 	};
 	B.querySelectorAll("[data-open-restore]").forEach((e) => e.addEventListener("click", () => {
-		SA();
+		EA();
 	})), t?.addEventListener("click", () => e?.click()), e?.addEventListener("change", () => {
-		e.files && Oj(e.files);
+		e.files && Pj(e.files);
 	}), t?.addEventListener("dragover", (e) => {
 		Y() || (e.preventDefault(), t.classList.add("is-dragging"));
 	}), t?.addEventListener("dragleave", () => t.classList.remove("is-dragging")), t?.addEventListener("drop", (e) => {
-		e.preventDefault(), t.classList.remove("is-dragging"), Oj(e.dataTransfer?.files ?? []);
+		e.preventDefault(), t.classList.remove("is-dragging"), Pj(e.dataTransfer?.files ?? []);
 	}), B.querySelectorAll("[data-import-image]").forEach((e) => {
 		e.addEventListener("touchstart", (t) => {
 			o(), a = !1;
-			let n = qO(e.dataset.importImage ?? "");
+			let n = ZO(e.dataset.importImage ?? "");
 			if (t.touches.length !== 1 || t.target.closest("[data-delete-image]") || Y() || !n || n.classificationStatus === "classifying") return;
 			let s = t.touches[0];
 			r = {
@@ -28183,11 +28239,11 @@ function Kj() {
 			B.querySelectorAll("[data-import-pool]").forEach((e) => e.classList.toggle("is-drag-target", e.dataset.importPool === i));
 		}, { passive: !1 }), e.addEventListener("touchend", (e) => {
 			let t = r, n = t && Array.from(e.changedTouches).find((e) => e.identifier === t.identifier), i = t?.active && n ? s(n) : null;
-			t?.active && e.preventDefault(), o(), t && i && Ej(t.id, i);
+			t?.active && e.preventDefault(), o(), t && i && Mj(t.id, i);
 		}, { passive: !1 }), e.addEventListener("touchcancel", o, { passive: !0 }), e.addEventListener("click", (e) => {
 			a && (a = !1, e.preventDefault(), e.stopPropagation());
 		}, !0), e.addEventListener("dragstart", (t) => {
-			let r = qO(e.dataset.importImage ?? "");
+			let r = ZO(e.dataset.importImage ?? "");
 			if (t.target.closest("[data-delete-image]") || Y() || !r || r.classificationStatus === "classifying") {
 				t.preventDefault();
 				return;
@@ -28195,7 +28251,7 @@ function Kj() {
 			n = e.dataset.importImage ?? null, n && t.dataTransfer?.setData("text/plain", n), t.dataTransfer && (t.dataTransfer.effectAllowed = "move");
 		}), e.addEventListener("dragend", o);
 	}), B.querySelectorAll("[data-import-pool]").forEach((e) => {
-		let t = wj(e.dataset.importPool);
+		let t = Aj(e.dataset.importPool);
 		t && (e.addEventListener("dragover", (t) => {
 			t.preventDefault(), e.classList.add("is-drag-target");
 		}), e.addEventListener("dragleave", (t) => {
@@ -28203,188 +28259,188 @@ function Kj() {
 		}), e.addEventListener("drop", (e) => {
 			e.preventDefault();
 			let r = e.dataTransfer?.getData("text/plain") || n || "";
-			o(), Ej(r, t);
+			o(), Mj(r, t);
 		}));
 	}), B.querySelectorAll("[data-delete-image]").forEach((e) => e.addEventListener("click", (t) => {
-		t.stopPropagation(), Tj(e.dataset.deleteImage ?? "");
+		t.stopPropagation(), jj(e.dataset.deleteImage ?? "");
 	})), B.querySelectorAll("[data-preview-image]").forEach((e) => e.addEventListener("click", () => {
 		let t = e.dataset.previewImage;
-		t && Gj(t);
+		t && Zj(t);
 	})), B.querySelector("[data-retry-import-draft]")?.addEventListener("click", () => {
-		Tk();
+		kk();
 	}), B.querySelectorAll("[data-confirm-pool]").forEach((e) => e.addEventListener("click", () => {
-		let t = wj(e.dataset.confirmPool);
-		if (!(!t || Y() || BT)) {
-			if (hD() || UT.classificationPending) {
-				vD("正在判断图片类型，请稍候。", !0), Z();
+		let t = Aj(e.dataset.confirmPool);
+		if (!(!t || Y() || VT)) {
+			if (gD() || WT.classificationPending) {
+				yD("正在判断图片类型，请稍候。", !0), Z();
 				return;
 			}
-			G = Gx(G, t), Ek(K.saveMetadata(G, RT)), vD(`${t}池分类已确认。`), Z();
+			G = Gx(G, t), Ak(K.saveMetadata(G, zT)), yD(`${t}池分类已确认。`), Z();
 		}
 	})), B.querySelector("[data-confirm-all-pools]")?.addEventListener("click", () => {
-		if (!(Y() || BT)) {
-			if (hD() || UT.classificationPending) {
-				vD("正在判断图片类型，请稍候。", !0), Z();
+		if (!(Y() || VT)) {
+			if (gD() || WT.classificationPending) {
+				yD("正在判断图片类型，请稍候。", !0), Z();
 				return;
 			}
-			G = Kx(G), Ek(K.saveMetadata(G, RT)), vD("图片分类已确认，可以开始识别。"), Z();
+			G = Kx(G), Ak(K.saveMetadata(G, zT)), yD("图片分类已确认，可以开始识别。"), Z();
 		}
 	}), B.querySelector("[data-clear-import-images]")?.addEventListener("click", () => {
-		Aj();
+		Ij();
 	}), B.querySelectorAll("[data-add-overlap]").forEach((e) => e.addEventListener("click", () => {
 		let t = e.dataset.addOverlap === "主星" || e.dataset.addOverlap === "辅星" ? e.dataset.addOverlap : null;
-		if (!t || BT) return;
+		if (!t || VT) return;
 		let n = B.querySelector(`[data-overlap-before="${t}"]`)?.value, r = B.querySelector(`[data-overlap-after="${t}"]`)?.value;
 		if (!(!n || !r)) {
 			try {
-				RT = Zx(G, RT, t, n, r), Ek(K.saveMetadata(G, RT)), vD("已添加重叠关系。");
+				zT = Zx(G, zT, t, n, r), Ak(K.saveMetadata(G, zT)), yD("已添加重叠关系。");
 			} catch (e) {
-				vD(e instanceof Error ? e.message : "无法添加重复行标记。", !0);
+				yD(e instanceof Error ? e.message : "无法添加重复行标记。", !0);
 			}
 			Z();
 		}
 	})), B.querySelectorAll("[data-remove-overlap]").forEach((e) => e.addEventListener("click", () => {
 		let t = e.dataset.removeOverlap;
-		!t || Y() || BT || (RT = RT.filter((e) => e.pairId !== t), Ek(K.saveMetadata(G, RT)), Z());
+		!t || Y() || VT || (zT = zT.filter((e) => e.pairId !== t), Ak(K.saveMetadata(G, zT)), Z());
 	})), B.querySelector("[data-start-ocr]")?.addEventListener("click", () => {
-		Mj();
+		Rj();
 	});
 }
-function qj() {
-	PT || (PT = !0, document.addEventListener("paste", Jj));
+function $j() {
+	FT || (FT = !0, document.addEventListener("paste", eM));
 }
-function Jj(e) {
+function eM(e) {
 	if (pw !== "import" || Y()) return;
 	let t = e.target;
 	if (t instanceof HTMLElement && t.matches("input, textarea, [contenteditable], [contenteditable] *")) return;
 	let n = [...e.clipboardData?.items ?? []].filter((e) => e.kind === "file" && e.type.startsWith("image/")).map((e) => e.getAsFile()).filter((e) => e != null);
-	n.length && (e.preventDefault(), Oj(n));
+	n.length && (e.preventDefault(), Pj(n));
 }
-function Yj() {
-	kT &&= (document.removeEventListener("pointerdown", uA, !0), document.removeEventListener("focusin", lA, !0), document.removeEventListener("click", dA, !0), document.removeEventListener("click", fA), document.removeEventListener("keydown", pA), document.removeEventListener("scroll", hA, !0), window.removeEventListener("scroll", hA, !0), window.removeEventListener("resize", $A), !1), PT &&= (document.removeEventListener("paste", Jj), !1);
+function tM() {
+	AT &&= (document.removeEventListener("pointerdown", mA, !0), document.removeEventListener("focusin", pA, !0), document.removeEventListener("click", hA, !0), document.removeEventListener("click", gA), document.removeEventListener("keydown", _A), document.removeEventListener("scroll", yA, !0), window.removeEventListener("scroll", yA, !0), window.removeEventListener("resize", aj), !1), FT &&= (document.removeEventListener("paste", eM), !1);
 }
-function Xj() {
-	Fw?.(), Fw = void 0, QC.cancel(), $C = null, ew = null, tw++, rw++, aw = "", iw = !1, ow = void 0, lT.clear(), IC = null, uT?.(), uT = null, Pw?.(), Pw = null, rT = !1, aT = null, sT++, cT = !1, iT = null, zw = "bag", nT++, $w = "", tT = !1, eT = "", Qw = {
+function nM() {
+	Iw?.(), Iw = void 0, QC.cancel(), $C = null, ew = null, tw++, rw++, aw = "", iw = !1, ow = void 0, uT.clear(), IC = null, dT?.(), dT = null, Fw?.(), Fw = null, iT = !1, oT = null, cT++, lT = !1, aT = null, Bw = "bag", rT++, eT = "", nT = !1, tT = "", $w = {
 		jiezhuping: null,
 		jiezheping: null,
 		jieyangping: null
-	}, Yw = null, Xw = null, Zw = "", Xk(), pE != null && window.clearTimeout(pE), pE = null, dE = "", bk(), BT = !1, HT = Promise.resolve(), LC = [], RC = null, zC = "", BC = null;
-	let e = hE("yuanstar.product.tab"), t = hE("yuanstar.product.selected");
-	pw = e === "import" || e === "review" ? e : "review", mw = typeof t == "string" ? t : "", hw = !1, gw = "current", _w = "全部", vw = "全部", yw = "", bw = "", xw = "catalog", Sw = "detail", Cw = !1, ww = null, Tw = null, Ew = !1, tE = null, mE != null && window.clearTimeout(mE), mE = null, sE.length = 0, cE.length = 0, Dw = !1, Ow = !1, H = null, kw = [], W = "loading", Aw = "", jw = null, Rw = null, ST = !1, CT = null, wT = null, TT = "", ET = [], IT.主星 = 0, IT.辅星 = 0, IT.经验星曜 = 0, LT.orange = "", LT.purple = "", LT.white = "", q = {
+	}, Xw = null, Zw = null, Qw = "", eA(), mE != null && window.clearTimeout(mE), mE = null, fE = "", wk(), VT = !1, UT = Promise.resolve(), LC = [], RC = null, zC = "", BC = null;
+	let e = gE("yuanstar.product.tab"), t = gE("yuanstar.product.selected");
+	pw = e === "import" || e === "review" ? e : "review", mw = typeof t == "string" ? t : "", hw = !1, gw = "current", _w = "全部", vw = "全部", yw = "", bw = "", xw = "catalog", Sw = "detail", Cw = !1, ww = null, Tw = null, Ew = !1, nE = null, hE != null && window.clearTimeout(hE), hE = null, cE.length = 0, lE.length = 0, Dw = !1, Ow = !1, H = null, kw = [], W = "loading", Aw = "", jw = null, zw = null, CT = !1, wT = null, TT = null, ET = "", DT = [], LT.主星 = 0, LT.辅星 = 0, LT.经验星曜 = 0, RT.orange = "", RT.purple = "", RT.white = "", q = {
 		status: "idle",
 		completed: 0,
 		total: 0,
 		sourceImageId: null,
 		message: "",
 		error: ""
-	}, WT = "", GT = !1, KT = !1, qT = null;
+	}, GT = "", KT = !1, qT = !1, JT = null;
 }
-var Zj = null;
-function Qj() {
-	Zj !== null && window.clearTimeout(Zj), Zj = null;
+var rM = null;
+function iM() {
+	rM !== null && window.clearTimeout(rM), rM = null;
 }
-function $j() {
-	Qj(), UT && rS(UT);
+function aM() {
+	iM(), WT && rS(WT);
 }
-async function eM() {
-	gj.close(!1), dT?.dispose(), dT = null, fT = void 0, uT?.(), uT = null, Qj(), FT?.(), FT = null, dw.beginDispose(), V += 1, VC.stop(), Yj(), UT?.cancel(), QC.cancel();
+async function oM() {
+	Sj.close(!1), fT?.dispose(), fT = null, pT = void 0, dT?.(), dT = null, iM(), IT?.(), IT = null, dw.beginDispose(), V += 1, VC.stop(), tM(), WT?.cancel(), QC.cancel();
 	try {
-		await HT, await UT?.dispose(), await fw;
+		await UT, await WT?.dispose(), await fw;
 	} finally {
-		UT = null;
+		WT = null;
 		let e = null;
 		try {
 			await K.dispose();
 		} catch (t) {
 			e = t;
 		}
-		if (await U.dispose(), Xj(), B.replaceChildren(), B = document.createElement("main"), HC = "/", UC = !1, WC = void 0, hT = void 0, pT = void 0, mT = void 0, GC = void 0, KC = void 0, qC = void 0, JC = void 0, YC = void 0, ZC = void 0, XC = void 0, nw = void 0, sw = void 0, cw = void 0, lw = void 0, uw = void 0, dw.end(), e) throw e;
+		if (await U.dispose(), nM(), B.replaceChildren(), B = document.createElement("main"), HC = "/", UC = !1, WC = void 0, gT = void 0, mT = void 0, hT = void 0, GC = void 0, KC = void 0, qC = void 0, JC = void 0, YC = void 0, ZC = void 0, XC = void 0, nw = void 0, sw = void 0, cw = void 0, lw = void 0, uw = void 0, dw.end(), e) throw e;
 	}
 }
-async function tM() {
-	dw.active && await eM();
+async function sM() {
+	dw.active && await oM();
 }
-function nM(e, t = {}) {
+function cM(e, t = {}) {
 	dC(e), dw.begin(), V += 1;
 	try {
 		B = e, HC = t.assetBaseUrl ?? "/", UC = t.embedded === !0, WC = t.bagDiscUrl, GC = t.onSummaryChange, KC = t.onActiveTabChange, qC = t.onReviewViewChange, JC = t.onReplacementImport, YC = t.onOcrRebuild, ZC = t.getOcrRebuildScope, XC = t.onApplyRecoveredPlan, nw = t.cloudPlanInheritance, sw = t.onCaptureCommitted, cw = t.onListRecoveryPoints, lw = t.onRestoreRecoveryPoint, uw = t.onRestoreLocalPoint, VC = xe(B, { onChange: () => Z() }), U = new zn(), K = new MC({ resumeClassifying: (e) => {
-			Dj(e);
-		} }), U.setBusinessCommitListener(t.onBusinessStateCommitted), U.prepareBulkDelete = t.onPrepareBulkDelete, UT = new tS({ assetConfig: { modelRoot: lC("models/", HC) } }), Xj(), fT = t.completion, fT && (dT = new fb(B, fT, () => tt(H.record.snapshot), () => RC, async (e) => {
+			Nj(e);
+		} }), U.setBusinessCommitListener(t.onBusinessStateCommitted), U.prepareBulkDelete = t.onPrepareBulkDelete, WT = new tS({ assetConfig: { modelRoot: lC("models/", HC) } }), nM(), pT = t.completion, pT && (fT = new fb(B, pT, () => tt(H.record.snapshot), () => RC, async (e) => {
 			let t = H?.account.accountId;
 			if (t !== e.account_id) throw Error("账号已切换，原操作仍待恢复。");
 			let n = await U.applyCloudBusinessSnapshot(jy(e.state));
-			if (H?.account.accountId !== t || fT?.scope()?.accountId !== t) throw Error("账号已切换，原操作仍待恢复。");
-			TE(n), Qw = { ...e.bottle_balances }, lT.clear(), sE.length = 0, cE.length = 0, W = "saved", X();
+			if (H?.account.accountId !== t || pT?.scope()?.accountId !== t) throw Error("账号已切换，原操作仍待恢复。");
+			EE(n), $w = { ...e.bottle_balances }, uT.clear(), cE.length = 0, lE.length = 0, W = "saved", X();
 		}, (e, t) => {
-			yD(e, t ? "error" : "info"), t || X();
-		})), zw = t.reviewView ?? "bag", Vw = _E(), {display: Hw, view: Sw} = Vw[zw], hT = t.onReadBreakthroughInventory, pT = t.onSaveBreakthroughInventory, mT = t.onAcceptBreakthroughInventory, zw === "plan" && (gw = "plan"), UC && (pw = "import"), qj(), VC.start(), Z();
-		let n = UT;
-		Zj = window.setTimeout(() => {
-			Zj = null, rS(n);
-		}, 1e4), bE(), UC && t.hostAccount ? Ik(t.hostAccount).catch((e) => {
-			dw.renderingAllowed && Ck(e, "恢复");
-		}) : Pk();
+			bD(e, t ? "error" : "info"), t || X();
+		})), Bw = t.reviewView ?? "bag", Hw = vE(), {display: Uw, view: Sw} = Hw[Bw], gT = t.onReadBreakthroughInventory, mT = t.onSaveBreakthroughInventory, hT = t.onAcceptBreakthroughInventory, Bw === "plan" && (gw = "plan"), UC && (pw = "import"), $j(), VC.start(), Z();
+		let n = WT;
+		rM = window.setTimeout(() => {
+			rM = null, rS(n);
+		}, 1e4), xE(), UC && t.hostAccount ? Bk(t.hostAccount).catch((e) => {
+			dw.renderingAllowed && Dk(e, "恢复");
+		}) : Rk();
 	} catch (t) {
-		throw Qj(), dw.beginDispose(), VC.stop(), e.replaceChildren(), B = document.createElement("main"), UT = null, dw.end(), t;
+		throw iM(), dw.beginDispose(), VC.stop(), e.replaceChildren(), B = document.createElement("main"), WT = null, dw.end(), t;
 	}
 	let n = !1;
 	return {
-		closeBagEditorIfAllowed: () => n || UA() && qA() && BO(),
-		getInventoryDisplayMode: () => _T() ? Hw : "table",
+		closeBagEditorIfAllowed: () => n || qA() && ZA() && WO(),
+		getInventoryDisplayMode: () => vT() ? Uw : "table",
 		getBagImageFilter() {
 			if (n || pw !== "review") return null;
-			let e = yO(gT() ? "plan" : "current");
-			return { ids: $E().filter((t) => !e || t.kind === e).map((e) => e.starInstanceId) };
+			let e = CO(_T() ? "plan" : "current");
+			return { ids: eD().filter((t) => !e || t.kind === e).map((e) => e.starInstanceId) };
 		},
 		setInventoryDisplayMode(e) {
-			return n || !_T() || e !== "images" && e !== "table" ? !1 : e === Hw ? !0 : W === "saving" || !UA() || !qA() || !BO() ? !1 : (gT() && Hw === "table" && zO() && (aT = null, Yw = null, Xw = null, Zw = ""), Hw = e, vE(), e === "images" && (_w = "全部"), pw === "review" && X(), !0);
+			return n || !vT() || e !== "images" && e !== "table" ? !1 : e === Uw ? !0 : W === "saving" || !qA() || !ZA() || !WO() ? !1 : (_T() && Uw === "table" && UO() && (oT = null, Xw = null, Zw = null, Qw = ""), Uw = e, yE(), e === "images" && (_w = "全部"), pw === "review" && X(), !0);
 		},
 		setReviewView(e) {
 			if (n) return;
-			if (zw === e) {
-				wA();
+			if (Bw === e) {
+				OA();
 				return;
 			}
-			if (!UA() || !BO()) return;
-			aw = "", e === "bag" && QC.cancel(), PE(), IC = null, zw = e, Hw = Vw[e].display;
-			let t = nE.get(e);
-			t ? (ME(t.navigation), tE = t.origin) : (Sw = Vw[e].view, _w = "全部", vw = "全部", yw = "", bw = "", xw = "catalog", Tw = null, Ew = !1, ww = null, tE = null), NA(), Yw = null, Xw = null, Zw = "", gw = e === "plan" ? "plan" : "current", e === "plan" && eO(), pw === "review" && X(), qC?.(e), wA();
+			if (!qA() || !WO()) return;
+			aw = "", e === "bag" && QC.cancel(), FE(), IC = null, Bw = e, Uw = Hw[e].display;
+			let t = rE.get(e);
+			t ? (NE(t.navigation), nE = t.origin) : (Sw = Hw[e].view, _w = "全部", vw = "全部", yw = "", bw = "", xw = "catalog", Tw = null, Ew = !1, ww = null, nE = null), LA(), Xw = null, Zw = null, Qw = "", gw = e === "plan" ? "plan" : "current", e === "plan" && tO(), pw === "review" && X(), qC?.(e), OA();
 		},
 		async dispose() {
-			n || (n = !0, await tM());
+			n || (n = !0, await sM());
 		},
 		openDataTransfer() {
-			ST = !1, CT = "import", wT = null, TT = "", Z();
+			CT = !1, wT = "import", TT = null, ET = "", Z();
 		},
-		exportDataExchange: _A,
-		previewDataExchangeImport: vA,
-		confirmDataExchangeImport: yA,
-		setHostAccount: Ik,
+		exportDataExchange: xA,
+		previewDataExchangeImport: SA,
+		confirmDataExchangeImport: CA,
+		setHostAccount: Bk,
 		getRecognitionTutorialStatus: () => {
 			let e = H?.record.snapshot;
 			return {
-				ready: !!(H && VT === H.account.accountId),
+				ready: !!(H && HT === H.account.accountId),
 				hasHistory: !!(e && (e.inventory.length || e.bag.currentCount != null || e.bag.capacity != null || [
 					e.experience.orange,
 					e.experience.purple,
 					e.experience.white
-				].some((e) => e != null) || Object.keys(e.importReview.imagePools).length || Object.keys(e.importReview.occurrences).length || qT))
+				].some((e) => e != null) || Object.keys(e.importReview.imagePools).length || Object.keys(e.importReview.occurrences).length || JT))
 			};
 		},
 		getCloudBusinessSnapshot: () => U.getCloudBusinessSnapshot(),
 		async recoverCompletion() {
-			await bE(), await dT?.recover();
+			await xE(), await fT?.recover();
 		},
 		async applyCloudBusinessSnapshot(e) {
 			let t = V, n = await U.applyCloudBusinessSnapshot(e);
 			if (!Q(t)) return;
 			let r = e.generation;
-			typeof r == "number" && (oE !== null && oE !== r && NE({ keepPosition: !0 }), oE = r), TE(n), EE(), W = "saved", Z();
+			typeof r == "number" && (sE !== null && sE !== r && PE({ keepPosition: !0 }), sE = r), EE(n), DE(), W = "saved", Z();
 		},
-		importCaptureBatch: kj,
-		setActiveTab: vk,
+		importCaptureBatch: Fj,
+		setActiveTab: Sk,
 		getActiveTab: () => pw
 	};
 }
 //#endregion
-export { JS as BAG_CATEGORIES, GS as bagGridDetailGroupKey, pr as bindSharedBagDropdowns, KS as foldableBagGroups, nM as mountYuanStar, ZS as renderBagGrid, _O as renderBagGridFilterFields, ZE as selectSharedBagStars, MD as summarizeBagGridStars, cr as syncSoftDropdownControl, qS as toggleBagGroups };
+export { JS as BAG_CATEGORIES, GS as bagGridDetailGroupKey, pr as bindSharedBagDropdowns, KS as foldableBagGroups, cM as mountYuanStar, ZS as renderBagGrid, xO as renderBagGridFilterFields, QE as selectSharedBagStars, ND as summarizeBagGridStars, cr as syncSoftDropdownControl, qS as toggleBagGroups };
