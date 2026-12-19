@@ -25,7 +25,8 @@ export function classifyRewardReceipt({ document, deducted, response, error }) {
   }
   const complete = response && ['accepted', 'duplicates', 'history_only', 'superseded']
     .every(key => Number.isInteger(response[key]) && response[key] >= 0)
-  if (!complete) return deducted ? 'retry-reward' : 'incomplete'
-  if (deducted && response.accepted + response.duplicates !== document.records.length) return 'retry-reward'
+  if (!complete || response.accepted + response.duplicates !== document?.records?.length) {
+    return deducted ? 'retry-reward' : 'incomplete'
+  }
   return 'success'
 }

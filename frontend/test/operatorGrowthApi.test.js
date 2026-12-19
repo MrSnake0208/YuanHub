@@ -3,6 +3,7 @@ installBetaAccessFixture()
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
+import { auth } from '../src/store/auth.js'
 import { combatInputSignature } from '../src/utils/operatorCombatStats.js'
 import {
   deleteOperatorHeartTarget,
@@ -116,6 +117,22 @@ for (const cryptoAvailable of [true, false]) {
     assert.notEqual(calls[0].body.combat_stats.combat_input_signature, calls[1].body.combat_stats.combat_input_signature)
   })
 }
+
+test('单卡保存计算长签名期间切换用户，不能用新身份发出 PATCH', async t => {
+  const { accessToken, userInfo } = auth
+  t.after(() => Object.assign(auth, { accessToken, userInfo }))
+  const fetch = t.mock.method(globalThis, 'fetch', () => success({ revision: 2 }))
+  auth.accessToken = 'token-a'
+  auth.userInfo = { id: 'user-a' }
+  const pending = patchOperatorCurrent({
+    accountId: 'acc', operatorId: 'op', game: '如鸢',
+    patch: { expected_revision: 1, combat_stats: { combat_input_signature: 'x'.repeat(257) } }
+  })
+  auth.accessToken = 'token-b'
+  auth.userInfo = { id: 'user-b' }
+  await assert.rejects(pending, { status: 401, code: 'request_identity_changed' })
+  assert.equal(fetch.mock.callCount(), 0)
+})
 
 test('短签名、清空及不含战斗属性的 PATCH 保持原有语义', async function (t) {
   const bodies = []

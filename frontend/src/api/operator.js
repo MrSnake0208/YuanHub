@@ -9,6 +9,7 @@ import { invalidateCatalogs, readCatalog, recruitmentCatalogKeys } from './catal
 // 约定同 src/api/inventory.js：函数入参一律 camelCase，内部转 snake_case；
 // 导出接口与库存一致直接返回完整交换文档（无 ApiResult 包装），故用 raw。
 import { request } from './request.js'
+import { captureAuthSession } from '../store/authSession.js'
 import { sha256 } from '../utils/sha256.js'
 
 const PATH = '/v1/operator'
@@ -18,11 +19,13 @@ export function getOperatorReserveWorkspace(accountId, onRevalidated) {
 }
 
 export function putOperatorReserveWorkspace(accountId, body) {
-  return request(PATH + '/reserve-workspace?' + new URLSearchParams({ account_id: accountId }), { method: 'PUT', auth: true, body })
+  return request(PATH + '/reserve-workspace?' + new URLSearchParams({ account_id: accountId }), {
+    method: 'PUT', auth: true, expectedUserId: captureAuthSession()?.userId, body
+  })
 }
 
 export function previewOperatorPanel(body) {
-  return request(PATH + '/panel/preview', { method: 'POST', auth: true, body })
+  return request(PATH + '/panel/preview', { method: 'POST', auth: true, expectedUserId: captureAuthSession()?.userId, body })
 }
 
 export function getGarrisonOptions({ accountId, userId, targets }) {
@@ -35,10 +38,11 @@ export function getGarrisonOptions({ accountId, userId, targets }) {
 }
 
 export async function getCurrentOperatorPanels(accountId, operatorIds) {
+  const expectedUserId = captureAuthSession()?.userId
   const batches = []
   for (let start = 0; start < operatorIds.length; start += 100) {
     batches.push(request(PATH + '/panel/current', {
-      method: 'POST', auth: true, body: { account_id: accountId, operator_ids: operatorIds.slice(start, start + 100) }
+      method: 'POST', auth: true, expectedUserId, body: { account_id: accountId, operator_ids: operatorIds.slice(start, start + 100) }
     }))
   }
   const panels = await Promise.all(batches)
@@ -50,7 +54,9 @@ export function getOperatorOrganization(accountId) {
 }
 
 export function putOperatorOrganization(accountId, body) {
-  return request(PATH + '/organization?' + new URLSearchParams({ account_id: accountId }), { method: 'PUT', auth: true, body })
+  return request(PATH + '/organization?' + new URLSearchParams({ account_id: accountId }), {
+    method: 'PUT', auth: true, expectedUserId: captureAuthSession()?.userId, body
+  })
 }
 
 // —— 统一子账号（库存 × 密探共用） ——
@@ -81,6 +87,7 @@ export function removeOrphanOperatorCurrent({ accountId, operatorId } = {}) {
   return request(PATH + '/current/' + encodeURIComponent(operatorId) + '?' + params, {
     method: 'DELETE',
     auth: true,
+    expectedUserId: captureAuthSession()?.userId,
   })
 }
 
@@ -98,15 +105,15 @@ export function getOperatorShare(accountId) {
 }
 
 export function createOperatorShare(accountId) {
-  return request(sharePath(accountId), { method: 'PUT', auth: true })
+  return request(sharePath(accountId), { method: 'PUT', auth: true, expectedUserId: captureAuthSession()?.userId })
 }
 
 export function regenerateOperatorShare(accountId) {
-  return request(sharePath(accountId, '/regenerate'), { method: 'POST', auth: true })
+  return request(sharePath(accountId, '/regenerate'), { method: 'POST', auth: true, expectedUserId: captureAuthSession()?.userId })
 }
 
 export function revokeOperatorShare(accountId) {
-  return request(sharePath(accountId), { method: 'DELETE', auth: true })
+  return request(sharePath(accountId), { method: 'DELETE', auth: true, expectedUserId: captureAuthSession()?.userId })
 }
 
 export { viewOperatorShare } from './shareView.js'
@@ -119,6 +126,7 @@ export function importOperator(doc) {
   return request(PATH + '/import', {
     method: 'POST',
     auth: true,
+    expectedUserId: captureAuthSession()?.userId,
     body: doc
   })
 }
@@ -129,6 +137,7 @@ export function previewOperatorImport(body) {
   return request(PATH + '/import/preview', {
     method: 'POST',
     auth: true,
+    expectedUserId: captureAuthSession()?.userId,
     body: body
   })
 }
@@ -140,7 +149,7 @@ export function listOperatorScanReviews(accountId) {
 export function closeOperatorScanReview({ accountId, recordId, operatorId }) {
   return request(PATH + '/scan-reviews?' + new URLSearchParams({
     account_id: accountId, record_id: recordId, operator_id: operatorId
-  }), { method: 'DELETE', auth: true })
+  }), { method: 'DELETE', auth: true, expectedUserId: captureAuthSession()?.userId })
 }
 
 // 当前养成（GET，需登录）——accountId 必填；game?：如鸢/代号鸢/不传=全部
@@ -161,6 +170,7 @@ export function getOperatorCurrent({ accountId, game } = {}, { fresh, onRevalida
 // 目标 entry 不存在时由后端以 expected_revision=0 创建；
 // expected_revision 必填，冲突时 request() 会保留 409/code 供调用方处理。
 export async function patchOperatorCurrent({ accountId, operatorId, game, patch } = {}) {
+  const expectedUserId = captureAuthSession()?.userId
   const params = new URLSearchParams()
   if (accountId != null && accountId !== '') params.set('account_id', accountId)
   if (game != null && game !== '') params.set('game', game)
@@ -185,6 +195,7 @@ export async function patchOperatorCurrent({ accountId, operatorId, game, patch 
   return request(PATH + '/current/' + encodeURIComponent(operatorId) + (qs ? '?' + qs : ''), {
     method: 'PATCH',
     auth: true,
+    expectedUserId,
     body
   })
 }
@@ -205,6 +216,7 @@ export function putOperatorAnnotation({ accountId, operatorId, annotation } = {}
   return request(PATH + '/annotations/' + encodeURIComponent(operatorId) + (qs ? '?' + qs : ''), {
     method: 'PUT',
     auth: true,
+    expectedUserId: captureAuthSession()?.userId,
     body: annotation
   })
 }
@@ -225,6 +237,7 @@ export function putOperatorGrowthTarget({ accountId, operatorId, target } = {}) 
   return request(PATH + '/growth-targets/' + encodeURIComponent(operatorId) + (qs ? '?' + qs : ''), {
     method: 'PUT',
     auth: true,
+    expectedUserId: captureAuthSession()?.userId,
     body: target
   })
 }
@@ -236,7 +249,8 @@ export function deleteOperatorGrowthTarget({ accountId, operatorId, expectedRevi
   const qs = params.toString()
   return request(PATH + '/growth-targets/' + encodeURIComponent(operatorId) + (qs ? '?' + qs : ''), {
     method: 'DELETE',
-    auth: true
+    auth: true,
+    expectedUserId: captureAuthSession()?.userId
   })
 }
 
@@ -256,6 +270,7 @@ export function putOperatorHeartTarget({ accountId, operatorId, target } = {}) {
   return request(PATH + '/heart-targets/' + encodeURIComponent(operatorId) + (qs ? '?' + qs : ''), {
     method: 'PUT',
     auth: true,
+    expectedUserId: captureAuthSession()?.userId,
     body: target
   })
 }
@@ -267,7 +282,8 @@ export function deleteOperatorHeartTarget({ accountId, operatorId, expectedRevis
   const qs = params.toString()
   return request(PATH + '/heart-targets/' + encodeURIComponent(operatorId) + (qs ? '?' + qs : ''), {
     method: 'DELETE',
-    auth: true
+    auth: true,
+    expectedUserId: captureAuthSession()?.userId
   })
 }
 
@@ -286,6 +302,7 @@ export function previewOperatorUpgrade({ accountId, game, operatorId, dimension,
   return request(PATH + '/upgrades/preview', {
     method: 'POST',
     auth: true,
+    expectedUserId: captureAuthSession()?.userId,
     body: body
   })
 }
@@ -305,6 +322,7 @@ export function executeOperatorUpgrade({ accountId, game, operatorId, dimension,
   return request(PATH + '/upgrades/execute', {
     method: 'POST',
     auth: true,
+    expectedUserId: captureAuthSession()?.userId,
     headers: { 'Idempotency-Key': idempotencyKey },
     body: body
   })
@@ -330,7 +348,8 @@ export function deleteOperatorRecord(recordId, accountId) {
   const qs = params.toString()
   return request(PATH + '/records/' + encodeURIComponent(recordId) + (qs ? '?' + qs : ''), {
     method: 'DELETE',
-    auth: true
+    auth: true,
+    expectedUserId: captureAuthSession()?.userId
   })
 }
 
@@ -361,7 +380,7 @@ export function listAdminOperatorCatalog() {
 }
 
 async function writeOperatorCatalog(path, options) {
-  const result = await request(path, options)
+  const result = await request(path, { ...options, expectedUserId: captureAuthSession()?.userId })
   invalidateCatalogs('operator', 'inventory', ...recruitmentCatalogKeys)
   return result
 }
@@ -429,7 +448,8 @@ export async function previewOperatorPortrait(file) {
   const form = new FormData()
   form.append('file', file)
   const { blob } = await request(ADMIN_PATH + '/portrait/preview', {
-    method: 'POST', auth: true, multipart: true, body: form, responseType: 'blob', timeoutMs: 30000
+    method: 'POST', auth: true, expectedUserId: captureAuthSession()?.userId,
+    multipart: true, body: form, responseType: 'blob', timeoutMs: 30000
   })
   return blob
 }
@@ -450,13 +470,13 @@ export function deleteOperatorPortrait(operatorId) {
 
 export function previewOperatorUpgradeUndo(accountId, transactionId) {
   return request(PATH + '/upgrades/' + encodeURIComponent(transactionId) + '/undo-preview', {
-    method: 'POST', auth: true, body: { account_id: accountId }
+    method: 'POST', auth: true, expectedUserId: captureAuthSession()?.userId, body: { account_id: accountId }
   })
 }
 
 export function undoOperatorUpgrade(accountId, transactionId) {
   return request(PATH + '/upgrades/' + encodeURIComponent(transactionId) + '/undo', {
-    method: 'POST', auth: true, body: { account_id: accountId }
+    method: 'POST', auth: true, expectedUserId: captureAuthSession()?.userId, body: { account_id: accountId }
   })
 }
 
@@ -465,5 +485,5 @@ export function getBattlePanelCatalog() {
 }
 
 export function previewBattlePanel(input) {
-  return request(PATH + '/panel/battle/preview', { method: 'POST', auth: true, body: input })
+  return request(PATH + '/panel/battle/preview', { method: 'POST', auth: true, expectedUserId: captureAuthSession()?.userId, body: input })
 }

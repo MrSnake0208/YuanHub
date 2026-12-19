@@ -11,8 +11,7 @@ export function validateCurrentStock({ data, accountId, entityType }) {
     return { kind: 'invalid-response' }
   }
   if (doc && (!doc.entries || typeof doc.entries !== 'object' || Array.isArray(doc.entries) ||
-    (doc.account_id && doc.account_id !== accountId) ||
-    (doc.entity_type && doc.entity_type !== entityType))) {
+    doc.account_id !== accountId || doc.entity_type !== entityType)) {
     return { kind: 'mismatch' }
   }
   const entries = doc ? doc.entries : {}

@@ -44,7 +44,14 @@ test('入账成功及原单重试返回重复都能完成，按接受与重复�
   assert.equal(classifyRewardReceipt({ document: batch, deducted: true, response: mixed }), 'success')
   assert.equal(classifyRewardReceipt({ document: batch, deducted: true, response: reward }), 'retry-reward')
   assert.equal(classifyRewardReceipt({ document, deducted: true, response: mixed }), 'retry-reward')
-  assert.equal(classifyRewardReceipt({ document: batch, deducted: false, response: reward }), 'success')
+})
+
+test('未扣鸡炙也要核对整批奖励，少回或多回都保留原单', () => {
+  const batch = { records: [...document.records, { record_id: 'yuanhub:reward:2' }] }
+  const mixed = { ...reward, duplicates: 1 }
+  assert.equal(classifyRewardReceipt({ document: batch, response: mixed }), 'success')
+  assert.equal(classifyRewardReceipt({ document: batch, deducted: false, response: reward }), 'incomplete')
+  assert.equal(classifyRewardReceipt({ document, response: mixed }), 'incomplete')
 })
 
 test('回执缺失或计数无效时保留原单，已扣减时只续办奖励', () => {

@@ -45,7 +45,17 @@ test('当前库存可返回单个文档或单元素数组，空数组与已全�
 
 test('部分盘点保留列出项的零值和基线，不补齐未填写项或全量基线', () => {
   const entries = { chuqiquegu: { count: 0, listed_baseline_at: fullBaseline } }
-  assert.deepEqual(current({ entries }), { kind: 'valid', entries, fullBaselineAt: undefined })
+  const partial = { account_id: 'acc-a', entity_type: 'item', entries }
+  assert.deepEqual(current(partial), { kind: 'valid', entries, fullBaselineAt: undefined })
+})
+
+test('库存文档缺少账号或类型时无法确认归属', () => {
+  for (const field of ['account_id', 'entity_type']) {
+    const doc = { ...stock }
+    delete doc[field]
+    assert.equal(current(doc).kind, 'mismatch')
+    assert.equal(current([{ ...stock, [field]: '' }]).kind, 'mismatch')
+  }
 })
 
 test('非法库存响应、空文档和多文档不能当作空库存', () => {
