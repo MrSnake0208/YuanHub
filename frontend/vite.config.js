@@ -1,10 +1,10 @@
-import { defineConfig, loadEnv, searchForWorkspaceRoot } from 'vite'
+import { defineConfig, loadEnv, normalizePath, searchForWorkspaceRoot } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { VitePWA } from 'vite-plugin-pwa'
 import { fileURLToPath, URL } from 'node:url'
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { dirname, resolve } from 'node:path'
 import { resolveToolEntries, verifyToolEntries } from './scripts/tool-entries.mjs'
 import { resolveSiteConfig, siteHtml } from './scripts/site-config.mjs'
 import { ocrModelCdn } from './scripts/ocr-model-cdn.mjs'
@@ -113,7 +113,45 @@ export function buildDevServerConfig(mode, env = {}) {
   return config
 }
 
-// @ 别名：'@' -> src
+// 只沿入口已有的静态依赖收集，避免把懒加载页面、专用组件或整套图标并入首屏。
+function startupModules({ getModuleIds, getModuleInfo }) {
+  const src = normalizePath(fileURLToPath(new URL('./src', import.meta.url))) + '/'
+  const pending = new Set([...getModuleIds()].filter(id => getModuleInfo(id).isEntry))
+  const core = new Set()
+  const icons = new Set()
+  let lucide
+  for (const id of pending) {
+    const info = getModuleInfo(id)
+    for (const dependency of info.importedIds) {
+      if (dependency.startsWith(src + 'pages/')) continue
+      if (dependency.startsWith(src) || dependency.startsWith('\0vite/') || dependency === '\0plugin-vue:export-helper') {
+        pending.add(dependency)
+      }
+      if (dependency.endsWith('/@lucide/vue/dist/esm/lucide-vue.mjs')) lucide = dependency
+    }
+    // 路由表包含页面文件名，必须与引用它的启动代码一起留在入口。
+    if (!info.isEntry && id !== src + 'main.js' && id !== src + 'App.vue' && !id.startsWith(src + 'router/')) {
+      core.add(id)
+    }
+  }
+  // Lucide 通过别名转出图标。只纳入启动组件实际导入的图标，否则公共块会回引入口。
+  if (lucide) {
+    for (const importer of getModuleInfo(lucide).importers) {
+      if (!pending.has(importer)) continue
+      for (const node of getModuleInfo(importer).ast.body) {
+        if (node.type !== 'ImportDeclaration' || node.source.value !== '@lucide/vue') continue
+        for (const specifier of node.specifiers) {
+          if (specifier.type === 'ImportSpecifier') icons.add(specifier.imported.name)
+        }
+      }
+    }
+    for (const [source, names] of Object.entries(getModuleInfo(lucide).exportedBindings)) {
+      if (names.some(name => icons.has(name))) core.add(normalizePath(resolve(dirname(lucide), source)))
+    }
+  }
+  return core
+}
+
 export default defineConfig(({ mode, command }) => {
   const env = loadEnv(mode, process.cwd(), '')
   const { urls, revision } = resolveToolEntries(env, command === 'serve')
@@ -126,6 +164,7 @@ export default defineConfig(({ mode, command }) => {
   const cacheName = 'yuanhub-page-assets-' + cacheRevision
   const cleanup = 'tool-cache-' + cacheRevision + '.js'
   const startupAssets = new Set()
+  let coreModules
 
   return {
     plugins: [
@@ -255,10 +294,12 @@ export default defineConfig(({ mode, command }) => {
       rollupOptions: {
         output: {
           onlyExplicitManualChunks: true,
-          manualChunks(id) {
+          manualChunks(id, graph) {
             if (/\/node_modules\/(?:vue|vue-router|pinia|@vue\/[^/]+)\//.test(id)) return 'vendor-vue'
             // 只提取图标的公共渲染逻辑，各页专用图标仍由 Rollup 按需拆分。
             if (/\/node_modules\/@lucide\/vue\/dist\/esm\/(?!icons\/|lucide-vue\.mjs)/.test(id)) return 'vendor-lucide'
+            coreModules ??= startupModules(graph)
+            if (coreModules.has(id)) return 'app-core'
           }
         }
       }
