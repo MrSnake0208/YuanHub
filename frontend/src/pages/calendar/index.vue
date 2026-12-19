@@ -166,7 +166,7 @@ watch(phone, () => {
     if (focused?.isConnected && document.activeElement !== focused) focused.focus({ preventScroll: true })
     else if (focused && !focused.isConnected) (filterOpen.value ? document.getElementById('calendar-filter-sheet-title') : filterTrigger.value)?.focus({ preventScroll: true })
   })
-}, { flush: 'sync' })
+})
 const filters = computed(() => ({ ...calendarFilters(route.query), game: mine.value ? subscriptions.account.value?.game || '' : calendarGameFilter(route.query, preferredGame.value), hide_completed: hideCompleted.value }))
 const filterOpen = ref(false), filterTrigger = ref(null), monthView = ref(null), timelineView = ref(null), agendaView = ref(null)
 const activeFilters = computed(() => [

@@ -423,13 +423,13 @@ function rejectStaleStarImportPreview() {
   starExchangeError.value = "账号已切换，请重新选择 JSON 档案后再试。";
 }
 async function loadAccounts() {
+  accountError.value = "";
   if (!auth.isLoggedIn) {
     accounts.value = [];
     accountId.value = "";
     return;
   }
   accountsLoading.value = true;
-  accountError.value = "";
   try {
     const identity = accountIdentityVersion;
     const list = await listAccounts(auth.userInfo?.id, () => {

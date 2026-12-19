@@ -440,7 +440,10 @@ function importCount(outcome) { return importPlan.value?.items.filter(i => i.out
 function accept(value) {
   data.value = value; draft.value = clone(value.draft); publication.value = null; importPlan.value = null
   conflict.value = null
-  if (readOnly.value || !value.draft.entries.some(e => e.achievement_id === selected.value)) chooseDefault()
+  if (readOnly.value || !value.draft.entries.some(e => e.achievement_id === selected.value)) {
+    mobileDetail.value = false
+    chooseDefault()
+  }
 }
 function chooseDefault() {
   selected.value = readOnly.value ? '' : filtered.value[0]?.achievement_id || ''
