@@ -57,13 +57,13 @@ test('回执缺失或计数无效时保留原单，已扣减时只续办奖励',
   }
 })
 
-test('明确拒绝与冲突分开判断，已扣减后即使入账被拒仍只续办奖励', () => {
+test('扣减已确认后，入账明确拒绝或冲突时转为手动核对，401 仍只续办奖励', () => {
   for (const status of [400, 401, 403, 404, 409, 422]) {
     const error = { status }
     const expected = status === 409 ? 'conflict' : 'rejected'
     assert.equal(classifyDeductionReceipt({ targetAccount, body, error }), expected)
     assert.equal(classifyRewardReceipt({ document, error }), expected)
-    assert.equal(classifyRewardReceipt({ document, deducted: true, error }), 'retry-reward')
+    assert.equal(classifyRewardReceipt({ document, deducted: true, error }), status === 401 ? 'retry-reward' : 'reward-rejected')
   }
 })
 

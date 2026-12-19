@@ -600,7 +600,7 @@ const failedImages = ref(new Set())
 const expandedRows = ref(new Set())
 const ownLocked = computed(() => busy.value || checkingBaseline.value || quickSaving.value || !!pendingDocument.value)
 const locked = computed(() => ownLocked.value || props.resourceBusy)
-const manualFieldsDisabled = computed(() => locked.value || !!result.value || props.disabled || !!snapshotBackfill.value && catalogLoading.value)
+const manualFieldsDisabled = computed(() => locked.value || !!result.value || !!officialUse.value?.rewardRejected || props.disabled || !!snapshotBackfill.value && catalogLoading.value)
 const closeLockMessage = computed(() => {
   if (props.resourceBusy) return '正在保存使用或兑换，请先确认结果。'
   if (checkingBaseline.value) return '正在核对奖励库存盘点，请等待完成。'
@@ -1325,6 +1325,10 @@ defineExpose({ mode, dailyMode, openDaily: trigger => open('manual', trigger, tr
 
 function close() {
   if (locked.value) return
+  if (officialUse.value?.rewardRejected) {
+    officialUse.value = null
+    manual.value.jizhiQuantity = ''
+  }
   if (snapshotBackfill.value) {
     manual.value = manualBeforeBackfill
     manualBeforeBackfill = null
@@ -1351,7 +1355,7 @@ async function requestClose() {
   lockNotice.value?.focus({ preventScroll: true })
 }
 const backdropDraft = computed(() => {
-  if (result.value) return false
+  if (result.value || officialUse.value?.rewardRejected) return false
   if (mode.value === 'report') return !!reportText.value
   return mode.value === 'manual' && JSON.stringify(manual.value) !== manualDraftBaseline()
 })
@@ -1538,7 +1542,7 @@ function clearBasket() {
   manual.value.entries = []; manual.value.presets = []; manual.value.whiteCoinPurpose = ''; clearPreview()
 }
 async function previewManual(submission = captureRewardSubmission()) {
-  if (locked.value || props.disabled || snapshotSaveBlocked.value) return
+  if (locked.value || props.disabled || officialUse.value?.rewardRejected || snapshotSaveBlocked.value) return
   clearPreview()
   const seq = previewSeq
   const { targetAccount, targetDraft: draft, requestOptions } = submission
@@ -1734,6 +1738,13 @@ async function submitReward({ targetAccount, targetGame, targetDraft, current, r
   } catch (err) {
     if (current()) {
       const receipt = classifyRewardReceipt({ document: pendingDocument.value, deducted: officialUse.value?.completed, error: err })
+      if (receipt === 'reward-rejected') {
+        officialUse.value.rewardRejected = true
+        pendingDocument.value = null
+        clearPreview()
+        await showError(`已扣减 ${officialUse.value.body.quantity} 个鸡炙，公务奖励入账被拒绝。草稿已保留。请关闭后到库存「历史」核对，删除本次「鸡炙使用 · 待办公务」即可撤销扣减。`)
+        return
+      }
       if (receipt === 'retry-reward') {
         await showError(retryRewardMessage)
         return

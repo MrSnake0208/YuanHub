@@ -4,6 +4,8 @@ import { flushPromises, mount } from '@vue/test-utils'
 import RewardEntryWorkspace from '../src/components/inventory/RewardEntryWorkspace.vue'
 import RewardDateTimePicker from '../src/components/inventory/RewardDateTimePicker.vue'
 import * as inventoryApi from '../src/api/inventory.js'
+import * as drawResources from '../src/api/drawResources.js'
+import { dialog } from '../src/utils/dialog.js'
 import * as rewardCatalogApi from '../src/api/rewardCatalog.js'
 import * as plannerApi from '../src/api/operatorPlanner.js'
 import { deferred } from '../test-support/factories.js'
@@ -2237,6 +2239,44 @@ describe('库存页紧凑录入', () => {
   })
   afterEach(() => { auth.userInfo = previousUser })
   const success = { accepted: 1, duplicates: 0, history_only: 0, superseded: 0, warnings: [] }
+  it('鸡炙已扣但公务奖励被拒绝时可关闭并核对撤销，重开保留奖励草稿且不再扣减', async () => {
+    rewardCatalogApi.getRewardCatalog.mockResolvedValue(trainingCatalog)
+    vi.spyOn(dialog, 'confirm').mockResolvedValue(true)
+    vi.spyOn(drawResources, 'getDrawResources').mockResolvedValue({
+      account_id: 'acc-1', game: '代号鸢', inventory_revision: 7, balances: { jizhi: 5 },
+    })
+    const deduct = vi.spyOn(drawResources, 'recordDrawResources').mockImplementation(async body => ({
+      account_id: body.account_id, record_id: `yuanhub:draw:${body.operation_id}`,
+      record_type: 'resource_delta', entries: [{ id: 'jizhi', count: -2 }],
+    }))
+    inventoryApi.importInventory.mockRejectedValueOnce(Object.assign(new Error('拒绝'), { status: 422 })).mockResolvedValueOnce(success)
+    const wrapper = mountWorkspace({ compact: true, game: '代号鸢' })
+    await wrapper.vm.openManual(); await flushPromises()
+    await clickElement(document.querySelector('.channel-choices input[value="待办公务"]'))
+    await clickElement(bodyButton('决策事件'))
+    await setTrainingField('runs', 2)
+    const cost = document.querySelector('.official-cost-field input')
+    cost.value = '2'; cost.dispatchEvent(new Event('input', { bubbles: true }))
+    await clickElement(document.querySelector('.ledger-primary'))
+    expect(deduct).toHaveBeenCalledWith(expect.objectContaining({ account_id: 'acc-1', ticket_id: 'jizhi', quantity: 2 }), 'compact-user')
+    expect(inventoryApi.importInventory).toHaveBeenCalledWith(expect.anything(), { expectedUserId: 'compact-user' })
+    const message = document.querySelector('.error-message').textContent
+    expect(message).toContain('已扣减 2 个鸡炙')
+    expect(message).toContain('库存「历史」')
+    expect(message).toContain('删除本次「鸡炙使用 · 待办公务」')
+    expect(document.querySelector('.ledger-primary').disabled).toBe(true)
+    await clickElement(document.querySelector('[aria-label="关闭奖励工作台"]'))
+    expect(document.querySelector('#reward-entry-panel')).toBeNull()
+    expect(inventoryApi.importInventory).toHaveBeenCalledTimes(1)
+    await wrapper.vm.openManual(); await flushPromises()
+    expect(document.querySelector('.official-cost-field input').value).toBe('')
+    expect(document.getElementById('training-runs').value).toBe('2')
+    await setTrainingField('runs', 3)
+    await clickElement(document.querySelector('.ledger-primary'))
+    expect(deduct).toHaveBeenCalledTimes(1)
+    expect(inventoryApi.importInventory).toHaveBeenCalledTimes(2)
+    expect(inventoryApi.importInventory.mock.lastCall[0].records[0].entries[0]).toMatchObject({ id: 'bingshucanjuan', count: 60 })
+  })
   it('普通获得常显来源，切换补录时间后可恢复现在并直接保存奖励', async () => {
     inventoryApi.importInventory.mockResolvedValue(success)
     const wrapper = mountWorkspace({ compact: true })

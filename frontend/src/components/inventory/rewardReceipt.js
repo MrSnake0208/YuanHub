@@ -17,8 +17,12 @@ export function classifyDeductionReceipt({ targetAccount, body, response, error 
 }
 
 export function classifyRewardReceipt({ document, deducted, response, error }) {
-  // 扣减已确认后，即使入账明确拒绝，也要保留原单，只续办奖励。
-  if (error) return deducted && document ? 'retry-reward' : rejection(error.status) ?? 'unknown'
+  if (error) {
+    const rejected = rejection(error.status)
+    if (!deducted || !document) return rejected ?? 'unknown'
+    // 401 也可能来自会话变化，无法据此确认原单是否已入账。
+    return rejected && error.status !== 401 ? 'reward-rejected' : 'retry-reward'
+  }
   const complete = response && ['accepted', 'duplicates', 'history_only', 'superseded']
     .every(key => Number.isInteger(response[key]) && response[key] >= 0)
   if (!complete) return deducted ? 'retry-reward' : 'incomplete'
