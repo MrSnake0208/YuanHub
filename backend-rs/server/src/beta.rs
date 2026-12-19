@@ -4,10 +4,10 @@ use crate::{
 use async_trait::async_trait;
 use chrono::Utc;
 use mongodb::{
-    ClientSession, Collection, IndexModel,
+    ClientSession, Collection,
     bson::{Document, deserialize_from_document, doc},
     error::{Error as MongoError, ErrorKind, WriteFailure},
-    options::{IndexOptions, ReturnDocument},
+    options::ReturnDocument,
 };
 use std::{sync::Arc, time::Duration};
 use tokio::{sync::OnceCell, time::sleep};
@@ -42,11 +42,6 @@ pub struct MongoBeta {
     auto: bool,
 }
 
-fn index(name: &str, keys: Document, unique: bool) -> IndexModel {
-    let options = IndexOptions::builder().name(name.to_string()).unique(unique).build();
-    IndexModel::builder().keys(keys).options(options).build()
-}
-
 impl MongoBeta {
     pub async fn new(admin: Arc<MongoAdmin>, cfg: Config, ttl: i64, auto: bool, notifications: Arc<dyn Notifications<ClientSession>>)
         -> std::result::Result<Self, &'static str>
@@ -67,18 +62,14 @@ impl MongoBeta {
 
     async fn indexes(&self) -> Result<()> {
         self.indexes.get_or_try_init(|| async {
-            let user = index("beta_user_unique", doc! { "campaignId": 1, "userId": 1 }, true);
-            let snapshot = index("beta_snapshot_user_unique", doc! { "campaignId": 1, "snapshotId": 1, "userId": 1 }, true);
+            let enrollments = crate::indexes::models("beta", ENROLLMENTS).map_err(mongo)?;
+            let snapshot = crate::indexes::single("beta", SNAPSHOTS).map_err(mongo)?;
             if self.auto {
-                self.collection(ENROLLMENTS).create_indexes([
-                    user,
-                    index("beta_queue", doc! { "campaignId": 1, "status": 1, "queueSequence": 1 }, false),
-                    index("beta_reserved_queue", doc! {
-                        "campaignId": 1, "status": 1, "shareSnapshotEligible": 1, "queueSequence": 1
-                    }, false),
-                ]).await.map_err(mongo)?;
+                self.collection(ENROLLMENTS).create_indexes(enrollments).await.map_err(mongo)?;
                 self.collection(SNAPSHOTS).create_index(snapshot).await.map_err(mongo)?;
             } else {
+                let user = enrollments.into_iter().find(|m| m.options.as_ref().is_some_and(|o|
+                    o.unique == Some(true))).ok_or(Error::Temporary)?;
                 for (collection, expected) in [(ENROLLMENTS, user), (SNAPSHOTS, snapshot)] {
                     let mut indexes = self.collection(collection).list_indexes().await.map_err(mongo)?;
                     let mut found = false;

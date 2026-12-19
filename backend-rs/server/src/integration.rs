@@ -2,9 +2,9 @@ use crate::{admin::MongoAdmin, evidence::date};
 use async_trait::async_trait;
 use chrono::Utc;
 use mongodb::{
-    Collection, IndexModel,
+    Collection,
     bson::{Bson, Document, deserialize_from_bson, doc},
-    options::{IndexOptions, ReturnDocument},
+    options::ReturnDocument,
 };
 use sha2::{Digest, Sha256};
 use std::sync::Arc;
@@ -25,13 +25,7 @@ impl Tokens {
     ) -> std::result::Result<Self, &'static str> {
         let s = Self(admin);
         if auto {
-            let indexes = [("ownerUserId", false), ("tokenHash", true)].map(|(name, unique)| {
-                let opts = IndexOptions::builder()
-                    .name(name.to_owned())
-                    .unique(unique.then_some(true))
-                    .build();
-                IndexModel::builder().keys(doc! {(name):1}).options(opts).build()
-            });
+            let indexes = crate::indexes::models("integration", s.collection().name()).map_err(|_| "invalid integration indexes")?;
             s.collection().create_indexes(indexes).await
                 .map_err(|_| "cannot initialize integration indexes")?;
         }

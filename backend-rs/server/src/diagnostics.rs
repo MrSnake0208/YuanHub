@@ -11,9 +11,8 @@ use crate::{
 use async_trait::async_trait;
 use chrono::{Duration, Utc};
 use mongodb::{
-    ClientSession, Collection, IndexModel,
+    ClientSession, Collection,
     bson::{Bson, Document, doc},
-    options::IndexOptions,
 };
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -61,28 +60,7 @@ impl Diagnostics {
             media_limit,
         };
         if auto {
-            let mut indexes = crate::store::Indexes::default();
-            for (table, name, keys, unique) in [
-                (EVENTS, "createdAt", doc! {"createdAt":1}, false),
-                (EVENTS, "signatures", doc! {"signatures":1}, false),
-                (ISSUES, "reason", doc! {"reason":1}, false),
-                (
-                    ISSUES,
-                    "idx_diagnostic_status_seen",
-                    doc! {"status":1,"lastSeenAt":-1},
-                    false,
-                ),
-                (TOKENS, "userId", doc! {"userId":1}, false),
-                (TOKENS, "accountId", doc! {"accountId":1}, false),
-                (TOKENS, "token", doc! {"token":1}, true),
-            ] {
-                let opts = IndexOptions::builder()
-                    .name(name.to_owned())
-                    .unique(unique.then_some(true))
-                    .build();
-                indexes.add(table, IndexModel::builder().keys(keys).options(opts).build());
-            }
-            indexes.create(&s.db).await.map_err(|_| "cannot initialize diagnostic indexes")?;
+            crate::indexes::grouped("diagnostics", true).map_err(|_| "invalid diagnostic indexes")?.create(&s.db).await.map_err(|_| "cannot initialize diagnostic indexes")?;
         }
         Ok(s)
     }

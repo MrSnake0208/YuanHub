@@ -2,7 +2,7 @@ mod rows;
 use crate::{admin::{LOGS,MongoAdmin,audit},evidence::code};
 use async_trait::async_trait;
 use chrono::Utc;
-use mongodb::{ClientSession,IndexModel,bson::{Document,doc},error::Error as MongoError,options::IndexOptions};
+use mongodb::{ClientSession,bson::{Document,doc},error::Error as MongoError};
 use rows::Catalog;
 use std::sync::Arc;
 use uuid::Uuid;
@@ -20,8 +20,8 @@ pub struct Help(Arc<MongoAdmin>);
 impl Help {
     pub async fn new(admin: Arc<MongoAdmin>,auto: bool) -> std::result::Result<Self,&'static str> {
         if auto {
-            admin.collection(REVISIONS).create_index(IndexModel::builder()
-                .keys(doc!{"articleId":1,"version":-1}).options(IndexOptions::builder().unique(true).build()).build())
+            let index = crate::indexes::single("help", REVISIONS).map_err(|_| "invalid help history index")?;
+            admin.collection(REVISIONS).create_index(index)
                 .await.map_err(|_|"cannot initialize help history index")?;
         }
         Ok(Self(admin))

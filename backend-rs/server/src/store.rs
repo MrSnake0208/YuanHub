@@ -1,6 +1,6 @@
 use crate::config::Databases;
 use async_trait::async_trait;
-use mongodb::{Client, Database, IndexModel, bson::doc, options::{ClientOptions, IndexOptions}};
+use mongodb::{Client, Database, IndexModel, options::ClientOptions};
 use redis::{IntoConnectionInfo, RedisConnectionInfo, RedisResult, aio::ConnectionManager, cmd};
 use std::time::Duration;
 use yuanhub_application::clients::{MAX_VERSIONS, VersionStore};
@@ -39,12 +39,6 @@ impl Indexes {
         }
         Ok(())
     }
-}
-
-// Spring @Indexed uses the property path, including the parent of an embedded field.
-pub(crate) fn ascending(field: &str) -> IndexModel {
-    IndexModel::builder().keys(doc! { (field): 1 })
-        .options(IndexOptions::builder().name(field.to_owned()).build()).build()
 }
 
 async fn mongo(uri: &str) -> Result<Client, &'static str> {

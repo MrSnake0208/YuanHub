@@ -9,7 +9,7 @@ mod retention;
 use crate::{admin::{MongoAdmin,LOGS,audit},config::Properties,auth::user_id};
 use async_trait::async_trait;
 use chrono::Utc;
-use mongodb::{ClientSession,IndexModel,bson::doc,options::IndexOptions};
+use mongodb::{ClientSession,bson::doc};
 use rustix::fs::{Mode,OFlags,open,openat};
 use std::{fs::File,path::{Path,PathBuf},sync::Arc};
 use tokio::{fs,io::AsyncWriteExt};
@@ -70,11 +70,7 @@ impl Storage {
     fn collection(&self,name: &str) -> mongodb::Collection<mongodb::bson::Document> { self.db.collection(name) }
     pub async fn new(admin: Arc<MongoAdmin>,config: Config,auto: bool) -> std::result::Result<Self,&'static str> {
         if auto {
-            let mut indexes = vec![IndexModel::builder().keys(doc!{"ownerUserId":1,"createdAt":-1})
-                .options(IndexOptions::builder().name("idx_owner_created".to_string()).build()).build()];
-            for key in ["deletedAt","diagnosticEventId","diagnosticExpiresAt","contributionExpiresAt","feedbackTicketId"] {
-                indexes.push(crate::store::ascending(key));
-            }
+            let indexes = crate::indexes::models("media", MEDIA).map_err(|_| "invalid media indexes")?;
             admin.collection(MEDIA).create_indexes(indexes).await.map_err(|_|"cannot initialize media indexes")?;
         }
         Ok(Self {db:admin.db.clone(),config})

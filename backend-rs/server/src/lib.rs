@@ -3,6 +3,7 @@ pub mod scripts;
 pub mod config;
 pub mod snapshots;
 pub mod store;
+mod indexes;
 pub mod auth;
 pub mod accounts;
 pub mod mail;

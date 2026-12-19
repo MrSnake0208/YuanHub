@@ -139,14 +139,11 @@ impl Import {
 impl Panels {
     async fn ensure_rule_indexes(&self) -> Result<()> {
         for table in ["operator_panel_rules", "star_panel_rules"] {
-            let unique = IndexOptions::builder().unique(true).build();
-            self.rows(table).create_index(IndexModel::builder()
-                .keys(doc!{"version":1,"sourceId":1}).options(unique).build()).await.map_err(mongo)?;
+            let index = crate::indexes::single("rule_sources", table).map_err(mongo)?;
+            self.rows(table).create_index(index).await.map_err(mongo)?;
         }
-        let mapped = IndexOptions::builder().unique(true)
-            .partial_filter_expression(doc!{"operatorId":{"$type":2}}).build();
-        self.rows("operator_panel_rules").create_index(IndexModel::builder()
-            .keys(doc!{"version":1,"operatorId":1}).options(mapped).build()).await.map_err(mongo)?;
+        let mapped = crate::indexes::single("rule_mapping", "operator_panel_rules").map_err(mongo)?;
+        self.rows("operator_panel_rules").create_index(mapped).await.map_err(mongo)?;
         if !self.db.list_collection_names().await.map_err(mongo)?.iter().any(|name| name=="panel_rule_sets") {
             self.db.create_collection("panel_rule_sets").await.map_err(mongo)?;
         }

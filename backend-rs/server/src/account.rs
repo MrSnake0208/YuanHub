@@ -1,10 +1,10 @@
 use crate::{auth::user_id, evidence::date};
 use async_trait::async_trait;
 use mongodb::{
-    ClientSession, Collection, Database, IndexModel,
+    ClientSession, Collection, Database,
     bson::{Bson, DateTime, Document, deserialize_from_document, doc, serialize_to_document, oid::ObjectId},
     error::{Error as MongoError, ErrorKind, WriteFailure},
-    options::{IndexOptions, ReturnDocument},
+    options::ReturnDocument,
 };
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -25,18 +25,8 @@ pub struct Hub {
 
 impl Hub {
     pub async fn new(db: &Database, auto: bool) -> std::result::Result<Self, &'static str> {
-        let mut indexes = vec![];
-        let mut unique = |name: &str, keys, sparse| {
-            let mut options = IndexOptions::builder().name(name.to_string()).unique(true).build();
-            if sparse { options.sparse = Some(true); }
-            indexes.push(IndexModel::builder().keys(keys).options(options).build());
-        };
-        unique("idx_sub_user_game_account_name_unique", doc!{"userId":1,"game":1,"name":1}, false);
-        if auto {
-            unique("idx_sub_user_account_unique", doc!{"userId":1,"accountId":1}, false);
-            unique("idx_sub_share_token_unique", doc!{"shareToken":1}, true);
-        }
-        db.collection::<Document>(ROWS).create_indexes(indexes).await.map_err(|_| "sub-account indexes unavailable")?;
+        crate::indexes::grouped("accounts", auto).map_err(|_| "invalid sub-account indexes")?
+            .create(db).await.map_err(|_| "sub-account indexes unavailable")?;
         Ok(Self { db: db.clone(), revocation_indexes: OnceCell::new() })
     }
 

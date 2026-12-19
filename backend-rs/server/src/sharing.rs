@@ -1,9 +1,8 @@
 use crate::{account::{FLOWS, Hub, storage, time}, evidence::date};
 use async_trait::async_trait;
 use mongodb::{
-    IndexModel,
     bson::{DateTime, Document, deserialize_from_document, doc, serialize_to_document},
-    options::{IndexOptions, ReturnDocument},
+    options::ReturnDocument,
 };
 use serde::Deserialize;
 use std::time::Duration;
@@ -54,11 +53,7 @@ impl Revocations for Hub {
     async fn verified(&self, id: String, owner: &str, targets: Vec<Target>, until: Time, expires: Time) -> Result<()> {
         let collection = self.rows(FLOWS);
         self.revocation_indexes.get_or_try_init(|| async {
-            let ttl = IndexOptions::builder().expire_after(Duration::ZERO).build();
-            collection.create_indexes([
-                IndexModel::builder().keys(doc!{"expires":1}).options(ttl).build(),
-                IndexModel::builder().keys(doc!{"binding":1}).build(),
-            ]).await.map_err(storage)?;
+            collection.create_indexes(crate::indexes::models("revocations", FLOWS).map_err(storage)?).await.map_err(storage)?;
             Ok::<_, Error>(())
         }).await?;
         let choices = targets.iter().map(serialize_to_document).collect::<std::result::Result<Vec<_>,_>>().map_err(storage)?;

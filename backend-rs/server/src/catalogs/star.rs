@@ -1,8 +1,8 @@
 use super::{Catalogs, inventory, mongo, operator, owner_filter, read, write};
 use mongodb::{
-    ClientSession as Tx, IndexModel,
+    ClientSession as Tx,
     bson::{Bson, DateTime, Document, doc},
-    options::{IndexOptions, ReturnDocument},
+    options::ReturnDocument,
 };
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};

@@ -6,11 +6,11 @@ use crate::{
 };
 use async_trait::async_trait;
 use chrono::Utc;
-use mongodb::{Collection, Database, IndexModel, bson::{Document, doc}, options::IndexOptions};
+use mongodb::{Collection, Database, bson::{Document, doc}};
 use rand::Rng;
 use redis::{Script, cmd};
 use sha2::{Digest, Sha256};
-use std::{sync::Arc, time::Duration};
+use std::sync::Arc;
 use tokio::sync::{OnceCell, watch};
 use yuanhub_application::{
     auth::{Failure, IdentityStore, User},
@@ -43,10 +43,6 @@ pub struct MongoAccounts {
     sender: Arc<Sender>,
     deliveries: watch::Sender<()>,
     ttl: u64,
-}
-
-fn index(keys: Document, options: IndexOptions) -> IndexModel {
-    IndexModel::builder().keys(keys).options(options).build()
 }
 
 fn code_key(email: &str, purpose: Purpose, registration: Option<String>) -> String {
@@ -93,14 +89,8 @@ impl MongoAccounts {
                 Err(e) if crate::evidence::code(&e) == Some(26) => Vec::new(), // collection not created yet
                 Err(_) => return Err("cannot inspect account indexes"),
             };
-            let name = |field: &str| {
-                let old = format!("{field}_1");
-                if names.contains(&old) { old } else { field.to_owned() }
-            };
-            identity.users.create_indexes([
-                index(doc! { "userName": 1 }, IndexOptions::builder().name(name("userName")).build()),
-                index(doc! { "email": 1 }, IndexOptions::builder().name(name("email")).unique(true).build()),
-            ]).await.map_err(|_| "cannot initialize account indexes")?;
+            let indexes = crate::indexes::users(&names).map_err(|_| "invalid account indexes")?;
+            identity.users.create_indexes(indexes).await.map_err(|_| "cannot initialize account indexes")?;
         } else {
             // Registration requires the unique email constraint even on pre-provisioned databases.
             let mut indexes = identity.users.list_indexes().await.map_err(|_| "cannot inspect account indexes")?;
@@ -124,8 +114,8 @@ impl Accounts for MongoAccounts {
     async fn work(&self, transactional: bool) -> Result<Box<dyn Work>> {
         let session = if transactional {
             self.owner_index.get_or_try_init(|| async {
-                self.db.collection::<Document>(EVENTS).create_index(index(doc! { "owner": 1 },
-                    IndexOptions::default())).await.map_err(storage)?;
+                self.db.collection::<Document>(EVENTS).create_index(
+                    crate::indexes::single("choices", EVENTS).map_err(storage)?).await.map_err(storage)?;
                 Ok::<_, Error>(())
             }).await?;
             let mut session = self.db.client().start_session().await.map_err(storage)?;
@@ -137,10 +127,7 @@ impl Accounts for MongoAccounts {
 
     async fn create_flow(&self, id: &str, lookup: &str, until: Time, expires: Time) -> Result<()> {
         self.registration_indexes.get_or_try_init(|| async {
-            self.flows.create_indexes([
-                index(doc! { "lookup": 1 }, IndexOptions::builder().unique(true).build()),
-                index(doc! { "expires": 1 }, IndexOptions::builder().expire_after(Duration::ZERO).build()),
-            ]).await.map_err(storage)?;
+            self.flows.create_indexes(crate::indexes::models("registration", FLOWS).map_err(storage)?).await.map_err(storage)?;
             Ok::<_, Error>(())
         }).await?;
         self.flows.insert_one(doc! { "_id": id, "lookup": lookup, "validUntil": date(until),

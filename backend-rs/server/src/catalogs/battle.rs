@@ -114,15 +114,7 @@ impl Store for Catalogs {
     async fn ensure_panel_index(&self) -> Result<()> {
         self.panel_index
             .get_or_try_init(|| async {
-                let index = mongodb::IndexModel::builder()
-                    .keys(doc! {"userId":1,"accountId":1,"slot":1})
-                    .options(
-                        mongodb::options::IndexOptions::builder()
-                            .name("battle_panel_draft_slot".to_owned())
-                            .unique(true)
-                            .build(),
-                    )
-                    .build();
+                let index = crate::indexes::single("battle", table(Kind::Panel)).map_err(|_| storage())?;
                 self.rows(table(Kind::Panel))
                     .create_index(index)
                     .await

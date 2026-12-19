@@ -2,9 +2,8 @@ use crate::{auth::user_id, beta::mongo, evidence::date};
 use async_trait::async_trait;
 use chrono::Utc;
 use mongodb::{
-    ClientSession, Collection, Database, IndexModel,
+    ClientSession, Collection, Database,
     bson::{Bson, DateTime, Document, deserialize_from_document, doc},
-    options::IndexOptions,
 };
 use serde::Deserialize;
 use std::sync::Arc;
@@ -131,12 +130,8 @@ impl MongoNotifications {
     pub async fn new(db: &Database, auto: bool, events: Arc<Events>, feedback: Arc<dyn FeedbackCards<ClientSession>>) -> std::result::Result<Self, &'static str> {
         let rows = db.collection("notifications");
         if auto {
-            let index = |name: &str, keys| IndexModel::builder().keys(keys)
-                .options(IndexOptions::builder().name(name.to_owned()).build()).build();
-            rows.create_indexes([
-                index("user_id_created_at_desc", doc! { "userId": 1, "createdAt": -1 }),
-                index("user_id_read_at", doc! { "userId": 1, "readAt": 1 }),
-            ]).await.map_err(|_| "cannot initialize notification indexes")?;
+            let indexes = crate::indexes::models("notifications", rows.name()).map_err(|_| "invalid notification indexes")?;
+            rows.create_indexes(indexes).await.map_err(|_| "cannot initialize notification indexes")?;
         }
         Ok(Self { rows, events, feedback })
     }

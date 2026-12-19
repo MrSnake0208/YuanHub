@@ -33,64 +33,7 @@ pub(super) fn response(a: &str, state: &Value, wear: &Value, p: &Value, summary:
 impl Catalogs {
     pub(in crate::catalogs) async fn star_indexes(&self, auto: bool, cleanup: bool) -> Result<()> {
         if auto {
-            let mut indexes = crate::store::Indexes::default();
-            for (t, name, keys, unique) in [
-                (
-                    STATE,
-                    "idx_star_state_owner",
-                    doc! {"userId":1,"accountId":1},
-                    true,
-                ),
-                (
-                    WEAR,
-                    "idx_star_loadout_user_account_unique",
-                    doc! {"userId":1,"accountId":1},
-                    true,
-                ),
-                (
-                    WEAR,
-                    "idx_star_loadout_user_updated_at",
-                    doc! {"userId":1,"updatedAt":-1},
-                    false,
-                ),
-                (
-                    PRESETS,
-                    "idx_star_loadout_preset_user_unique",
-                    doc! {"userId":1},
-                    true,
-                ),
-                (
-                    POINTS,
-                    "idx_star_recovery_owner_time",
-                    doc! {"userId":1,"accountId":1,"createdAt":-1},
-                    false,
-                ),
-                (
-                    SYNCS,
-                    "idx_star_sync_owner_scan",
-                    doc! {"userId":1,"accountId":1,"scanId":1},
-                    true,
-                ),
-                (
-                    PENDING,
-                    "idx_star_plan_pending_owner",
-                    doc! {"userId":1,"accountId":1},
-                    true,
-                ),
-                (
-                    COMPLETION,
-                    "idx_star_completion_operation_unique",
-                    doc! {"userId":1,"accountId":1,"operationId":1},
-                    true,
-                ),
-            ] {
-                let options = IndexOptions::builder()
-                    .name(name.to_string())
-                    .unique(unique)
-                    .build();
-                indexes.add(t, IndexModel::builder().keys(keys).options(options).build());
-            }
-            indexes.create(&self.db).await.map_err(mongo)?;
+            crate::indexes::grouped("star", true).map_err(mongo)?.create(&self.db).await.map_err(mongo)?;
         }
         if cleanup {
             let rows = self.rows(COMPLETION);
@@ -102,19 +45,10 @@ impl Catalogs {
                 }
                 Err(e) => return Err(mongo(e)),
             };
-            const LEGACY: &str = "state.idx_star_state_owner";
             while indexes.advance().await.map_err(mongo)? {
                 let index = indexes.deserialize_current().map_err(mongo)?;
-                if index
-                    .keys
-                    .keys()
-                    .map(String::as_str)
-                    .eq(["state.userId", "state.accountId"])
-                    && index.options.is_some_and(|o| {
-                        o.unique == Some(true) && o.name.as_deref() == Some(LEGACY)
-                    })
-                {
-                    rows.drop_index(LEGACY).await.map_err(mongo)?;
+                if let Some(name) = crate::indexes::legacy_star(COMPLETION, &index).map_err(mongo)? {
+                    rows.drop_index(name).await.map_err(mongo)?;
                     break;
                 }
             }

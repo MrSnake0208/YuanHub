@@ -1,0 +1,479 @@
+{
+  "users": {
+    "database": "identity", "phase": "startup", "action": "createIndex", "inspect": "listIndexes",
+    "collections": {
+      "maa_user": [
+        {"name":"userName","key":{"userName":1},"alias":"userName_1"},
+        {"name":"email","key":{"email":1},"unique":true,"alias":"email_1"}
+      ]
+    }
+  },
+  "accounts": {
+    "database": "business", "phase": "startup", "action": "createIndex",
+    "collections": {
+      "sub_accounts": [
+        {"name":"idx_sub_user_game_account_name_unique","key":{"userId":1,"game":1,"name":1},"unique":true,"always":true},
+        {"name":"idx_sub_user_account_unique","key":{"userId":1,"accountId":1},"unique":true},
+        {"name":"idx_sub_share_token_unique","key":{"shareToken":1},"unique":true,"sparse":true}
+      ]
+    }
+  },
+  "beta": {
+    "database": "business", "phase": "startup", "action": "createIndex", "inspectIfAutoOff": "listIndexes",
+    "collections": {
+      "hub_beta_enrollments": [
+        {"name":"beta_user_unique","key":{"campaignId":1,"userId":1},"unique":true},
+        {"name":"beta_queue","key":{"campaignId":1,"status":1,"queueSequence":1},"unique":false},
+        {"name":"beta_reserved_queue","key":{"campaignId":1,"status":1,"shareSnapshotEligible":1,"queueSequence":1},"unique":false}
+      ],
+      "hub_beta_snapshot_entries": [
+        {"name":"beta_snapshot_user_unique","key":{"campaignId":1,"snapshotId":1,"userId":1},"unique":true}
+      ]
+    }
+  },
+  "feedback": {
+    "database": "business", "phase": "startup", "action": "createIndex",
+    "collections": {
+      "feedback_tickets": [
+        {"name":"reporterUserId","key":{"reporterUserId":1}},
+        {"name":"idx_reporter_created","key":{"reporterUserId":1,"createdAt":-1}},
+        {"name":"idx_status_area_created","key":{"status":1,"area":1,"createdAt":-1}},
+        {"name":"idx_status_type_category_created","key":{"status":1,"type":1,"category":1,"createdAt":-1}},
+        {"name":"idx_public_visibility_status_published","key":{"visibility":1,"publicStatus":1,"publishedAt":-1}},
+        {"name":"idx_public_visibility_type_published","key":{"visibility":1,"type":1,"publishedAt":-1}},
+        {"name":"idx_merged_into","key":{"mergedIntoId":1}},
+        {"name":"idx_public_visibility_completed_version","key":{"visibility":1,"completedVersionId":1}},
+        {"name":"idx_diagnostic_created","key":{"source":1,"createdAt":1}},
+        {"name":"idx_diagnostic_issue","key":{"source":1,"diagnosticReport.issueCodes":1,"createdAt":-1}},
+        {"name":"idx_diagnostic_reason","key":{"source":1,"diagnosticReport.issues.reason":1,"createdAt":-1}},
+        {"name":"idx_diagnostic_operator","key":{"source":1,"diagnosticReport.operatorIds":1,"createdAt":-1}},
+        {"name":"idx_diagnostic_version","key":{"source":1,"diagnosticReport.resourceVersion":1,"createdAt":-1}}
+      ],
+      "feedback_workflow_events": [
+        {"name":"ticketId","key":{"ticketId":1}}
+      ],
+      "feedback_supports": [
+        {"name":"idx_support_feedback_user","key":{"feedbackId":1,"userId":1},"unique":true},
+        {"name":"idx_support_user_feedback","key":{"userId":1,"feedbackId":1}}
+      ],
+      "feedback_agent_reviews": [
+        {"name":"ticketId","key":{"ticketId":1}},
+        {"name":"idx_feedback_agent_review_ticket_updated","key":{"ticketId":1,"updatedAt":-1}}
+      ]
+    }
+  },
+  "notifications": {
+    "database": "business", "phase": "startup", "action": "createIndex",
+    "collections": {
+      "notifications": [
+        {"name":"user_id_created_at_desc","key":{"userId":1,"createdAt":-1}},
+        {"name":"user_id_read_at","key":{"userId":1,"readAt":1}}
+      ]
+    }
+  },
+  "help": {
+    "database": "business", "phase": "startup", "action": "createIndex",
+    "collections": {
+      "help_article_revisions": [
+        {"name":"articleId_1_version_-1","key":{"articleId":1,"version":-1},"unique":true}
+      ]
+    }
+  },
+  "media": {
+    "database": "business", "phase": "startup", "action": "createIndex",
+    "collections": {
+      "hub_media": [
+        {"name":"idx_owner_created","key":{"ownerUserId":1,"createdAt":-1}},
+        {"name":"deletedAt","key":{"deletedAt":1}},
+        {"name":"diagnosticEventId","key":{"diagnosticEventId":1}},
+        {"name":"diagnosticExpiresAt","key":{"diagnosticExpiresAt":1}},
+        {"name":"contributionExpiresAt","key":{"contributionExpiresAt":1}},
+        {"name":"feedbackTicketId","key":{"feedbackTicketId":1}}
+      ]
+    }
+  },
+  "integration": {
+    "database": "business", "phase": "startup", "action": "createIndex",
+    "collections": {
+      "integration_tokens": [
+        {"name":"ownerUserId","key":{"ownerUserId":1}},
+        {"name":"tokenHash","key":{"tokenHash":1},"unique":true}
+      ]
+    }
+  },
+  "diagnostics": {
+    "database": "business", "phase": "startup", "action": "createIndex",
+    "collections": {
+      "maayuan_diagnostic_events": [
+        {"name":"createdAt","key":{"createdAt":1}},
+        {"name":"signatures","key":{"signatures":1}}
+      ],
+      "maayuan_diagnostic_issues": [
+        {"name":"reason","key":{"reason":1}},
+        {"name":"idx_diagnostic_status_seen","key":{"status":1,"lastSeenAt":-1}}
+      ],
+      "open_api_token": [
+        {"name":"userId","key":{"userId":1}},
+        {"name":"accountId","key":{"accountId":1}},
+        {"name":"token","key":{"token":1},"unique":true}
+      ]
+    }
+  },
+  "catalogs": {
+    "database": "business", "phase": "startup", "action": "createIndex",
+    "collections": {
+      "operator_match_connection": [
+        {"name":"userId","key":{"userId":1},"unique":false},
+        {"name":"token","key":{"token":1},"unique":true}
+      ],
+      "recruitment_archives": [
+        {"name":"idx_recruitment_owner","key":{"userId":1,"accountId":1},"unique":true}
+      ],
+      "recruitment_events": [
+        {"name":"idx_recruitment_event_unique","key":{"userId":1,"accountId":1,"eventId":1},"unique":true},
+        {"name":"idx_recruitment_event_page","key":{"userId":1,"accountId":1,"deletedAt":1,"sortOrder":-1,"eventId":-1},"unique":false},
+        {"name":"idx_recruitment_pool_page","key":{"userId":1,"accountId":1,"poolId":1,"deletedAt":1,"sortOrder":-1,"eventId":-1},"unique":false},
+        {"name":"idx_recruitment_batch_events","key":{"userId":1,"accountId":1,"batchId":1},"unique":false}
+      ],
+      "recruitment_batches": [
+        {"name":"idx_recruitment_batch_unique","key":{"userId":1,"accountId":1,"batchId":1},"unique":true},
+        {"name":"idx_recruitment_batch_page","key":{"userId":1,"accountId":1,"deletedAt":1,"createdAt":-1,"batchId":-1},"unique":false}
+      ],
+      "recruitment_requests": [
+        {"name":"idx_recruitment_request_unique","key":{"userId":1,"accountId":1,"requestId":1},"unique":true}
+      ],
+      "stronghold_record": [
+        {"name":"stronghold_record_owner","key":{"userId":1,"accountId":1},"unique":true}
+      ],
+      "battle_drafts": [
+        {"name":"battle_draft_slot","key":{"userId":1,"accountId":1,"slot":1},"unique":true}
+      ],
+      "battle_presets": [
+        {"name":"battle_preset_slot","key":{"userId":1,"accountId":1,"slot":1},"unique":true},
+        {"name":"battle_preset_name","key":{"userId":1,"accountId":1,"game":1,"name":1},"unique":true}
+      ],
+      "activity_calendar_suggestions": [
+        {"name":"suggestion_request_unique","key":{"submitterId":1,"clientRequestId":1},"unique":true},
+        {"name":"suggestion_mine","key":{"submitterId":1,"createdAt":-1,"_id":-1},"unique":false},
+        {"name":"suggestion_mine_status","key":{"submitterId":1,"status":1,"createdAt":-1,"_id":-1},"unique":false},
+        {"name":"suggestion_queue","key":{"createdAt":1,"_id":1},"unique":false},
+        {"name":"suggestion_queue_status","key":{"status":1,"createdAt":1,"_id":1},"unique":false},
+        {"name":"suggestion_queue_game","key":{"original.game":1,"createdAt":1,"_id":1},"unique":false},
+        {"name":"suggestion_queue_status_game","key":{"status":1,"original.game":1,"createdAt":1,"_id":1},"unique":false}
+      ],
+      "achievement_suggestions": [
+        {"name":"achievement_suggestion_request","key":{"submitterId":1,"clientRequestId":1},"unique":true},
+        {"name":"achievement_suggestion_mine","key":{"submitterId":1,"createdAt":-1,"_id":-1},"unique":false},
+        {"name":"achievement_suggestion_mine_status","key":{"submitterId":1,"status":1,"createdAt":-1,"_id":-1},"unique":false},
+        {"name":"achievement_suggestion_queue","key":{"createdAt":1,"_id":1},"unique":false},
+        {"name":"achievement_suggestion_queue_status","key":{"status":1,"createdAt":1,"_id":1},"unique":false},
+        {"name":"achievement_suggestion_queue_game","key":{"original.game":1,"createdAt":1,"_id":1},"unique":false},
+        {"name":"achievement_suggestion_queue_status_game","key":{"status":1,"original.game":1,"createdAt":1,"_id":1},"unique":false}
+      ],
+      "achievement_archives": [
+        {"name":"achievement_owner","key":{"userId":1,"accountId":1},"unique":true}
+      ],
+      "bond_archives": [
+        {"name":"bond_owner","key":{"userId":1,"accountId":1},"unique":true}
+      ],
+      "activity_calendar_subscriptions": [
+        {"name":"calendar_subscription_owner_event","key":{"userId":1,"accountId":1,"eventId":1},"unique":true},
+        {"name":"eventId","key":{"eventId":1},"unique":false}
+      ],
+      "activity_calendar_private_items": [
+        {"name":"calendar_private_owner_date","key":{"userId":1,"accountId":1,"game":1,"date":1,"_id":1},"unique":false}
+      ],
+      "hub_ledger_purchases": [
+        {"name":"ledger_purchase_owner_batch","key":{"userId":1,"accountId":1,"game":1,"contentId":1,"quotaKey":1},"unique":true,"always":true}
+      ],
+      "redeem_codes": [
+        {"name":"redeem_code_game_code","key":{"game":1,"code":1},"unique":true,"always":true}
+      ],
+      "redeem_code_records": [
+        {"name":"redeem_code_record_owner_code","key":{"userId":1,"accountId":1,"codeId":1},"unique":true,"always":true}
+      ],
+      "hub_ledger_plan": [
+        {"name":"idx_user_updated","key":{"userId":1,"updatedAt":-1},"unique":false},
+        {"name":"userId","key":{"userId":1},"unique":false}
+      ],
+      "level_catalog": [
+        {"name":"idx_level_catalog_level_key_unique","key":{"levelKey":1},"unique":true},
+        {"name":"idx_level_catalog_game_stage_unique","key":{"game":1,"stageId":1},"unique":true},
+        {"name":"idx_level_catalog_game_level_unique","key":{"game":1,"levelId":1},"unique":true}
+      ],
+      "level_catalog_revisions": [
+        {"name":"idx_level_catalog_revision_key_time","key":{"levelKey":1,"occurredAt":-1},"unique":false}
+      ]
+    }
+  },
+  "recruitment": {
+    "database": "business", "phase": "startup", "action": "createIndex",
+    "collections": {
+      "recruitment_sync_pairs": [
+        {"name":"sync_binding","key":{"userId":1,"accountId":1,"connectionId":1,"game":1,"localArchiveId":1,"replicaId":1,"bindingEpoch":1},"unique":true},
+        {"name":"sync_pair_slot","key":{"userId":1,"slot":1},"unique":true},
+        {"name":"sync_pair_request","key":{"userId":1,"accountId":1,"requestId":1},"unique":true}
+      ],
+      "recruitment_sync_bases": [
+        {"name":"sync_object","key":{"pairId":1,"objectType":1,"objectKey":1},"unique":true}
+      ],
+      "recruitment_sync_previews": [
+        {"name":"sync_preview_request","key":{"userId":1,"accountId":1,"requestId":1},"unique":true},
+        {"name":"sync_preview_slot","key":{"userId":1,"slot":1},"unique":true},
+        {"name":"sync_preview_expiry","key":{"expiresAt":1},"expireAfterSeconds":0}
+      ],
+      "recruitment_sync_receipts": [
+        {"name":"sync_receipt_request","key":{"userId":1,"accountId":1,"requestId":1},"unique":true},
+        {"name":"sync_receipt_claim","key":{"previewId":1},"unique":true}
+      ],
+      "recruitment_sync_results": [
+        {"name":"sync_result_pair","key":{"pairId":1}},
+        {"name":"sync_result_expiry","key":{"expiresAt":1},"expireAfterSeconds":0}
+      ],
+      "recruitment_sync_batches": [
+        {"name":"sync_batch_owner","key":{"userId":1,"accountId":1,"syncBatchId":1},"unique":true},
+        {"name":"sync_batch_request","key":{"userId":1,"accountId":1,"requestId":1},"unique":true},
+        {"name":"sync_batch_account_history","key":{"userId":1,"accountId":1,"game":1,"originalBatchId":1,"committedAt":-1,"syncBatchId":-1}},
+        {"name":"sync_batch_history","key":{"connectionId":1,"committedAt":-1,"syncBatchId":-1}}
+      ]
+    }
+  },
+  "star": {
+    "database": "business", "phase": "startup", "action": "createIndex",
+    "collections": {
+      "star_state_current": [
+        {"name":"idx_star_state_owner","key":{"userId":1,"accountId":1},"unique":true}
+      ],
+      "star_loadout_current": [
+        {"name":"idx_star_loadout_user_account_unique","key":{"userId":1,"accountId":1},"unique":true},
+        {"name":"idx_star_loadout_user_updated_at","key":{"userId":1,"updatedAt":-1},"unique":false}
+      ],
+      "star_loadout_preset_current": [
+        {"name":"idx_star_loadout_preset_user_unique","key":{"userId":1},"unique":true}
+      ],
+      "star_recovery_points": [
+        {"name":"idx_star_recovery_owner_time","key":{"userId":1,"accountId":1,"createdAt":-1},"unique":false}
+      ],
+      "star_inventory_syncs": [
+        {"name":"idx_star_sync_owner_scan","key":{"userId":1,"accountId":1,"scanId":1},"unique":true}
+      ],
+      "star_plan_inheritance_pending": [
+        {"name":"idx_star_plan_pending_owner","key":{"userId":1,"accountId":1},"unique":true}
+      ],
+      "star_completion": [
+        {"name":"idx_star_completion_operation_unique","key":{"userId":1,"accountId":1,"operationId":1},"unique":true}
+      ]
+    }
+  },
+  "operator": {
+    "database": "business", "phase": "startup", "action": "createIndex",
+    "collections": {
+      "operator_panel_contribution_submission": [
+        {"name":"owner_created","key":{"ownerUserId":1,"createdAt":-1,"_id":-1},"unique":false},
+        {"name":"status_created","key":{"status":1,"createdAt":-1,"_id":-1},"unique":false}
+      ],
+      "operator_training_workspace": [
+        {"name":"training_workspace_owner","key":{"userId":1,"accountId":1},"unique":true}
+      ],
+      "operator_reserve_workspaces": [
+        {"name":"reserve_workspace_owner","key":{"userId":1,"accountId":1},"unique":true}
+      ],
+      "operator_training_receipts": [
+        {"name":"training_receipt_owner","key":{"userId":1,"accountId":1},"unique":false}
+      ],
+      "operator_stamina_schedule": [
+        {"name":"stamina_schedule_owner","key":{"userId":1,"accountId":1,"planId":1},"unique":true}
+      ],
+      "operator_daily_tasks": [
+        {"name":"operator_daily_tasks_owner","key":{"userId":1,"accountId":1,"planId":1,"date":1},"unique":true}
+      ],
+      "operator_planner_import": [
+        {"name":"planner_import_owner","key":{"userId":1,"accountId":1,"migrationId":1},"unique":true}
+      ],
+      "operator_records": [
+        {"name":"idx_op_user_account_record_unique","key":{"userId":1,"accountId":1,"recordId":1},"unique":true},
+        {"name":"idx_op_user_account_effective","key":{"userId":1,"accountId":1,"effectiveAt":1},"unique":false},
+        {"name":"idx_op_user_account_game_effective","key":{"userId":1,"accountId":1,"game":1,"effectiveAt":1},"unique":false},
+        {"name":"idx_op_record_page","key":{"userId":1,"accountId":1,"effectiveAt":-1,"recordId":-1},"unique":false},
+        {"name":"idx_op_game_record_page","key":{"userId":1,"accountId":1,"game":1,"effectiveAt":-1,"recordId":-1},"unique":false},
+        {"name":"userId","key":{"userId":1},"unique":false}
+      ],
+      "operator_v3_import_records": [
+        {"name":"idx_op_v3_import_user_account_record_unique","key":{"userId":1,"accountId":1,"recordId":1},"unique":true},
+        {"name":"userId","key":{"userId":1},"unique":false}
+      ],
+      "operator_scan_reviews": [
+        {"name":"idx_operator_scan_review_unique","key":{"userId":1,"accountId":1,"recordId":1,"operatorId":1},"unique":true}
+      ],
+      "operator_growth_target": [
+        {"name":"idx_operator_growth_target_owner_unique","key":{"userId":1,"accountId":1,"operatorId":1},"unique":true},
+        {"name":"userId","key":{"userId":1},"unique":false}
+      ],
+      "operator_heart_target": [
+        {"name":"idx_operator_heart_target_owner_unique","key":{"userId":1,"accountId":1,"operatorId":1},"unique":true},
+        {"name":"userId","key":{"userId":1},"unique":false}
+      ],
+      "operator_upgrade_transaction": [
+        {"name":"idx_operator_upgrade_idempotency_unique","key":{"userId":1,"accountId":1,"idempotencyKey":1},"unique":true},
+        {"name":"userId","key":{"userId":1},"unique":false}
+      ],
+      "operator_reset_transactions": [
+        {"name":"operator_reset_retry","key":{"userId":1,"accountId":1,"idempotencyKey":1},"unique":true},
+        {"name":"operator_reset_history","key":{"userId":1,"accountId":1,"game":1,"operatorId":1,"_id":-1},"unique":false}
+      ],
+      "operator_catalog": [
+        {"name":"idx_op_catalog_id_unique","key":{"operatorId":1},"unique":true}
+      ],
+      "operator_current": [
+        {"name":"idx_op_user_account_game","key":{"userId":1,"accountId":1,"game":1},"unique":true},
+        {"name":"userId","key":{"userId":1},"unique":false}
+      ],
+      "operator_correction_records": [
+        {"name":"idx_op_correction_user_account_game_created","key":{"userId":1,"accountId":1,"game":1,"createdAt":1},"unique":false},
+        {"name":"userId","key":{"userId":1},"unique":false}
+      ],
+      "operator_annotation": [
+        {"name":"idx_operator_annotation_owner_unique","key":{"userId":1,"accountId":1,"operatorId":1},"unique":true},
+        {"name":"userId","key":{"userId":1},"unique":false}
+      ],
+      "operator_organization": [
+        {"name":"operator_organization_owner","key":{"userId":1,"accountId":1},"unique":true}
+      ]
+    }
+  },
+  "inventory": {
+    "database": "business", "phase": "startup", "action": "createIndex",
+    "collections": {
+      "mailbox_deliveries": [
+        {"name":"idx_mail_delivery_day","key":{"userId":1,"accountId":1,"type":1,"day":1},"unique":true}
+      ],
+      "mailbox_reserve_history": [
+        {"name":"idx_mailbox_history_version","key":{"userId":1,"accountId":1,"version":1},"unique":true},
+        {"name":"idx_mailbox_history_time","key":{"userId":1,"accountId":1,"effectiveAt":1,"version":1},"unique":false}
+      ],
+      "inventory_current": [
+        {"name":"idx_user_account_entity","key":{"userId":1,"accountId":1,"entityType":1},"unique":true},
+        {"name":"userId","key":{"userId":1}}
+      ],
+      "inventory_deleted_records": [
+        {"name":"record.idx_user_account_record_unique","key":{"record.userId":1,"record.accountId":1,"record.recordId":1},"unique":true},
+        {"name":"record.idx_user_account_effective","key":{"record.userId":1,"record.accountId":1,"record.effectiveAt":1},"unique":false},
+        {"name":"record.idx_user_account_type_effective","key":{"record.userId":1,"record.accountId":1,"record.recordType":1,"record.effectiveAt":1},"unique":false},
+        {"name":"record.idx_user_account_entity_effective","key":{"record.userId":1,"record.accountId":1,"record.entityType":1,"record.effectiveAt":1},"unique":false},
+        {"name":"record.idx_inventory_record_page","key":{"record.userId":1,"record.accountId":1,"record.effectiveAt":-1,"record.recordId":-1},"unique":false},
+        {"name":"record.idx_inventory_record_entry_page","key":{"record.userId":1,"record.accountId":1,"record.entries.id":1,"record.effectiveAt":-1,"record.recordId":-1},"unique":false},
+        {"name":"record.idx_inventory_snapshot_previous","key":{"record.userId":1,"record.accountId":1,"record.entityType":1,"record.recordType":1,"record.effectiveAt":-1,"record.recordId":-1},"unique":false},
+        {"name":"record.idx_inventory_snapshot_channel_previous","key":{"record.userId":1,"record.accountId":1,"record.entityType":1,"record.acquisitionChannel":1,"record.effectiveAt":-1,"record.recordId":-1},"unique":false,"partialFilterExpression":{"recordType":"stock_snapshot"}},
+        {"name":"idx_deleted_user_account_record","key":{"userId":1,"accountId":1,"recordId":1},"unique":true},
+        {"name":"record.userId","key":{"record.userId":1}}
+      ],
+      "inventory_records": [
+        {"name":"idx_user_account_record_unique","key":{"userId":1,"accountId":1,"recordId":1},"unique":true},
+        {"name":"idx_user_account_effective","key":{"userId":1,"accountId":1,"effectiveAt":1},"unique":false},
+        {"name":"idx_user_account_type_effective","key":{"userId":1,"accountId":1,"recordType":1,"effectiveAt":1},"unique":false},
+        {"name":"idx_user_account_entity_effective","key":{"userId":1,"accountId":1,"entityType":1,"effectiveAt":1},"unique":false},
+        {"name":"idx_inventory_record_page","key":{"userId":1,"accountId":1,"effectiveAt":-1,"recordId":-1},"unique":false},
+        {"name":"idx_inventory_record_entry_page","key":{"userId":1,"accountId":1,"entries.id":1,"effectiveAt":-1,"recordId":-1},"unique":false},
+        {"name":"idx_inventory_snapshot_previous","key":{"userId":1,"accountId":1,"entityType":1,"recordType":1,"effectiveAt":-1,"recordId":-1},"unique":false},
+        {"name":"idx_inventory_snapshot_channel_previous","key":{"userId":1,"accountId":1,"entityType":1,"acquisitionChannel":1,"effectiveAt":-1,"recordId":-1},"unique":false,"partialFilterExpression":{"recordType":"stock_snapshot"}},
+        {"name":"userId","key":{"userId":1}}
+      ],
+      "inventory_revision": [
+        {"name":"idx_inventory_revision_owner_unique","key":{"userId":1,"accountId":1},"unique":true}
+      ],
+      "inventory_agent_favorites": [
+        {"name":"idx_account_agent_favorite_unique","key":{"accountId":1,"agentId":1},"unique":true},
+        {"name":"userId","key":{"userId":1}}
+      ],
+      "entity_catalog": [
+        {"name":"idx_catalog_entity_unique","key":{"entityType":1,"entityId":1},"unique":true},
+        {"name":"entityType","key":{"entityType":1}}
+      ]
+    }
+  },
+  "posts": {
+    "database": "business", "phase": "startup", "action": "createIndex",
+    "collections": {
+      "hub_post": [
+        {"name":"userId","key":{"userId":1}}
+      ]
+    }
+  },
+  "changelog": {
+    "database": "business", "phase": "startup", "action": "createIndex",
+    "collections": {
+      "changelog_entries": [
+        {"name":"publishedRevision.publishedAt","key":{"publishedRevision.publishedAt":1}}
+      ]
+    }
+  },
+  "choices": {
+    "database": "identity", "phase": "first-use", "action": "createIndex",
+    "collections": {
+      "yuanhub_choice_events": [
+        {"name":"owner_1","key":{"owner":1}}
+      ]
+    }
+  },
+  "registration": {
+    "database": "identity", "phase": "first-use", "action": "createIndex",
+    "collections": {
+      "yuanhub_registration": [
+        {"name":"lookup_1","key":{"lookup":1},"unique":true},
+        {"name":"expires_1","key":{"expires":1},"expireAfterSeconds":0}
+      ]
+    }
+  },
+  "sessions": {
+    "database": "business", "phase": "first-use", "action": "createIndex",
+    "collections": {
+      "login_session": [
+        {"name":"expires_1","key":{"expires":1},"expireAfterSeconds":0}
+      ]
+    }
+  },
+  "revocations": {
+    "database": "business", "phase": "first-use", "action": "createIndex",
+    "collections": {
+      "share_revocations": [
+        {"name":"expires_1","key":{"expires":1},"expireAfterSeconds":0},
+        {"name":"binding_1","key":{"binding":1}}
+      ]
+    }
+  },
+  "battle": {
+    "database": "business", "phase": "first-use", "action": "createIndex",
+    "collections": {
+      "battle_panel_drafts": [
+        {"name":"battle_panel_draft_slot","key":{"userId":1,"accountId":1,"slot":1},"unique":true}
+      ]
+    }
+  },
+  "rule_sources": {
+    "database": "business", "phase": "first-use", "action": "createIndex", "actor": "import",
+    "collections": {
+      "operator_panel_rules": [
+        {"name":"version_1_sourceId_1","key":{"version":1,"sourceId":1},"unique":true}
+      ],
+      "star_panel_rules": [
+        {"name":"version_1_sourceId_1","key":{"version":1,"sourceId":1},"unique":true}
+      ]
+    }
+  },
+  "rule_mapping": {
+    "database": "business", "phase": "first-use", "action": "createIndex", "actor": "import",
+    "collections": {
+      "operator_panel_rules": [
+        {"name":"version_1_operatorId_1","key":{"version":1,"operatorId":1},"unique":true,"partialFilterExpression":{"operatorId":{"$type":2}}}
+      ]
+    }
+  },
+  "legacy_star": {
+    "database": "business", "phase": "cleanup", "action": "dropIndex", "inspect": "listIndexes",
+    "collections": {
+      "star_completion": [
+        {"name":"state.idx_star_state_owner","key":{"state.userId":1,"state.accountId":1},"unique":true}
+      ]
+    }
+  }
+}

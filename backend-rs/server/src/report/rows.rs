@@ -1,5 +1,4 @@
 use super::*;
-use mongodb::{IndexModel,options::IndexOptions};
 
 pub(super) fn key(d: &Document) -> Result<String> {
     match d.get("_id") {
@@ -54,28 +53,9 @@ pub(super) fn unchanged(t: &Ticket) -> Document {
         "$and":[retained(),size,{"$or":[{"updatedAt":date(t.updated_at)},{"updatedAt":{"$exists":false}}]}]}
 }
 pub(super) async fn indexes(a: &MongoAdmin) -> mongodb::error::Result<()> {
-    let idx=|name: &str,keys,unique: bool|IndexModel::builder().keys(keys)
-        .options(IndexOptions::builder().name(name.to_owned()).unique(unique.then_some(true)).build()).build();
-    a.collection(TICKETS).create_indexes([
-        idx("reporterUserId",doc!{"reporterUserId":1},false),
-        idx("idx_reporter_created",doc!{"reporterUserId":1,"createdAt":-1},false),
-        idx("idx_status_area_created",doc!{"status":1,"area":1,"createdAt":-1},false),
-        idx("idx_status_type_category_created",doc!{"status":1,"type":1,"category":1,"createdAt":-1},false),
-        idx("idx_public_visibility_status_published",doc!{"visibility":1,"publicStatus":1,"publishedAt":-1},false),
-        idx("idx_public_visibility_type_published",doc!{"visibility":1,"type":1,"publishedAt":-1},false),
-        idx("idx_merged_into",doc!{"mergedIntoId":1},false),
-        idx("idx_public_visibility_completed_version",doc!{"visibility":1,"completedVersionId":1},false),
-        idx("idx_diagnostic_created",doc!{"source":1,"createdAt":1},false),
-        idx("idx_diagnostic_issue",doc!{"source":1,"diagnosticReport.issueCodes":1,"createdAt":-1},false),
-        idx("idx_diagnostic_reason",doc!{"source":1,"diagnosticReport.issues.reason":1,"createdAt":-1},false),
-        idx("idx_diagnostic_operator",doc!{"source":1,"diagnosticReport.operatorIds":1,"createdAt":-1},false),
-        idx("idx_diagnostic_version",doc!{"source":1,"diagnosticReport.resourceVersion":1,"createdAt":-1},false),
-    ]).await?;
-    a.collection(EVENTS).create_index(idx("ticketId",doc!{"ticketId":1},false)).await?;
-    a.collection(REVIEWS).create_indexes([idx("ticketId",doc!{"ticketId":1},false),
-        idx("idx_feedback_agent_review_ticket_updated",doc!{"ticketId":1,"updatedAt":-1},false)]).await?;
-    a.collection(SUPPORT).create_indexes([idx("idx_support_feedback_user",doc!{"feedbackId":1,"userId":1},true),
-        idx("idx_support_user_feedback",doc!{"userId":1,"feedbackId":1},false)]).await?;
+    for table in [TICKETS, EVENTS, REVIEWS, SUPPORT] {
+        a.collection(table).create_indexes(crate::indexes::models("feedback", table)?).await?;
+    }
     Ok(())
 }
 

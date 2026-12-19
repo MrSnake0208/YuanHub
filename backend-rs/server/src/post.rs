@@ -15,7 +15,8 @@ impl Posts {
     pub async fn new(stores: &Stores, auto: bool) -> std::result::Result<Self,&'static str> {
         let posts = stores.hub.collection("hub_post");
         if auto {
-            posts.create_index(crate::store::ascending("userId")).await
+            let index = crate::indexes::single("posts", posts.name()).map_err(|_| "invalid post index")?;
+            posts.create_index(index).await
                 .map_err(|_| "cannot initialize post index")?;
         }
         Ok(Self { posts, users:stores.maa.collection("maa_user"), cache:Cache::new(300,500) })

@@ -1,13 +1,11 @@
 use crate::{scripts::ACCESS_LIMIT, store::Stores};
 use async_trait::async_trait;
 use mongodb::{
-    Collection, IndexModel,
+    Collection,
     bson::{Bson, DateTime, Document, doc, oid::ObjectId},
-    options::IndexOptions,
 };
 use redis::{Script, aio::ConnectionManager, cmd};
 use sha2::{Digest, Sha256};
-use std::time::Duration;
 use tokio::sync::OnceCell;
 use uuid::Uuid;
 use yuanhub_application::auth::{Failure, IdentityStore, Result, Session, User, WINDOW_MS};
@@ -110,8 +108,7 @@ impl MongoIdentity {
 
     async fn sessions(&self) -> Result<&Collection<Document>> {
         self.index.get_or_try_init(|| async {
-            let options = IndexOptions::builder().expire_after(Duration::ZERO).build();
-            let index = IndexModel::builder().keys(doc! { "expires": 1 }).options(options).build();
+            let index = crate::indexes::single("sessions", self.sessions.name()).map_err(storage)?;
             self.sessions.create_index(index).await.map_err(storage)?;
             Ok::<(), Failure>(())
         }).await?;

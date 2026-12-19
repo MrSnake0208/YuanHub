@@ -135,7 +135,8 @@ impl Changelog {
     pub async fn new(admin: Arc<MongoAdmin>, auto: bool) -> std::result::Result<Self,&'static str> {
         let rows = admin.collection("changelog_entries");
         if auto {
-            rows.create_index(crate::store::ascending("publishedRevision.publishedAt"))
+            let index = crate::indexes::single("changelog", rows.name()).map_err(|_| "invalid changelog index")?;
+            rows.create_index(index)
                 .await.map_err(|_|"cannot initialize changelog index")?;
         }
         Ok(Self { admin,rows })
