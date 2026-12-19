@@ -10,7 +10,7 @@ import * as accountShareApi from '../src/api/accountShare.js'
 import { updateAccount } from '../src/api/accounts.js'
 import * as plannerApi from '../src/api/operatorPlanner.js'
 import { PLANNER_RULES } from '../src/data/cultivationPlanner.js'
-import { getCurrentStarState } from '../src/api/starState.js'
+import { getCurrentStarState, patchCurrentStarState } from '../src/api/starState.js'
 import { getCurrentStarLoadout, putCurrentStarLoadout } from '../src/api/starLoadout.js'
 import { getCurrent as getInventoryCurrent, listAgentFavorites, listRecords } from '../src/api/inventory.js'
 import { starLoadoutPresetStore } from '../src/domain/starLoadoutPresets.js'
@@ -44,7 +44,7 @@ vi.mock('../src/api/operatorPlanner.js', async importOriginal => {
   return Object.fromEntries(Object.keys(actual).map(key => [key, vi.fn()]))
 })
 vi.mock('../src/api/operatorRelationships.js', () => ({ getRelationshipCatalog: vi.fn(), getRelationships: vi.fn(), patchRelationships: vi.fn() }))
-vi.mock('../src/api/starState.js', () => ({ getCurrentStarState: vi.fn() }))
+vi.mock('../src/api/starState.js', () => ({ getCurrentStarState: vi.fn(), patchCurrentStarState: vi.fn() }))
 vi.mock('../src/api/accountShare.js', () => ({ getAccountShare: vi.fn(), setAccountShareScope: vi.fn(), regenerateAccountShare: vi.fn(), revokeAccountShare: vi.fn() }))
 vi.mock('../src/api/accounts.js', async importOriginal => ({ ...await importOriginal(), updateAccount: vi.fn() }))
 vi.mock('../src/api/starLoadout.js', () => ({ getCurrentStarLoadout: vi.fn(), putCurrentStarLoadout: vi.fn() }))
@@ -231,17 +231,64 @@ it.each(['account', 'unmount'])('打开编辑期间%s后迟到响应不再打开
   expect(operatorApi.patchOperatorCurrent).not.toHaveBeenCalled()
 })
 
-it('打开编辑失败有可见提示，再次打开可恢复且不写云端', async () => {
-  const wrapper = renderPage()
-  await flushPromises()
-  getCurrentStarState.mockRejectedValueOnce(new Error('星石读取失败'))
-  await wrapper.get('[aria-label="录入测试密探"]').trigger('click'); await flushPromises()
-  expect(wrapper.find('.agent-editor').exists()).toBe(false)
-  expect(new DOMWrapper(document.body).get('.editor-open-toast[role="alert"]').text()).toContain('星石读取失败')
-  await wrapper.get('[aria-label="录入测试密探"]').trigger('click'); await flushPromises()
-  expect(wrapper.find('.agent-editor').exists()).toBe(true)
+it('星石读取失败仍能改等级，保存养成时跳过星石并提示未改动', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  getCurrentStarState.mockResolvedValue({ generation: 0, entries: [{ instance_id: 'old', kind: 'main', name: '天府', level: 10 }] })
+  getCurrentStarLoadout.mockResolvedValue({ generation: 0, revision: 2, loadouts: { op: { main1: 'old' } } })
+  const wrapper = await openEditor({ level: 50, elite: 7, star_level: 7, revision: 2 })
+  await wrapper.get('.btn-cancel').trigger('click'); await flushPromises()
+  getCurrentStarState.mockRejectedValueOnce(new Error('读取失败'))
+  await wrapper.get('.slot .edit-icon-btn').trigger('click'); await flushPromises()
+  expect(wrapper.get('.agent-editor #operator-editor-stars [role="status"]').text()).toBe('星石读取失败')
   expect(new DOMWrapper(document.body).find('.editor-open-toast').exists()).toBe(false)
-  expect(operatorApi.patchOperatorCurrent).not.toHaveBeenCalled()
+  await wrapper.get('.level-grid input[type="number"]').setValue('60')
+  await vi.advanceTimersByTimeAsync(300)
+  expect(operatorApi.previewOperatorPanel.mock.lastCall[0]).not.toHaveProperty('loadout')
+  operatorApi.patchOperatorCurrent.mockResolvedValueOnce({ level: 60, elite: 7, star_level: 7, revision: 3 })
+  await wrapper.get('.btn-save').trigger('click'); await flushPromises()
+  expect(operatorApi.patchOperatorCurrent.mock.lastCall[0].patch).toMatchObject({ level: 60, expected_revision: 2 })
+  expect(patchCurrentStarState).not.toHaveBeenCalled()
+  expect(putCurrentStarLoadout).not.toHaveBeenCalled()
+  expect(wrapper.get('.foot-status').text()).toContain('养成已保存，星石未读取，本次未改动星石')
+})
+
+it('星石版本不一致后原位重试，保留等级草稿并能保存突破和装配', async () => {
+  operatorApi.getOperatorCurrent.mockResolvedValue([{ entries: { op: { level: 50, elite: 7, star_level: 7, revision: 2 } } }])
+  const wrapper = renderPage({ attachTo: document.body }, { StarLoadoutEditor: false })
+  await flushPromises()
+  getCurrentStarLoadout.mockResolvedValue({ generation: 3, revision: 4, loadouts: {} })
+  await wrapper.get('.slot .edit-icon-btn').trigger('click'); await flushPromises()
+  await vi.dynamicImportSettled()
+  const stars = wrapper.get('#operator-editor-stars')
+  expect(stars.get('.slot-hit').isVisible()).toBe(false)
+  await wrapper.get('.level-grid input[type="number"]').setValue('60')
+  const read = deferred()
+  getCurrentStarState.mockReturnValueOnce(read.promise)
+  await stars.get('.star-read-status button').trigger('click')
+  expect(stars.get('[role="status"]').text()).toBe('正在读取星石…')
+  expect(wrapper.get('.btn-save').element.disabled).toBe(true)
+  const stone = { instance_id: 'stone-a', kind: 'main', name: '天府', quality: 'orange', level: 10 }
+  const state = { account_id: 'acc', generation: 3, revision: 5, inventory: [stone] }
+  read.resolve(state); await flushPromises()
+  expect(stars.find('.star-read-status').exists()).toBe(false)
+  expect(growthValues(wrapper)).toEqual(['60', '7'])
+  expect(stars.get('.slot-hit').isVisible()).toBe(true)
+  await stars.get('.slot-hit').trigger('click')
+  const picker = new DOMWrapper(document.body).get('.sheet')
+  await picker.get('.cand').trigger('click')
+  await picker.get('.picker-head button').trigger('click')
+  await stars.get('.bt-badge').trigger('click')
+  operatorApi.patchOperatorCurrent.mockResolvedValueOnce({ level: 60, elite: 7, star_level: 7, revision: 3 })
+  patchCurrentStarState.mockResolvedValueOnce({ state: { ...state, revision: 6, inventory: [{ ...stone, breakthrough_stage: 1 }] } })
+  putCurrentStarLoadout.mockResolvedValueOnce({ generation: 3, revision: 5, loadouts: { op: { main1: 'stone-a' } } })
+  await wrapper.get('.btn-save').trigger('click'); await flushPromises()
+  expect(patchCurrentStarState).toHaveBeenCalledWith('acc', expect.objectContaining({
+    expected_generation: 3, expected_revision: 5, inventory: [expect.objectContaining({ instance_id: 'stone-a', breakthrough_stage: 1 })],
+  }))
+  expect(putCurrentStarLoadout).toHaveBeenCalledWith('acc', expect.objectContaining({
+    expected_generation: 3, expected_revision: 4, loadouts: { op: expect.objectContaining({ main1: 'stone-a' }) },
+  }))
+  expect(wrapper.get('.foot-status').text()).toBe('养成资料已保存')
 })
 
 it('编辑等级时保留修为，最终有效等级提交后才校正，清空不当作零', async () => {

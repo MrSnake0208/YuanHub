@@ -1319,8 +1319,14 @@
                   <small v-if="editOddityErrorKey" id="operator-oddity-error" class="editor-review-note" role="alert">{{ editNotice }}</small>
                 </section>
 
-                <section id="operator-editor-stars" class="mod mod-stars" aria-label="星石" :aria-labelledby="starEditorMounted ? 'editor-heading-stars' : undefined" tabindex="-1">
-                  <StarLoadoutEditor ref="starEditor" inline :target-operator="editingOp" :inventory-entries="starInventoryEntries"
+                <section id="operator-editor-stars" class="mod mod-stars" aria-label="星石" :aria-labelledby="starEditorMounted && !starReadFailed ? 'editor-heading-stars' : undefined" tabindex="-1">
+                  <div v-if="starEditorMounted && starReadFailed" class="star-read-status">
+                    <header class="mod-head"><h3>星石</h3></header>
+                    <p role="status">{{ starLoadoutLoading ? '正在读取星石…' : '星石读取失败' }}</p>
+                    <button type="button" class="mini-chip" :disabled="starLoadoutLoading || savingEdit"
+                      @click="prepareStarLoadout(editingOp, 'main1')">重试</button>
+                  </div>
+                  <StarLoadoutEditor v-show="!starEditorMounted || !starReadFailed" ref="starEditor" inline :target-operator="editingOp" :inventory-entries="starInventoryEntries"
                     :draft-loadouts="starLoadoutDrafts" :breakthrough-draft="starBreakthroughDraft"
                     :operator-display-name-map="starOperatorDisplayNames" :allow-manual-add="auth.isLoggedIn && Boolean(starStateSnapshot)"
                     @add-star="addManualStar" @change-breakthrough="setStarBreakthroughDraft" @update:draft-loadouts="starLoadoutDrafts = $event" />
@@ -1434,10 +1440,6 @@
           <button type="button" @click="cancelRecordOpening">取消</button>
         </p>
         <p role="status" :class="editorOpeningId && showFloatingEditorLoading ? 'action-feedback editor-open-toast' : 'sr-only'">{{ editorOpeningId ? '正在读取密探编辑资料…' : '' }}</p>
-        <p v-if="editorOpenError" class="action-feedback editor-open-toast" role="alert">
-          {{ editorOpenError }}
-          <button type="button" @click="editorOpenError = ''">关闭提示</button>
-        </p>
         <div
           v-if="discTooltip.visible"
           id="disc-floating-tooltip"
@@ -1974,7 +1976,6 @@ const editingId = ref("");
 const editingOp = ref(null);
 const editorOpeningId = ref("");
 const showFloatingEditorLoading = ref(false);
-const editorOpenError = ref("");
 let editorOpenSeq = 0;
 const editorSections = [
   { id: "level", label: "等级" }, { id: "huaji", label: "化极" }, { id: "odd", label: "奇闻" },
@@ -2020,7 +2021,8 @@ function editorDraftSignature() {
 }
 const editorDirty = computed(function () {
   return editing.value &&
-    (Boolean(editConflictDraft.value) || editorDraftSignature() !== editBaseline.value || starLoadoutIsDirty() || breakthroughPending.value);
+    (Boolean(editConflictDraft.value) || editorDraftSignature() !== editBaseline.value ||
+      (!starReadFailed.value && (starLoadoutIsDirty() || breakthroughPending.value)));
 });
 const editorActionStatus = computed(() => {
   if (savingEdit.value) return '保存中…';
@@ -2052,10 +2054,12 @@ const starLoadoutRevision = ref(0);
 const starLoadoutAccountId = ref("");
 const starStateGeneration = ref(0);
 const starLoadoutLoading = ref(false);
+const starReadFailedAccountId = ref("");
+const starReadFailed = computed(() => Boolean(accountId.value) && starReadFailedAccountId.value === accountId.value);
 const starEditor = ref(null);
 const starEditorMounted = computed(() => starEditor.value && !starEditor.value.isLoadingPlaceholder);
 const canSaveEditorStars = computed(() => !editForm.value.owned ||
-  (starEditorMounted.value && !starLoadoutLoading.value && starLoadoutAccountId.value === accountId.value));
+  (starEditorMounted.value && !starLoadoutLoading.value && (starReadFailed.value || starLoadoutAccountId.value === accountId.value)));
 const starLoadoutSaving = ref(false);
 const starLoadoutError = ref("");
 let starLoadoutLoadSeq = 0;
@@ -2195,7 +2199,6 @@ watch(
     growthExecutionKeys.clear();
     editing.value = false;
     editorOpeningId.value = "";
-    editorOpenError.value = "";
     editingId.value = "";
     editingOp.value = null;
     editConflictDraft.value = null;
@@ -2225,6 +2228,7 @@ watch(
     starLoadoutSaveSeq += 1;
     starLoadoutAccountId.value = "";
     starLoadoutLoading.value = false;
+    starReadFailedAccountId.value = "";
     starLoadoutSaving.value = false;
     closeStarLoadout();
     starLoadoutTarget.value = null;
@@ -3213,7 +3217,7 @@ const combatStatsInput = computed(function () {
     elite: editForm.value.elite,
     starLevel: editForm.value.starLevel,
     huaji: editForm.value.owned === false ? { owned: false, stage: 0, awakened: null } : { ...huaji, awakened: huaji.owned ? editForm.value.awakened : null },
-    stones: inventoryPanelStones(editingOp.value?.id, starLoadoutDrafts.value) ?? editForm.value.stones,
+    stones: starReadFailed.value ? editForm.value.stones : inventoryPanelStones(editingOp.value?.id, starLoadoutDrafts.value) ?? editForm.value.stones,
     oddities: editForm.value.combatStats && editForm.value.combatStats.oddities,
   };
 });
@@ -6018,15 +6022,14 @@ async function openStarLoadout(operator, slot) {
 }
 
 async function prepareStarLoadout(operator, slot) {
-  if (!operator || !auth.isLoggedIn || !accountId.value) return false;
+  if (!operator || !auth.isLoggedIn || !accountId.value) return;
   const targetAccount = accountId.value;
   const seq = ++starLoadoutLoadSeq;
   starLoadoutLoading.value = true;
   starLoadoutError.value = "";
   try {
     const [inventory, loadout] = await readStarLoadoutPair(targetAccount);
-    if (operatorPageDisposed || seq !== starLoadoutLoadSeq || accountId.value !== targetAccount)
-      return false;
+    if (operatorPageDisposed || seq !== starLoadoutLoadSeq || accountId.value !== targetAccount) return;
     starInventoryEntries.value = starSnapshotEntries(inventory);
     starStateSnapshot.value = inventory;
     starLoadoutCurrent.value = normalizeCloudLoadouts(loadout);
@@ -6040,10 +6043,12 @@ async function prepareStarLoadout(operator, slot) {
     starLoadoutTarget.value = operator;
     starLoadoutActiveSlot.value = slot;
     starLoadoutAccountId.value = targetAccount;
+    starReadFailedAccountId.value = "";
     return true;
   } catch (err) {
-    if (operatorPageDisposed || seq !== starLoadoutLoadSeq || accountId.value !== targetAccount)
-      return false;
+    if (operatorPageDisposed || seq !== starLoadoutLoadSeq || accountId.value !== targetAccount) return;
+    starLoadoutAccountId.value = "";
+    starReadFailedAccountId.value = targetAccount;
     starLoadoutError.value = humanErr(err, "无法加载当前星石数据");
     return false;
   } finally {
@@ -6620,14 +6625,10 @@ async function openEdit(id, { floatingLoading = false } = {}) {
       : null;
   showFloatingEditorLoading.value = floatingLoading;
   editorOpeningId.value = id;
-  editorOpenError.value = "";
   const ready = await prepareStarLoadout(op, "main1");
   if (operatorPageDisposed || seq !== editorOpenSeq || contextSeq !== currentContextSeq) return;
   editorOpeningId.value = "";
-  if (!ready) {
-    editorOpenError.value = starLoadoutError.value || "未能打开密探编辑，请重试。";
-    return;
-  }
+  if (ready === undefined) return;
   editorTriggerEl = trigger;
   const existing = currentMap.value[id] || {};
   editingId.value = id;
@@ -6740,6 +6741,10 @@ function discardConflictDraft() {
 
 async function closeEditor() {
   if (savingEdit.value || !(await confirmEditorDiscard())) return false;
+  if (starReadFailed.value && starLoadoutLoading.value) {
+    starLoadoutLoadSeq += 1;
+    starLoadoutLoading.value = false;
+  }
   const trigger = editorTriggerEl;
   editorTriggerEl = null;
   editing.value = false;
@@ -6900,6 +6905,7 @@ async function saveEdit() {
     if (!operatorAwakeningSupported(op) && priorHuaji.awakened === true && editedHuaji.awakened === true) delete patch.huaji.awakened;
   }
   const submittedSignature = editorDraftSignature();
+  const skipStars = starReadFailed.value;
   const breakthroughState = starStateSnapshot.value;
   savingEdit.value = true;
   editNotice.value = "";
@@ -6948,7 +6954,7 @@ async function saveEdit() {
       starBreakthroughDraft.value = {};
       starLoadoutDrafts.value = validStarLoadoutDrafts(starLoadoutCurrent.value, starInventoryEntries.value);
     }
-    if (breakthroughPending.value) {
+    if (!skipStars && breakthroughPending.value) {
       try {
         const { state: saved } = await patchCurrentStarState(targetAccount, starBreakthroughPatch(breakthroughState, starBreakthroughDraft.value));
         if (contextSeq !== currentContextSeq) return;
@@ -6963,7 +6969,7 @@ async function saveEdit() {
         return;
       }
     }
-    if (editForm.value.owned && !await persistStarLoadout()) {
+    if (!skipStars && editForm.value.owned && !await persistStarLoadout()) {
       if (contextSeq !== currentContextSeq) return;
       editNotice.value = starLoadoutError.value || "星石装配保存失败，已保留本次修改";
       editNoticeError.value = true;
@@ -6971,7 +6977,7 @@ async function saveEdit() {
     }
     await nextTick();
     if (contextSeq !== currentContextSeq) return;
-    editNotice.value = "养成资料已保存";
+    editNotice.value = skipStars ? "养成已保存，星石未读取，本次未改动星石" : "养成资料已保存";
     setTimeout(async function () {
       if (contextSeq === currentContextSeq && await closeEditor()) restoreCurrentLedgerCardPosition(op.id);
     }, 800);

@@ -29,6 +29,9 @@
 .mod { align-content: start; }
 /* 预留标题、分组标签和三行槽位，加载期间跳到命盘也能对齐。 */
 .mod-stars { grid-template-rows: minmax(calc(var(--control-h-sm) + 194px + 1.5 * var(--fs-secondary)), auto); }
+.star-read-status { display: grid; grid-template-rows: auto 1fr 1fr; justify-items: center; gap: 12px; }
+.star-read-status .mod-head { justify-self: start; }
+.star-read-status p { align-self: end; margin: 0; color: var(--ink-60); font-size: var(--fs-secondary); }
 .mod :deep(.level-breakthrough-check) { color: var(--ink-60); font-size: var(--fs-caption); }
 .mod :deep(.level-breakthrough-check input) { width: 15px; height: 15px; }
 .reset-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 22px; }
