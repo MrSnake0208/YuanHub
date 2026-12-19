@@ -564,6 +564,7 @@ import PlanStartStrip from "../../components/cart/PlanStartStrip.vue";
 import PricingPopover from "../../components/cart/PricingPopover.vue";
 import ReceiptWorkbench from "../../components/cart/ReceiptWorkbench.vue";
 import { useCartPopover } from "../../components/cart/useCartPopover.js";
+import { buildCartPlanSnapshot, restoreCartPlanSnapshot, payloadFromDto, toLedgerArgs } from "../../components/cart/cartPlanSnapshot.js";
 import {
   CATEGORY_ORDER, formatMoney, formatDraws, formatCompactNumber, groupLiannianSeries, parseLiannianMeta, savedDrafts,
 } from "../../components/cart/cartUtils.js";
@@ -1453,97 +1454,17 @@ function humanErr(err, fallback) {
   return msg;
 }
 
-// ---- E1：打包当前「源状态」→ payload（派生量不参与） ----
-function snapshotOf(src, isDaihao) {
-  return {
-    name: src.name,
-    category: src.category || "自定义",
-    points: src.points,
-    draws: src.draws,
-    limit: src.limit,
-    sort_id: src.sortId,
-    extra: src.extra || undefined,
-    price_amount: src.priceAmount, price_currency: src.priceCurrency, discount_eligible: src.discountEligible !== false,
-    ...(isDaihao ? { price_usd: src.priceUsd } : { price_cny: src.priceCny }),
-  };
-}
-
 function buildPayload(name) {
-  const isDaihao = version.value === "daihao";
-  const cart = isDaihao ? cartDaihao.value : cartRu.value;
-  const customs = isDaihao
-    ? customPackagesDaihao.value
-    : customPackagesRu.value;
-  const builtin = currentBuiltins.value;
-  const builtinIndex = new Map(
-    builtin.map(function (p) {
-      return [p.id, p];
-    }),
-  );
-  const cartItems = Object.entries(cart)
-    .filter(function (e) {
-      return e[1] > 0;
-    })
-    .map(function (e) {
-      const contentId = Number(e[0]);
-      const quantity = e[1];
-      const custom = customs.some(function (p) {
-        return p.id === contentId;
-      });
-      const src = custom
-        ? customs.find(function (p) {
-            return p.id === contentId;
-          })
-        : builtinIndex.get(contentId);
-      if (!src) return null; // 目录缺失且无快照 → 跳过（理论不出现）
-      return {
-        content_id: contentId,
-        quantity,
-        package_snapshot: snapshotOf(src, isDaihao),
-      };
-    })
-    .filter(Boolean);
-
-  const customPackages = customs.map(function (p) {
-    return {
-      id: p.id,
-      name: p.name,
-      category: p.category || "自定义",
-      points: p.points,
-      draws: p.draws,
-      limit: p.limit,
-      sort_id: p.sortId,
-      extra: p.extra || undefined,
-      price_amount: p.priceAmount, price_currency: p.priceCurrency, discount_eligible: p.discountEligible !== false,
-      ...(isDaihao ? { price_usd: p.priceUsd } : { price_cny: p.priceCny }),
-    };
-  });
-
-  return {
-    pricing: pricingPayload(currentPricing.value, exchangeRate.value),
-    name, // 必填 ≤50（对话框里校验非空）
+  return buildCartPlanSnapshot({
+    name,
     version: version.value,
-    exchange_rate: isDaihao ? exchangeRate.value : null, // 汇率仅 daihao 生效
-    initial_points: isDaihao
-      ? initialPointsDaihao.value
-      : initialPointsRu.value,
-    cart_items: cartItems,
-    custom_packages: customPackages,
-  };
-}
-
-// buildPayload/payloadFromDto 输出 snake_case（与后端 DTO 同形）；ledger.js 门面按指南 §2 约定
-// 接收 camelCase 入参。调用前做一次顶层 key 转换，避免把 exchangeRate 等解构成 undefined 导致数据丢失。
-function toLedgerArgs(body) {
-  return {
-    name: body.name,
-    pricing: body.pricing,
-    version: body.version,
-    exchangeRate: body.exchange_rate,
-    initialPoints: body.initial_points,
-    cartItems: body.cart_items,
-    customPackages: body.custom_packages,
-  };
+    cart: currentCart.value,
+    customPackages: currentCustoms.value,
+    builtins: currentBuiltins.value,
+    pricing: currentPricing.value,
+    exchangeRate: exchangeRate.value,
+    initialPoints: currentInitialPoints.value,
+  });
 }
 
 // ---- E2：保存（命名 / 另存为 / 覆盖） ----
@@ -1608,112 +1529,21 @@ async function onConfirmSave(payload) {
   }
 }
 
-// ---- E3：加载详情 → 复原页面（核心 applyPlan，只写「源状态」，派生量由 computed 重算） ----
 function applyPlan(plan) {
-  const isDaihao = plan.version === "daihao";
-
-  // ① 版本（方案绑定单一 version）
-  version.value = plan.version;
+  const source = restoreCartPlanSnapshot({
+    plan,
+    packages: publicCatalog.value.packages,
+    defaultExchangeRate: bundledLedgerCatalog.exchangeRate,
+  });
+  version.value = source.version;
   showCustomForm.value = false;
-  pricingByVersion.value[plan.version] = { ...defaultPricing(), ...plan.pricing, rates: { ...(plan.pricing?.rates || {}) } };
-
-  // ② 汇率：仅在 daihao 生效；缺省回退 6.7
-  if (isDaihao)
-    updateRateDraft(plan.pricing?.rates?.USD ?? plan.exchange_rate ?? bundledLedgerCatalog.exchangeRate);
-
-  // ③ 自定义礼包：id 以响应为准（服务端已重生成 + 回写引用）
-  const customs = (plan.custom_packages || []).map(function (p) {
-    const o = {
-      id: p.id,
-      name: p.name,
-      category: p.category || "自定义",
-      points: p.points,
-      draws: p.draws,
-      limit: p.limit,
-      sortId: p.sort_id,
-      extra: p.extra,
-      priceAmount: p.price_amount, priceCurrency: p.price_currency, discountEligible: p.discount_eligible !== false,
-    };
-    if (isDaihao) o.priceUsd = p.price_usd;
-    else o.priceCny = p.price_cny;
-    return o;
-  });
-  if (isDaihao) customPackagesDaihao.value = customs;
-  else customPackagesRu.value = customs;
-
-  // ④ 内置目录索引（把 content_id 对到快照，并探测缺失项）
-  const builtin = publicCatalog.value.packages[plan.version];
-  const builtinIndex = new Map(
-    builtin.map(function (p) {
-      return [p.id, p];
-    }),
-  );
-  const customIndex = new Map(
-    customs.map(function (p) {
-      return [p.id, p];
-    }),
-  );
-
-  // ⑤ Saved built-in snapshots remain authoritative even while catalog IDs exist.
-  const cart = {};
-  const snapshots = [];
-  (plan.cart_items || []).forEach(function (item) {
-    const cid = item.content_id;
-    const snap = item.package_snapshot || {};
-    cart[cid] = item.quantity;
-    // 内置礼包按快照恢复，兼容下架 ID 与同 ID 已调价的目录。
-    if (!customIndex.has(cid)) {
-      const builtin = builtinIndex.get(cid);
-      snapshots.push({
-        id: cid,
-        name: snap.name ?? builtin?.name ?? "存档礼包",
-        category: snap.category || builtin?.category || "存档",
-        points: snap.points ?? builtin?.points ?? 0,
-        draws: snap.draws ?? builtin?.draws ?? 0,
-        limit: snap.limit ?? builtin?.limit ?? 999,
-        extra: snap.extra ?? builtin?.extra,
-        sortId: snap.sort_id ?? builtin?.sortId,
-        priceUsd: snap.price_usd ?? builtin?.priceUsd,
-        priceCny: snap.price_cny ?? builtin?.priceCny,
-        priceAmount: snap.price_amount, priceCurrency: snap.price_currency, discountEligible: snap.discount_eligible !== false,
-        _fromSnapshot: true,
-      });
-    }
-  });
-  builtinSnapshots.value[plan.version] = snapshots;
-
-  // ⑥ 初始积分（按版本）
-  if (isDaihao) initialPointsDaihao.value = plan.initial_points || 0;
-  else initialPointsRu.value = plan.initial_points || 0;
-
-  // ⑦ 购物车写回对应版本
-  if (isDaihao) cartDaihao.value = cart;
-  else cartRu.value = cart;
-
-  // ⑧ 派生量全部由前端 computed 自动重算（cartItems/points/draws/cny/usd/奖档次），无需设置
-}
-
-// ---- E3b：响应 DTO → 请求体（供重命名等整体回写） ----
-function payloadFromDto(dto) {
-  const isDaihao = dto.version === "daihao";
-  return {
-    name: dto.name,
-    pricing: dto.pricing,
-    version: dto.version,
-    exchange_rate: isDaihao ? dto.exchange_rate : null,
-    initial_points: dto.initial_points,
-    cart_items: (dto.cart_items || []).map(function (it) {
-      // 响应快照带 custom 标记（PackageSnapshotDto 独有），回写请求体时剥离，避免未知字段
-      const snap = Object.assign({}, it.package_snapshot || {});
-      delete snap.custom;
-      return {
-        content_id: it.content_id,
-        quantity: it.quantity,
-        package_snapshot: snap,
-      };
-    }),
-    custom_packages: dto.custom_packages || [],
-  };
+  pricingByVersion.value[source.version] = source.pricing;
+  const isDaihao = source.version === "daihao";
+  if (isDaihao) updateRateDraft(source.exchangeRate);
+  (isDaihao ? customPackagesDaihao : customPackagesRu).value = source.customPackages;
+  builtinSnapshots.value[source.version] = source.builtinSnapshots;
+  (isDaihao ? initialPointsDaihao : initialPointsRu).value = source.initialPoints;
+  (isDaihao ? cartDaihao : cartRu).value = source.cart;
 }
 
 // ---- E4：列表加载 / 加载详情 / 重命名 / 删除 ----
