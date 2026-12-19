@@ -111,7 +111,7 @@ beforeEach(() => {
   inventoryApi.listAccounts.mockResolvedValue([
     { id: 'acc-1', name: '合成账号 A', game: '代号鸢' }, { id: 'acc-2', name: '合成账号 B', game: '代号鸢' },
   ])
-  inventoryApi.listAgentFavorites.mockResolvedValue([])
+  inventoryApi.listAgentFavorites.mockImplementation(async account => ({ account_id: account, agent_ids: [] }))
   listHistory.mockResolvedValue({ items: [record], next_cursor: null })
   inventoryApi.listRecords.mockImplementation((params, options) =>
     params.includeTotal !== undefined ? listHistory(params, options) : Promise.resolve({ items: [], next_cursor: null }))
@@ -812,6 +812,59 @@ it('库存图标操作在触屏前有可见说明', async () => {
   expect(wrapper.get('.agent-sort-direction').text()).toContain('降序')
 })
 
+it('心纸点星即时反馈，保存中拦截切号，同一用户新会话不接旧回执', async () => {
+  localStorage.setItem('inventory-tabs', 'manifest')
+  const saving = pending()
+  inventoryApi.addAgentFavorite.mockReturnValueOnce(saving.promise)
+  const wrapper = render()
+  await flushPromises()
+  await wrapper.get('[aria-label="切换到密探心纸"]').trigger('click')
+  await flushPromises()
+  const star = () => wrapper.get('.agent-favorite-btn')
+  await star().trigger('click')
+  expect(star().attributes('aria-pressed')).toBe('true')
+  expect(star().attributes('aria-busy')).toBe('true')
+  expect(inventoryApi.addAgentFavorite).toHaveBeenCalledWith('acc-1', 'char_001_test', { expectedUserId: 'synthetic-user' })
+  const bar = wrapper.getComponent({ name: 'DataAccountContextBar' })
+  expect(bar.props('switchDisabled')).toBe(true)
+  expect(await bar.props('beforeSwitch')()).toBe(false)
+  auth.sessionGeneration = (auth.sessionGeneration || 0) + 1
+  await flushPromises()
+  saving.resolve({ account_id: 'acc-1', agent_id: 'char_001_test', favorite: true })
+  await flushPromises()
+  expect(star().attributes('aria-pressed')).toBe('false')
+  expect(bar.props('switchDisabled')).toBe(false)
+})
+
+it('只在需要关注时合并远端变更，名单错号不展示为无人关注', async () => {
+  localStorage.setItem('inventory-tabs', 'manifest')
+  const wrapper = render()
+  await flushPromises()
+  const publish = subscribeAccountEvents.mock.calls.at(-1)[0]
+  const change = { event: 'operator_favorites', data: { account_id: 'acc-1' } }
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    publish(change)
+    await vi.advanceTimersByTimeAsync(180)
+    expect(inventoryApi.listAgentFavorites).not.toHaveBeenCalled()
+    await wrapper.get('[aria-label="切换到密探心纸"]').trigger('click')
+    await flushPromises()
+    inventoryApi.listAgentFavorites.mockResolvedValueOnce({ account_id: 'acc-1', agent_ids: ['char_001_test'] })
+    publish(change); publish(change)
+    await vi.advanceTimersByTimeAsync(180)
+    await flushPromises()
+    expect(inventoryApi.listAgentFavorites).toHaveBeenCalledTimes(2)
+    expect(wrapper.get('.agent-favorite-btn').attributes('aria-pressed')).toBe('true')
+    await wrapper.get('.agent-favorite-mode button:last-child').trigger('click')
+    inventoryApi.listAgentFavorites.mockResolvedValueOnce({ account_id: 'acc-2', agent_ids: [] })
+    publish(change)
+    await vi.advanceTimersByTimeAsync(180)
+    await flushPromises()
+    expect(wrapper.text()).toContain('特别关注读取结果不完整')
+    expect(wrapper.text()).not.toContain('还没有特别关注的密探')
+  } finally { vi.useRealTimers() }
+})
+
 it('心纸编辑沿用清单的关注、排序与分组顺序', async () => {
   localStorage.setItem('inventory-tabs', 'manifest')
   window.scrollTo = vi.fn()
@@ -820,7 +873,7 @@ it('心纸编辑沿用清单的关注、排序与分组顺序', async () => {
     { id: 'char_002_yang', name: '阳密探', rarity: 5, prof: ['阳'], games: ['代号鸢'] },
     { id: 'char_003_huo', name: '火密探', rarity: 5, prof: ['火'], games: ['代号鸢'] },
   ] })
-  inventoryApi.listAgentFavorites.mockResolvedValue({ agent_ids: ['char_001_yin'] })
+  inventoryApi.listAgentFavorites.mockImplementation(async account => ({ account_id: account, agent_ids: ['char_001_yin'] }))
   const wrapper = render()
   await flushPromises()
   await wrapper.get('.manifest-type-switch button[aria-label="切换到密探心纸"]').trigger('click')

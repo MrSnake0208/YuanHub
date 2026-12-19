@@ -59,13 +59,13 @@ import { auth } from '../../store/auth.js'
 import { subscribeAccountEvents } from '../../store/accountEvents.js'
 import { getTrainingWorkspace } from '../../api/operatorPlanner.js'
 import { getOperatorCatalog, getOperatorAnnotations } from '../../api/operator.js'
-import { listAgentFavorites } from '../../api/inventory.js'
+import { isFavoritesChange, readOperatorFavorites } from '../../composables/useOperatorFavorites.js'
 import { workspaceFromRemote } from '../../data/operatorPlannerRemote.js'
 import { trainingPlanMemberIds } from '../../data/operatorTrainingPlans.js'
 import { operatorAgents } from '../../store/operatorCatalog.js'
 
 const props = defineProps({ accountId: { type: String, default: '' }, game: { type: String, default: '' }, hideEmpty: Boolean, visible: { type: Boolean, default: true }, todosTarget: { type: String, default: '' }, showTodos: { type: Boolean, default: true } })
-const identity = computed(() => auth.isLoggedIn ? auth.userInfo?.id || '' : '')
+const identity = computed(() => auth.isLoggedIn && !auth.endingSession ? auth.userInfo?.id || '' : '')
 const key = computed(() => JSON.stringify([identity.value, props.accountId, props.game]))
 // 展示条目以密探图鉴为准；图鉴未加载时先使用本地目录兜底。
 const catalogBase = () => new Map(operatorAgents.value.map(entry => [entry.id, entry]))
@@ -92,7 +92,7 @@ const otherNotes = computed(() => {
   const planned = new Set(plans.value.flatMap(plan => plan.members.map(item => item.id)))
   return Object.keys(snapshot.value?.notes || {}).filter(id => !planned.has(id) && snapshot.value.notes[id].trim()).map(id => member(id))
 })
-const showTrainingSetup = computed(() => identity.value && props.accountId && snapshot.value && !plans.value.length && !otherNotes.value.length)
+const showTrainingSetup = computed(() => !error.value && identity.value && props.accountId && snapshot.value && !plans.value.length && !otherNotes.value.length)
 const notePreview = computed(() => {
   const note = Object.values(snapshot.value?.notes || {}).find(value => value.trim())?.trim() || ''
   return note.length > 80 ? note.slice(0, 80) + '…' : note
@@ -123,16 +123,15 @@ async function load() {
     const onRevalidated = () => { if (token === generation) refresh() }
     const workspaceRead = getTrainingWorkspace(account, { onRevalidated })
     const cardReads = props.visible ? [
-      getOperatorAnnotations(account, onRevalidated), listAgentFavorites(account, onRevalidated), getOperatorCatalog().catch(() => null)
+      getOperatorAnnotations(account, onRevalidated), readOperatorFavorites(account, onRevalidated), getOperatorCatalog().catch(() => null)
     ] : []
     const [workspace, annotations, favorites, operatorCatalog] = await Promise.all([workspaceRead, ...cardReads])
     if (token !== generation) return
     const notes = cardReads.length ? itemsFrom(annotations, account) : []
-    if (!Array.isArray(workspace?.plans) || notes.some(item => item.note != null && typeof item.note !== 'string')
-      || cardReads.length && (favorites?.account_id !== account || !Array.isArray(favorites.agent_ids)
-        || favorites.agent_ids.some(id => typeof id !== 'string' || !id))) throw new Error('养成数据读取结果不完整，请重试。')
+    if (!Array.isArray(workspace?.plans) || notes.some(item => item.note != null && typeof item.note !== 'string'))
+      throw new Error('养成数据读取结果不完整，请重试。')
     if (cardReads.length) acceptCatalog(operatorCatalog)
-    snapshot.value = { workspace: workspaceFromRemote(workspace, account), trainingLevels: workspace.training_levels ?? null, favorites: new Set(favorites?.agent_ids),
+    snapshot.value = { workspace: workspaceFromRemote(workspace, account), trainingLevels: workspace.training_levels ?? null, favorites: favorites ?? new Set(),
       notes: Object.fromEntries(notes.map(item => [item.operator_id, item.note || ''])) }
     error.value = ''
     refreshVersion.value++
@@ -149,7 +148,7 @@ async function load() {
     }
   }
 }
-watch(key, () => {
+watch([key, () => auth.sessionGeneration], () => {
   const token = ++generation
   clearTimeout(refreshTimer); refreshTimer = null; refreshAgain = false; lastLoadAt = 0
   snapshot.value = null; loading.value = Boolean(identity.value && props.accountId); error.value = ''; denied.value = false
@@ -176,8 +175,14 @@ function onAccountEvent(message) {
   if (account && account !== props.accountId) return
   if (message?.event === 'account_stream_open' && !message.data?.reconnected) return
   if (message?.data?.preview) return
-  if (['operator_training_workspace', 'account_stream_open'].includes(message?.event)
-    || props.visible && ['operator_annotation', 'operator_favorites'].includes(message?.event)) refresh()
+  if (props.visible && isFavoritesChange(message, props.accountId)) {
+    // 旧名单可能已读完，仍在等同批的养成计划或图鉴。
+    generation++
+    loading.value = false
+    refreshAgain = false
+    refresh()
+  } else if (['operator_training_workspace', 'account_stream_open'].includes(message?.event)
+    || props.visible && message?.event === 'operator_annotation') refresh()
 }
 onMounted(() => {
   document.addEventListener('visibilitychange', onVisible); window.addEventListener('pageshow', onVisible)

@@ -23,7 +23,7 @@ vi.mock('../src/api/starState.js', () => ({ getCurrentStarState: vi.fn() }))
 vi.mock('../src/api/starLoadout.js', () => ({ getCurrentStarLoadout: vi.fn(), putCurrentStarLoadout: vi.fn() }))
 vi.mock('../src/store/auth.js', async () => {
   const { reactive } = await import('vue')
-  return { auth: reactive({ isLoggedIn: true, adminAccess: null }) }
+  return { auth: reactive({ isLoggedIn: true, userInfo: { id: 'synthetic-user' }, adminAccess: null }) }
 })
 vi.mock('../src/store/activeAccount.js', async () => {
   const { reactive } = await import('vue')
@@ -47,7 +47,7 @@ beforeEach(() => {
   api.listOperatorAccounts.mockResolvedValue([{ id: 'acc', name: 'acc', game: '如鸢' }])
   api.getOperatorCurrent.mockResolvedValue([{ entries: Object.fromEntries(catalog.map(({ id }) => [id, { level: 100, elite: 17, star_level: 30, revision: 1 }])) }])
   api.getOperatorAnnotations.mockResolvedValue({ items: ['active', 'graduated', 'skip'].map((state, i) => ({ operator_id: catalog[i].id, growth_state: state, revision: 1 })) })
-  api.listOperatorScanReviews.mockResolvedValue({ items: [] }); inventory.listAgentFavorites.mockResolvedValue({ agent_ids: [] })
+  api.listOperatorScanReviews.mockResolvedValue({ items: [] }); inventory.listAgentFavorites.mockImplementation(async account => ({ account_id: account, agent_ids: [] }))
   inventory.getCurrent.mockResolvedValue([{ entries: {} }]); getCurrentStarState.mockResolvedValue({ generation: 0, entries: [] })
   getCurrentStarLoadout.mockResolvedValue({ generation: 0, revision: 0, loadouts: {} }); vi.spyOn(starLoadoutPresetStore, 'load').mockResolvedValue()
   const media = new EventTarget(); media.matches = false; vi.stubGlobal('matchMedia', vi.fn(() => media))
@@ -72,7 +72,7 @@ it('排序控件保存本机偏好，重新进入可恢复，切回默认保留�
   const favoriteKey = 'yuanhub:operator-workbench:favorite-first:acc:如鸢'
   localStorage.setItem(favoriteKey, 'true')
   organization.pinned_ids = ['c']
-  inventory.listAgentFavorites.mockResolvedValue({ agent_ids: ['a'] })
+  inventory.listAgentFavorites.mockImplementation(async account => ({ account_id: account, agent_ids: ['a'] }))
   api.getOperatorAnnotations.mockResolvedValue({ items: catalog.map(({ id }) => ({ operator_id: id, growth_state: 'active', revision: 1 })) })
   api.getOperatorCurrent.mockResolvedValue([{ entries: Object.fromEntries(catalog.map(({ id }) => [id, { level: id === 'a' ? 47 : 100, elite: 17, star_level: 30, revision: 1 }])) }])
   await render()

@@ -226,6 +226,31 @@ it.each(['workspace', 'annotations', 'favorites', 'targets'])('rejects foreign-a
   expect(wrapper.text()).not.toContain('其他账号秘密')
 })
 
+it('合并关注事件并丢弃仍在等图鉴的旧名单，隐藏卡片不读关注', async () => {
+  const data = workspace('a')
+  data.plans = [data.plans[0]]
+  data.active_plan_id = 'favorites'
+  planner.getTrainingWorkspace.mockResolvedValue(data)
+  const catalog = deferred()
+  operators.getOperatorCatalog.mockReturnValueOnce(catalog.promise)
+  inventory.listAgentFavorites.mockResolvedValueOnce({ account_id: 'a', agent_ids: [yangxiu] })
+  const wrapper = render()
+  await flushPromises()
+  inventory.listAgentFavorites.mockResolvedValue({ account_id: 'a', agent_ids: [achan] })
+  publish('operator_favorites'); publish('operator_favorites')
+  catalog.resolve({ operators: [] })
+  await flushPromises()
+  expect(wrapper.find('.training-member').exists()).toBe(false)
+  await vi.advanceTimersByTimeAsync(180)
+  await flushPromises()
+  expect(wrapper.get('.training-member-name').text()).toBe('阿蝉')
+  await wrapper.setProps({ visible: false })
+  publish('operator_favorites')
+  await vi.advanceTimersByTimeAsync(180)
+  expect(inventory.listAgentFavorites).toHaveBeenCalledTimes(2)
+  expect(operators.getOperatorCatalog).toHaveBeenCalledTimes(2)
+})
+
 it('rejects incomplete notes instead of calling them empty', async () => {
   operators.getOperatorAnnotations.mockResolvedValue({ account_id: 'a', items: [{ operator_id: yangxiu, note: 3 }] })
   const wrapper = render(); await flushPromises()

@@ -21,7 +21,7 @@ vi.mock('../src/api/operator.js', async original => Object.fromEntries(Object.ke
 vi.mock('../src/api/inventory.js', async original => Object.fromEntries(Object.keys(await original()).map(key => [key, vi.fn()])))
 vi.mock('../src/api/starState.js', () => ({ getCurrentStarState: vi.fn() }))
 vi.mock('../src/api/starLoadout.js', () => ({ getCurrentStarLoadout: vi.fn(), putCurrentStarLoadout: vi.fn() }))
-vi.mock('../src/store/auth.js', () => ({ auth: { isLoggedIn: true } }))
+vi.mock('../src/store/auth.js', () => ({ auth: { isLoggedIn: true, userInfo: { id: 'synthetic-user' } } }))
 vi.mock('../src/store/activeAccount.js', async () => {
   const { reactive } = await import('vue')
   return { activeAccount: reactive({ id: 'accA', gameFor: () => '如鸢', set(value) { this.id = value }, setGame: vi.fn(), syncAccounts: vi.fn() }) }
@@ -49,7 +49,7 @@ beforeEach(() => {
   api.putOperatorAnnotation.mockImplementation(async ({ operatorId, annotation }) => ({
     operator_id: operatorId, growth_state: annotation.growth_state, revision: annotation.expected_revision + 1, note: '保留备注',
   }))
-  inventory.listAgentFavorites.mockResolvedValue({ agent_ids: ['d'] })
+  inventory.listAgentFavorites.mockImplementation(async account => ({ account_id: account, agent_ids: ['d'] }))
   inventory.getCurrent.mockImplementation(async ({ entityType }) => [{ entries: entityType === 'agent'
     ? Object.fromEntries(catalog.map(({ id }) => [id, { count: 100000 }])) : { zhuangjinboli: { count: 1000 } } }])
   getCurrentStarState.mockResolvedValue({ generation: 0, entries: [] })
@@ -223,6 +223,32 @@ it.each([false, true])('切账号后旧保存结果不污染新账号（返回�
   pending.resolve({ operator_id: 'a', growth_state: 'graduated', revision: 99 }); await flushPromises()
   expect(card(wrapper, 'a').get('summary').text()).toContain('养成中')
   expect(wrapper.text()).not.toContain('a：已设为已毕业')
+})
+
+it('原位取消关注失败只恢复该密探，重连在子账号就绪后再同步', async () => {
+  const removing = deferred()
+  inventory.removeAgentFavorite.mockReturnValueOnce(removing.promise)
+  const wrapper = await render()
+  const star = id => card(wrapper, id).get('.ledger-favorite')
+  await star('d').trigger('click')
+  expect(inventory.removeAgentFavorite).toHaveBeenCalledWith('accA', 'd', { expectedUserId: 'synthetic-user' })
+  expect(star('d').attributes('aria-pressed')).toBe('false')
+  expect(star('d').element.disabled).toBe(true)
+  expect(star('a').element.disabled).toBe(false)
+  removing.reject(new Error('保存失败'))
+  await flushPromises()
+  expect(star('d').attributes('aria-pressed')).toBe('true')
+  expect(star('d').element.disabled).toBe(false)
+  const accounts = deferred()
+  api.listOperatorAccounts.mockReturnValueOnce(accounts.promise)
+  inventory.listAgentFavorites.mockResolvedValueOnce({ account_id: 'accA', agent_ids: ['a'] })
+  events.handler({ event: 'account_stream_open', data: { account_id: 'accA', reconnected: true } })
+  await flushPromises()
+  expect(inventory.listAgentFavorites).toHaveBeenCalledTimes(1)
+  accounts.resolve([{ id: 'accA', name: 'accA', game: '如鸢' }])
+  await flushPromises()
+  expect(star('d').attributes('aria-pressed')).toBe('false')
+  expect(star('a').attributes('aria-pressed')).toBe('true')
 })
 
 it('旧状态密探可收到化极提醒、主动编辑和提升，保留特别关注', async () => {

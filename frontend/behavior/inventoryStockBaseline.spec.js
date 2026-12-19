@@ -84,7 +84,7 @@ beforeEach(() => {
   inventoryApi.listAccounts.mockResolvedValue([
     { id: 'acc-a', name: '账号 A', game: '代号鸢' }, { id: 'acc-b', name: '账号 B', game: '代号鸢' },
   ])
-  inventoryApi.listAgentFavorites.mockResolvedValue([])
+  inventoryApi.listAgentFavorites.mockImplementation(async account => ({ account_id: account, agent_ids: [] }))
   inventoryApi.listRecords.mockResolvedValue({ items: [], next_cursor: null })
   inventoryApi.importInventory.mockResolvedValue({ accepted: 1, duplicates: 0 })
   subscribeAccountEvents.mockImplementation(() => () => {})

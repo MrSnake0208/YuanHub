@@ -4,7 +4,7 @@
         <template #account>
           <DataAccountContextBar compact :accounts="accounts" :account-id="accountId" :game="agentGameFilter"
             :is-logged-in="auth.isLoggedIn" :loading="accountsLoading" :error="accountError" :before-switch="beforeAccountSwitch"
-            :switch-disabled="dailyBusy || drawResourceLocked || mailboxBusy || savingStock || !!pendingStockDocument || importing || rewardImportBusy || !!recordsBusyId" switch-disabled-reason="正在保存或确认入账，请处理完成后再切换账号。" />
+            :switch-disabled="accountSwitchBusy" switch-disabled-reason="正在保存或确认入账，请处理完成后再切换账号。" />
         </template>
         <template #primary-actions>
           <div class="inventory-actions">
@@ -158,7 +158,7 @@
                 <div v-if="entityType === 'agent'" class="manifest-bar-summary">
                   <div class="mf-stats">
                     <div class="mf-stat">
-                      <b class="mf-num">{{ agentVersionFavoriteCount }}</b
+                      <b class="mf-num">{{ favoriteLoaded ? agentVersionFavoriteCount : "—" }}</b
                       ><span class="mf-k">特别关注</span>
                     </div>
                   </div>
@@ -537,8 +537,10 @@
                 v-else-if="favoriteError"
                 class="agent-sync-state is-error"
                 role="status"
-                >{{ favoriteError }}</span
               >
+                {{ favoriteError }}
+                <button v-if="!favoriteLoaded" type="button" class="link" @click="loadAgentFavorites()">重试同步</button>
+              </span>
             </div>
 
             <div v-if="entityType === 'agent' && agentCatalogError" class="inventory-inline-state is-error" role="alert">
@@ -980,7 +982,7 @@
               :record-disabled="rewardEntryDisabled || rewardImportBusy || dailyBusy || mailboxBusy"
               @select-period="applyRangePreset" @select-range="applyCustomRange"
               @jump-history="openHistoryFromStats" @open-record="openRewardEntry('manual', $event)"
-              @retry="loadAcquired()" @retry-favorites="loadAgentFavorites(true)" />
+              @retry="loadAcquired()" @retry-favorites="loadAgentFavorites()" />
           </div>
 
           <div id="inventory-panel-records" role="tabpanel" aria-labelledby="inventory-tab-records"
@@ -1086,9 +1088,6 @@ import {
   restoreRecord,
   changeHeartPaperCount,
   listAccounts,
-  listAgentFavorites,
-  addAgentFavorite,
-  removeAgentFavorite,
 } from "../../api/inventory.js";
 import { fallbackItemIcon, getItem, itemIconUrl, itemMatchesQuery, itemName, useItemCatalog } from "../../store/itemCatalog.js";
 import { getOperatorCatalog } from "../../api/operator.js";
@@ -1101,6 +1100,7 @@ import {
   clearInventoryToastFavorites,
   subscribeAccountEvents,
 } from "../../store/accountEvents.js";
+import { isFavoritesChange, useOperatorFavorites } from "../../composables/useOperatorFavorites.js";
 import { activeAccount } from "../../store/activeAccount.js";
 import { CATALOG_VERSION, AGENT_PROFS } from "../../data/inventory/catalog.js";
 import {
@@ -1217,12 +1217,6 @@ const agentRarityById = computed(function () {
     }),
   );
 });
-const favoriteAgentIds = ref(new Set());
-const favoriteBusyIds = ref(new Set());
-const favoriteLoading = ref(false);
-const favoriteError = ref("");
-const favoriteLoadedAccount = ref("");
-let favoriteLoadSeq = 0;
 const loading = ref(false);
 const error = ref("");
 let accountEventRefreshTimer = null;
@@ -1409,6 +1403,19 @@ const accountsLoading = ref(false);
 const accountError = ref("");
 const inventoryAccountReady = computed(() => auth.isLoggedIn && !!accountId.value &&
   !accountsLoading.value && !accountError.value && accounts.value.some(account => account.id === accountId.value));
+const inventoryVisible = ref(document.visibilityState !== "hidden");
+const {
+  favoriteAgentIds, favoriteBusyIds, favoriteLoading, favoriteLoaded, favoriteError,
+  loadAgentFavorites, toggleAgentFavorite, invalidate: invalidateFavorites,
+} = useOperatorFavorites({
+  enabled: () => inventoryVisible.value && inventoryAccountReady.value && (
+    activeTab.value === "manifest" && entityType.value === "agent" ||
+    activeTab.value === "acquired" && ["base", "heartPaper"].includes(reportBook.value)
+  ),
+  humanErr,
+  captureToast: captureInventoryToastFavorites,
+  clearToast: clearInventoryToastFavorites,
+});
 const inventorySetupNeeded = computed(() => inventoryAccountReady.value && !loading.value && !error.value &&
   currentLoadedContext.value === stockContext.value && !currentFullBaselineAt.value && !currentEntries.value.length);
 const inventoryHelpTo = usePageHelpLink('inventory');
@@ -1542,100 +1549,7 @@ function setEntityType(t) {
   currentFullBaselineAt.value = null;
   error.value = "";
   void reloadCurrent();
-  if (t === "agent") {
-    loadAgentCatalog();
-    loadAgentFavorites();
-  }
-}
-
-function clearAgentFavorites() {
-  favoriteLoadSeq += 1;
-  favoriteAgentIds.value = new Set();
-  favoriteBusyIds.value = new Set();
-  favoriteLoading.value = false;
-  favoriteError.value = "";
-  favoriteLoadedAccount.value = "";
-  clearInventoryToastFavorites();
-}
-
-async function loadAgentFavorites(force) {
-  if (inventoryDisposed) return;
-  if (!inventoryAccountReady.value) {
-    clearAgentFavorites();
-    return;
-  }
-  const targetAccount = accountId.value;
-  if (!force && (favoriteLoading.value || favoriteLoadedAccount.value === targetAccount)) return;
-  const seq = ++favoriteLoadSeq;
-  const applyToastFavorites = captureInventoryToastFavorites(targetAccount);
-  favoriteLoading.value = true;
-  favoriteError.value = "";
-  try {
-    const data = await listAgentFavorites(targetAccount);
-    if (inventoryDisposed || seq !== favoriteLoadSeq || accountId.value !== targetAccount) return;
-    favoriteAgentIds.value = new Set(
-      Array.isArray(data && data.agent_ids) ? data.agent_ids : [],
-    );
-    applyToastFavorites(data);
-    favoriteLoadedAccount.value = targetAccount;
-  } catch (err) {
-    if (inventoryDisposed || seq !== favoriteLoadSeq || accountId.value !== targetAccount) return;
-    favoriteAgentIds.value = new Set();
-    applyToastFavorites(null);
-    favoriteLoadedAccount.value = "";
-    favoriteError.value = humanErr(err, "特别关注同步失败");
-  } finally {
-    if (!inventoryDisposed && seq === favoriteLoadSeq && accountId.value === targetAccount)
-      favoriteLoading.value = false;
-  }
-}
-
-async function toggleAgentFavorite(entry) {
-  const id = entry && entry.id;
-  const targetAccount = accountId.value;
-  const expectedUserId = String(auth.userInfo?.id || "");
-  const context = inventoryContextSeq;
-  const isCurrent = () => !inventoryDisposed && context === inventoryContextSeq && accountId.value === targetAccount;
-  if (
-    !id ||
-    !auth.isLoggedIn ||
-    !targetAccount ||
-    favoriteBusyIds.value.has(id)
-  )
-    return;
-  const applyToastFavorites = captureInventoryToastFavorites(targetAccount);
-  const wasFavorite = favoriteAgentIds.value.has(id);
-  const nextFavorites = new Set(favoriteAgentIds.value);
-  if (wasFavorite) nextFavorites.delete(id);
-  else nextFavorites.add(id);
-  favoriteAgentIds.value = nextFavorites;
-  favoriteBusyIds.value = new Set(favoriteBusyIds.value).add(id);
-  favoriteError.value = "";
-  try {
-    const data = wasFavorite
-      ? await removeAgentFavorite(targetAccount, id, { expectedUserId })
-      : await addAgentFavorite(targetAccount, id, { expectedUserId });
-    if (!isCurrent()) return;
-    const confirmed = new Set(favoriteAgentIds.value);
-    if (data && data.favorite === false) confirmed.delete(id);
-    else confirmed.add(id);
-    favoriteAgentIds.value = confirmed;
-    applyToastFavorites(data);
-    favoriteLoadedAccount.value = targetAccount;
-  } catch (err) {
-    if (!isCurrent()) return;
-    const rollback = new Set(favoriteAgentIds.value);
-    if (wasFavorite) rollback.add(id);
-    else rollback.delete(id);
-    favoriteAgentIds.value = rollback;
-    favoriteError.value = humanErr(err, "关注状态保存失败，请重试");
-  } finally {
-    if (isCurrent()) {
-      const busy = new Set(favoriteBusyIds.value);
-      busy.delete(id);
-      favoriteBusyIds.value = busy;
-    }
-  }
+  if (t === "agent") loadAgentCatalog();
 }
 
 function invalidateAcquiredData() {
@@ -1660,7 +1574,6 @@ async function loadAccounts() {
   if (!auth.isLoggedIn) {
     accounts.value = [];
     accountsLoading.value = false;
-    clearAgentFavorites();
     return;
   }
   accountsLoading.value = true;
@@ -1936,8 +1849,10 @@ const agentFiltersActive = computed(function () {
   );
 });
 const agentEmptyMessage = computed(function () {
-  if (agentFavoriteMode.value === "only" && favoriteAgentIds.value.size === 0)
+  if (agentFavoriteMode.value === "only" && favoriteAgentIds.value.size === 0) {
+    if (!favoriteLoaded.value) return favoriteError.value ? "暂时无法筛选特别关注" : "正在同步关注…";
     return "还没有特别关注的密探";
+  }
   if (manifestSearch.value) return "没有找到“" + manifestSearch.value + "”";
   return "当前筛选下没有密探";
 });
@@ -2470,6 +2385,7 @@ function refreshUpgradeInventory() {
 function handleInventoryAccountEvent(message) {
   const data = message?.data || {};
   const target = data.account_id || data.accountId;
+  if (isFavoritesChange(message, accountId.value)) invalidateFavorites();
   if (!message || data.preview || !inventoryAccountReady.value || (target && target !== accountId.value)) return;
   const event = message.event;
   if (event === "mailbox_changed") scheduleInventoryEventRefresh(true);
@@ -2482,6 +2398,7 @@ function handleInventoryAccountEvent(message) {
 }
 
 function onInventoryVisible(event) {
+  inventoryVisible.value = document.visibilityState !== "hidden";
   if (document.visibilityState !== "visible" || (event.type === "pageshow" && !event.persisted) || !inventoryAccountReady.value) return;
   const now = Date.now();
   if (!event.persisted && now - lastInventoryResume < (hasLiveAccountEvents(accountId.value) ? 30_000 : 1_000)) {
@@ -2645,16 +2562,20 @@ async function confirmDrawDraft() {
   return !drawResourceEntry.value || await drawResourceEntry.value.confirmDiscard();
 }
 
+const accountSwitchBusy = computed(() => dailyBusy.value || drawResourceLocked.value || mailboxBusy.value ||
+  savingStock.value || !!pendingStockDocument.value || importing.value || rewardImportBusy.value ||
+  !!recordsBusyId.value || favoriteBusyIds.value.size > 0);
+
 async function beforeAccountSwitch() {
-  if (dailyBusy.value || drawResourceLocked.value || mailboxBusy.value || savingStock.value || pendingStockDocument.value || importing.value || rewardImportBusy.value || recordsBusyId.value) return false;
+  if (accountSwitchBusy.value) return false;
   const contextSeq = inventoryContextSeq;
   if (drawResourceEntry.value && !(await drawResourceEntry.value.confirmDiscard())) return false;
   if (mailboxReserve.value && !(await mailboxReserve.value.confirmDiscard())) return false;
   if (contextSeq !== inventoryContextSeq || !(await confirmStockDiscard()) || contextSeq !== inventoryContextSeq) return false;
   if (rewardEntryWorkspace.value?.hasDraft?.() || dailyRewards.value?.hasDraft?.() || (importText.value.trim() && !importResult.value)) {
-    return dialog.confirm({ title: '放弃当前账号的录入草稿？', message: '切换账号会关闭录入工作台与导入预览。已保存的数据不受影响。', type: 'danger', confirmText: '放弃并切换', cancelText: '继续处理' });
+    if (!(await dialog.confirm({ title: '放弃当前账号的录入草稿？', message: '切换账号会关闭录入工作台与导入预览。已保存的数据不受影响。', type: 'danger', confirmText: '放弃并切换', cancelText: '继续处理' }))) return false;
   }
-  return true;
+  return contextSeq === inventoryContextSeq && !accountSwitchBusy.value;
 }
 
 async function doImport() {
@@ -2940,10 +2861,10 @@ onMounted(async function () {
   await loadAccounts();
   if (inventoryDisposed) return;
   inventoryPageReady = true;
+  inventoryVisible.value = document.visibilityState !== "hidden";
   lastInventoryResume = Date.now();
   reloadCurrent();
   if (activeTab.value !== "manifest") setTab(activeTab.value);
-  else if (entityType.value === "agent") void loadAgentFavorites();
   document.addEventListener("visibilitychange", onInventoryVisible);
   window.addEventListener("pageshow", onInventoryVisible);
   unsubscribeAccountEvents = subscribeAccountEvents(
@@ -2972,7 +2893,6 @@ watch([accountId, () => auth.isLoggedIn, () => auth.userInfo?.id, agentGameFilte
   mailboxRefreshPending = false;
   lastInventoryResume = 0;
   cancelStockEdit();
-  clearAgentFavorites();
   resetAcquiredData();
   acquiredLoading.value = false;
   const authChanged = values[1] !== previous[1] || values[2] !== previous[2];
@@ -2986,7 +2906,6 @@ watch([accountId, () => auth.isLoggedIn, () => auth.userInfo?.id, agentGameFilte
   const refresh = () => {
     if (!inventoryPageReady || inventoryDisposed) return;
     reloadCurrent();
-    if (activeTab.value === "manifest" && entityType.value === "agent") loadAgentFavorites();
     if (activeTab.value === "acquired") loadAcquired();
   };
   if (authChanged && auth.isLoggedIn) {
@@ -3010,7 +2929,6 @@ onBeforeUnmount(function () {
   document.removeEventListener("visibilitychange", onInventoryVisible);
   window.removeEventListener("pageshow", onInventoryVisible);
   inventoryDisposed = true;
-  clearInventoryToastFavorites();
   inventoryContextSeq += 1;
   recordsBusyId.value = "";
   inventoryPageReady = false;

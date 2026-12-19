@@ -405,6 +405,10 @@
             </div>
           </Teleport>
 
+          <div v-if="favoriteError && !editing && (activeTab === 'current' || activeTab === 'tracking')" class="state err slim" role="alert">
+            {{ favoriteError }}
+            <button v-if="!favoriteLoaded" type="button" class="link" @click="loadAgentFavorites()">重新读取特别关注</button>
+          </div>
           <!-- 图鉴（全量目录：默认全部显示，登录后叠加云端养成） -->
           <div
             id="operator-panel-catalog"
@@ -514,9 +518,10 @@
                 <span v-if="error" class="bp-tip mf-warn"
                   >云端养成同步失败：{{ error }} <button type="button" class="link" :disabled="loading" @click="reloadCurrent()">重试同步</button></span
                 >
-                <span v-else-if="favoriteError" class="bp-tip mf-warn">{{
-                  favoriteError
-                }}</span>
+                <span v-else-if="favoriteError" class="bp-tip mf-warn" role="alert">
+                  {{ favoriteError }}
+                  <button v-if="!favoriteLoaded" type="button" class="link" @click="loadAgentFavorites()">重试同步</button>
+                </span>
               </div>
               <ToolTaskPrompt v-if="manifestEntries.length === 0" title="没有符合条件的密探" :description="filterSuffix ? '没有匹配' + filterSuffix + '的密探。' : ''">
                 <button type="button" class="btn ghost" @click="focusCatalogEntry">清除筛选</button>
@@ -1112,7 +1117,7 @@
               :reserve-request="reserveRequest"
               :reserve-session="JSON.stringify([auth.userInfo?.id, accountId, gameFilter])"
               :roster-ready="currentLoadedKey === accountId + ':' + gameFilter && catalogOperators.length > 0"
-              :favorites-ready="!favoriteLoading && !favoriteError"
+              :favorites-ready="favoriteLoaded && !favoriteLoading && !favoriteError"
               :current-entries="currentEntries"
               :catalog-entries="catalogOperators"
               :favorite-ids="favoriteAgentIds"
@@ -1230,6 +1235,7 @@
             <OperatorEditorHead :editor-context="editorContext" @favorite="toggleAgentFavorite"
               @retry-panel="panelPreviewRequest.retry" @set-manual="setManualCombatStat" @toggle-automatic="toggleAutomaticCombatStat"
               @set-source="setEditorPanelSource" @set-owned="setEditorOwned" />
+            <p v-if="favoriteError" class="action-feedback" role="alert">{{ favoriteError }}</p>
 
             <ContributionEntry v-if="editForm.owned && contributionDetail?.now.length" class="editor-contribution"
               :operator="contributionDetail" :receipts="contributionReceipts" @open="openContributionFromEditor" />
@@ -1665,12 +1671,8 @@ import {
   matchesDiscStatus,
   DISC_FILTER_OPTIONS,
 } from "../../utils/operatorDiscLoadouts.js";
-import {
-  getCurrent as getInventoryCurrent,
-  listAgentFavorites,
-  addAgentFavorite,
-  removeAgentFavorite,
-} from "../../api/inventory.js";
+import { getCurrent as getInventoryCurrent } from "../../api/inventory.js";
+import { isFavoritesChange, useOperatorFavorites } from "../../composables/useOperatorFavorites.js";
 import { getCurrentStarState, patchCurrentStarState } from "../../api/starState.js";
 import { getCurrentStarLoadout, putCurrentStarLoadout } from "../../api/starLoadout.js";
 import { assignInstanceToDraft, emptyLoadout, normalizeLoadout } from "../../domain/starLoadout.js";
@@ -1859,22 +1861,15 @@ let scanReviewCurrentSeq = 0;
 let scanReviewTrigger = null;
 let scanReviewLoadSeq = 0;
 let scanReviewRead = null;
-const favoriteAgentIds = ref(new Set());
-const favoriteBusyIds = ref(new Set());
-const favoriteLoading = ref(false);
-const favoriteError = ref("");
 const scanEffectById = ref({});
-let favoriteLoadSeq = 0;
 let catalogLoadSeq = 0;
 let accountsLoadSeq = 0;
 let currentLoadSeq = 0;
 const currentLoadedKey = ref("");
 const currentQuietReadFailed = ref(false);
 let currentContextSeq = 0;
-let favoriteLoadedAccount = "";
 let accountEventRefreshTimer = null;
-let subjectiveEventRefreshTimer = null;
-const subjectiveEventKinds = new Set();
+let annotationEventRefreshTimer = null;
 let unsubscribeAccountEvents = null;
 let scanFocusSeq = 0;
 let finishPendingScanScroll = null;
@@ -2162,7 +2157,6 @@ watch(
     currentLoadedKey.value = "";
     currentQuietReadFailed.value = false;
     currentSnapshots.value = [];
-    clearAgentFavorites();
     discTargetEntryId.value = "";
     discStatusFilter.value = "all";
     awakeningId.value = '';
@@ -2294,6 +2288,13 @@ const accountsLoading = ref(false);
 const accountError = ref("");
 const operatorExportDisabled = computed(() => !auth.isLoggedIn || !accountId.value || importing.value || exporting.value);
 const currentAccount = computed(() => accounts.value.find(account => account.id === accountId.value));
+const {
+  favoriteAgentIds, favoriteBusyIds, favoriteLoading, favoriteLoaded, favoriteError,
+  loadAgentFavorites, toggleAgentFavorite, invalidate: invalidateFavorites,
+} = useOperatorFavorites({
+  enabled: () => !!currentAccount.value && !accountsLoading.value && !accountError.value,
+  humanErr,
+});
 const currentAccountName = computed(() => currentAccount.value ? currentAccount.value.name : "当前账号");
 const { component: rewardEntryComponent, load: loadRewardEntry } =
   useLazyComponent(() => import("../../components/inventory/RewardEntryWorkspace.vue"));
@@ -2683,89 +2684,12 @@ function firstSubProf(entry) {
   return subProfList(entry)[0] || "";
 }
 
-function clearAgentFavorites() {
-  favoriteLoadSeq += 1;
-  favoriteLoadedAccount = "";
-  favoriteAgentIds.value = new Set();
-  favoriteBusyIds.value = new Set();
-  favoriteLoading.value = false;
-  favoriteError.value = "";
-}
-
-async function loadAgentFavorites() {
-  if (operatorPageDisposed) return;
-  if (!auth.isLoggedIn || !currentAccount.value || accountsLoading.value || accountError.value) {
-    clearAgentFavorites();
-    return;
-  }
-  const targetAccount = accountId.value;
-  const ownerId = auth.userInfo?.id;
-  const seq = ++favoriteLoadSeq;
-  const isCurrent = () => !operatorPageDisposed && seq === favoriteLoadSeq &&
-    ownerId === auth.userInfo?.id && accountId.value === targetAccount;
-  favoriteLoading.value = true;
-  favoriteError.value = "";
-  try {
-    const data = await listAgentFavorites(targetAccount);
-    if (!isCurrent()) return;
-    favoriteAgentIds.value = new Set(
-      Array.isArray(data && data.agent_ids) ? data.agent_ids : [],
-    );
-    favoriteLoadedAccount = targetAccount;
-  } catch (err) {
-    if (!isCurrent()) return;
-    favoriteAgentIds.value = new Set();
-    favoriteError.value = humanErr(err, "特别关注同步失败");
-  } finally {
-    if (isCurrent()) favoriteLoading.value = false;
-  }
-}
-
 function toggleCatalogFavorite(entry, event) {
   const trigger = event.currentTarget;
   if (isPhone.value && favoriteAgentIds.value.has(entry.id) && document.activeElement === trigger) {
     trigger.parentElement.querySelector('.edit-icon-btn')?.focus({ preventScroll: true });
   }
   return toggleAgentFavorite(entry);
-}
-
-async function toggleAgentFavorite(entry) {
-  const id = entry && entry.id;
-  const targetAccount = accountId.value;
-  const expectedUserId = String(auth.userInfo?.id || "");
-  const context = currentContextSeq;
-  const isCurrent = () => !operatorPageDisposed && context === currentContextSeq && accountId.value === targetAccount;
-  if (
-    !id ||
-    !auth.isLoggedIn ||
-    !targetAccount ||
-    favoriteBusyIds.value.has(id)
-  )
-    return;
-  const wasFavorite = favoriteAgentIds.value.has(id);
-  if (wasFavorite) favoriteAgentIds.value.delete(id);
-  else favoriteAgentIds.value.add(id);
-  favoriteBusyIds.value.add(id);
-  favoriteError.value = "";
-  try {
-    const data = wasFavorite
-      ? await removeAgentFavorite(targetAccount, id, { expectedUserId })
-      : await addAgentFavorite(targetAccount, id, { expectedUserId });
-    if (!isCurrent()) return;
-    const confirmedFavorite =
-      data && typeof data.favorite === "boolean" ? data.favorite : !wasFavorite;
-    if (confirmedFavorite) favoriteAgentIds.value.add(id);
-    else favoriteAgentIds.value.delete(id);
-  } catch (err) {
-    if (!isCurrent()) return;
-    if (wasFavorite) favoriteAgentIds.value.add(id);
-    else favoriteAgentIds.value.delete(id);
-    favoriteError.value = humanErr(err, "关注状态保存失败，请重试");
-  } finally {
-    if (isCurrent()) {
-      favoriteBusyIds.value.delete(id);
-    }
-  }
 }
 
 // 编辑弹窗辅助
@@ -3945,10 +3869,7 @@ async function openCatalogFromCurrent() {
 }
 
 async function retryEntryData() {
-  if (accountError.value) {
-    await loadAccounts();
-    if (!operatorPageDisposed && !accountError.value) void loadAgentFavorites();
-  }
+  if (accountError.value) await loadAccounts();
   if (!accountError.value) await reloadCurrent();
 }
 
@@ -7260,7 +7181,7 @@ function activateTab(t, expand = true) {
     currentLoad = reloadCurrent();
   if ((t === "current" || t === "tracking") && cardMaterialLoadedAccount.value !== accountId.value)
     loadCardMaterialStock();
-  if (t === "tracking" && !favoriteLoading.value && favoriteLoadedAccount !== accountId.value)
+  if (t === "tracking" && !favoriteLoading.value && !favoriteLoaded.value)
     loadAgentFavorites();
   return currentLoad;
 }
@@ -7354,7 +7275,6 @@ async function beforeAccountSwitch() {
 watch([accountId, gameFilter], () => {
   if (!operatorAccountDataReady || operatorPageDisposed) return;
   void reloadCurrent();
-  void loadAgentFavorites();
 });
 
 // —— 当前养成 ——
@@ -7679,14 +7599,11 @@ function flashScanOperator(operatorId, effect) {
   });
 }
 
-function scheduleSubjectiveRefresh(kind) {
-  subjectiveEventKinds.add(kind);
-  if (subjectiveEventRefreshTimer != null) return;
-  subjectiveEventRefreshTimer = setTimeout(function () {
-    subjectiveEventRefreshTimer = null;
-    if (subjectiveEventKinds.has("operator_annotation")) loadOperatorAnnotations();
-    if (subjectiveEventKinds.has("operator_favorites")) loadAgentFavorites();
-    subjectiveEventKinds.clear();
+function scheduleAnnotationRefresh() {
+  if (annotationEventRefreshTimer != null) return;
+  annotationEventRefreshTimer = setTimeout(function () {
+    annotationEventRefreshTimer = null;
+    loadOperatorAnnotations();
   }, 180);
 }
 
@@ -7760,17 +7677,17 @@ function handleAccountEvent(message) {
   if (message.event === "operator_catalog_update" || message.event === "operator_catalog_updated") {
     void loadCatalog();
   }
-  if (message.event === "operator_annotation") { scheduleSubjectiveRefresh(message.event); return; }
+  if (message.event === "operator_annotation") { scheduleAnnotationRefresh(); return; }
   if (message.event === "operator_growth_target" && activeTab.value === "current") { void loadCardGrowthGoals(); return; }
   if (message.event === "operator_organization") { void reloadOrganization(); return; }
-  if (message.event === "operator_favorites") { scheduleSubjectiveRefresh(message.event); return; }
+  if (isFavoritesChange(message, accountId.value)) invalidateFavorites();
+  if (message.event === "operator_favorites") return;
 
   if (message.event === "account_stream_open") {
     if (!message.data?.reconnected) return;
     void loadAccounts();
     void reloadOrganization();
     loadOperatorAnnotations();
-    loadAgentFavorites();
     if (activeTab.value === "current") void loadCardGrowthGoals();
     scheduleEventRefresh();
     return;
@@ -7843,9 +7760,8 @@ function handleAccountEvent(message) {
 function stopAccountEventSubscription() {
   if (accountEventRefreshTimer != null) clearTimeout(accountEventRefreshTimer);
   accountEventRefreshTimer = null;
-  if (subjectiveEventRefreshTimer != null) clearTimeout(subjectiveEventRefreshTimer);
-  subjectiveEventRefreshTimer = null;
-  subjectiveEventKinds.clear();
+  if (annotationEventRefreshTimer != null) clearTimeout(annotationEventRefreshTimer);
+  annotationEventRefreshTimer = null;
   if (unsubscribeAccountEvents) unsubscribeAccountEvents();
   unsubscribeAccountEvents = null;
   scanFocusSeq += 1;
@@ -8448,12 +8364,11 @@ onMounted(async function () {
   operatorAccountDataReady = true;
   operatorAccountDataLoaded.value = true;
   if (!activeTab.value && requestedOperatorTab(canUseReserve.value) === 'reserve') activateTab('reserve', false);
-  void loadAgentFavorites();
   void loadScanReviews(true);
   const initialReviewSeq = scanReviewLoadSeq;
+  unsubscribeAccountEvents = subscribeAccountEvents(handleAccountEvent);
   await reloadCurrent();
   if (operatorPageDisposed) return;
-  unsubscribeAccountEvents = subscribeAccountEvents(handleAccountEvent);
   await catalogLoad;
   if (operatorPageDisposed) return;
   operatorNavigationReady = true;

@@ -23,7 +23,7 @@ vi.mock('../src/api/starState.js', () => ({ getCurrentStarState: vi.fn() }))
 vi.mock('../src/api/starLoadout.js', () => ({ getCurrentStarLoadout: vi.fn(), putCurrentStarLoadout: vi.fn() }))
 vi.mock('../src/store/auth.js', async () => {
   const { reactive } = await import('vue')
-  return { auth: reactive({ isLoggedIn: true }) }
+  return { auth: reactive({ isLoggedIn: true, userInfo: { id: 'synthetic-user' } }) }
 })
 vi.mock('../src/store/activeAccount.js', async () => {
   const { reactive } = await import('vue')
@@ -78,7 +78,7 @@ beforeEach(async () => {
   api.getOperatorCurrent.mockResolvedValue(response({ op: entry() }))
   api.getOperatorAnnotations.mockResolvedValue({ items: [] })
   api.listOperatorScanReviews.mockResolvedValue({ items: [] })
-  inventoryApi.listAgentFavorites.mockResolvedValue({ agent_ids: [] })
+  inventoryApi.listAgentFavorites.mockImplementation(async account => ({ account_id: account, agent_ids: [] }))
   inventoryApi.getCurrent.mockResolvedValue([])
   const { getCurrentStarState } = await import('../src/api/starState.js')
   getCurrentStarState.mockResolvedValue({ generation: 0, entries: [] })

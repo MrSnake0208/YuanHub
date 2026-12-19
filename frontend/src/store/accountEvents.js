@@ -174,7 +174,7 @@ function notifyForEvent(message) {
   if (operatorUpdate) {
     const operatorId = operatorUpdate.operatorId
     const operator = getOperator(operatorId)
-    const name = (operator && operator.name) || entityNames.get(operatorId) || operatorId || '密探'
+    const name = operator?.name || operatorId || '密探'
     const isRecruitment = operatorUpdate.effect === 'new'
     showToast({
       kind: 'operator',
@@ -185,10 +185,9 @@ function notifyForEvent(message) {
       detail: isRecruitment ? 'NEW RECRUITMENT' : 'COMPENDIUM UPDATED'
     })
   } else if (message.event === 'operator_scan_import' && (data.status === 'review' || data.status === 'rejected')) {
-    const operator = getOperator(data.operator_id)
-    const name = (operator && operator.name) || entityNames.get(data.operator_id) || data.operator_id || '密探'
     const recordId = data.record_id || data.recordId || ''
     const operatorId = data.operator_id || data.operatorId || ''
+    const name = getOperator(operatorId)?.name || operatorId || '密探'
     const accountId = data.account_id || data.accountId || activeAccount.id
     const reviewHref = recordId && operatorId && accountId
       ? '/operator?' + new URLSearchParams({ account_id: accountId, review_record: recordId, review_operator: operatorId })
@@ -223,6 +222,7 @@ function publish(message) {
     else if (event === 'operator_favorites' || event.startsWith('inventory_')) domains = ['inventory']
     else if (event.startsWith('operator')) domains = ['operator', 'inventory']
     invalidateReads(auth.userInfo?.id, account, domains)
+    if (event === 'operator_favorites' && account === activeAccount.id) clearInventoryToastFavorites()
   }
   notifyForEvent(message)
   listeners.forEach(function (listener) { listener(message) })
@@ -254,7 +254,10 @@ export function syncAccountEventStream() {
       accountEvents.connected = true
       const reconnected = openCount > 0
       openCount += 1
-      if (reconnected) invalidateReads(userId, accountId)
+      if (reconnected) {
+        invalidateReads(userId, accountId)
+        clearInventoryToastFavorites()
+      }
       listeners.forEach(function (listener) {
         listener({ event: 'account_stream_open', data: { account_id: accountId, reconnected } })
       })
