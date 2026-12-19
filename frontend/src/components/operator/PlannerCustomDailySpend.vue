@@ -1,5 +1,5 @@
 <template>
-  <PlannerSettingsPanel :open="opened" :title="'持续每日安排：' + (item?.label || '新项目')" description="仅用于当前子账号的这份养成清单。按日期范围占用体力并计入产出；结束后恢复原安排，新项目到期停止。" :dirty="dirty" :busy="busy" :error="localError" :save-disabled="disabled" :save-label="prepared ? '确认保存每日安排' : '预览每日安排'" @close="opened = false" @save="submit">
+  <PlannerSettingsPanel :open="opened" :title="'持续每日支出 · ' + (item?.label || '新项目')" description="仅用于当前子账号的这份养成清单。按日期范围占用体力并计入产出；结束后恢复原安排，新项目到期停止。" :dirty="dirty" :busy="busy" :error="localError" :save-disabled="disabled || !dirty" :save-label="prepared ? '确认保存' : '预览影响'" @close="opened = false" @save="submit">
     <template v-if="item">
       <fieldset :disabled="busy || disabled">
       <details v-if="savedVersions.length"><summary>已设置的日期安排</summary><button v-for="(version, index) in savedVersions" :key="version.fromDate" type="button" class="daily-link saved-period" :disabled="version.fromDate > lastDate || (savedVersions[index + 1]?.fromDate || '9999-12-31') <= today" @click="selectVersion(index)">{{ version.fromDate }} 起 · {{ version.enabled ? '每天 ' + version.count + ' 次' : '已停用' }}</button></details>
@@ -12,8 +12,8 @@
       </template>
       <p>每次 {{ item.costPer }} 体力<span v-for="(amount, id) in item.yield" :key="id"> · {{ resourceName(id) }} {{ amount }}</span></p>
       <button v-if="latest" type="button" class="daily-link" @click="useLatest">使用最新常用项目资料</button>
-      <label class="daily-field"><span>从哪天起</span><input v-model="fromDate" type="date" :min="today" :max="lastDate" required /></label>
-      <label class="daily-field"><span>结束日期（含当天）</span><input v-model="endDate" type="date" :min="fromDate" :max="lastDate" /></label>
+      <PlannerDateField label="从哪天起" v-model="fromDate" :min="today" :max="lastDate" required />
+      <PlannerDateField label="结束日期（含当天）" v-model="endDate" :min="fromDate" :max="lastDate" />
       <p>结束日期留空表示持续生效。区间外已排规则和当天例外保留。</p>
       <label class="daily-field"><span>每天次数</span><input v-model.number="count" type="number" min="0" max="9999" step="1" required /></label>
       <label class="daily-toggle"><input v-model="enabled" type="checkbox" />启用每日安排</label>
@@ -36,6 +36,7 @@ import PlannerCustomEntry from './PlannerCustomEntry.vue'
 import { addCalendarDays } from '../../utils/businessDay.js'
 import { createSpend } from '../../data/cultivationPlanner.js'
 import { validPlannerDate } from '../../data/plannerRoutinePeriods.js'
+import PlannerDateField from './PlannerDateField.vue'
 import PlannerSettingsPanel from './PlannerSettingsPanel.vue'
 import { customSpendTemplate, customSpendRuleAt } from '../../data/customPlannerSpends.js'
 const props = defineProps({ rules: Array, templates: Array, today: String, date: String, lastDate: String, contextKey: String, disabled: Boolean, resourceName: Function, resources: Array })
@@ -69,6 +70,7 @@ function selectVersion(index) {
 function chooseTemplate(id) { const selected = props.templates?.find(entry => entry.id === id); item.value = selected ? JSON.parse(JSON.stringify(selected)) : createSpend('custom', { name: '新每日支出', label: '新每日支出', yield: {} }); prepared.value = null }
 function useLatest() { item.value = JSON.parse(JSON.stringify(latest.value)) }
 function submit() {
+  if (busy.value || props.disabled || !dirty.value) return
   localError.value = ''
   if (!Number.isSafeInteger(count.value) || count.value < 0 || count.value > 9999 || fromDate.value < props.today || fromDate.value > props.lastDate || !validPlannerDate(fromDate.value) || endDate.value && (!validPlannerDate(endDate.value) || endDate.value < fromDate.value || endDate.value > props.lastDate)) { localError.value = '请选择当前90天内的日期，并填写0至9999的整数次数'; return }
   let snapshot, id

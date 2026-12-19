@@ -8,7 +8,10 @@
     <div class="custom-entry-fields">
       <label class="custom-entry-name"><span>名称</span><input type="text" maxlength="32" :value="entry.name || entry.label" :aria-label="(isSpend ? '体力支出' : '体力来源') + '名称，第 ' + (index + 1) + ' 项'" :disabled="disabled" @[inputEvent]="emit('change-name', $event)" /></label>
       <label v-if="isSpend"><span>每次体力</span><input type="number" min="0" step="1" :value="entry.costPer" :aria-label="entry.label + '每次体力'" :disabled="disabled" @[inputEvent]="emit('change-cost', $event)" /></label>
-      <label v-if="!hideCount"><span>{{ isSpend || entry.kind === 'count' ? '次数' : '获得体力' }}</span><input type="number" min="0" step="1" :value="entry.value" :aria-label="entry.label + (isSpend ? '次数' : '数量')" :disabled="disabled" @[inputEvent]="emit('change-value', $event)" /></label>
+      <div v-if="!hideCount && !draft" class="custom-count"><span>{{ isSpend ? '次数' : '获得体力' }}</span>
+        <PlannerLedgerStepper :value="entry.value" :label="entry.label + (isSpend ? '次数' : '数量')" :disabled="disabled" :step="isSpend ? 1 : 10" @change="emit('change-value', $event)" />
+      </div>
+      <label v-else-if="!hideCount"><span>{{ isSpend || entry.kind === 'count' ? '次数' : '获得体力' }}</span><input type="number" min="0" step="1" :value="entry.value" :aria-label="entry.label + (isSpend ? '次数' : '数量')" :disabled="disabled" @[inputEvent]="emit('change-value', $event)" /></label>
     </div>
     <section v-if="isSpend" class="custom-entry-yields" aria-label="每次产出材料">
       <div class="custom-yields-heading"><span>每次产出</span><PlannerSelect class="custom-yield-add" label="添加每次产出的材料" placeholder="添加材料" :menu-width="224" :options="availableResources" :disabled="disabled" @update:model-value="emit('add-yield', $event)" /></div>
@@ -26,6 +29,7 @@
 <script setup>
 import { computed, useId } from 'vue'
 import { X } from '@lucide/vue'
+import PlannerLedgerStepper from './PlannerLedgerStepper.vue'
 import PlannerSelect from './PlannerSelect.vue'
 
 const props = defineProps({
@@ -48,6 +52,8 @@ const formatAmount = value => Number(value).toLocaleString('zh-CN', { maximumFra
 </script>
 
 <style scoped>
+.custom-count { display: grid; gap: 6px; justify-items: start; font-size: 13px; }
+.custom-entry:has(.custom-count) .custom-entry-fields { grid-template-columns: repeat(auto-fit, minmax(min(100%, 122px), 1fr)); }
 /* 刻意共享字段外观与动效；布局和密度由独立双端文件持有。 */
 .custom-entry { border: 1px solid var(--planner-line, var(--line)); border-radius: 8px; background: var(--cream); color: var(--ink); }
 .custom-entry-heading { color: var(--ink-60); }

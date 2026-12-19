@@ -3,41 +3,46 @@
     <div class="exact-heading">
       <div class="exact-heading-copy"><h3 id="exact-planner-title">{{ input?.objective === 'coins' ? '目标期限内的方案' : '方案对比' }}</h3><p class="exact-description">{{ description }}</p></div>
       <div class="exact-controls exact-toolbar" :class="{ 'has-alternatives': canExploreAlternatives }">
-        <label class="exact-time-limit"><span class="desktop-copy">每个方案计算时限</span><span class="mobile-copy">时限</span><PlannerSelect v-model="seconds" class="exact-seconds-select" label="每个方案计算时限" numeric :menu-width="104" :options="timeLimitOptions" :disabled="busy || disabled" /></label>
-        <button v-if="busy" type="button" class="exact-calculate" @click="cancel"><X :size="15" aria-hidden="true" /><span class="desktop-copy">取消剩余计算</span><span class="mobile-copy">取消计算</span></button>
-        <button v-else type="button" class="exact-calculate" :class="{ primary: !canExploreAlternatives }" :disabled="disabled || !input" @click="calculate('comparison')"><Calculator :size="15" aria-hidden="true" /><span class="desktop-copy">{{ Object.keys(results).length ? '重新计算方案' : '计算更优方案' }}</span><span class="mobile-copy">{{ Object.keys(results).length ? '重新计算' : '计算方案' }}</span></button>
-        <button v-if="canExploreAlternatives" type="button" class="primary exact-explore" :disabled="disabled || busy" @click="calculate('alternatives')"><Calculator :size="15" aria-hidden="true" /><span class="desktop-copy">计算期限与补足方案</span><span class="mobile-copy">计算补足方案</span></button>
+        <label class="exact-time-limit">每个方案计算时限<PlannerSelect v-model="seconds" class="exact-seconds-select" label="每个方案计算时限" numeric :menu-width="104" :options="timeLimitOptions" :disabled="busy || disabled" /></label>
+        <button v-if="busy" type="button" class="exact-calculate" @click="cancel"><X :size="15" aria-hidden="true" />取消剩余计算</button>
+        <button v-else type="button" class="exact-calculate" :class="{ primary: !canExploreAlternatives }" :disabled="disabled || !input" @click="calculate('comparison')"><Calculator :size="15" aria-hidden="true" />{{ Object.keys(results).length ? '重新计算方案' : '计算更优方案' }}</button>
+        <button v-if="canExploreAlternatives" type="button" class="primary exact-explore" :disabled="disabled || busy" @click="calculate('alternatives')"><Calculator :size="15" aria-hidden="true" />计算期限与补足方案</button>
       </div>
     </div>
     <p v-if="$slots['calculation-note']" class="exact-help exact-calculation-note"><slot name="calculation-note" /></p>
     <p class="exact-help exact-date-help">{{ input?.objective === 'coins' ? `对比起点：${dateLabel}；按当前库存独立试算，不改写日程。` : `对比起点：${dateLabel}；${dateSelectionHint}` }}</p>
-    <details class="exact-info">
-      <summary><span><CalendarDays :size="14" aria-hidden="true" />{{ dateLabel }} 起</span><span>计算说明<ChevronDown :size="14" aria-hidden="true" /></span></summary>
-      <div><p>{{ description }}</p><p>{{ input?.objective === 'coins' ? '按当前库存独立试算，不改写日程。' : dateSelectionHint }}</p></div>
-    </details>
     <p v-if="busy || message" class="exact-status" :class="{ 'is-computing': busy }" role="status" aria-atomic="true">{{ busy ? progress : message }}</p>
-    <p v-if="showEstimateNote" class="exact-estimate-note">快速估算 · 尚未确认最优</p>
     <PlannerDeadlineTrack v-if="visitedDays.length" :groups="dayGroups" :results="results" :selected="selectedAlternative"
-      :target-days="input.dates.length" :extra-limit="PLANNER_RULES.maxDailyExtraStamina" @select="selectedAlternative = $event" />
+      :target-days="input.dates.length" :extra-limit="PLANNER_RULES.maxDailyExtraStamina" @select="selectedAlternative = selectedId = $event" />
     <dialog ref="applyDialog" class="alternative-dialog" aria-labelledby="alternative-apply-title"><h3 id="alternative-apply-title">采用补足日程</h3><p>将从规划起始日替换今天及后续日程，包括原手工安排。请确认能在每日安排中取得所需额外体力，并接受购买和派遣调整。</p><p v-if="applyingScenario">需额外体力 {{ results[applyingScenario.id]?.solution?.requiredExtra || 0 }} · 累计白金币 {{ results[applyingScenario.id]?.solution?.totalCoins || 0 }}</p><div class="exact-controls"><button autofocus @click="applyDialog.close()">取消</button><button class="primary" :disabled="disabled || busy" @click="confirmAlternative">确认采用</button></div></dialog>
-    <div class="exact-comparisons">
-      <article v-for="scenario in scenarioCards" :key="scenario.id" class="exact-result" :class="{ featured: scenario.id === 'minimum-coins' || scenario.id.startsWith('deadline-'), computing: activeId === scenario.id }" :aria-label="scenario.title">
+    <div class="exact-comparisons" role="radiogroup" aria-label="方案">
+      <article v-for="scenario in scenarioCards" :key="scenario.id" class="exact-result" :class="{ selected: chosen?.id === scenario.id, featured: scenario.id === 'minimum-coins' || scenario.id.startsWith('deadline-'), computing: activeId === scenario.id }" :aria-label="scenario.title">
         <header class="exact-result-heading">
-          <h4><span class="desktop-copy">{{ scenario.title }}</span><span class="mobile-copy">{{ compactTitle(scenario) }}</span></h4>
+          <h4><label class="plan-choice">
+            <input :checked="chosen?.id === scenario.id" type="radio" @change="selectedId = scenario.id" name="planner-comparison" :value="scenario.id" :disabled="busy || !selectable(scenario)" />
+            {{ compactTitle(scenario) }}
+          </label></h4>
           <span v-if="scenario.id === 'minimum-coins'" class="exact-result-tag">目标方案</span>
-          <span v-else-if="scenario.purchaseCount === input?.preferences?.purchaseCount" class="exact-result-tag">当前设置</span>
+          <span v-else-if="scenario.id === currentId" class="exact-result-tag">当前设置</span>
         </header>
         <p v-if="scenario.id === 'minimum-coins'" class="exact-help exact-policy">每日购买次数可不同</p>
         <p v-if="scenario.input.objective === 'extra'" class="exact-help exact-policy">{{ scenario.input.reduceDispatch ? '可减少派遣，' : '' }}保留当前每日购买 {{ scenario.input.preferences?.purchaseCount || 0 }} 次，优先利用可用储备。额外补充每日最多 {{ PLANNER_RULES.maxDailyExtraStamina }} 体力（估算），需在建议日期到账。</p>
         <p v-if="scenario.result" class="exact-proof" :class="scenario.result.status" role="status">{{ scenario.input.feasibilityOnly && scenario.result.solution ? '可完成，尚未确认最优' : resultLabel(scenario.result) }}</p>
         <p v-else-if="errors[scenario.id]" class="exact-error" role="alert">{{ errors[scenario.id] }}</p>
-        <p v-else class="exact-proof" :class="{ pending: activeId === scenario.id, 'shared-estimate': showEstimateNote && scenario.summary }">{{ activeId === scenario.id ? '正在计算…' : busy ? '等待计算' : scenario.summary ? '快速估算 · 未确认最优' : '尚未计算' }}</p>
+        <p v-else class="exact-proof" :class="{ pending: activeId === scenario.id }">{{ activeId === scenario.id ? '正在计算…' : busy ? '等待计算' : scenario.summary ? '快速估算 · 未确认最优' : '尚未计算' }}</p>
         <p v-if="scenario.result?.status === 'infeasible'" class="exact-help">{{ scenario.result.horizon }} 天内{{ scenario.input.objective === 'extra' ? '在每日补充上限内仍无法完成，可延长期限或调整培养与派遣。' : '无法满足全部约束（每日最多购买 8 次）。' }}</p>
         <dl v-if="scenario.summary" class="exact-metrics" :aria-label="scenario.result?.solution ? '计算结果' : '快速估算，未确认最优'">
           <div><dt>预计备齐</dt><dd>{{ scenario.summary.etaDays }}<small>天</small></dd></div>
           <div><dt>累计白金币</dt><dd>{{ scenario.summary.totalCoins.toLocaleString() }}</dd></div>
           <div v-if="scenario.input.objective === 'extra'" class="exact-extra"><dt>还需额外体力</dt><dd>{{ scenario.summary.requiredExtra.toLocaleString() }}</dd></div>
         </dl>
+        <p v-if="scenario.summary" class="plan-date">
+          <template v-if="scenario.purchaseCount != null">{{ scenario.purchaseCount ? '每日购买 ' + scenario.purchaseCount + ' 次' : '不购买体力' }} · </template>
+          {{ scenario.summary.etaDays ? '预计 ' + scenario.input.dates[scenario.summary.etaDays - 1] + ' 备齐' : '材料已备齐' }}
+        </p>
+        <label v-if="scenario.id === currentId && scenario.result?.solution" class="apply-optimized">
+          <input v-model="useOptimized" type="checkbox" :disabled="busy || disabled" @change="selectedId = scenario.id" />使用按当前设置重新计算的日程
+        </label>
         <p v-if="!scenario.result && scenario.summary && busy" class="exact-help">以上为快速估算，未确认最优。</p>
         <p v-if="scenario.estimateSlower" class="exact-help">快速估算没有找到比零额外投入更快的安排，可进一步计算确认。</p>
         <p v-else-if="!scenario.result && !scenario.summary && !errors[scenario.id] && !scenario.id.startsWith('deadline-') && scenario.input.objective !== 'coins'" class="exact-help">快速估算未找到可行方案，可进一步计算确认。</p>
@@ -46,9 +51,9 @@
           <p v-if="scenario.result.objective === 'priority'" class="exact-help">{{ agentCompletionLabel(scenario.result) }}</p>
           <details v-if="scenario.result.solution.reserveUsage?.length" class="reserve-summary"><summary>储备：已领取 {{ scenario.result.solution.totalReserveUsed }} · 未领取 {{ scenario.result.solution.totalReserveUnused }}</summary><ul><li v-for="source in scenario.result.solution.reserveUsage" :key="source.id">{{ source.name }} · {{ source.amount }} 体力 · {{ source.usedDate ? source.usedDate + ' 整笔领取' : '未领取' }}</li></ul><p class="exact-help">每条仅领取一次。未领取项未计入日程；已确认费用最低时，剩余储备无法再降低白金币。</p></details>
           <p v-if="scenario.id.startsWith('deadline-') && scenario.input.objective === 'coins'" class="exact-help">{{ purchaseDifference(scenario.result) }}</p>
-          <div class="exact-result-actions" :class="{ 'has-apply': scenario.id.startsWith('deadline-') || input?.objective !== 'coins' }">
+          <div class="exact-result-actions">
             <details class="exact-schedule">
-              <summary><span class="desktop-copy">查看每日安排（{{ scenario.result.solution.timeline.length }} 天）</span><span class="mobile-copy">每日安排 <small>{{ scenario.result.solution.timeline.length }} 天</small><ChevronDown :size="14" aria-hidden="true" /></span></summary>
+              <summary>查看每日安排（{{ scenario.result.solution.timeline.length }} 天）</summary>
               <ol class="exact-days"><li v-for="group in scenario.scheduleGroups" :key="group.date">
                 <strong>{{ group.date }}<template v-if="group.days > 1"> 至 {{ group.date.slice(0, 4) === group.endDate.slice(0, 4) ? group.endDate.slice(5) : group.endDate }} · {{ group.days }} 天</template><small v-if="group.manual"> · 固定来源或手工日</small></strong>
                 <p>{{ group.spends }}</p>
@@ -58,8 +63,6 @@
                 <small>{{ group.totals }}</small>
               </li></ol>
             </details>
-            <button v-if="scenario.id.startsWith('deadline-')" type="button" class="primary exact-apply" :disabled="disabled || busy" @click="requestAlternative(scenario)"><span class="desktop-copy">采用此补足日程</span><span class="mobile-copy">采用日程</span><ArrowRight :size="14" aria-hidden="true" /></button>
-            <button v-else-if="input?.objective !== 'coins'" type="button" class="primary exact-apply" :disabled="disabled || busy" @click="applyResult(scenario)"><span class="desktop-copy">采用{{ scenario.title }}</span><span class="mobile-copy">采用方案</span><ArrowRight :size="14" aria-hidden="true" /></button>
           </div>
         </template>
       </article>
@@ -69,7 +72,7 @@
 
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { ArrowRight, Calculator, CalendarDays, ChevronDown, X } from '@lucide/vue'
+import { Calculator, X } from '@lucide/vue'
 import { createExactComparisonRunner } from '../../data/exactPlannerRunner.js'
 import { exactComparisonScenarios, exactDeadlineAlternatives } from '../../data/exactPlannerComparison.js'
 import PlannerDeadlineTrack from './PlannerDeadlineTrack.vue'
@@ -78,7 +81,7 @@ import { PLANNER_RULES, PURCHASE_CUMULATIVE } from '../../data/cultivationPlanne
 import { estimateExactPlanner } from '../../data/exactPlanner.js'
 import { addCalendarDays } from '../../utils/businessDay.js'
 const props = defineProps({ input: Object, embedded: Boolean, disabled: Boolean, dateLabel: String, dateSelectionHint: { type: String, default: '可在下方日期栏切换起点。' }, agentNames: { type: Object, default: () => ({}) } })
-const emit = defineEmits(['apply', 'apply-alternative'])
+const emit = defineEmits(['apply', 'apply-alternative', 'keep'])
 const timeLimitOptions = [30, 60, 120].map(value => ({ value, label: value + ' 秒' }))
 const seconds = ref(30), busy = ref(false), results = ref({}), errors = ref({}), activeId = ref(''), message = ref(''), progress = ref('')
 let resultInput = '', runningScenarios = []
@@ -127,7 +130,30 @@ const scenarioCards = computed(() => scenarios.value.map(scenario => {
   return { ...scenario, result, estimateSlower, summary: result?.solution || (estimateSlower ? null : estimate),
     scheduleGroups: result?.solution ? groupSchedule(result.solution, scenario.id.startsWith('deadline-')) : [] }
 }))
-const showEstimateNote = computed(() => !busy.value && !Object.keys(results.value).length && scenarioCards.value.some(scenario => scenario.summary))
+const selectedId = ref(''), useOptimized = ref(false)
+const currentId = computed(() => props.input?.objective === 'coins' ? '' : props.input?.preferences?.routinePeriods?.length
+  ? 'current-routine' : 'purchase-' + (props.input?.preferences?.purchaseCount || 0))
+function selectable(scenario) {
+  if (scenario.id === currentId.value) return true
+  if (props.input?.objective === 'coins') return scenario.id.startsWith('deadline-') && !!scenario.result?.solution
+  return !!scenario.summary?.timeline?.length
+}
+const chosen = computed(() => scenarioCards.value.find(item => item.id === (selectedId.value || currentId.value) && selectable(item)))
+const keepCurrent = computed(() => chosen.value?.id === currentId.value && !(useOptimized.value && chosen.value?.result?.solution))
+const canAdopt = computed(() => !busy.value && (!chosen.value || keepCurrent.value || !props.disabled))
+const adoptLabel = computed(() => !chosen.value || keepCurrent.value ? '保持当前方案并关闭' : '采用「' + compactTitle(chosen.value) + '」')
+function adopt() {
+  if (!canAdopt.value) return
+  const scenario = chosen.value
+  if (!scenario || keepCurrent.value) { emit('keep'); return }
+  if (scenario.id.startsWith('deadline-')) { requestAlternative(scenario); return }
+  if (scenario.result) { applyResult(scenario); return }
+  // 快速估算也提供逐日日程，交由原采用流程复核日期、手工日和材料。
+  emit('apply', { status: 'feasible', objective: scenario.input.objective, solution: scenario.summary,
+    comparisonInputKey: JSON.stringify(props.input), comparisonId: scenario.id, inputKey: JSON.stringify(scenario.input),
+    horizon: scenario.input.dates.length, solver: 'greedy' })
+}
+defineExpose({ canAdopt, adoptLabel, adopt })
 function compactTitle(scenario) { return scenario.title.startsWith('当前设置 · ') ? scenario.title.slice('当前设置 · '.length) : scenario.title }
 const description = computed(() => props.input?.objective === 'coins' ? '先寻找最低白金币方案，再与固定购买档位对照；储备按各自的领取规则参与计算。'
   : props.input?.objective === 'priority' ? '按养成清单顺序优先完成，比较不同购买档位。' : '以整张清单最早备齐为目标，比较不同购买档位。')
@@ -156,6 +182,7 @@ function calculate(kind = 'comparison') {
   if (!selected.length) return
   for (const scenario of selected) { delete results.value[scenario.id]; delete errors.value[scenario.id] }
   if (kind === 'alternatives') { visitedDays.value = []; selectedAlternative.value = '' }
+  useOptimized.value = false
   message.value = ''; busy.value = true
   resultInput = JSON.stringify(props.input); runningScenarios = JSON.parse(JSON.stringify(selected))
   const solverUrl = new URL((import.meta.env.BASE_URL || '/') + 'solver/highs-1.15.3/highs.mjs', window.location.origin).href
@@ -163,7 +190,7 @@ function calculate(kind = 'comparison') {
 }
 function cancel() { runner.cancel(); busy.value = false; activeId.value = ''; message.value = '已取消剩余计算，已完成的结果仍可查看；原日程保留。' }
 function applyResult(scenario) { if (!busy.value && !props.disabled && resultInput === JSON.stringify(props.input)) emit('apply', results.value[scenario.id]) }
-watch(() => JSON.stringify(props.input), () => { runner.cancel(); busy.value = false; results.value = {}; errors.value = {}; activeId.value = ''; message.value = ''; visitedDays.value = []; selectedAlternative.value = ''; applyDialog.value?.close() })
+watch(() => JSON.stringify(props.input), () => { selectedId.value = ''; useOptimized.value = false; runner.cancel(); busy.value = false; results.value = {}; errors.value = {}; activeId.value = ''; message.value = ''; visitedDays.value = []; selectedAlternative.value = ''; applyDialog.value?.close() })
 onBeforeUnmount(() => runner.cancel())
 </script>
 
@@ -172,7 +199,20 @@ onBeforeUnmount(() => runner.cancel())
 .alternative-dialog { border: 1px solid var(--planner-line); border-radius: 18px; background: var(--surface); color: var(--ink); }.alternative-dialog::backdrop { background: var(--theme-wash-strong, rgba(73,59,44,.5)); }
 
 .exact-planner { border: 1px solid var(--planner-line); border-radius: 12px; background: var(--surface); color: var(--ink); }
-.exact-planner.embedded { border: 0; border-top: 1px solid var(--planner-line); border-radius: 0; background: transparent; }
+.exact-planner.embedded { margin-top: 16px; border-radius: 18px; background: var(--theme-surface, var(--surface)); }
+.exact-planner .exact-result { position: relative; border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 12px; background: var(--cream); }
+.exact-planner .exact-result.selected { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.exact-result:focus-within { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px; }
+.exact-result .plan-choice, .exact-result .apply-optimized { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.exact-result .plan-choice { font: 900 17px/1.4 var(--font-s); }
+.plan-choice::after { content: ''; position: absolute; inset: 0; }
+.plan-choice:has(:disabled)::after { cursor: default; }
+.plan-choice input { margin: 0; width: 18px; height: 18px; accent-color: var(--tea); }
+.exact-result details, .apply-optimized { position: relative; }
+.apply-optimized { margin-top: 8px; }
+.plan-date { padding-top: 8px; border-top: 1px dashed var(--line); color: var(--ink-60); font-size: var(--fs-secondary); }
+.exact-result .exact-metrics { background: transparent; padding: 0; margin: 8px 0; }
+.exact-result .exact-metrics dd { font: 800 24px var(--font-d); color: var(--ink); }
 .exact-calculation-note { color: var(--ink-60); overflow-wrap: anywhere; }
 .exact-result-tag { border: 1px solid var(--planner-line); border-radius: 5px; color: var(--theme-accent-text, var(--accent-strong)); background: var(--surface); }
 .exact-proof { color: var(--ink-60); }
@@ -196,13 +236,11 @@ button:focus-visible, summary:focus-visible { outline: 2px solid var(--theme-foc
 .exact-extra dd { color: var(--theme-accent-text, var(--accent-strong)); }
 summary { cursor: pointer; }
 .exact-days li { border-bottom: 1px solid var(--planner-line); }
-@media (max-width: 640px) {
+@media (max-width: 767px) {
   .exact-time-limit { color: var(--ink-60); }
   button:active:not(:disabled) { filter: brightness(.95); }
-  .exact-info { color: var(--ink-60); }
   .exact-status { border-left-width: 2px; border-radius: 0 6px 6px 0; color: var(--ink-60); }
   .exact-status.is-computing { color: var(--theme-accent-text, var(--accent-strong)); }
-  .exact-estimate-note { color: var(--ink-60); }
   .exact-result { border: 1px solid var(--planner-line); border-radius: 10px; background: var(--surface); }
   .exact-result.featured { border: 1px solid var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
   .exact-result.computing { border-color: var(--accent); }

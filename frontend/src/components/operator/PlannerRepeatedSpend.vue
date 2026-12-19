@@ -7,8 +7,8 @@
   </span>
   <PlannerSettingsPanel :open="opened" :title="isCustom ? '每日安排 · ' + entry.label : '每日固定 6-24'" :description="isCustom ? '在指定日期范围内，每天安排此项目，不会自动延续到范围之外。' : '在指定日期范围内，每天恰好刷指定次数。固定次数先占用体力，自动计算不会额外追加 6-24。'" save-label="应用到这些日期" :dirty="dirty" :busy="busy" :error="error || (stale && !busy ? '日程已变化，请关闭后重新打开。' : '')" :save-disabled="disabled || stale" @close="opened = false" @save="save">
     <fieldset class="repeat-fields" :disabled="disabled || busy || stale">
-      <label>开始日期<input v-model="draft.fromDate" type="date" :min="today" :max="lastDate" required aria-label="每日安排开始日期" /></label>
-      <label>结束日期<input v-model="draft.toDate" type="date" :min="draft.fromDate || today" :max="lastDate" required aria-label="每日安排结束日期" /></label>
+      <PlannerDateField label="开始日期" v-model="draft.fromDate" :min="today" :max="lastDate" required aria-label="每日安排开始日期" />
+      <PlannerDateField label="结束日期" v-model="draft.toDate" :min="draft.fromDate || today" :max="lastDate" required aria-label="每日安排结束日期" />
       <label>每天次数<input v-model.number="draft.count" type="number" min="0" max="9999" step="1" required :aria-label="isCustom ? '每日项目次数' : '每日6-24次数'" /></label>
       <p>每天消耗 {{ Number(draft.count) * (isCustom ? Number(entry.costPer) : 10) || 0 }} 体力。0 次表示当天不安排。</p>
       <p v-if="isCustom">每次产出：{{ yieldLabel }}；每天产出：{{ dailyYieldLabel }}。经验按经验值填写。</p>
@@ -23,6 +23,7 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { plannerDateAfter } from '../../data/fixedPlannerSchedule.js'
+import PlannerDateField from './PlannerDateField.vue'
 import PlannerSettingsPanel from './PlannerSettingsPanel.vue'
 const props = defineProps({ entry: { type: Object, required: true }, date: String, today: String, lastDate: String, accountId: String, planId: String, schedule: Object, disabled: Boolean, blockedReason: String, resourceName: { type: Function, default: id => id } })
 const emit = defineEmits(['apply', 'release'])

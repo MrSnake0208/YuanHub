@@ -323,15 +323,11 @@ button { touch-action: manipulation; }
 .target-field-label small { font: 400 11px/1.4 var(--font-d); white-space: nowrap; }
 .edit-grid:not(.has-roster) { grid-template-columns: minmax(0, 1fr); }
 .planner-steps { min-width: 0; scroll-margin-top: 16px; }
-.planner-steps ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.planner-steps ol { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
 .planner-steps li { min-width: 0; }
 .planner-steps button { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 52px; padding: 8px; font: 700 14px var(--font-b); }
 .step-number { display: grid; flex: none; place-items: center; width: 24px; height: 24px; font: 700 12px var(--font-d); }
 .planner-daily-step { display: grid; min-width: 0; gap: 12px; }
-.planner-step-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 18px; }
-.planner-step-actions > p { flex-basis: 100%; margin: 0; font-size: 12px; line-height: 1.6; }
-.planner-step-actions button { min-height: var(--control-h); font-size: 13px; }
-.planner-daily-step > .planner-step-actions { padding-right: 0; padding-left: 0; }
 .planner-comparison-step > .planning-condition-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 18px; }
 .planning-condition-summary p { min-width: 0; margin: 0; line-height: 1.7; }
 .planning-condition-summary button { flex: none; min-height: var(--control-h-sm); }
@@ -365,8 +361,6 @@ button { touch-action: manipulation; }
 @media (max-width: 640px) {
   .planner-steps ol { gap: 5px; }
   .planner-steps button { flex-direction: column; gap: 5px; min-height: 66px; padding: 7px 3px; font-size: 13px; }
-  .planner-step-actions { gap: 8px; padding: 12px; }
-  .planner-step-actions button { padding: 6px 8px; font-size: 12px; }
   .planner-comparison-step > .planning-condition-summary { padding: 12px; }
   .planning-panel-heading { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 8px; padding: 12px 14px 8px; }
   .planning-panel-heading > div { display: contents; }
@@ -387,7 +381,6 @@ button { touch-action: manipulation; }
   .ledger-row .ledger-input-wrap input { font-size: 16px; }
   .ledger-row .ledger-input-wrap > span { font-size: 12px; }
   .ledger-row .recommendation { grid-column: 2; grid-row: 2; font-size: 12px; }
-  .ledger-row .recommendation.matches-plan { display: none; }
   .ledger-row .row-remove { grid-column: 3; grid-row: 1 / span 2; width: var(--control-h-sm); min-height: var(--control-h-sm); }
 
 }
@@ -419,7 +412,6 @@ button { touch-action: manipulation; }
 }
 
 /* 规划条件首页仅承载策略和摘要；详细字段在按需面板编辑。 */
-.conditions-account { flex: 0 1 auto; padding: 5px 8px; font-size: 11px; overflow-wrap: anywhere; }
 .conditions-content { display: grid; min-width: 0; gap: 14px; padding: 0 18px 16px; }
 @media (max-width: 640px) {
   .conditions-workspace .planning-panel-heading { padding: 14px 12px 10px; gap: 8px; flex-wrap: wrap; }
@@ -447,7 +439,6 @@ button { touch-action: manipulation; }
 .spend-add-panel { min-width: 0; margin-top: 8px; padding: 10px; }
 .spend-panel-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 10px; }
 .spend-panel-heading h4 { flex: 1; min-width: 0; margin: 0; font: 750 13px/1.5 var(--font-b); }
-.spend-panel-heading > .row-remove { margin-left: auto; }
 .spend-back { display: inline-flex; align-items: center; gap: 2px; padding: 4px 0; font: 12px/1.5 var(--font-b); }
 .spend-channel-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
 /* 280px 加账本卡片两侧的内边距和边框。 */

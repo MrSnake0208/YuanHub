@@ -1,37 +1,30 @@
 <template>
-  <section class="cultivation-progress" :aria-label="dateLabel + '培养推进'">
-    <div class="progress-heading"><h3>当天材料进展</h3><div v-if="visibleRows.length" class="material-legend"><span><i class="legend-before" aria-hidden="true"></i>当日开始时已有</span><span><i class="legend-today" aria-hidden="true"></i>当日新增</span></div></div>
+  <section class="cultivation-progress" aria-label="材料进度">
+    <div class="progress-heading"><h3>{{ today ? '今天刷完后' : '这天刷完后' }}</h3><div v-if="visibleRows.length" class="material-legend"><span><i class="legend-before" aria-hidden="true"></i>开始时已有</span><span><i class="legend-today" aria-hidden="true"></i>{{ today ? '今天新增' : '当日新增' }}</span></div></div>
     <div class="resource-list" aria-live="polite">
       <article v-for="item in visibleRows" :key="item.id" class="resource" :class="{ complete: item.required > 0 && item.remaining <= 0 }">
         <span class="resource-icon" aria-hidden="true"><img v-if="item.icon && !failedIcons.has(item.icon)" :src="item.icon" alt="" width="42" height="42" loading="lazy" draggable="false" @error="fallbackItemIcon($event) || failedIcons.add(item.icon)" /><span v-else>{{ (item.name || item.id).slice(0, 1) }}</span></span>
         <div class="resource-body">
-        <div class="resource-head"><div class="resource-title"><b>{{ item.name }}</b><div class="resource-summary">产出 <strong>+{{ number(item.produced) }}</strong><span> · 还差 <b>{{ number(item.remaining) }}</b></span></div></div><span class="resource-percent">{{ item.percent == null ? '伴随产出' : item.percent + '%' }}</span></div>
+        <div class="resource-head"><div class="resource-title"><b>{{ item.name }}</b><div class="resource-summary">产出 <strong>+{{ number(item.produced) }}</strong><span> · 还差 <b>{{ number(item.remaining) }}</b></span><span v-if="item.surplus > 0"> · 富余 {{ number(item.surplus) }}</span></div></div><span class="resource-percent">{{ item.percent == null ? '伴随产出' : item.percent + '%' }}</span></div>
         <div v-if="item.required" class="track" role="progressbar" :aria-label="item.name + '目标满足度'" :aria-valuenow="item.percent" aria-valuemin="0" aria-valuemax="100">
           <i class="before" :style="{ width: item.beforePercent + '%' }"></i>
           <i class="today" :style="{ left: item.beforePercent + '%', width: item.todayPercent + '%' }"></i>
         </div>
         </div>
       </article>
-      <p v-if="!visibleRows.length" class="resource-empty">{{ showAll ? '当日开始时已无待补材料' : '这一天没有新增材料' }}</p>
+      <p v-if="!visibleRows.length" class="resource-empty">{{ inventoryReady ? '暂无可展示的材料进度。' : '库存未确认，暂不能计算进度。' }}</p>
     </div>
-    <button v-if="showAll || allRows.length > visibleRows.length" type="button" class="materials-toggle" :aria-expanded="showAll" @click="showAll = !showAll">{{ showAll ? '收起' : '查看全部 ' + allRows.length + ' 项材料' }}</button>
+    <button v-if="rows.length > 6" type="button" class="materials-toggle" :aria-expanded="showAll" @click="showAll = !showAll">{{ showAll ? '收起材料' : '查看全部 ' + rows.length + ' 项材料' }}</button>
   </section>
 </template>
 
 <script setup>
 import { fallbackItemIcon } from '../../store/itemCatalog.js'
 import { computed, reactive, ref } from 'vue'
-const props = defineProps({ rows: { type: Array, required: true }, dateLabel: { type: String, default: '' } })
+const props = defineProps({ rows: { type: Array, required: true }, today: Boolean, inventoryReady: Boolean })
 const failedIcons = reactive(new Set())
 const showAll = ref(false)
-// Keep materials completed today visible; hide only those already covered at day start.
-const allRows = computed(() => {
-  const rows = props.rows.filter(item => item.required > 0
-    ? (item.startRemaining ?? (item.remaining + item.used)) > 0 : item.produced > 0)
-  const experience = rows.find(item => item.id === '__xp__')
-  return experience ? [experience, ...rows.filter(item => item !== experience)] : rows
-})
-const visibleRows = computed(() => showAll.value ? allRows.value : allRows.value.filter(item => item.produced > 0))
+const visibleRows = computed(() => showAll.value ? props.rows : props.rows.slice(0, 6))
 function number(value) { return Number(value || 0).toLocaleString('zh-CN', { maximumFractionDigits: 1 }) }
 </script>
 

@@ -1,12 +1,11 @@
 /* 本端持有实际布局、密度与空间；原内容断点保持。 */
-@media (max-width: 640px) {
+@media (max-width: 767px) {
 .alternative-dialog { width: min(520px, calc(100% - 32px)); margin: auto; padding: 20px; }.alternative-dialog .exact-controls { margin-top: 16px; }
 
 .exact-planner { padding: 16px; }
-.exact-planner.embedded { padding: 18px; }
-.exact-comparisons { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 12px; }
-.exact-result { min-width: 0; }
-.mobile-copy, .exact-info, .exact-estimate-note { display: none; }
+.exact-planner.embedded { padding: 18px 20px; }
+.exact-comparisons { display: grid; margin-top: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 12px; }
+.exact-result { min-width: 0; padding: 16px 18px; }
 .exact-result-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 10px; }
 .exact-result-tag { flex: none; padding: 3px 7px; font-size: 12px; line-height: 1.4; }
 .exact-heading-copy { min-width: 0; }
@@ -16,7 +15,7 @@
 .exact-result.featured { grid-column: 1 / -1; }
 .reserve-summary ul { padding-left: 18px; line-height: 1.8; }
 h4 { margin: 0; font-size: 15px; }
-.exact-heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; }
+.exact-heading { display: flex; align-items: flex-end; flex-wrap: wrap; justify-content: space-between; gap: 12px; }
 h3 { margin: 0; font: 900 18px 'Noto Serif SC','YuanHub Serif Ext', serif; letter-spacing: .04em; }
 p { margin: 6px 0 0; font-size: 13px; line-height: 1.7; }
 .exact-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
@@ -25,7 +24,7 @@ label { display: grid; gap: 4px; font-size: 12px; }
 button { min-height: var(--control-h); padding: 7px 12px; font: inherit; font-size: 13px; }
 button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .exact-help { font-size: 12px; }
-.exact-status, .exact-result { margin-top: 12px; padding: 12px; }
+.exact-status { margin-top: 12px; padding: 12px; }
 .exact-metrics { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 10px 0; font-size: 13px; }
 .exact-metrics > div { display: flex; align-items: baseline; min-width: 0; gap: 6px; }
 .exact-metrics dt { font-size: 12px; line-height: 1.5; }
@@ -38,33 +37,21 @@ summary { min-height: var(--control-h); padding: 7px 0; }
 .exact-days { max-height: 360px; overflow-y: auto; margin: 0; padding-left: 24px; }
 .exact-days li { padding: 10px 4px; }
 small { font-size: 12px; font-weight: 400; }
-.exact-apply { margin-top: 12px; }
-@media (max-width: 640px) {
+@media (max-width: 767px) {
   .exact-planner, .exact-planner.embedded { padding: 12px; }
-  .desktop-copy, .exact-description, .exact-date-help { display: none; }
-  .mobile-copy { display: inline; }
-  .exact-heading { flex-direction: column; gap: 10px; }
+  .exact-heading { align-items: stretch; flex-direction: column; gap: 10px; }
   h3 { font-size: 17px; line-height: 1.4; }
   h4 { font: 800 15px/1.5 var(--font-s); }
   p { font-size: 12px; line-height: 1.6; }
   .exact-toolbar { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 8px; }
-  .exact-time-limit { display: flex; align-items: center; gap: 4px; }
+  .exact-time-limit { display: grid; gap: 4px; }
   .exact-time-limit > span { flex: none; }
   .exact-seconds-select { width: 84px; }
   .exact-toolbar button { min-width: 0; padding: 8px; }
   .exact-toolbar.has-alternatives .exact-explore { grid-column: 1 / -1; }
   button { gap: 6px; touch-action: manipulation; }
   button svg { flex: none; }
-  .exact-info { display: block; margin: 4px 0 0; }
-  .exact-info > summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; min-height: var(--control-h); padding: 6px 0; list-style: none; font-size: 12px; }
-  .exact-info > summary::-webkit-details-marker, .exact-schedule > summary::-webkit-details-marker { display: none; }
-  .exact-info > summary > span { display: inline-flex; align-items: center; gap: 5px; }
-  .exact-info[open] > summary > span:last-child svg, .exact-schedule[open] > summary svg { transform: rotate(180deg); }
-  .exact-info > div { padding: 0 0 10px; }
-  .exact-info p { margin-top: 4px; }
   .exact-status { margin: 0 0 8px; padding: 8px 10px; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
-  .exact-estimate-note { display: block; margin: 0 0 8px; font-size: 12px; }
-  .exact-proof.shared-estimate { display: none; }
   .exact-comparisons { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .exact-result { margin: 0; padding: 10px; }
   .exact-result-heading { align-items: baseline; gap: 4px 8px; }
@@ -75,13 +62,10 @@ small { font-size: 12px; font-weight: 400; }
   .exact-metrics > div + div:not(.exact-extra) { padding-left: 10px; }
   .exact-metrics dd { margin-top: 3px; font-size: 20px; }
   .exact-metrics .exact-extra dd { font-size: 18px; }
-  .exact-result-actions { display: grid; grid-template-columns: minmax(0, 1fr) 100px; align-items: start; gap: 8px; margin-top: 8px; padding-top: 6px; }
+  .exact-result-actions { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 8px; margin-top: 8px; padding-top: 6px; }
   .exact-schedule { grid-column: 1 / -1; grid-row: 1; margin: 0; min-width: 0; }
   .exact-schedule > summary { display: flex; align-items: center; min-height: var(--control-h); padding: 6px 0; list-style: none; font-size: 12px; }
-  .has-apply .exact-schedule > summary { width: calc(100% - 108px); }
-  .exact-schedule .mobile-copy { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px; }
   .exact-schedule summary small { font-family: var(--font-d); }
-  .exact-apply { position: relative; grid-column: 2; grid-row: 1; width: 100%; min-height: var(--control-h-lg); margin: 0; padding: 8px; font-size: 12px; }
   .reserve-summary { margin-top: 6px; }
   .reserve-summary summary { padding: 10px 0; font-size: 12px; line-height: 1.6; }
   .reserve-summary ul { padding-left: 16px; font-size: 12px; overflow-wrap: anywhere; }

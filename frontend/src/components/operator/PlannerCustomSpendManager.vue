@@ -1,5 +1,5 @@
 <template>
-  <PlannerSettingsPanel :open="opened" title="管理常用支出" description="同一大账号下所有子账号共享。修改模板仅影响以后添加的项目；移出列表不会停用已有每日安排。" :dirty="dirty" :busy="busy" :error="localError || error" :save-disabled="!!error" @close="opened = false" @save="save">
+  <PlannerSettingsPanel :open="opened" title="管理常用支出" description="同一大账号下所有子账号共享。修改模板仅影响以后添加的项目；移出列表不会停用已有每日安排。" :dirty="dirty" :busy="busy" :error="localError || error" :save-disabled="!!error || !dirty" @close="opened = false" @save="save">
     <fieldset :disabled="busy">
     <p v-if="!drafts.length">还没有常用支出。</p>
     <ul class="template-list">
