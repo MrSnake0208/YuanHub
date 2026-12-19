@@ -58,9 +58,22 @@ async function getCode({ uncheckedFirst = false } = {}) {
   response(start)
   response(receipt)
   if (uncheckedFirst) {
-    fetch.mockImplementationOnce(() => error(422, 'registration_precondition_missing'))
     await wrapper.get('.code-btn').trigger('click')
     await flushPromises()
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual(['/v1/public/documents'])
+    expect(wrapper.get('#registration-terms').attributes('aria-invalid')).toBe('true')
+    expect(wrapper.get('#registration-terms').element.checked).toBe(false)
+    await wrapper.get('#registration-terms').setValue(true)
+    fetch.mockImplementationOnce(() => error(422, 'registration_precondition_missing'))
+    response({})
+    await wrapper.get('.code-btn').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[type="submit"]').element.disabled).toBe(true)
+    response(docs)
+    await wrapper.get('.uncertain-alert button').trigger('click')
+    await flushPromises()
+    response({ ...start, flow: 'retry-flow' })
+    response(receipt)
     expect(wrapper.get('#registration-terms').element.checked).toBe(false)
     expect(wrapper.get('.code-btn').element.disabled).toBe(false)
   }
@@ -75,27 +88,28 @@ it('未勾选时发码不代用户声明成年，注册提交时同时确认年�
   const wrapper = await getCode({ uncheckedFirst: true })
   expect(fetch.mock.calls.map(([url]) => url)).toEqual([
     '/v1/public/documents', '/user/registration/start', '/user/registration/display',
-    '/user/sendRegistrationToken', '/user/sendRegistrationToken'
+    '/user/sendRegistrationToken', '/user/registration/cancel', '/v1/public/documents',
+    '/user/registration/start', '/user/registration/display', '/user/sendRegistrationToken'
   ])
   const send = JSON.parse(fetch.mock.calls[3][1].body)
-  expect(send.confirmation).toMatchObject({ generation: 0, adult: false, notice: receipt })
+  expect(send.confirmation).toMatchObject({ generation: 0, flow: 'flow', adult: true, notice: receipt })
   expect(send.confirmation).not.toHaveProperty('accept_terms')
-  const retry = JSON.parse(fetch.mock.calls[4][1].body)
-  expect(retry.confirmation).toMatchObject({ generation: 0, adult: true, notice: receipt })
+  const retry = JSON.parse(fetch.mock.calls[8][1].body)
+  expect(retry.confirmation).toMatchObject({ generation: 0, flow: 'retry-flow', adult: true, notice: receipt })
   expect(retry.confirmation).not.toHaveProperty('accept_terms')
   await fill(wrapper)
   await wrapper.get('#registration-terms').setValue(false)
   expect(wrapper.get('[type="submit"]').element.disabled).toBe(false)
   await wrapper.get('form').trigger('submit')
   expect(wrapper.get('#registration-terms').attributes('aria-invalid')).toBe('true')
-  expect(fetch).toHaveBeenCalledTimes(5)
+  expect(fetch).toHaveBeenCalledTimes(9)
   await wrapper.get('#registration-terms').setValue(true)
   response({ id: 'created' })
   await wrapper.get('form').trigger('submit')
   await flushPromises()
-  const [url, config] = fetch.mock.calls[5]
+  const [url, config] = fetch.mock.calls[9]
   expect(url).toBe('/user/register')
-  expect(JSON.parse(config.body).confirmation).toMatchObject({ generation: 1, flow: 'flow', notice: receipt, adult: true, accept_terms: true })
+  expect(JSON.parse(config.body).confirmation).toMatchObject({ generation: 1, flow: 'retry-flow', notice: receipt, adult: true, accept_terms: true })
   for (const [, opts] of fetch.mock.calls) {
     expect(opts).toMatchObject({ cache: 'no-store', redirect: 'error', credentials: 'omit' })
     expect(opts.headers?.Authorization).toBeUndefined()

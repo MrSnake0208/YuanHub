@@ -1,3 +1,4 @@
+import { installViewport } from '../test-support/viewport.js'
 import { CALENDAR_DISPLAY_GROUPS } from '../src/data/activityCalendarTypes.js'
 import { beforeEach, afterEach, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -11,19 +12,11 @@ import { isFeatureEnabled } from '../src/config/features.js'
 vi.mock('../src/api/activityCalendar.js', () => ({ listActivityCalendar: vi.fn() }))
 vi.mock('../src/config/features.js', async importOriginal => ({ ...(await importOriginal()), isFeatureEnabled: vi.fn(() => true) }))
 
-let desktopMedia
+let viewport
 beforeEach(() => {
   localStorage.clear()
   vi.clearAllMocks()
-  vi.stubGlobal('innerWidth', 390)
-  const target = new EventTarget()
-  desktopMedia = {
-    matches: false,
-    addEventListener: vi.fn(target.addEventListener.bind(target)),
-    removeEventListener: vi.fn(target.removeEventListener.bind(target)),
-    dispatchEvent: target.dispatchEvent.bind(target),
-  }
-  vi.stubGlobal('matchMedia', vi.fn(query => query === '(min-width: 1024px)' ? desktopMedia : Object.assign(new EventTarget(), { matches: false })))
+  viewport = installViewport(390)
   isFeatureEnabled.mockReturnValue(true)
   listActivityCalendar.mockResolvedValue({ items: [] })
 })
@@ -81,8 +74,7 @@ it.each([
 })
 
 it('桌面入口打开同一浮层，完整控件可操作，Escape恢复焦点', async () => {
-  vi.stubGlobal('innerWidth', 1440)
-  desktopMedia.matches = true
+  viewport.resize(1440)
   const { wrapper, router } = await render('/calendar?view=timeline&ref=keep')
   await open(wrapper)
   expect(dialog()).not.toBeNull()
@@ -100,13 +92,12 @@ it('桌面入口打开同一浮层，完整控件可操作，Escape恢复焦点'
 
 it.each([
   [1440, 900, 280, 120, 164, '280px', '172px', 'auto', '640px'],
-  [1100, 800, 950, 120, 164, '644px', '172px', 'auto', '612px'],
+  [1200, 800, 950, 120, 164, '744px', '172px', 'auto', '612px'],
   [1440, 700, 280, 580, 624, '280px', 'auto', '128px', '556px'],
   [1440, 400, 280, 120, 164, '280px', '172px', 'auto', '212px'],
 ])('桌面锚定与边界避让：视口%s×%s，按钮位于%s/%s–%s', async (width, height, left, top, bottom, expectedLeft, expectedTop, expectedBottom, expectedHeight) => {
-  vi.stubGlobal('innerWidth', width)
+  viewport.resize(width)
   vi.stubGlobal('innerHeight', height)
-  desktopMedia.matches = true
   const { wrapper } = await render()
   vi.spyOn(wrapper.get('.calendar-filter-trigger').element, 'getBoundingClientRect').mockReturnValue({ left, top, bottom })
   await open(wrapper)
@@ -118,9 +109,8 @@ it.each([
 })
 
 it('打开期间随缩放与滚动更新锚点，关闭和卸载后停止定位', async () => {
-  vi.stubGlobal('innerWidth', 1440)
+  viewport.resize(1440)
   vi.stubGlobal('innerHeight', 900)
-  desktopMedia.matches = true
   const { wrapper } = await render()
   const bounds = vi.spyOn(wrapper.get('.calendar-filter-trigger').element, 'getBoundingClientRect')
     .mockReturnValue({ left: 280, top: 120, bottom: 164 })
@@ -212,7 +202,10 @@ it.each(['完成', '遮罩', 'Escape'])('%s关闭后恢复入口焦点、滚动�
   document.documentElement.style.overflow = 'auto'
   document.body.style.paddingRight = '7px'
   const { wrapper } = await render()
+  const add = vi.spyOn(window, 'addEventListener')
   await open(wrapper)
+  const place = add.mock.calls.find(([type, , capture]) => type === 'scroll' && capture)[1]
+  const remove = vi.spyOn(window, 'removeEventListener')
   expect(wrapper.get('.calendar-filter-trigger').attributes('aria-expanded')).toBe('true')
   expect(dialog().getAttribute('aria-modal')).toBe('true')
   expect(document.activeElement.id).toBe('calendar-filter-sheet-title')
@@ -231,7 +224,10 @@ it.each(['完成', '遮罩', 'Escape'])('%s关闭后恢复入口焦点、滚动�
   expect(document.body.style.overflow).toBe('scroll')
   expect(document.documentElement.style.overflow).toBe('auto')
   expect(document.body.style.paddingRight).toBe('7px')
-  expect(desktopMedia.removeEventListener).toHaveBeenCalledWith('change', desktopMedia.addEventListener.mock.calls[0][1])
+  expect(remove).toHaveBeenCalledWith('scroll', place, true)
+  expect(remove).toHaveBeenCalledWith('resize', place)
+  wrapper.unmount()
+  expect(viewport.queries.every(({ listeners }) => !listeners.size)).toBe(true)
 })
 
 it('复用焦点陷阱：Shift+Tab至末尾、Tab回到首个操作，背景焦点不能逃出', async () => {
@@ -245,22 +241,27 @@ it('复用焦点陷阱：Shift+Tab至末尾、Tab回到首个操作，背景焦�
   expect(dialog().contains(document.activeElement)).toBe(true)
 })
 
-it('跨1024px桌面断点自动关闭释放modal状态；再次变窄不自动重开，卸载清理锁与监听', async () => {
+it('跨1200px时保留筛选浮层并切换定位，关闭后不重开，卸载清理锁与监听', async () => {
   const { wrapper } = await render()
   await open(wrapper)
-  desktopMedia.matches = true
-  const event = new Event('change')
-  Object.defineProperty(event, 'matches', { value: true })
-  desktopMedia.dispatchEvent(event)
-  await flushPromises()
+  const sheet = dialog()
+  for (const [width, left] of [[1199, ''], [1200, '16px'], [390, '']]) {
+    viewport.resize(width)
+    await flushPromises()
+    expect(dialog()).toBe(sheet)
+    expect(sheet.style.getPropertyValue('--filter-left')).toBe(left)
+    expect(wrapper.get('.calendar-filter-trigger').attributes('aria-expanded')).toBe('true')
+    expect(document.body.style.overflow).toBe('hidden')
+    expect(document.documentElement.style.overflow).toBe('hidden')
+  }
+  await clickSheet('完成')
   expect(dialog()).toBeNull()
   expect(document.body.style.overflow).toBe('')
   expect(document.documentElement.style.overflow).toBe('')
   expect(wrapper.get('.calendar-filter-trigger').attributes('aria-expanded')).toBe('false')
-  desktopMedia.matches = false
-  const narrow = new Event('change')
-  Object.defineProperty(narrow, 'matches', { value: false })
-  desktopMedia.dispatchEvent(narrow)
+  viewport.resize(1200)
+  await flushPromises()
+  viewport.resize(390)
   await flushPromises()
   expect(dialog()).toBeNull()
   await open(wrapper)
@@ -269,7 +270,7 @@ it('跨1024px桌面断点自动关闭释放modal状态；再次变窄不自动�
   expect(dialog()).toBeNull()
   expect(document.body.style.overflow).toBe('')
   expect(document.documentElement.style.overflow).toBe('')
-  expect(desktopMedia.removeEventListener).toHaveBeenCalledTimes(2)
+  expect(viewport.queries.every(({ listeners }) => !listeners.size)).toBe(true)
 })
 
 it('请求加载/失败仍可筛选与关闭，错误仅出现在主页面', async () => {

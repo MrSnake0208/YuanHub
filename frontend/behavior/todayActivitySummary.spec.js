@@ -1,3 +1,5 @@
+import { millisecondsUntilServerMidnight } from '../src/data/activityCalendar.js'
+import { emptyHighlights, trainingReady } from '../test-support/todayOverview.js'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import { routeLocationKey } from 'vue-router'
@@ -22,7 +24,6 @@ vi.mock('../src/components/IslandSidebar.vue', () => ({ default: { name: 'Island
 vi.mock('../src/components/SiteFooter.vue', () => ({ default: { template: '<footer />' } }))
 // This suite owns calendar refresh timers; Lobby clock behavior has its own suite.
 vi.mock('../src/components/today/TodayLobby.vue', () => ({ default: { template: '<header><h1>今日一览</h1><slot /></header>' } }))
-vi.mock('../src/components/today/TodayTrainingPlans.vue', () => ({ default: { template: '<section class="today-training" />' } }))
 vi.mock('../src/api/todayPreferences.js', () => ({ getTodayPreferences: vi.fn(), saveTodayPreferences: vi.fn() }))
 vi.mock('../src/api/accounts.js', () => ({ getTodaySummary: vi.fn(async account => { throw Object.assign(new Error('请求资源 v1/accounts/' + encodeURIComponent(account) + '/today-summary 不存在'), { status: 404 }) }), listAccounts: vi.fn() }))
 vi.mock('../src/api/operator.js', () => {
@@ -70,7 +71,27 @@ function signIn(values = accounts) {
   auth.userInfo = { id: 'synthetic-owner', user_name: '测试殿下' }
   listAccounts.mockResolvedValue(values)
 }
-const render = (component = TodayPage, props = {}) => mount(component, { attachTo: document.body, props, global: { provide: { [routeLocationKey]: { fullPath: '/today' } }, stubs: { RouterLink: RouterLinkStub, RewardEntryWorkspace: true } } })
+const render = (component = TodayPage, props = {}) => mount(component, {
+  attachTo: document.body, props,
+  global: {
+    provide: { [routeLocationKey]: { fullPath: '/today' } },
+    stubs: {
+      RouterLink: RouterLinkStub, RewardEntryWorkspace: true, TodayTrainingPlans: trainingReady,
+      TodayRedeemCodes: emptyHighlights, TodayRecentHarvest: true,
+    },
+  },
+})
+// 这些场景不挂载私人事项。按首次午夜刷新识别活动回调，排除年度回顾和首页摘要的计时器。
+function trackActivityTimers() {
+  const firstDelay = millisecondsUntilServerMidnight() + 100
+  const scheduled = vi.spyOn(globalThis, 'setTimeout')
+  const cleared = vi.spyOn(globalThis, 'clearTimeout')
+  return () => {
+    const refresh = scheduled.mock.calls.find(([, delay]) => delay === firstDelay)?.[0]
+    return scheduled.mock.calls.filter(([callback], index) =>
+      callback === refresh && !cleared.mock.calls.some(([timer]) => timer === scheduled.mock.results[index].value))
+  }
+}
 const card = wrapper => wrapper.get('.today-activity-summary')
 const link = wrapper => card(wrapper).getComponent(RouterLinkStub)
 
@@ -94,7 +115,7 @@ beforeEach(() => {
   calendarSubscriptionSummary.mockResolvedValue({ items: [], subscribed_count: 0, total_pending: 0 })
   listCalendarSubscriptions.mockResolvedValue({ items: [], unavailable_items: [], subscribed_count: 0 })
 })
-afterEach(() => { delete document.visibilityState })
+afterEach(() => { vi.restoreAllMocks(); delete document.visibilityState })
 
 it('无子账号管理员读全部游戏当日摘要，保留导航与建档', async () => {
   // Even a persisted selection is not a valid current account for these users.
@@ -291,6 +312,7 @@ it.each(['public', 'private'])('%s失败不吞掉另一类活动内容；数据�
 it('flag=false不显示卡片、不请求API、不注册刷新，Today既有数据和导航继续可用', async () => {
   isFeatureEnabled.mockReturnValue(false)
   signIn()
+  const activityTimers = trackActivityTimers()
   const wrapper = render()
   await flushPromises()
   expect(wrapper.find('.today-activity-summary').exists()).toBe(false)
@@ -300,15 +322,15 @@ it('flag=false不显示卡片、不请求API、不注册刷新，Today既有数�
   expect(wrapper.vm.realSummary.operatorCount).toBe(1)
   expect(wrapper.find('.account-data-summary').exists()).toBe(false)
   expect(wrapper.get('.data-account-context-bar').text()).toContain('大号')
-  // Drain jsdom's zero-delay storage events from the existing account persistence.
-  await vi.advanceTimersByTimeAsync(0)
-  expect(vi.getTimerCount()).toBe(0)
+  await vi.dynamicImportSettled()
+  expect(activityTimers()).toHaveLength(0)
   const standalone = render(TodayActivitySummary)
   await flushPromises()
   window.dispatchEvent(new Event('pageshow'))
+  await vi.advanceTimersByTimeAsync(millisecondsUntilServerMidnight() + 100)
   expect(standalone.find('section').exists()).toBe(false)
   expect(listTodayActivities).not.toHaveBeenCalled()
-  expect(vi.getTimerCount()).toBe(0)
+  expect(activityTimers()).toHaveLength(0)
 })
 
 it.each([true, false])('进行中含今日开始/结束，今日结束为子集，去重且预览最多3项（仅同日=%s）', async sameDayOnly => {
@@ -339,19 +361,22 @@ it('服务器午夜只刷新当日摘要，卸载清理定时器与恢复事件'
   signIn([])
   vi.setSystemTime(new Date('2026-10-02T15:59:59Z'))
   listTodayActivities.mockResolvedValueOnce({ items: [item({ title: '昨日活动', start_date: '2026-10-02', end_date: '2026-10-02' })] })
+  const activityTimers = trackActivityTimers()
   const wrapper = render()
   await flushPromises()
   expect(card(wrapper).text()).toContain('昨日活动')
-  expect(vi.getTimerCount()).toBe(1)
-  await vi.advanceTimersByTimeAsync(1100)
+  expect(activityTimers()).toHaveLength(1)
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(listTodayActivities).toHaveBeenCalledTimes(1)
+  await vi.advanceTimersByTimeAsync(100)
   await flushPromises()
   expect(listTodayActivities).toHaveBeenCalledTimes(2)
   expect(listTodayActivities.mock.lastCall.slice(0, 2)).toEqual(['', today])
   expect(card(wrapper).text()).not.toContain('昨日活动')
   expect(card(wrapper).text()).toContain('今日公开活动')
-  expect(vi.getTimerCount()).toBe(1)
+  expect(activityTimers()).toHaveLength(1)
   wrapper.unmount()
-  expect(vi.getTimerCount()).toBe(0)
+  expect(activityTimers()).toHaveLength(0)
   window.dispatchEvent(new Event('pageshow'))
   document.dispatchEvent(new Event('visibilitychange'))
   await flushPromises()
@@ -360,6 +385,7 @@ it('服务器午夜只刷新当日摘要，卸载清理定时器与恢复事件'
 
 it('visibility/pageshow同日不重读，翌日恢复只重读一次且不新增重复计时器', async () => {
   signIn([])
+  const activityTimers = trackActivityTimers()
   const wrapper = render()
   await flushPromises()
   Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' })
@@ -377,7 +403,10 @@ it('visibility/pageshow同日不重读，翌日恢复只重读一次且不新增
   await flushPromises()
   expect(listTodayActivities).toHaveBeenCalledTimes(2)
   expect(listTodayActivities.mock.lastCall.slice(0, 2)).toEqual(['', '2026-10-04'])
-  expect(vi.getTimerCount()).toBe(1)
+  expect(activityTimers()).toHaveLength(1)
+  await vi.advanceTimersByTimeAsync(millisecondsUntilServerMidnight() + 100)
+  expect(listTodayActivities).toHaveBeenCalledTimes(3)
+  expect(listTodayActivities.mock.lastCall.slice(0, 2)).toEqual(['', '2026-10-05'])
 })
 
 it('卸载时尚未返回的请求不再处理，不遗留计时器', async () => {
@@ -409,14 +438,16 @@ it('普通用户可读活动摘要，退出登录清理计时器并丢弃迟到�
   signIn([])
   const late = deferred()
   listTodayActivities.mockReturnValue(late.promise)
+  const activityTimers = trackActivityTimers()
   const wrapper = render(); await flushPromises()
   expect(card(wrapper).text()).toContain('正在读取')
+  expect(activityTimers()).toHaveLength(1)
   auth.isLoggedIn = false; auth.accessToken = ''; auth.userInfo = null
   await flushPromises()
   late.resolve({ items: [item()] }); await flushPromises()
   expect(wrapper.find('.today-activity-summary').exists()).toBe(false)
-  await vi.advanceTimersByTimeAsync(0)
-  expect(vi.getTimerCount()).toBe(0)
+  expect(activityTimers()).toHaveLength(0)
+  await vi.advanceTimersByTimeAsync(millisecondsUntilServerMidnight() + 100)
   window.dispatchEvent(new Event('pageshow'))
   expect(listTodayActivities).toHaveBeenCalledTimes(1)
   wrapper.unmount()

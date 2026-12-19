@@ -146,6 +146,10 @@ it('visibility/pageshow coalesce, foreign updates are ignored and listeners stop
   let calls = listAccounts.mock.calls.length
   updated({ userId: 'other', accountId: 'a' }); updated({ userId: owner, accountId: 'b' }); await flushPromises()
   expect(listAccounts).toHaveBeenCalledTimes(calls)
+  await vi.advanceTimersByTimeAsync(999)
+  window.dispatchEvent(new Event('pageshow')); await flushPromises()
+  expect(listAccounts).toHaveBeenCalledTimes(calls)
+  await vi.advanceTimersByTimeAsync(1)
   document.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new Event('pageshow')); await flushPromises()
   expect(listAccounts).toHaveBeenCalledTimes(++calls)
   wrapper.unmount()

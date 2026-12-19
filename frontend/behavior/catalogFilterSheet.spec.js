@@ -1,12 +1,13 @@
+import { installViewport } from '../test-support/viewport.js'
 import { afterEach, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import CatalogFilterSheet from '../src/components/operator/CatalogFilterSheet.vue'
 import OperatorFilterDossier from '../src/components/operator/OperatorFilterDossier.vue'
 const original = () => ({ search: '杨修', manifestFilter: 'owned', profFilter: 'all', subProfFilter: 'all', rarityFilter: 'all', growthFilters: { eliteEnabled: true, eliteMin: '17', eliteMax: '17', awakened: 'true' } })
-let wrapper, mediaChange
-function setup() {
-  vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false, addEventListener: (_, fn) => { mediaChange = fn }, removeEventListener: vi.fn() })))
+let wrapper, viewport
+function setup(width = 1200) {
+  viewport = installViewport(width)
   wrapper = mount(CatalogFilterSheet, { attachTo: document.body, props: {
     modelValue: original(), profOptions: ['阳'], subProfOptions: ['神纪'], rarityOptions: [{ value: 'all', label: '全部' }, { value: 5, label: '绝密' }],
     countResults: filters => filters.profFilter === '阳' ? 1 : 3,
@@ -64,10 +65,21 @@ it('错误范围禁止确认并保留错误提示', async () => {
   expect(document.querySelector('[role="alert"]').textContent).toContain('下限不能大于上限')
   expect(wrapper.emitted('update:modelValue')).toBeUndefined()
 })
-it('Escape、账号上下文及桌面切换取消草稿并恢复滚动', async () => {
-  setup()
+it('跨档保留草稿，Escape、账号切换或手动关闭取消草稿并恢复滚动', async () => {
+  setup(390)
   const before = document.body.style.overflow
-  for (const close of [() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })), () => wrapper.setProps({ contextKey: 'another-box' }), () => mediaChange({ matches: true })]) {
+  async function cancelAfterResize() {
+    wrapper.findComponent(OperatorFilterDossier).vm.$emit('update:profFilter', '阳')
+    for (const width of [1200, 390]) {
+      viewport.resize(width)
+      await nextTick()
+      expect(button('查看 1 位密探')).toBeTruthy()
+      expect(document.body.style.overflow).toBe('hidden')
+      expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+    }
+    document.querySelector('[aria-label="关闭筛选，不应用修改"]').click()
+  }
+  for (const close of [() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })), () => wrapper.setProps({ contextKey: 'another-box' }), cancelAfterResize]) {
     await wrapper.get('.catalog-filter-trigger').trigger('click')
     expect(document.body.style.overflow).toBe('hidden')
     await close()

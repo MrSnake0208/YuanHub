@@ -1,3 +1,4 @@
+import { emptyHighlights, trainingReady } from '../test-support/todayOverview.js'
 import { getMailboxDailyStatus } from '../src/api/mailboxReserve.js'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { createPinia } from 'pinia'
@@ -45,11 +46,36 @@ const panel = () => document.querySelector('#reward-entry-panel')
 const bodyButton = text => [...document.querySelectorAll('button')].find(button => button.textContent.trim() === text)
 async function click(element) { expect(element).toBeTruthy(); element.click(); await flushPromises() }
 async function input(element, value) { element.value = value; element.dispatchEvent(new Event('input', { bubbles: true })); await flushPromises() }
+async function saveReward() {
+  const submit = panel().querySelector('.manual-form .ledger-primary')
+  expect(submit.disabled).toBe(false)
+  await click(submit)
+}
 async function closeRecord() { await click(panel().querySelector('.close-button')) }
+async function openDrawEntry(wrapper, operation) {
+  await wrapper.get('.today-record').trigger('click')
+  await vi.waitFor(() => expect(panel()).not.toBeNull())
+  await click(bodyButton(operation))
+  await vi.waitFor(() => expect(panel().querySelector('[aria-label="符传数量"]')).not.toBeNull())
+}
 async function addReward(wrapper) {
   await wrapper.get('.today-record').trigger('click'); await flushPromises()
-  await click(document.querySelector('[aria-label^="添加白金币"]'))
+  await vi.waitFor(() => expect(panel()?.querySelector('[aria-label^="添加白金币"]')).toBeTruthy())
+  await click(panel().querySelector('[aria-label^="添加白金币"]'))
   await input(document.querySelector('[aria-label="白金币数量"]'), '25')
+}
+function expectSwitchEnabled(wrapper) {
+  const trigger = wrapper.get('.account-switcher .context-selector')
+  expect(trigger.element.disabled).toBe(false)
+  expect(trigger.attributes('aria-disabled')).toBeUndefined()
+}
+async function expectSwitchLocked(wrapper) {
+  const trigger = wrapper.get('.account-switcher .context-selector')
+  expect(trigger.attributes('aria-disabled')).toBe('true')
+  await trigger.trigger('click')
+  expect(trigger.attributes('aria-expanded')).toBe('false')
+  expect(document.querySelector('.account-switch-panel')).toBeNull()
+  expect(activeAccount.id).toBe('a')
 }
 async function switchAccount(wrapper, id = 'b') {
   await wrapper.get('.account-switcher .context-selector').trigger('click'); await flushPromises()
@@ -63,10 +89,12 @@ async function render() {
   const wrapper = mount({ template: '<router-view />' }, { attachTo: document.body, global: {
     plugins: [createPinia(), router], stubs: {
       IslandSidebar: true, TodayPreferencesPanel: true,
-      TodayHighlights: true, TodaySubscriptionSummary: true, TodayTrainingPlans: true,
-      TodayActivitySummary: true, TodayPrivateItems: true
+      TodayHighlights: true, TodaySubscriptionSummary: emptyHighlights, TodayTrainingPlans: trainingReady,
+      TodayActivitySummary: emptyHighlights, TodayPrivateItems: emptyHighlights, TodayRedeemCodes: emptyHighlights
     }
   } })
+  await flushPromises()
+  await vi.dynamicImportSettled()
   await flushPromises()
   return { wrapper, router }
 }
@@ -133,10 +161,10 @@ it('首页获得写入当前账号，成功刷新资料，关闭恢复入口焦�
   await addReward(wrapper)
   getCurrent.mockResolvedValue([{ account_id: 'a', entity_type: 'item', entries: { baijinbi: { count: 25 } } }])
   const reads = getCurrent.mock.calls.length
-  await click(document.querySelector('.preview-button'))
+  await saveReward()
   expect(importInventory).toHaveBeenCalledTimes(1)
   expect(importInventory.mock.lastCall[0].records[0]).toMatchObject({ account_id: 'a', record_type: 'reward_delta', entries: [{ id: 'baijinbi', count: 25 }] })
-  expect(getCurrent.mock.calls.length).toBe(reads + 1)
+  await vi.waitFor(() => expect(getCurrent).toHaveBeenCalledTimes(reads + 1))
   expect(panel().textContent).toContain('奖励已入簿')
   expect(wrapper.get('.gs-step.is-current .gs-btn-primary').text()).toBe('手动录入')
   await closeRecord()
@@ -147,33 +175,32 @@ it('首页获得写入当前账号，成功刷新资料，关闭恢复入口焦�
 
 it.each(['使用', '兑换'])('首页%s接入原命令与当前账号，重复提交被拦截，成功后刷新', async operation => {
   const { wrapper } = await render()
-  await wrapper.get('.today-record').trigger('click'); await flushPromises()
-  await click(bodyButton(operation))
+  await openDrawEntry(wrapper, operation)
   await input(document.querySelector('[aria-label="符传数量"]'), '2')
   const pending = deferred()
   recordDrawResources.mockReturnValueOnce(pending.promise)
-  await click(bodyButton('确认记账'))
+  await click(bodyButton('核对并记账'))
   expect(recordDrawResources).toHaveBeenCalledTimes(1)
   const [body, owner] = recordDrawResources.mock.lastCall
   expect(body).toMatchObject({ account_id: 'a', game: '代号鸢', action: operation === '使用' ? 'use' : 'exchange', quantity: 2, expected_inventory_revision: 7 })
   expect(owner).toBe('owner')
-  expect(wrapper.get('.account-switcher .context-selector').element.disabled).toBe(true)
+  await expectSwitchLocked(wrapper)
   await click(bodyButton('正在记账…'))
   expect(recordDrawResources).toHaveBeenCalledTimes(1)
   const reads = getCurrent.mock.calls.length
   pending.resolve({ account_id: 'a', record_id: `yuanhub:draw:${body.operation_id}`, entries: [] }); await flushPromises()
-  expect(getCurrent.mock.calls.length).toBe(reads + 1)
+  await vi.waitFor(() => expect(getCurrent).toHaveBeenCalledTimes(reads + 1))
   expect(panel().textContent).toContain('已记录')
-  expect(wrapper.get('.account-switcher .context-selector').element.disabled).toBe(false)
+  expectSwitchEnabled(wrapper)
 })
 
 it('未知获得结果锁定关闭/切号/离开，原文档重试确认成功后解锁', async () => {
   const { wrapper, router } = await render()
   await addReward(wrapper)
   importInventory.mockRejectedValueOnce(new Error('网络中断'))
-  await click(document.querySelector('.preview-button'))
+  await saveReward()
   const documentBody = JSON.stringify(importInventory.mock.lastCall[0])
-  expect(wrapper.get('.account-switcher .context-selector').element.disabled).toBe(true)
+  await expectSwitchLocked(wrapper)
   await closeRecord()
   expect(panel()).not.toBeNull()
   await router.push('/away'); await flushPromises()
@@ -181,7 +208,7 @@ it('未知获得结果锁定关闭/切号/离开，原文档重试确认成功�
   await click(bodyButton('原样重试补录'))
   expect(importInventory).toHaveBeenCalledTimes(2)
   expect(JSON.stringify(importInventory.mock.lastCall[0])).toBe(documentBody)
-  expect(wrapper.get('.account-switcher .context-selector').element.disabled).toBe(false)
+  expectSwitchEnabled(wrapper)
 })
 
 it('关闭保留获得草稿；取消切号保留输入，确认切号后使用新账号且清空旧草稿', async () => {
@@ -198,7 +225,7 @@ it('关闭保留获得草稿；取消切号保留输入，确认切号后使用�
   expect(document.querySelector('.basket-list')).toBeNull()
   await addReward(wrapper)
   expect(panel().textContent).toContain('测试小号')
-  await click(document.querySelector('.preview-button'))
+  await saveReward()
   expect(importInventory.mock.lastCall[0].records[0].account_id).toBe('b')
 })
 
@@ -216,16 +243,15 @@ it('获得草稿在离开首页前确认，拒绝时继续留在原弹窗', asyn
 
 it('使用草稿关闭前确认，拒绝保留数量；取消交易确认不写入', async () => {
   const { wrapper } = await render()
-  await wrapper.get('.today-record').trigger('click'); await flushPromises()
-  await click(bodyButton('使用'))
+  await openDrawEntry(wrapper, '使用')
   await input(document.querySelector('[aria-label="符传数量"]'), '3')
   dialog.confirm.mockResolvedValueOnce(false)
   await closeRecord()
   expect(document.querySelector('[aria-label="符传数量"]').value).toBe('3')
   dialog.confirm.mockResolvedValueOnce(false)
-  await click(bodyButton('确认记账'))
+  await click(bodyButton('核对并记账'))
   expect(recordDrawResources).not.toHaveBeenCalled()
-  expect(wrapper.get('.account-switcher .context-selector').element.disabled).toBe(false)
+  expectSwitchEnabled(wrapper)
   await closeRecord()
   expect(panel()).toBeNull()
   expect(document.activeElement).toBe(wrapper.get('.today-record').element)
@@ -268,30 +294,32 @@ it('同一用户令牌续期保留在途记录，回执仍可确认且不会重�
   await addReward(wrapper)
   const pending = deferred()
   importInventory.mockReturnValueOnce(pending.promise)
-  await click(document.querySelector('.preview-button'))
+  await saveReward()
   const editor = panel(), accountReads = listAccounts.mock.calls.length
   auth.accessToken = 'renewed-test-token'; await flushPromises()
   expect(panel()).toBe(editor)
   expect(listAccounts.mock.calls.length).toBe(accountReads)
-  expect(wrapper.get('.account-switcher .context-selector').element.disabled).toBe(true)
+  await expectSwitchLocked(wrapper)
   pending.resolve(receipt); await flushPromises()
   expect(panel().textContent).toContain('奖励已入簿')
   expect(importInventory).toHaveBeenCalledTimes(1)
-  expect(wrapper.get('.account-switcher .context-selector').element.disabled).toBe(false)
+  expectSwitchEnabled(wrapper)
 })
 
 it.each(['account', 'identity', 'unmount'])('%s 变化后迟到的获得回执不刷新新上下文或恢复旧弹窗', async change => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   const { wrapper } = await render()
   await addReward(wrapper)
   const pending = deferred()
   importInventory.mockReturnValueOnce(pending.promise)
-  await click(document.querySelector('.preview-button'))
+  await saveReward()
   if (change === 'account') activeAccount.set('b')
   if (change === 'identity') { auth.userInfo = { id: 'other-owner' }; auth.accessToken = 'other-token' }
   if (change === 'unmount') wrapper.unmount()
   await flushPromises()
   const reads = getCurrent.mock.calls.length
   pending.resolve(receipt); await flushPromises()
+  await vi.advanceTimersByTimeAsync(60)
   expect(getCurrent.mock.calls.length).toBe(reads)
   expect(panel()).toBeNull()
   expect(document.querySelector('.result')).toBeNull()

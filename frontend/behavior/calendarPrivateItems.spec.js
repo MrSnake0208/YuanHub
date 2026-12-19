@@ -10,7 +10,6 @@ import { listCalendarSubscriptions, getCalendarSubscription, setCalendarSubscrip
 import { createCalendarPrivateItem, deleteCalendarPrivateItem, getCalendarPrivateItem, listCalendarPrivateItems, updateCalendarPrivateItem } from '../src/api/calendarPrivateItems.js'
 import { dialog } from '../src/utils/dialog.js'
 import { installViewport } from '../test-support/viewport.js'
-import { CALENDAR_PRIVATE_ITEMS_UPDATED } from '../src/data/calendarPrivateItems.js'
 
 vi.mock('../src/store/auth.js', async () => ({ auth: (await import('vue')).reactive({ isLoggedIn: true, isAdmin: false, userInfo: { id: 'owner' } }) }))
 vi.mock('../src/api/accounts.js', () => ({ listAccounts: vi.fn() }))
@@ -333,7 +332,6 @@ it('legacy edit expands, adjusts, refreshes and collapses a range while retainin
 })
 
 it('new reminders default today; target/advance persist and legacy editing does not auto-enable', async () => {
-  const notification = vi.spyOn(window, 'dispatchEvent')
   await render(); await button('添加私人事项').trigger('click'); await flushPromises()
   expect(document.querySelector('#private-item-reminder_on').value).toBe('START')
   expect(document.querySelector('#private-item-reminder_days_before').value).toBe('0')
@@ -343,8 +341,9 @@ it('new reminders default today; target/advance persist and legacy editing does 
     select.value = value; select.dispatchEvent(new Event('change', { bubbles: true })); await flushPromises()
   }
   await save()
-  expect(createCalendarPrivateItem.mock.lastCall[0]).toMatchObject({ reminder_on: 'END', reminder_days_before: 1 })
-  expect(notification.mock.calls.filter(([event]) => event.type === CALENDAR_PRIVATE_ITEMS_UPDATED).map(([event]) => event.detail)).toEqual([{ userId: 'owner', accountId: 'a' }])
+  expect(createCalendarPrivateItem.mock.calls).toEqual([[
+    expect.objectContaining({ account_id: 'a', reminder_on: 'END', reminder_days_before: 1 }), 'owner', expect.any(Object),
+  ]])
   await button('编辑事项').trigger('click'); await flushPromises()
   expect(document.querySelector('#private-item-reminder_on').value).toBe('END')
   expect(document.querySelector('#private-item-reminder_days_before').value).toBe('1')
@@ -428,7 +427,7 @@ it('editing a later monthly occurrence edits original dates and warns about the 
   expect(editor().textContent).toContain('整个重复系列')
   updateCalendarPrivateItem.mockResolvedValueOnce(raw({ recurrence: 'MONTHLY', start_date: '2026-01-31', end_date: '2026-02-02', series_start_date: '2026-01-31', series_end_date: '2026-02-02', version: 1 }))
   await field('title', '修改所有月份'); await save()
-  expect(updateCalendarPrivateItem.mock.lastCall).toEqual([raw().id, expect.objectContaining({ title: '修改所有月份', recurrence: 'MONTHLY', start_date: '2026-01-31', expected_version: 0 }), 'owner'])
+  expect(updateCalendarPrivateItem.mock.lastCall).toEqual([raw().id, expect.objectContaining({ account_id: 'a', title: '修改所有月份', recurrence: 'MONTHLY', start_date: '2026-01-31', expected_version: 0 }), 'owner', expect.any(Object)])
   expect(editor()).toBeNull()
 })
 

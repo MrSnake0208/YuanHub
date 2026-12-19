@@ -1,3 +1,4 @@
+import { installViewport } from '../test-support/viewport.js'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { mount, flushPromises, RouterLinkStub } from '@vue/test-utils'
 import Sidebar from '../src/components/IslandSidebar.vue'
@@ -159,6 +160,7 @@ it('横向滚动容器内的正文不触发目录', async () => {
 })
 
 it.each(['竖向滚动', '多指', '取消', '慢拖', '路由切换', '切换桌面'])('%s 中断后不把后续移动当作右滑', async action => {
+  const viewport = installViewport(390)
   const wrapper = render()
   const surface = swipeSurface()
   dispatchTouch(surface, 'touchstart', 60, 200)
@@ -170,18 +172,19 @@ it.each(['竖向滚动', '多指', '取消', '慢拖', '路由切换', '切换�
     Object.assign(currentRoute, { path: '/inventory', fullPath: '/inventory' })
     await flushPromises()
   }
-  if (action === '切换桌面') vi.stubGlobal('innerWidth', 1440)
+  if (action === '切换桌面') viewport.resize(1440)
   dispatchTouch(surface, 'touchend', 180, 200)
   await flushPromises()
   expect(wrapper.find('.mobile-drawer-layer').exists()).toBe(false)
 })
 
 it('桌面触控及现有弹窗期间不打开目录，卸载清理触控监听', async () => {
+  const viewport = installViewport(390)
   const wrapper = render()
   const surface = swipeSurface()
-  vi.stubGlobal('innerWidth', 1440)
+  viewport.resize(1440)
   dispatchTouch(surface, 'touchstart', 60, 200)
-  vi.stubGlobal('innerWidth', 390)
+  viewport.resize(390)
   dispatchTouch(surface, 'touchend', 180, 200)
   await flushPromises()
   expect(wrapper.find('.mobile-drawer-layer').exists()).toBe(false)

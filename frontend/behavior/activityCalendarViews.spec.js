@@ -1,3 +1,4 @@
+import { installResizeObserver, installViewport } from '../test-support/viewport.js'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -62,12 +63,11 @@ it.each([390, 1440].flatMap(width => ['agenda', 'timeline', 'month'].map(view =>
   }
 })
 
-it.each([[320, 'agenda'], [390, 'agenda'], [430, 'agenda'], [768, 'agenda'], [1024, 'timeline'], [1440, 'timeline']])('首次%dpx选择%s，resize不会强制改视图', async (width, view) => {
-  vi.stubGlobal('innerWidth', width)
+it.each([[320, 'agenda'], [390, 'agenda'], [430, 'agenda'], [768, 'agenda'], [1024, 'agenda'], [1440, 'timeline']])('首次%dpx选择%s，resize不会强制改视图', async (width, view) => {
+  const viewport = installViewport(width)
   const { wrapper } = await render()
   expect(wrapper.get('.calendar-view-switcher [aria-pressed=true]').text()).toBe(view === 'timeline' ? '时间轴' : '日程')
-  vi.stubGlobal('innerWidth', width >= 1024 ? 390 : 1440)
-  window.dispatchEvent(new Event('resize'))
+  viewport.resize(width >= 1200 ? 390 : 1440)
   await flushPromises()
   expect(wrapper.get('.calendar-view-switcher [aria-pressed=true]').text()).toBe(view === 'timeline' ? '时间轴' : '日程')
   expect(listActivityCalendar).toHaveBeenCalledTimes(1)
@@ -77,7 +77,7 @@ it('URL优先于本地偏好，分享view/date可恢复；同月日期不会重�
   localStorage.setItem(CALENDAR_VIEW_STORAGE_KEY, 'timeline')
   const { wrapper, router } = await render('/calendar?view=month&date=2026-10-07&game=如鸢&category=ACTIVITY&ref=share')
   expect(wrapper.get('.calendar-view-switcher [aria-pressed=true]').text()).toBe('月历')
-  expect(listActivityCalendar).toHaveBeenCalledWith({ game: '如鸢', category: 'ACTIVITY', ...monthGridRange('2026-10-07') })
+  expect(listActivityCalendar).toHaveBeenCalledWith({ game: '如鸢', category: 'ACTIVITY', ...monthGridRange('2026-10-07') }, expect.any(Function))
   expect(wrapper.get('.calendar-month-day[aria-pressed=true]').attributes('aria-label')).toContain('2026年10月7日')
   await wrapper.get('.calendar-month-day[aria-label^="2026年10月3日"]').trigger('click')
   await flushPromises()
@@ -301,13 +301,14 @@ it('Month跨月条立即显示读取反馈，新范围数据在同一弹窗展�
 })
 
 it('Month实时宽度切换3/4层与更多计数，卸载释放监听；加载错误不显示旧条', async () => {
-  const listeners = new Set()
-  const media = { matches: false, addEventListener: vi.fn((_, listener) => listeners.add(listener)), removeEventListener: vi.fn((_, listener) => listeners.delete(listener)) }
-  vi.stubGlobal('matchMedia', vi.fn(() => media))
+  installViewport(1440)
+  const observer = installResizeObserver()
   const wrapper = mount(Month, { global: { stubs: { Teleport: true } }, props: viewProps({ items: denseMonthItems(), anchorDate: '2026-10-15' }) })
   const more = () => wrapper.get('.calendar-month-overflow button[aria-label^="10月15日"]')
+  const board = wrapper.get('.calendar-month-board').element
+  observer.resize(board, 759); await flushPromises()
   expect(more().text()).toContain('+9')
-  media.matches = true; listeners.forEach(listener => listener()); await flushPromises()
+  observer.resize(board, 760); await flushPromises()
   expect(more().text()).toContain('+8')
   for (const state of [{ loading: true }, { loading: false, error: true }]) {
     await wrapper.setProps(state)
@@ -317,14 +318,14 @@ it('Month实时宽度切换3/4层与更多计数，卸载释放监听；加载�
     expect(wrapper.findAll('.calendar-month-day')).toHaveLength(35)
   }
   wrapper.unmount()
-  expect(listeners.size).toBe(0)
+  expect(observer.observed.size).toBe(0)
 })
 
 it('Month月末导航钳制日号，点相邻月份格同步展示月份和请求范围', async () => {
   const { wrapper, router } = await render('/calendar?view=month&date=2026-01-31&game=如鸢')
   await wrapper.get('button[aria-label="下个月"]').trigger('click'); await flushPromises()
   expect(router.currentRoute.value.query.date).toBe('2026-02-28')
-  expect(listActivityCalendar).toHaveBeenCalledWith({ game: '如鸢', category: '', ...monthGridRange('2026-02-28') })
+  expect(listActivityCalendar).toHaveBeenCalledWith({ game: '如鸢', category: '', ...monthGridRange('2026-02-28') }, expect.any(Function))
   await wrapper.get('.calendar-month-day[aria-label^="2026年3月1日"]').trigger('click'); await flushPromises()
   expect(router.currentRoute.value.query.date).toBe('2026-03-01')
   expect(wrapper.findComponent(Month).props('anchorDate')).toBe('2026-03-01')

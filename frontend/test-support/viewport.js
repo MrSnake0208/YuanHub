@@ -30,3 +30,21 @@ export function installViewport(width = 1440) {
     },
   }
 }
+
+export function installResizeObserver() {
+  const observed = new Map()
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(callback) { this.callback = callback }
+    observe(element) { observed.set(element, this.callback) }
+    disconnect() {
+      for (const [element, callback] of observed) if (callback === this.callback) observed.delete(element)
+    }
+  })
+  return {
+    observed,
+    resize(element, width) {
+      Object.defineProperty(element, 'clientWidth', { configurable: true, value: width })
+      observed.get(element)([{ target: element, contentRect: { width } }])
+    },
+  }
+}

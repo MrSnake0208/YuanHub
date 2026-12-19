@@ -14,8 +14,7 @@ beforeEach(() => {
   vi.spyOn(document.documentElement, 'scrollHeight', 'get').mockImplementation(() => height)
   vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(600)
   vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(64)
-  viewport = new EventTarget(); viewport.matches = true
-  vi.stubGlobal('matchMedia', () => viewport)
+  viewport = installViewport(390)
 })
 const hidden = wrapper => wrapper.classes().includes('mobile-shell--hidden')
 async function scroll(to) { y = to; window.dispatchEvent(new Event('scroll')); await nextTick() }
@@ -84,7 +83,7 @@ test('路由切换和桌面断点重置，卸载清理监听', async () => {
   wheel(80); await scroll(280)
   route.fullPath = '/operator'; await nextTick(); expect(hidden(wrapper)).toBe(false)
   wheel(80); await scroll(360)
-  viewport.matches = false; viewport.dispatchEvent(new Event('change')); await nextTick()
+  viewport.resize(1200); await nextTick()
   expect(hidden(wrapper)).toBe(false)
   wheel(80); await scroll(440); expect(hidden(wrapper)).toBe(false)
   wrapper.unmount()
@@ -107,7 +106,6 @@ test('导航收到焦点立即显示并清除旧输入意图', async () => {
 })
 
 it('主导航固定在手机顶部，滚动时不注册自动隐藏处理', () => {
-  vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
   const addListener = vi.spyOn(window, 'addEventListener')
   const wrapper = mount(MobileHeader, { props: { pinned: true } })
   expect(addListener.mock.calls.some(([event]) => event === 'scroll')).toBe(false)
@@ -116,24 +114,24 @@ it('主导航固定在手机顶部，滚动时不注册自动隐藏处理', () =
   addListener.mockRestore()
 })
 
-it('导航按1080/1081切换监听，卸载清理；640并非导航切换点', () => {
-  const viewport = installViewport(1440)
+it('导航按1199/1200切换监听，卸载清理；640并非导航切换点', async () => {
+  viewport.resize(1440)
   const add = vi.spyOn(window, 'addEventListener')
   const remove = vi.spyOn(window, 'removeEventListener')
   const wrapper = mount(MobileHeader)
-  const media = viewport.queries[0]
-  expect(media.media.matches).toBe(false)
-  viewport.resize(1080)
-  expect(media.media.matches).toBe(true)
+  const desktop = viewport.queries.find(({ media }) => media.media === '(min-width: 1200px)')
+  expect(desktop.media.matches).toBe(true)
+  viewport.resize(1199); await nextTick()
+  expect(desktop.media.matches).toBe(false)
   expect(add.mock.calls.filter(([event]) => event === 'scroll')).toHaveLength(1)
-  viewport.resize(640)
-  viewport.resize(641)
+  viewport.resize(640); await nextTick()
+  viewport.resize(641); await nextTick()
   expect(add.mock.calls.filter(([event]) => event === 'scroll')).toHaveLength(1)
-  viewport.resize(1081)
-  expect(media.media.matches).toBe(false)
+  viewport.resize(1200); await nextTick()
+  expect(desktop.media.matches).toBe(true)
   const removals = remove.mock.calls.filter(([event]) => event === 'scroll').length
   wrapper.unmount()
-  expect(media.listeners.size).toBe(0)
+  expect(viewport.queries.every(({ listeners }) => !listeners.size)).toBe(true)
   expect(remove.mock.calls.filter(([event]) => event === 'scroll')).toHaveLength(removals + 1)
   expect(document.documentElement.style.getPropertyValue('--mobile-shell-follow-top')).toBe('')
 })

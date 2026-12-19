@@ -1,3 +1,4 @@
+import * as accountEvents from '../src/store/accountEvents.js'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import TodayPrivateItems from '../src/components/today/TodayPrivateItems.vue'
@@ -67,11 +68,16 @@ it('distinguishes failed reads from an empty list and allows retry', async () =>
 })
 
 it('首页空安排读取成功后不占区域，加载和失败仍可见且可重试', async () => {
+  vi.spyOn(accountEvents, 'hasLiveAccountEvents').mockImplementation(id => id === 'a')
   const pending = deferred()
   listCalendarPrivateItems.mockReturnValueOnce(pending.promise)
   const wrapper = render({ accountId: 'a', game: '如鸢', hideEmpty: true })
   pending.resolve({ items: [] }); await flushPromises()
   expect(wrapper.find('section').exists()).toBe(false)
+  await vi.advanceTimersByTimeAsync(59_999)
+  window.dispatchEvent(new Event('pageshow')); await flushPromises()
+  expect(listCalendarPrivateItems).toHaveBeenCalledTimes(1)
+  await vi.advanceTimersByTimeAsync(1)
   listCalendarPrivateItems.mockRejectedValueOnce(new Error('私人安排离线'))
   window.dispatchEvent(new Event('pageshow')); await flushPromises()
   expect(wrapper.get('[role=alert]').text()).toContain('私人安排离线')
@@ -113,7 +119,10 @@ it('clears already visible notes immediately and ignores the old A request after
   const wrapper = render(); await flushPromises()
   const pending = deferred()
   listCalendarPrivateItems.mockReturnValueOnce(pending.promise)
+  await vi.advanceTimersByTimeAsync(1_000)
   window.dispatchEvent(new Event('pageshow')); await flushPromises()
+  expect(listCalendarPrivateItems.mock.lastCall[0].account_id).toBe('a')
+  expect(listCalendarPrivateItems.mock.results.at(-1).value).toBe(pending.promise)
   await wrapper.setProps({ accountId: 'b' })
   expect(wrapper.text()).not.toContain('旧备注')
   listCalendarPrivateItems.mockResolvedValueOnce({ items: [record({ note: '最新A备注' })] })

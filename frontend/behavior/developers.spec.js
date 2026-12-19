@@ -1,3 +1,4 @@
+import { installResizeObserver, installViewport } from '../test-support/viewport.js'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -7,14 +8,21 @@ import { developerUseCases, operatorReadPrompt } from '../src/data/developerUseC
 import { routes } from '../src/router/routes.js'
 import { authGuard } from '../src/router/index.js'
 import { beta } from '../src/store/beta.js'
+import { loadInstanceFeatures } from '../src/config/instanceFeatures.js'
+import { fetchPublicConfig } from '../src/api/publicConfig.js'
 import { auth } from '../src/store/auth.js'
 
 vi.mock('../src/components/IslandSidebar.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('../src/store/auth.js', () => ({ init: vi.fn(), auth: { accessToken: '', userInfo: null, refreshAdminAccess: vi.fn() } }))
 vi.mock('../src/store/beta.js', () => ({ beta: { setIdentity: vi.fn(), refresh: vi.fn(), canUseBetaFeatures: false, campaign: { accessMode: 'BETA' } } }))
 
-let media
-let mediaListeners
+vi.mock('../src/api/publicConfig.js', () => ({ fetchPublicConfig: vi.fn() }))
+async function configureConnections(syncDownload) {
+  fetchPublicConfig.mockResolvedValueOnce({ schema_version: 1, revision: 'test', features: { thirdPartyConnections: true, syncDownload } })
+  await loadInstanceFeatures()
+}
+
+let viewport
 let copy
 const response = body => ({ ok: true, text: async () => body })
 function makeRouter() {
@@ -34,9 +42,7 @@ async function render(path = '/developers/guide', attachTo) {
 beforeEach(() => {
   vi.clearAllMocks()
   auth.accessToken = ''; auth.userInfo = null
-  mediaListeners = new Set()
-  media = { matches: false, addEventListener: vi.fn((_, listener) => mediaListeners.add(listener)), removeEventListener: vi.fn((_, listener) => mediaListeners.delete(listener)) }
-  vi.stubGlobal('matchMedia', vi.fn(() => media))
+  viewport = installViewport(390)
   copy = vi.fn().mockResolvedValue(undefined)
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: copy } })
   fetch.mockResolvedValue(response('# 文档\n\n## 开始\n\n正文内容'))
@@ -147,22 +153,30 @@ it('deep links scroll after asynchronous content rendering and report missing ch
 })
 
 it('directory responds to breakpoints without refresh, retains search, and releases its listener', async () => {
+  const observer = installResizeObserver()
   const { wrapper } = await render()
+  const layout = wrapper.get('.developer-layout').element
   const directory = wrapper.get('.developer-directory')
+  observer.resize(layout, 780); await nextTick()
   expect(directory.element.open).toBe(false)
-  directory.element.open = true
+  viewport.resize(1200); await nextTick()
+  expect(directory.element.open).toBe(true)
   await wrapper.get('input[type="search"]').setValue('V5')
   expect(wrapper.findAll('.developer-nav-group a').some(link => link.text().includes('V5'))).toBe(true)
-  mediaListeners.forEach(listener => listener({ matches: true })); await nextTick()
-  expect(directory.element.open).toBe(true)
-  expect(wrapper.get('input[type="search"]').element.value).toBe('V5')
-  mediaListeners.forEach(listener => listener({ matches: false })); await nextTick()
+  observer.resize(layout, 779); await nextTick()
   expect(directory.element.open).toBe(false)
+  observer.resize(layout, 780); await nextTick()
+  expect(directory.element.open).toBe(true)
+  viewport.resize(767); await nextTick()
+  expect(directory.element.open).toBe(false)
+  expect(wrapper.get('input[type="search"]').element.value).toBe('V5')
   wrapper.unmount()
-  expect(mediaListeners.size).toBe(0)
+  expect(observer.observed.size).toBe(0)
+  expect(viewport.queries.every(({ listeners }) => !listeners.size)).toBe(true)
 })
 
 it('home offers four real scenarios without the Markdown directory, downloads or network requests', async () => {
+  await configureConnections(true)
   const { wrapper, router } = await render('/developers')
   expect(wrapper.findAll('.developer-scenario').map(link => link.attributes('href'))).toEqual(developerUseCases.map(item => item.path))
   expect(wrapper.find('.developer-directory, .document-body, a[download]').exists()).toBe(false)
@@ -197,7 +211,11 @@ it('copies the full AI task and public API address without touching user secrets
 })
 
 it('test-account connection creation follows the existing login guard with a return path', async () => {
+  await configureConnections(false)
   const { wrapper, router } = await render('/developers/use-cases/operator-read')
+  expect(wrapper.find('a[href="/user/profile"]').exists()).toBe(false)
+  await configureConnections(true)
+  await nextTick()
   await wrapper.get('a[href="/user/profile"]').trigger('click'); await flushPromises()
   expect(router.currentRoute.value.path).toBe('/login')
   expect(router.currentRoute.value.query.redirect).toBe('/user/profile')

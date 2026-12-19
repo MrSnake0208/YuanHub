@@ -159,7 +159,7 @@ it('账号密探带入、命盘二盘和图鉴要求可编辑；档案快照不�
   await wrapper.get('[aria-label="1号位生命"]').setValue('777')
   await button(wrapper, '重新读取我的密探').trigger('click'); await flushPromises()
   expect(wrapper.get('[aria-label="1号位生命"]').element.value).toBe('777')
-  expect(getCurrentOperatorPanels).not.toHaveBeenCalled()
+  expect(getCurrentOperatorPanels.mock.calls).toEqual([['a', [opId]], ['a', [opId]]])
   const saved = cloudCache('u1', 'a').draft
   expect(saved.operators[0].id).toBe(opId)
   expect(saved.operators[0].discs).toBe('实际二盘\n图鉴词条')
