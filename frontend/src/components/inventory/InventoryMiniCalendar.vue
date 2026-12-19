@@ -78,7 +78,7 @@
 import { computed, ref, watch } from 'vue'
 import { ChevronLeft, ChevronRight } from '@lucide/vue'
 import { businessDate } from '../../utils/businessDay.js'
-import { formatCnDate } from './inventoryLedger.js'
+import { formatCnDate } from './inventoryDates.js'
 
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日']
 
