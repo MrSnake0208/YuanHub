@@ -1,0 +1,24 @@
+#!/bin/bash
+# Install root-owned outside the deployment tree. Never accept unit contents from the caller.
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+[[ $EUID == 0 && $# == 2 && $2 =~ ^yuanhub-(backend|rust)@(blue|green)\.service$ ]] || exit 1
+dir="/run/systemd/system/$2.d"
+file="$dir/90-yuanhub-candidate.conf"
+case "$1" in
+  hold)
+    mkdir -p "$dir"
+    tmp="$(mktemp "$dir/.candidate.XXXXXXXX")"
+    trap 'rm -f "$tmp"' EXIT
+    printf '[Service]\nRestart=no\n' > "$tmp"
+    # Existing Kotlin installations predate the selection check.
+    if [[ $2 == yuanhub-backend@* ]]; then
+      echo 'ExecCondition=/usr/bin/grep -qx kotlin-%i state/rust-selected' >> "$tmp"
+    fi
+    chmod 0644 "$tmp"
+    mv -f "$tmp" "$file"
+    ;;
+  resume) rm "$file" ;;
+  *) exit 1 ;;
+esac
+systemctl daemon-reload

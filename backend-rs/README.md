@@ -236,8 +236,9 @@ Rust 限制原始请求为 2 MiB，草稿的 `draft` 和方案整份 JSON 压紧
 ## 部署与排查
 
 1. [构建清单](deploy/build-manifest.md)列出离线交付物、平台要求、版本与完整性检查。独立 CI 和容器镜像不生成完整部署包。
-2. [切换清单](deploy/cutover-checklist.md)区分新站搬迁和已有实例切换，说明停写、探测、恢复和回退条件。
-3. [故障排查](deploy/troubleshooting.md)说明如何按槽位查日志、定位启动失败、确认排空并处理未知提交。
+2. [封存前只读核对](deploy/cutover-checklist.md#2-封存前只读核对)使用与程序共用的[索引清单](server/src/indexes.json)，分别核查目标数据和运行权限。
+3. [切换清单](deploy/cutover-checklist.md)说明候选暂停自动重启、代理验收、恢复和回退条件。切换前须安装新版候选助手。
+4. [故障排查](deploy/troubleshooting.md)说明如何按槽位查日志、定位启动失败、确认排空并处理未知提交。
 
 ### 普通面板规则离线维护
 

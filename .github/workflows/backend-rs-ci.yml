@@ -3,9 +3,19 @@ name: Backend Rust CI
 on:
   push:
     branches: [main]
-    paths: ['backend-rs/**', 'backend/src/main/resources/catalog-image-links.json']
+    paths:
+      - '.github/workflows/backend-rs-ci.yml'
+      - 'backend-rs/**'
+      - 'backend/src/main/resources/**'
+      - 'backend/src/test/resources/operator-planner/**'
+      - 'backend/docs/inventory-import-example.json'
   pull_request:
-    paths: ['backend-rs/**', 'backend/src/main/resources/catalog-image-links.json']
+    paths:
+      - '.github/workflows/backend-rs-ci.yml'
+      - 'backend-rs/**'
+      - 'backend/src/main/resources/**'
+      - 'backend/src/test/resources/operator-planner/**'
+      - 'backend/docs/inventory-import-example.json'
   workflow_dispatch:
   workflow_call:
     inputs:

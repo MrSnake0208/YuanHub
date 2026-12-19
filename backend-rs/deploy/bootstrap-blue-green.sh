@@ -63,6 +63,7 @@ sed -e "s#__BACKEND_PATH__#$BACKEND_ROOT#g" -e "s#__RUN_USER__#$RUN_USER#g" \
     -e "s#__RUN_GROUP__#$RUN_GROUP#g" -e 's#__PYTHON_EXECUTABLE__#/usr/bin/python3#g' \
     -e 's#__ENV_EXECUTABLE__#/usr/bin/env#g' "$src/yuanhub-backend@.service" > "$unit"
 install -m 0644 "$src/feature-guard.py" shared/bin/rust-feature-guard.py
+install -D -o root -g root -m 0755 "$src/yuanhub-candidate" /usr/local/sbin/yuanhub-candidate
 install -m 0644 "$unit" /etc/systemd/system/yuanhub-rust@.service
 systemctl daemon-reload
 echo "已安装 Rust 槽位模板与守卫，未启动服务。"

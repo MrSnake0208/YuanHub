@@ -54,7 +54,11 @@ def stubs(root):
     for name in "realpath mktemp chmod cp mv sed grep cat install sleep".split():
         (folder / name).symlink_to(shutil.which(name, path="/bin:/usr/bin"))
     executable(folder / "flock", """exec /usr/bin/python3 -I -c 'import fcntl; fcntl.flock(7, fcntl.LOCK_EX|fcntl.LOCK_NB)'""")
-    executable(folder / "sudo", '''[[ $1 == -n && ( $2 == "$PATH/systemctl" || $2 == "$PATH/nginx" ) ]]
+    (root / "cgroup/cgroup.controllers").touch()
+    executable(folder / "sudo", '''if [[ $1 == -n && $2 == /usr/local/sbin/yuanhub-candidate ]]; then
+  exec "$PATH/systemctl" "$3" "$4"
+fi
+[[ $1 == -n && ( $2 == "$PATH/systemctl" || $2 == "$PATH/nginx" ) ]]
 shift
 exec "$@"''')
     executable(folder / "nginx", '''[[ $1 == -t && -s nginx/active.conf ]]''')
@@ -174,6 +178,7 @@ class Deployment:
         self.children, self.last, self.samples = [], {}, []
         self.guard = runpy.run_path(str(GUARD))
         self.fault = ""
+        self.held = set()
 
     def start(self, unit):
         require(unit in (KT, *RS) and all(p.poll() is not None for p in self.children), "调度实例重叠")
@@ -252,7 +257,13 @@ class Deployment:
 
     def control(self, args):
         action, unit, *rest = args
-        if action == "start":
+        if action == "hold":
+            self.held.add(unit)
+        elif action == "resume":
+            require(self.active == unit and unit in self.held, "错误恢复重启策略")
+            self.held.remove(unit)
+        elif action == "start":
+            require(unit in self.held, "候选未暂停自动重启")
             self.start(unit)
         elif action == "stop":
             self.halt(unit)
@@ -266,7 +277,8 @@ class Deployment:
             fields = dict(LoadState="loaded", ControlGroup="/"+unit, MainPID=self.child.pid if alive else 0,
                           ControlPID=0, ActiveState="active" if alive else "failed" if rc == 1 else "inactive",
                           Result="exit-code" if rc == 1 else "success", ExecMainPID=pid, ExecMainCode=1,
-                          ExecMainStatus=rc)
+                          ExecMainStatus=rc, SubState="running" if alive else "dead",
+                          Restart="no" if unit in self.held else "on-failure", NRestarts=0)
             if "--value" in rest:
                 return str(fields[rest[1]])
             return "|".join(f"{key}={fields[key]}" for key in rest[1::2])

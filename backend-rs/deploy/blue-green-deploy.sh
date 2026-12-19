@@ -47,10 +47,8 @@ status() { "$ctl" show "$1" -p "$2" --value; }
 port() { case "$1" in blue) echo 8080;; green) echo 8081;; *) die "槽位无效";; esac; }
 select_slot() {
   local tmp
-  tmp="$(mktemp state/.rust-selected.XXXXXXXX)"
-  printf '%s\n' "$1" > "$tmp"
-  chmod 0440 "$tmp"
-  mv -f "$tmp" "$selected"
+  tmp="$(mktemp state/.rust-selected.XXXXXXXX)" || return 1
+  printf '%s\n' "$1" > "$tmp" && chmod 0440 "$tmp" && mv -f "$tmp" "$selected" || return 1
   printf '%s\n' "$1" >> "$history/steps"
 }
 
@@ -69,25 +67,45 @@ exclusive() {
 }
 
 stop_slot() {
-  local unit=$1 slot=$2 pid group rc=0 result
+  local unit=$1 slot=$2 pid group rc=0 result before active evidence=yes
   local log="$history/$unit.stop"
-  exclusive "$unit"
-  pid="$(status "$unit" MainPID)"
-  group="$(status "$unit" ControlGroup)"
-  [[ $pid =~ ^[1-9][0-9]*$ && $group == /* && $(status "$unit" ActiveState) == active ]] || die "停机前进程身份不明"
-  [[ -r /sys/fs/cgroup$group/cgroup.events ]] || die "需要可读的 cgroup v2"
-  printf 'unit=%s pid=%s cgroup=%s\n' "$unit" "$pid" "$group" > "$log"
-  select_slot "stopping-$slot"
+  local fields=(-p ActiveState -p SubState -p Result -p ExecMainPID -p ExecMainCode -p ExecMainStatus -p MainPID -p ControlPID -p NRestarts -p Restart -p ControlGroup)
+  if [[ ${3:-} == abort ]]; then
+    # Never let a failed observation, log write or marker update skip the stop job.
+    select_slot "stopping-$slot" || evidence=no
+    before="$("$ctl" show "$unit" "${fields[@]}")" || before=""
+    printf '%s\n' "$before" > "$log.before" || evidence=no
+  else
+    exclusive "$unit"
+    pid="$(status "$unit" MainPID)"
+    group="$(status "$unit" ControlGroup)"
+    active="$(status "$unit" ActiveState)"
+    [[ $pid =~ ^[1-9][0-9]*$ && $group == /* && $active == active ]] || die "停机前进程身份不明"
+    [[ -r /sys/fs/cgroup$group/cgroup.events ]] || die "需要可读的 cgroup v2"
+    printf 'unit=%s pid=%s cgroup=%s\n' "$unit" "$pid" "$group" > "$log"
+    select_slot "stopping-$slot"
+  fi
   sudo -n "$ctl" stop "$unit" || rc=$?
-  result="$("$ctl" show "$unit" -p ActiveState -p Result -p ExecMainPID -p ExecMainCode -p ExecMainStatus -p MainPID -p ControlPID)"
+  if [[ ${3:-} == abort ]]; then
+    pid=${candidate_pid:-$(sed -n 's/^MainPID=//p' <<< "$before")}
+    group=${candidate_group:-$(sed -n 's/^ControlGroup=//p' <<< "$before")}
+    active="$(sed -n 's/^ActiveState=//p' <<< "$before")"
+    for entry in "MainPID=$pid" "ControlGroup=$group" Result=success Restart=no; do
+      grep -Fxq "$entry" <<< "$before" || evidence=no
+    done
+    printf 'unit=%s pid=%s cgroup=%s\n' "$unit" "$pid" "$group" > "$log"
+  fi
+  result="$("$ctl" show "$unit" "${fields[@]}")"
   printf 'stop=%s\n%s\n' "$rc" "$result" >> "$log"
+  [[ $group == /* && $group != / && -r /sys/fs/cgroup/cgroup.controllers ]] || die "无法核实控制组，维持停写"
   if [[ -e /sys/fs/cgroup$group ]]; then
     cat "/sys/fs/cgroup$group/cgroup.events" >> "$log"
     grep -qx 'populated 0' "$log" || die "控制组仍有进程"
   else
     echo '控制组已移除' >> "$log"
   fi
-  [[ $rc == 0 && ! -d /proc/$pid ]] || die "停机失败或进程残留"
+  [[ $evidence == yes && $active == active && $pid =~ ^[1-9][0-9]*$ && $rc == 0 && ! -d /proc/$pid ]] ||
+    die "停止结果异常，维持停写并核对 $log"
   for entry in ActiveState=inactive Result=success "ExecMainPID=$pid" ExecMainCode=1 MainPID=0 ControlPID=0; do
     grep -qx "$entry" "$log" || die "停止结果异常，请核账并检查 $log"
   done
@@ -188,18 +206,28 @@ if [[ $phase == release ]]; then
   cp "rust-slots/$target.env" "rust-slots/$target.features.env" "$release/build-manifest.json" "$history/"
 fi
 app="$(port "$target")"
-select_slot "$next"
+candidate_policy() {
+  sudo -n /usr/local/sbin/yuanhub-candidate "$1" "$service"
+  [[ $(status "$service" Restart) == "$2" ]] || die "候选重启策略不符，维持停写"
+}
+candidate_policy hold no
 # 从调用 start 起，即使就绪失败也可能已有启动维护写入，绝不自动恢复旧进程。
 abort_start() {
   trap - EXIT
+  trap '' HUP INT TERM
   echo "目标启动或探测失败，维持停写，核对进程与提交结果" >&2
-  if [[ $(status "$service" ActiveState) == active ]]; then
-    stop_slot "$service" "$target"
-  fi
+  stop_slot "$service" "$target" abort
   exit 1
 }
 trap abort_start EXIT
+trap 'exit 1' HUP INT TERM
+select_slot "$next"
 sudo -n "$ctl" start "$service"
+candidate_pid="$(status "$service" MainPID)"
+candidate_group="$(status "$service" ControlGroup)"
+[[ $candidate_pid =~ ^[1-9][0-9]*$ && $candidate_group == /* && -r /sys/fs/cgroup$candidate_group/cgroup.events ]] ||
+  die "无法核实候选进程与控制组"
+printf 'pid=%s cgroup=%s\n' "$candidate_pid" "$candidate_group" > "$history/$service.start"
 wait_ready "$service" "$app"
 version "http://$host:$app" "$verify" "$target"
 request "http://$host:$app/v1/beta/status" "$history/beta.json" 4
@@ -215,5 +243,10 @@ if ! sudo -n "$nginx" -t || ! sudo -n "$ctl" reload nginx; then
   die "代理更新失败，已还原文件，请维持停写并核对运行中的代理"
 fi
 version "${BACKEND_URL%/}" "$verify" "$target"
-trap - EXIT
+[[ $(status "$service" Restart) == no && $(status "$service" ActiveState) == active &&
+   $(status "$service" MainPID) == "$candidate_pid" ]] || die "代理验收时候选发生变化"
+candidate_policy resume on-failure
+[[ $(status "$service" ActiveState) == active && $(status "$service" MainPID) == "$candidate_pid" ]] ||
+  die "恢复重启策略时候选发生变化"
+trap - EXIT HUP INT TERM
 echo "已切到 $service，代理探测通过。保持维护，核对首写与回读后人工开放。"

@@ -41,7 +41,7 @@ jq -c --arg route '/v1/accounts/{accountId}/events' 'select(.fields.route == $ro
 
 ## 启动和就绪
 
-1. **反复退出或文件为空。** 从 journal 找首次失败。出现 `Feature guard:` 时核对 `state/rust-selected`、发布摘要、槽位环境和功能快照、批准的文档包，按[安装与预检](cutover-checklist.md#安装与预检)恢复一致性，禁止绕过守卫。配置错误按提示核对必填项是否存在、签名和邮件配置、存储密钥格式、日志目录写权限、端口占用。单元异常退出 5 秒后会重试。
+1. **反复退出或文件为空。** 从 journal 找首次失败。出现 `Feature guard:` 时核对 `state/rust-selected`、发布摘要、槽位环境和功能快照、批准的文档包，按[安装与预检](cutover-checklist.md#安装与预检)恢复一致性，禁止绕过守卫。配置错误按提示核对必填项是否存在、签名和邮件配置、存储密钥格式、日志目录写权限、端口占用。候选验收期间禁止自动重启，正常运行期异常退出 5 秒后重试。
 2. **卡在 starting。** 对照版本、编译提交、实例配置、功能修订和已开启布尔项数。Mongo 配置错误先查两库配置、可达性、认证和索引权限。Redis 使用延迟连接，配置合法仍可能在首次访问或就绪时失败。核对服务健康和连接资源，恢复依赖后复查。
 3. **出现 indexes unavailable。** 只读检查索引定义、重复键、磁盘和建索引权限。旧的子账号名称唯一索引残留可能允许启动，却令跨游戏同名建档返回 409。按[封存前只读核对](cutover-checklist.md#2-封存前只读核对)比对新旧索引，有差异暂停交接，另行安排修复，禁止现场直接删索引。
 4. **已 listening 但探针不过。** 绑定端口后可能仍在 `starting beta maintenance`，启动维护可能写库。`serving` 表示已启动服务任务。按[切换顺序](cutover-checklist.md#切换顺序)从对应管理口查 `/actuator/health/readiness`，只接受 HTTP 200 且顶层 status 为 UP。连接拒绝查进程、端口和维护阶段，404 查探针开关与暴露配置。liveness 不检查依赖。
@@ -58,6 +58,8 @@ jq -c --arg route '/v1/accounts/{accountId}/events' 'select(.fields.route == $ro
 | 磁盘满或日志停止 | 用 `df -h "$BACKEND_ROOT" "$BACKEND_ROOT/logs"`、`df -i "$BACKEND_ROOT" "$BACKEND_ROOT/logs"` 和 `journalctl --disk-usage` 分查容量、inode 和 journal。探针默认只查工作目录可用空间 10 MB。保留故障现场，按批准策略归档或扩容，复核日志续写与探针。 |
 
 ## 维护、停机和回退
+
+候选失败后保持维护，先查 `state/rust-selected` 与 `history/rust.*/<单元>.start`、`.stop.before`、`.stop`。对照 journal 和 `systemctl show "$unit" -p Restart -p SubState -p NRestarts -p ControlGroup -p MainPID -p ControlPID`，跨过重启间隔再次确认无新进程、无排队启动任务、原控制组已移除或 `cgroup.events` 为 `populated 0`。若标记仍选中、停止命令失败或证据不完整，维持隔离并由管理员阻断拉起、核实停机。禁止 reset-failed 或手工移除候选配置。代理重载后版本不符时，核对实际路由、受保护版本与历史上游，禁止直接开放或启动旧端。
 
 外层维护页查 nginx 和切换记录。后台串行执行账号与通知心跳、Beta 维护、版本统计及两类清理，正常执行时不逐次记录成功日志。查版本统计、清理重试告警和邮件发送失败。独立维护命令查看各自 stdout/stderr。
 
