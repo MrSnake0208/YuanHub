@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import InventoryPage from '../src/pages/inventory/index.vue'
 import * as inventoryApi from '../src/api/inventory.js'
+import { loadMailboxResourceReport } from '../src/api/mailboxReserve.js'
 import { getOperatorCatalog, previewOperatorUpgradeUndo, undoOperatorUpgrade } from '../src/api/operator.js'
 import { dialog } from '../src/utils/dialog.js'
 import { activeAccount } from '../src/store/activeAccount.js'
@@ -23,10 +24,12 @@ vi.mock('../src/store/auth.js', async () => {
 })
 vi.mock('vue-router', async original => ({ ...await original(), onBeforeRouteLeave: () => {}, onBeforeRouteUpdate: () => {} }))
 vi.mock('../src/api/inventory.js', () => ({
+  readInventoryMailbox: vi.fn(async () => null),
   getCatalog: vi.fn(), getCurrent: vi.fn(), getAcquired: vi.fn(), exportInventory: vi.fn(),
   importInventory: vi.fn(), listRecords: vi.fn(), deleteRecord: vi.fn(), restoreRecord: vi.fn(),
   listAccounts: vi.fn(), listAgentFavorites: vi.fn(), addAgentFavorite: vi.fn(), removeAgentFavorite: vi.fn(),
 }))
+vi.mock('../src/api/mailboxReserve.js', async original => ({ ...await original(), loadMailboxResourceReport: vi.fn() }))
 vi.mock('../src/api/rewardCatalog.js', () => ({ getRewardCatalog: vi.fn(async () => [
   { id: 'baijinbi', name: '白金币', entity_type: 'item', rarity: 3 },
 ]) }))
@@ -621,6 +624,31 @@ it('历史对象筛选切换到心纸，更多菜单提供报告入口', async (
   expect(listHistory.mock.lastCall[0]).toMatchObject({ accountId: 'acc-1', entityType: 'agent' })
   await history(wrapper).get('.sh-hc-more > button').trigger('click')
   expect(history(wrapper).get('.sh-hc-more .sh-popover-item').element.disabled).toBe(false)
+})
+
+it('统计切号后旧邮件响应不覆盖新账号的已选合计', async () => {
+  localStorage.setItem('inventory-tabs', 'acquired')
+  const old = pending()
+  const effective_at = new Date().toISOString()
+  const records = [{ ...record, effective_at, record_type: 'stock_snapshot', snapshot_scope: 'listed' }]
+  const result = count => ({ records, history: [{ effective_at, white_coin_mails: [{ count, coins_per_mail: 90 }], fu_chuan_mail_count: 0 }] })
+  inventoryApi.getAcquired.mockResolvedValue({ acquired: {} })
+  inventoryApi.listRecords.mockResolvedValue({ items: records, next_cursor: null })
+  loadMailboxResourceReport.mockReturnValueOnce(old.promise).mockResolvedValue(result(1))
+  const wrapper = render({ ResourceBalanceReport: false })
+  await flushPromises()
+  await wrapper.get('.sh-eq-chip').trigger('click')
+  expect(wrapper.get('.sh-res-val').text()).toBe('5')
+  activeAccount.set('acc-2')
+  await flushPromises()
+  await wrapper.get('.sh-eq-chip').trigger('click')
+  await flushPromises()
+  expect(loadMailboxResourceReport.mock.calls.map(([account]) => account)).toEqual(['acc-1', 'acc-2'])
+  expect(wrapper.get('.sh-eq-total strong').text()).toBe('95')
+  old.resolve(result(8))
+  await flushPromises()
+  expect(wrapper.get('.sh-eq-total strong').text()).toBe('95')
+  wrapper.unmount()
 })
 
 it('真实统计父级跨断点保留月历日期、趋势固定点与排行选择，resize 零额外请求', async () => {
