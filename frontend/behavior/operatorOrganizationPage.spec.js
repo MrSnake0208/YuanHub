@@ -15,7 +15,7 @@ import { dialog } from '../src/utils/dialog.js'
 import { deferred } from '../test-support/factories.js'
 
 vi.mock('vue-router', () => ({ RouterLink: { name: 'RouterLink', props: ['to'], template: '<a><slot /></a>' },
-  useRouter: () => ({ replace: vi.fn().mockResolvedValue(), push: vi.fn() }),
+  useRouter: () => ({ replace: vi.fn().mockResolvedValue(), push: vi.fn(), options: { history: { state: { position: 0 } } } }),
   useRoute: () => ({ query: { tab: 'current' }, path: '/operator' }), onBeforeRouteLeave: () => {}, onBeforeRouteUpdate: () => {} }))
 vi.mock('../src/api/operator.js', async original => Object.fromEntries(Object.keys(await original()).map(key => [key, vi.fn()])))
 vi.mock('../src/api/inventory.js', async original => Object.fromEntries(Object.keys(await original()).map(key => [key, vi.fn()])))
@@ -35,9 +35,11 @@ vi.mock('../src/utils/dialog.js', () => ({ dialog: { confirm: vi.fn().mockResolv
 const catalog = ['a', 'b', 'c'].map(id => ({ id, name: id, rarity: 5, games: ['如鸢'], prof: '阳', sub_prof: '输出' }))
 let organization, wrapper
 beforeEach(() => {
+  auth.isLoggedIn = true
   auth.adminAccess = null;
   vi.resetAllMocks(); dialog.confirm.mockResolvedValue(true); activeAccount.id = 'acc'
   organization = { ...emptyOperatorOrganization(), account_id: 'acc', revision: 0 }
+  inventory.getCatalog.mockResolvedValue({ entities: [] })
   api.getOperatorOrganization.mockImplementation(async account => ({ ...organization, account_id: account }))
   api.putOperatorOrganization.mockImplementation(async (account, body) => {
     const { expected_revision, ...content } = body
@@ -76,7 +78,7 @@ it('排序控件保存本机偏好，重新进入可恢复，切回默认保留�
   api.getOperatorAnnotations.mockResolvedValue({ items: catalog.map(({ id }) => ({ operator_id: id, growth_state: 'active', revision: 1 })) })
   api.getOperatorCurrent.mockResolvedValue([{ entries: Object.fromEntries(catalog.map(({ id }) => [id, { level: id === 'a' ? 47 : 100, elite: 17, star_level: 30, revision: 1 }])) }])
   await render()
-  const select = () => wrapper.get('.current-sort-field select')
+  const select = () => wrapper.get('#operator-panel-current .current-sort-field select')
   expect(select().findAll('option').map(option => option.text())).toEqual(['默认', '品质', '等级', '阶级', '星级'])
   expect(select().element.value).toBe('default')
   expect(cardNames()).toEqual(['c', 'a', 'b'])
@@ -119,7 +121,7 @@ it.each([
   const saved = structuredClone(organization)
   await render()
   expect(cardNames()).toEqual(['a', 'c', 'b'])
-  const select = wrapper.get('.current-sort-field select')
+  const select = wrapper.get('#operator-panel-current .current-sort-field select')
   await select.setValue(mode)
   expect(cardNames()).toEqual(desc)
   await wrapper.get('.current-sort-direction').trigger('click')
@@ -141,7 +143,7 @@ it.each([
   expect(organization).toEqual(saved)
   expect(api.putOperatorOrganization).not.toHaveBeenCalled(); noGrowthWrites()
   await wrapper.get('#operator-tab-catalog').trigger('click'); await flushPromises()
-  expect(wrapper.get('#operator-panel-catalog').find('.current-sort-controls').exists()).toBe(false)
+  expect(wrapper.get('#operator-panel-catalog select[aria-label=图鉴排序]').element.value).toBe('rarity')
 })
 
 it.each(['level', 'elite'])('%s 经过页面归一化后仍区分缺失值和有效零值', async mode => {
@@ -151,7 +153,7 @@ it.each(['level', 'elite'])('%s 经过页面归一化后仍区分缺失值和有
     c: { level: 0, elite: 0, star_level: 7, revision: 1 },
   } }])
   await render()
-  await wrapper.get('.current-sort-field select').setValue(mode)
+  await wrapper.get('#operator-panel-current .current-sort-field select').setValue(mode)
   expect(cardNames()).toEqual(['a', 'c', 'b'])
   await wrapper.get('.current-sort-direction').trigger('click')
   expect(cardNames()).toEqual(['c', 'a', 'b'])
@@ -159,20 +161,21 @@ it.each(['level', 'elite'])('%s 经过页面归一化后仍区分缺失值和有
 })
 
 it('切账号独立读取排序偏好，加载中可操作，迟到资料不重置当前偏好', async () => {
+  api.listOperatorAccounts.mockResolvedValue([{ id: 'acc', game: '如鸢' }, { id: 'b', game: '如鸢' }])
   const sortA = 'yuanhub:operator-workbench:sort:acc:如鸢'
   const sortB = 'yuanhub:operator-workbench:sort:b:如鸢'
   localStorage.setItem(sortA, JSON.stringify({ mode: 'star', direction: 'asc' }))
   localStorage.setItem(sortB, JSON.stringify({ mode: 'elite', direction: 'desc' }))
   await render()
-  expect(wrapper.get('.current-sort-field select').element.value).toBe('star')
+  expect(wrapper.get('#operator-panel-current .current-sort-field select').element.value).toBe('star')
   const pending = deferred(); api.getOperatorCurrent.mockReturnValueOnce(pending.promise)
   activeAccount.id = 'b'; await flushPromises()
-  expect(wrapper.get('.current-sort-field select').element.value).toBe('elite')
+  expect(wrapper.get('#operator-panel-current .current-sort-field select').element.value).toBe('elite')
   expect(wrapper.get('.current-sort-direction').text()).toBe('从高到低')
   await wrapper.get('.current-sort-direction').trigger('click')
   activeAccount.id = 'acc'; await flushPromises()
   pending.resolve([{ entries: {} }]); await flushPromises()
-  expect(wrapper.get('.current-sort-field select').element.value).toBe('star')
+  expect(wrapper.get('#operator-panel-current .current-sort-field select').element.value).toBe('star')
   expect(wrapper.get('.current-sort-direction').text()).toBe('从低到高')
   expect(JSON.parse(localStorage.getItem(sortA))).toEqual({ mode: 'star', direction: 'asc' })
   expect(JSON.parse(localStorage.getItem(sortB))).toEqual({ mode: 'elite', direction: 'asc' })
@@ -201,10 +204,10 @@ it('排序偏好存储不可用时回退默认，仍可在本次会话切换排�
     return write(key, value)
   })
   await render()
-  expect(wrapper.get('.current-sort-field select').element.value).toBe('default')
-  await wrapper.get('.current-sort-field select').setValue('star')
+  expect(wrapper.get('#operator-panel-current .current-sort-field select').element.value).toBe('default')
+  await wrapper.get('#operator-panel-current .current-sort-field select').setValue('star')
   await wrapper.get('.current-sort-direction').trigger('click')
-  expect(wrapper.get('.current-sort-field select').element.value).toBe('star')
+  expect(wrapper.get('#operator-panel-current .current-sort-field select').element.value).toBe('star')
   expect(wrapper.get('.current-sort-direction').text()).toBe('从低到高')
   expect(api.putOperatorOrganization).not.toHaveBeenCalled(); noGrowthWrites()
 })
@@ -223,13 +226,14 @@ it('养老密探置顶跨越养成中，取消后恢复默认顺序，状态筛�
   expect(cardNames()).toEqual(['a', 'b', 'c']); noGrowthWrites()
 })
 
-it('尚无密探时也可在现有筛选区设置分类，无需独立工具卡片', async () => {
+it('空名册先引导录入，返回图鉴不写分类', async () => {
   api.getOperatorCurrent.mockResolvedValue([])
   await render()
-  expect(wrapper.get('.operator-organization').element.closest('.operator-filter-dossier')).not.toBeNull()
-  await editClassification()
-  expect(wrapper.get('[data-tag-name]').element.value).toBe('草稿标签')
+  expect(wrapper.find('.operator-organization').exists()).toBe(false)
+  await wrapper.get('.current-record-note button').trigger('click')
+  expect(wrapper.get('#operator-tab-catalog').attributes('aria-selected')).toBe('true')
   expect(api.putOperatorOrganization).not.toHaveBeenCalled()
+  noGrowthWrites()
 })
 
 it('兼容旧云端分组顺序且回读生效，置顶始终优先', async () => {
@@ -436,19 +440,20 @@ it('现有文件选择入口读取分类 JSON，仅预览且迟到文件不能�
   } finally { vi.unstubAllGlobals() }
 })
 
-
-it('自动计算未授权不展示也不请求，授予后可用，撤销后忽略迟到结果', async () => {
+it('自动计算仅登录时可用，退出后忽略迟到结果', async () => {
+  auth.isLoggedIn = false
   await render()
   expect(wrapper.find('[aria-label="当前账号自动补全面板"]').exists()).toBe(false)
   expect(api.getCurrentOperatorPanels).not.toHaveBeenCalled()
   expect(api.previewOperatorPanel).not.toHaveBeenCalled()
   const pending = deferred()
   api.getCurrentOperatorPanels.mockReturnValue(pending.promise)
-  auth.adminAccess = { permissions: ['operator_panel:use'] }
-  await flushPromises()
+  wrapper.unmount()
+  auth.isLoggedIn = true
+  await render()
   expect(wrapper.find('[aria-label="当前账号自动补全面板"]').exists()).toBe(true)
   await vi.waitFor(() => expect(api.getCurrentOperatorPanels).toHaveBeenCalled())
-  auth.adminAccess = { permissions: [] }
+  auth.isLoggedIn = false
   await flushPromises()
   pending.resolve({ a: { status: 'calculated', attack: 123456, hp: 654321 } })
   await flushPromises()

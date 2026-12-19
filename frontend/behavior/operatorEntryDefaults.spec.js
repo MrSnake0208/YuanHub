@@ -3,6 +3,7 @@ import { createPinia } from 'pinia'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { DOMWrapper, mount, flushPromises } from '@vue/test-utils'
 import OperatorPage from '../src/pages/operator/index.vue'
+import '../src/components/operator/OperatorGrowthTracker.vue'
 import * as relationshipApi from '../src/api/operatorRelationships.js'
 import * as operatorApi from '../src/api/operator.js'
 import * as accountShareApi from '../src/api/accountShare.js'
@@ -123,7 +124,7 @@ it.each([
   [70, 11, 'elite', '等级受限', true],
   [100, 17, 'elite', '已满级', true],
   [100, 17, 'level', '已满级', true],
-  [100, 15, 'elite', '查看材料缺口', false],
+  [100, 15, 'elite', '提升', false],
 ])('规划快捷修为和等级区分受限与满级：等级%s、修为%s、%s', async (level, elite, field, label, disabled) => {
   navigation.query = { tab: 'tracking' }
   operatorApi.getOperatorCurrent.mockResolvedValue([{ entries: { op: { level, elite, star_level: 25 } } }])
@@ -159,19 +160,19 @@ async function openEditor(existing, catalog = operator, stubs = {}, options = {}
   await flushPromises()
   await wrapper.get('.slot .edit-icon-btn').trigger('click')
   await flushPromises()
-  expect(wrapper.find('.editor-panel').exists()).toBe(true)
+  expect(wrapper.find('.agent-editor').exists()).toBe(true)
   return wrapper
 }
 
 it('密探重置入口绑定已保存账号；编辑有草稿时阻止重置且不丢弃草稿', async () => {
   const wrapper = await openEditor({ level: 40, elite: 2, star_level: 1 }, operator, { OperatorResetDialog: { props: ['accountId', 'accountName', 'entry', 'currentGrowth'], template: '<div data-test="reset-dialog">{{accountId}} {{accountName}} {{entry.name}} {{currentGrowth.level}}级 / 修为+{{currentGrowth.elite}}</div>' } })
   const button = wrapper.findAll('button').find(item => item.text() === '鞭子重置 / 记录')
-  await wrapper.get('.num-fields input').setValue('41')
+  await wrapper.get('.level-grid input[aria-label=等级]').setValue('41')
   expect(button.attributes('disabled')).toBeDefined()
   await button.trigger('click')
   expect(wrapper.find('[data-test="reset-dialog"]').exists()).toBe(false)
-  expect(wrapper.get('.num-fields input').element.value).toBe('41')
-  await wrapper.get('.num-fields input').setValue('40')
+  expect(wrapper.get('.level-grid input[aria-label=等级]').element.value).toBe('41')
+  await wrapper.get('.level-grid input[aria-label=等级]').setValue('40')
   await button.trigger('click'); await flushPromises()
   expect(wrapper.get('[data-test="reset-dialog"]').text()).toContain('acc 测试账号 测试密探')
   expect(wrapper.get('[data-test="reset-dialog"]').text()).toContain('40级 / 修为+2')
@@ -187,8 +188,13 @@ async function openCardStarEditor(existing, catalog = { ...operator, rarity: 4 }
   await wrapper.get('.ledger-huaji-value').trigger('click')
   return wrapper
 }
-const growthValues = wrapper => wrapper.findAll('.level-row input[type="number"]').map(input => input.element.value)
-const pickStar = (wrapper, label) => wrapper.findAll('.star-groups button').find(button => button.text() === label).trigger('click')
+const growthValues = wrapper => wrapper.findAll('.level-grid input[type="number"]').map(input => input.element.value)
+async function pickStar(wrapper, label) {
+  const owned = wrapper.get('.own-switch input')
+  if (label === '未拥有') return owned.setValue(false)
+  if (!owned.element.checked) await owned.setValue(true)
+  await wrapper.findAll('.seg-star button').find(button => button.text() === label).trigger('click')
+}
 
 it.each([true, false])('连续打开不同密探时旧请求不清空最新编辑器（旧请求先返回：%s）', async olderFirst => {
   operatorApi.getOperatorCatalog.mockResolvedValue({ operators: [operator, { ...operator, id: 'other', name: '另一密探' }] })
@@ -199,14 +205,14 @@ it.each([true, false])('连续打开不同密探时旧请求不清空最新编�
   getCurrentStarState.mockReturnValueOnce(new Promise(resolve => { resolveSecond = resolve }))
   await wrapper.get('[aria-label="录入测试密探"]').trigger('click')
   expect(wrapper.get('[aria-label="录入测试密探"]').element.disabled).toBe(true)
-  expect(wrapper.get('.operator-editor-open-status').text()).toContain('正在读取')
+  expect(new DOMWrapper(document.body).findAll('[role=status]').some(item => item.text().includes('正在读取密探编辑资料'))).toBe(true)
   await wrapper.get('[aria-label="录入另一密探"]').trigger('click')
   if (olderFirst) { resolveFirst({ generation: 0, entries: [] }); await flushPromises() }
   resolveSecond({ generation: 0, entries: [] })
   await flushPromises()
   if (!olderFirst) { resolveFirst({ generation: 0, entries: [] }); await flushPromises() }
   expect(wrapper.find('.page-operator').exists()).toBe(true)
-  expect(wrapper.get('.editor-panel h3').text()).toContain('另一密探')
+  expect(wrapper.get('.agent-editor h2').text()).toContain('另一密探')
   expect(operatorApi.patchOperatorCurrent).not.toHaveBeenCalled()
 })
 
@@ -219,8 +225,8 @@ it.each(['account', 'unmount'])('打开编辑期间%s后迟到响应不再打开
   if (change === 'account') { activeAccount.id = 'other'; await flushPromises() }
   else wrapper.unmount()
   resolveRead({ generation: 0, entries: [] }); await flushPromises()
-  expect(wrapper.find('.editor-panel').exists()).toBe(false)
-  if (change === 'account') expect(wrapper.find('.operator-editor-open-status').exists()).toBe(false)
+  expect(wrapper.find('.agent-editor').exists()).toBe(false)
+  if (change === 'account') expect(new DOMWrapper(document.body).find('.editor-open-toast').exists()).toBe(false)
   expect(operatorApi.patchOperatorCurrent).not.toHaveBeenCalled()
 })
 
@@ -229,18 +235,18 @@ it('打开编辑失败有可见提示，再次打开可恢复且不写云端', a
   await flushPromises()
   getCurrentStarState.mockRejectedValueOnce(new Error('星石读取失败'))
   await wrapper.get('[aria-label="录入测试密探"]').trigger('click'); await flushPromises()
-  expect(wrapper.find('.editor-panel').exists()).toBe(false)
-  expect(wrapper.get('.operator-editor-open-status[role="alert"]').text()).toContain('星石读取失败')
+  expect(wrapper.find('.agent-editor').exists()).toBe(false)
+  expect(new DOMWrapper(document.body).get('.editor-open-toast[role="alert"]').text()).toContain('星石读取失败')
   await wrapper.get('[aria-label="录入测试密探"]').trigger('click'); await flushPromises()
-  expect(wrapper.find('.editor-panel').exists()).toBe(true)
-  expect(wrapper.find('.operator-editor-open-status').exists()).toBe(false)
+  expect(wrapper.find('.agent-editor').exists()).toBe(true)
+  expect(new DOMWrapper(document.body).find('.editor-open-toast').exists()).toBe(false)
   expect(operatorApi.patchOperatorCurrent).not.toHaveBeenCalled()
 })
 
 it('编辑等级时保留修为，最终有效等级提交后才校正，清空不当作零', async () => {
   const wrapper = await openEditor({ level: 100, elite: 17, starLevel: 1 })
-  const level = wrapper.findAll('.level-row input[type="number"]')[0]
-  await level.setValue('')
+  const level = wrapper.findAll('.level-grid input[type="number"]')[0]
+  level.element.value = ''; await level.trigger('input')
   expect(growthValues(wrapper)).toEqual(['', '17'])
   level.element.value = '9'; await level.trigger('input')
   expect(growthValues(wrapper)).toEqual(['9', '17'])
@@ -248,7 +254,7 @@ it('编辑等级时保留修为，最终有效等级提交后才校正，清空�
   expect(growthValues(wrapper)).toEqual(['90', '17'])
   await level.trigger('change')
   expect(growthValues(wrapper)).toEqual(['90', '15'])
-  expect(wrapper.get('.editor-action-status').text()).toContain('15')
+  expect(wrapper.get('.level-grid input[aria-label=修为]').attributes('max')).toBe('15')
   expect(operatorApi.patchOperatorCurrent).not.toHaveBeenCalled()
 })
 
@@ -256,15 +262,15 @@ it('奇闻单项拉满只填选中字段，缺上限不可用，取消不写云�
   const wrapper = await openEditor({ level: 90, elite: 15, starLevel: 1,
     combat_stats: { oddities: { attack: { current: 12 }, hp: { current: 34 }, special: { current: 1.2 } } },
   }, { ...operator, oddity_schema: { attack: { max: 300 }, hp: { max: 1560 }, special: { max: null } } })
-  const fields = wrapper.findAll('.oddity-field')
+  const fields = wrapper.findAll('.odd-row')
   await fields[0].get('button').trigger('click')
   expect(fields.map(field => field.get('input').element.value)).toEqual(['300', '34', '1.2'])
   expect(fields[2].get('button').element.disabled).toBe(true)
   expect(growthValues(wrapper)).toEqual(['90', '15'])
   expect(operatorApi.patchOperatorCurrent).not.toHaveBeenCalled()
   dialog.confirm.mockResolvedValueOnce(true)
-  await wrapper.get('.editor-cancel').trigger('click'); await flushPromises()
-  expect(wrapper.find('.editor-panel').exists()).toBe(false)
+  await wrapper.get('.btn-cancel').trigger('click'); await flushPromises()
+  expect(wrapper.find('.agent-editor').exists()).toBe(false)
   expect(operatorApi.patchOperatorCurrent).not.toHaveBeenCalled()
 })
 
@@ -275,7 +281,7 @@ it('第三项奇闻单项拉满保留小数并沿用原保存接口', async () =
   await wrapper.get('[aria-label="增伤值拉满"]').trigger('click')
   expect(wrapper.get('[data-oddity-key="special"]').element.value).toBe('5.5')
   operatorApi.patchOperatorCurrent.mockResolvedValueOnce({ level: 90, elite: 15, star_level: 1, revision: 2 })
-  await wrapper.get('.editor-save').trigger('click'); await flushPromises()
+  await wrapper.get('.btn-save').trigger('click'); await flushPromises()
   expect(operatorApi.patchOperatorCurrent).toHaveBeenCalledWith(expect.objectContaining({ patch: expect.objectContaining({
     combat_stats: expect.objectContaining({ oddities: { attack: { current: 0 }, hp: { current: 0 }, special: { current: 5.5 } } }),
   }) }))
@@ -288,33 +294,32 @@ it('面板来源默认保留过期手填，切换和养成变动均不删除原�
   const stored = { manual_attack: 9000, manual_hp: 30000, observed_status: 'stale' }
   const wrapper = await openEditor({ level: 50, elite: 7, star_level: 7, revision: 2, combat_stats: stored })
   await vi.advanceTimersByTimeAsync(300); await flushPromises()
-  const source = wrapper.get('[aria-label="密探面板来源"]')
-  expect(source.element.value).toBe('follow')
-  expect(wrapper.get('.editor-panel-notice').text()).toContain('面板待核对')
-  expect(wrapper.get('.editor-head-live').text()).toContain('9,000')
-  expect(wrapper.get('.editor-panel-comparison').text()).toContain('自动 1,000')
-  await source.setValue('auto')
-  expect(wrapper.get('.editor-head-live').text()).toContain('攻击力 1,000')
-  await wrapper.findAll('.level-row input[type="number"]')[0].setValue('51')
-  expect(source.element.value).toBe('auto')
-  expect(wrapper.get('.editor-head-live').text()).toContain('9,000')
+  const source = wrapper.findAll('.source-menu button')
+  expect(source[0].attributes('aria-pressed')).toBe('true')
+  expect(wrapper.get('.stat-live').text()).toContain('9,000')
+  expect(wrapper.get('.source-menu').text()).toContain('自动 1,000')
+  await source[2].trigger('click')
+  expect(wrapper.get('.stat-live').text()).toContain('攻击力 1,000')
+  await wrapper.findAll('.level-grid input[type="number"]')[0].setValue('51')
+  expect(source[2].attributes('aria-pressed')).toBe('true')
+  expect(wrapper.get('.stat-live').text()).toContain('9,000')
   await vi.advanceTimersByTimeAsync(300); await flushPromises()
-  expect(wrapper.get('.editor-head-live').text()).toContain('攻击力 1,000')
+  expect(wrapper.get('.stat-live').text()).toContain('攻击力 1,000')
   operatorApi.patchOperatorCurrent.mockRejectedValueOnce(new Error('synthetic save failure'))
-  await wrapper.get('.editor-save').trigger('click'); await flushPromises()
+  await wrapper.get('.btn-save').trigger('click'); await flushPromises()
   expect(operatorApi.patchOperatorCurrent.mock.lastCall[0].patch.combat_stats).toMatchObject({
     manual_attack: 9000, manual_hp: 30000, display_mode: { attack: 'auto', hp: 'auto' }
   })
-  await source.setValue('follow')
-  expect(wrapper.get('.editor-head-live').text()).toContain('9,000')
-  await source.setValue('manual')
+  await source[0].trigger('click')
+  expect(wrapper.get('.stat-live').text()).toContain('9,000')
+  await source[1].trigger('click')
   operatorApi.patchOperatorCurrent.mockImplementationOnce(async ({ patch }) => ({ ...patch, revision: 3 }))
-  await wrapper.get('.editor-save').trigger('click'); await flushPromises()
+  await wrapper.get('.btn-save').trigger('click'); await flushPromises()
   await vi.advanceTimersByTimeAsync(850); await flushPromises()
-  expect(wrapper.find('.editor-panel').exists()).toBe(false)
-  await wrapper.get('[aria-label="编辑测试密探"]').trigger('click'); await flushPromises()
-  expect(wrapper.get('[aria-label="密探面板来源"]').element.value).toBe('manual')
-  expect(wrapper.get('.editor-head-live').text()).toContain('9,000')
+  expect(wrapper.find('.agent-editor').exists()).toBe(false)
+  await wrapper.get('.slot .edit-icon-btn').trigger('click'); await flushPromises()
+  expect(wrapper.findAll('.source-menu button')[1].attributes('aria-pressed')).toBe('true')
+  expect(wrapper.get('.stat-live').text()).toContain('9,000')
 })
 
 it('账号关闭补全保留缺失值，单密探显式自动仍可用且不伪造手填', async () => {
@@ -323,11 +328,11 @@ it('账号关闭补全保留缺失值，单密探显式自动仍可用且不伪�
   operatorApi.previewOperatorPanel.mockResolvedValue({ status: 'calculated', attack: 1000, hp: 2000 })
   const wrapper = await openEditor({ level: 50, elite: 7, star_level: 7, revision: 2, combat_stats: { manual_hp: 30000 } })
   await vi.advanceTimersByTimeAsync(300); await flushPromises()
-  expect(wrapper.get('.editor-head-live').text()).toContain('生命力 30,000，攻击力 —')
-  await wrapper.get('[aria-label="密探面板来源"]').setValue('auto')
-  expect(wrapper.get('.editor-head-live').text()).toContain('生命力 2,000，攻击力 1,000')
+  expect(wrapper.get('.stat-live').text()).toContain('攻击力 —，生命力 30,000')
+  await wrapper.findAll('.source-menu button')[2].trigger('click')
+  expect(wrapper.get('.stat-live').text()).toContain('攻击力 1,000，生命力 2,000')
   operatorApi.patchOperatorCurrent.mockRejectedValueOnce(new Error('synthetic save failure'))
-  await wrapper.get('.editor-save').trigger('click'); await flushPromises()
+  await wrapper.get('.btn-save').trigger('click'); await flushPromises()
   expect(operatorApi.patchOperatorCurrent.mock.lastCall[0].patch.combat_stats).toMatchObject({
     manual_attack: null, manual_hp: 30000, display_mode: { attack: 'auto', hp: 'auto' }
   })
@@ -374,8 +379,8 @@ it.each([null, 'auto'])('卡片遵循手填优先，保存不伪造手填或丢�
   const wrapper = renderPage(); await flushPromises()
   await wrapper.get('#operator-tab-current').trigger('click'); await flushPromises()
   await vi.advanceTimersByTimeAsync(300); await flushPromises()
-  expect(wrapper.get('input[aria-label="测试密探攻击力"]').element.value).toBe('9000')
-  expect(wrapper.get('input[aria-label="测试密探生命力"]').element.value).toBe('2000')
+  expect(wrapper.get('input[aria-label="测试密探攻击力"]').element.value).toBe('9,000')
+  expect(wrapper.get('input[aria-label="测试密探生命力"]').element.value).toBe('2,000')
   expect(operatorApi.patchOperatorCurrent).not.toHaveBeenCalled()
   await wrapper.get('input[aria-label="测试密探攻击力"]').setValue('9500')
   operatorApi.patchOperatorCurrent.mockRejectedValueOnce(new Error('synthetic save failure'))
@@ -383,38 +388,38 @@ it.each([null, 'auto'])('卡片遵循手填优先，保存不伪造手填或丢�
   expect(operatorApi.patchOperatorCurrent.mock.lastCall[0].patch.combat_stats).toMatchObject({
     manual_attack: 9500, manual_hp: null, display_mode: { attack: 'manual', hp: hpMode }
   })
-  expect(wrapper.get('input[aria-label="测试密探攻击力"]').element.value).toBe('9500')
+  expect(wrapper.get('input[aria-label="测试密探攻击力"]').element.value).toBe('9,500')
 })
 
 it('底栏按真实草稿和保存结果反馈，失败保留输入，保存后再改不沿用成功提示', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   const wrapper = await openEditor({ level: 50, elite: 7, star_level: 7, revision: 2 })
-  const status = () => wrapper.get('.editor-action-status').text()
-  const level = wrapper.findAll('.level-row input[type="number"]')[0]
-  expect(status()).toBe('尚未修改')
-  expect(wrapper.get('.editor-save').element.disabled).toBe(true)
+  const status = () => wrapper.get('.foot-status').text()
+  const level = wrapper.findAll('.level-grid input[type="number"]')[0]
+  expect(status()).toBe('已与云端同步')
+  expect(wrapper.get('.btn-save').element.disabled).toBe(true)
   await level.setValue('60')
-  expect(status()).toContain('有未保存的修改')
-  expect(wrapper.get('.editor-save').element.disabled).toBe(false)
+  expect(status()).toContain('有改动，未保存')
+  expect(wrapper.get('.btn-save').element.disabled).toBe(false)
   await level.setValue('50')
-  expect(status()).toBe('尚未修改')
-  expect(wrapper.get('.editor-save').element.disabled).toBe(true)
+  expect(status()).toBe('已与云端同步')
+  expect(wrapper.get('.btn-save').element.disabled).toBe(true)
   await level.setValue('60')
   let rejectSave
   operatorApi.patchOperatorCurrent.mockImplementationOnce(() => new Promise((_, reject) => { rejectSave = reject }))
-  await wrapper.get('.editor-save').trigger('click')
-  expect(status()).toBe('正在保存到云端…')
+  await wrapper.get('.btn-save').trigger('click')
+  expect(status()).toBe('保存中…')
   rejectSave(new Error('synthetic save failure'))
   await flushPromises()
-  expect(status()).toContain('synthetic save failure')
+  expect(status()).toContain('保存失败')
   expect(level.element.value).toBe('60')
   operatorApi.patchOperatorCurrent.mockResolvedValueOnce({ level: 60, elite: 7, star_level: 7, revision: 3 })
-  await wrapper.get('.editor-save').trigger('click'); await flushPromises()
+  await wrapper.get('.btn-save').trigger('click'); await flushPromises()
   expect(status()).toBe('养成资料已保存')
-  expect(wrapper.get('.editor-save').element.disabled).toBe(true)
+  expect(wrapper.get('.btn-save').element.disabled).toBe(true)
   await level.setValue('61')
-  expect(status()).toContain('有未保存的修改')
-  expect(wrapper.get('.editor-save').element.disabled).toBe(false)
+  expect(status()).toContain('有改动，未保存')
+  expect(wrapper.get('.btn-save').element.disabled).toBe(false)
   wrapper.unmount()
   vi.clearAllTimers()
 })
@@ -424,46 +429,47 @@ it('编辑分区导航保留两套命盘、养成和星石草稿，统一交给�
   const wrapper = await openEditor({ level: 50, elite: 7, star_level: 7, revision: 2 }, {
     ...operator, rarity: 4, discs: [{ ot_name: '测试命盘甲', color: '金' }, { ot_name: '测试命盘乙', color: '紫' }],
   }, { StarLoadoutEditor: false }, { attachTo: document.body })
-  expect(wrapper.get('#operator-editor-growth').isVisible()).toBe(true)
-  expect(wrapper.get('#operator-editor-discs').isVisible()).toBe(false)
-  expect(wrapper.get('#operator-editor-stars').isVisible()).toBe(false)
+  expect(wrapper.get('#operator-editor-level').isVisible()).toBe(true)
   const starEditor = wrapper.getComponent({ name: 'StarLoadoutEditor' })
   const initialStarEditor = starEditor.vm.$
-  await wrapper.findAll('.level-row input[type="number"]')[0].setValue('60')
+  await wrapper.findAll('.level-grid input[type="number"]')[0].setValue('60')
   await wrapper.get('[aria-controls="operator-editor-discs"]').trigger('click')
-  expect(wrapper.get('#operator-editor-growth').isVisible()).toBe(false)
-  expect(wrapper.get('#operator-editor-discs').isVisible()).toBe(true)
-  expect(wrapper.get('.disc-loadout-name input').element.value).toBe('')
-  expect(wrapper.get('.disc-loadout-name input').attributes('placeholder')).toBe('选择命盘后自动命名')
-  await wrapper.findAll('.disc-option input')[0].setValue(true)
-  expect(wrapper.findAll('.disc-selected-check')).toHaveLength(1)
-  expect(wrapper.get('.disc-option.on').text()).toBe('测试命盘甲')
-  expect(wrapper.get('.disc-loadout-name input').element.value).toBe('测试命盘甲')
-  await wrapper.get('.disc-loadout-name input').setValue('命盘一草稿')
+  expect(document.activeElement).toBe(wrapper.get('#operator-editor-discs').element)
+  const rename = async name => {
+    await wrapper.get('[aria-label="改组合名"]').trigger('click')
+    await wrapper.get('.combo-rename input').setValue(name)
+    await wrapper.get('.combo-rename .strong').trigger('click')
+  }
+  await wrapper.findAll('.editor-disc')[0].trigger('click')
+  expect(wrapper.get('.combo-name').text()).toContain('测试命盘甲')
+  await rename('命盘一草稿')
   await wrapper.get('#disc-loadout-tab-1').trigger('click')
-  expect(wrapper.findAll('.disc-selected-check')).toHaveLength(0)
-  await wrapper.findAll('.disc-option input')[1].setValue(true)
-  expect(wrapper.get('.disc-option.on').text()).toBe('测试命盘乙')
-  await wrapper.get('.disc-loadout-name input').setValue('命盘二草稿')
+  expect(wrapper.findAll('.editor-disc.on')).toHaveLength(0)
+  await wrapper.findAll('.editor-disc')[1].trigger('click')
+  expect(wrapper.get('.editor-disc.on b').text()).toBe('测试命盘乙')
+  await rename('命盘二草稿')
   await wrapper.get('[aria-controls="operator-editor-stars"]').trigger('click')
   expect(wrapper.get('#operator-editor-stars').isVisible()).toBe(true)
-  expect(wrapper.get('#operator-editor-discs').isVisible()).toBe(false)
-  await starEditor.get('.star-candidate').trigger('click')
-  await starEditor.get('.star-query input').setValue('天府')
-  await wrapper.get('[aria-controls="operator-editor-growth"]').trigger('click')
+  expect(document.activeElement).toBe(wrapper.get('#operator-editor-stars').element)
+  await starEditor.get('.slot-hit').trigger('click')
+  const picker = new DOMWrapper(document.body).get('.sheet')
+  await picker.get('[aria-label="搜索星石名称"]').setValue('天府')
+  await picker.get('.cand').trigger('click')
+  await picker.get('.picker-head button').trigger('click')
+  await wrapper.get('[aria-controls="operator-editor-level"]').trigger('click')
   await wrapper.get('[aria-controls="operator-editor-discs"]').trigger('click')
   await wrapper.get('#disc-loadout-tab-0').trigger('click')
-  expect(wrapper.get('.disc-loadout-name input').element.value).toBe('命盘一草稿')
-  expect(wrapper.findAll('.disc-option input').map(input => input.element.checked)).toEqual([true, false])
+  expect(wrapper.get('.combo-name').text()).toContain('命盘一草稿')
+  expect(wrapper.findAll('.editor-disc').map(button => button.classes('on'))).toEqual([true, false])
   expect(growthValues(wrapper)).toEqual(['60', '7'])
   expect(wrapper.getComponent({ name: 'StarLoadoutEditor' }).vm.$).toBe(initialStarEditor)
   expect(starEditor.props('draftLoadouts').op.main1).toBe('stone-a')
-  expect(starEditor.get('.star-query input').element.value).toBe('天府')
+  expect(starEditor.get('.slot-hit').attributes('aria-label')).toContain('天府')
   expect(operatorApi.patchOperatorCurrent).not.toHaveBeenCalled()
   expect(putCurrentStarLoadout).not.toHaveBeenCalled()
   operatorApi.patchOperatorCurrent.mockResolvedValueOnce({ level: 60, elite: 7, star_level: 7, revision: 3 })
   putCurrentStarLoadout.mockResolvedValueOnce({ generation: 0, revision: 1, loadouts: { op: { main1: 'stone-a' } } })
-  await wrapper.get('.editor-save').trigger('click'); await flushPromises()
+  await wrapper.get('.btn-save').trigger('click'); await flushPromises()
   const patch = operatorApi.patchOperatorCurrent.mock.lastCall[0].patch
   expect(patch).toMatchObject({ level: 60, elite: 7, expected_revision: 2 })
   expect(patch.disc_loadouts.map(loadout => ({ name: loadout.name, discs: loadout.discs.map(disc => disc.ot_name) }))).toEqual([
@@ -496,7 +502,7 @@ it.each([
   const wrapper = renderPage({}, { OperatorGrowthTracker: false, PlannerExactOptimizer: true })
   await vi.dynamicImportSettled()
   await flushPromises()
-  expect(wrapper.get('.growth-current-star').text()).toBe('未拥有')
+  expect(wrapper.get('.growth-current-star').text()).toBe('—')
   const pendingRemark = wrapper.get('.growth-card-remark textarea')
   expect(pendingRemark.element.disabled).toBe(true)
   expect(wrapper.get('.growth-card-remark .ledger-card-cancel').element.disabled).toBe(true)
@@ -562,7 +568,7 @@ it('规划备注默认收起，取消恢复原文与焦点，切换宽度保留�
   await outerToggle.trigger('click')
   expect(editor.get('textarea').element).toBe(input.element)
   expect(input.element.value).toBe('未保存的备注')
-  expect(wrapper.get('.tracker-remove').isVisible()).toBe(false)
+  expect(wrapper.find('.tracker-remove').exists()).toBe(false)
   await summary.trigger('click'); await flushPromises()
   expect(editor.element.open).toBe(false)
   expect(summary.text()).toBe('备注未保存')
@@ -681,7 +687,7 @@ it('清单触发全量刷新时，干净草稿采用最新独立化极、双命�
   expect(wrapper.get('[aria-label="编辑命盘一"] .disc-term').text()).toBe('新命盘甲')
   expect(wrapper.get('[aria-label="编辑命盘二"] .disc-term').text()).toBe('新命盘乙')
   expect(wrapper.get('input[aria-label="测试密探攻击力"]').element.value).toBe('222')
-  expect(wrapper.get('input[aria-label="测试密探生命力"]').element.value).toBe('2222')
+  expect(wrapper.get('input[aria-label="测试密探生命力"]').element.value).toBe('2,222')
   expect(wrapper.find('.agent-ledger-card .ledger-card-save').exists()).toBe(false)
   await wrapper.get('input[aria-label="等级"]').setValue('56')
   operatorApi.patchOperatorCurrent.mockRejectedValueOnce(new Error('synthetic failure'))
@@ -759,7 +765,7 @@ it.each(['快照', '装配'])('较早星石快照迟到时不能覆盖较新的%
   getCurrentStarLoadout.mockReturnValueOnce(oldLoadout.promise)
   await refreshFromTracker(wrapper)
   expect(wrapper.get('.agent-ledger-card').isVisible()).toBe(true)
-  const stone = { instance_id: 'new-stone', kind: 'main', name: '新星石', level: 10 }
+  const stone = { instance_id: 'new-stone', kind: 'main', name: '新星石', level: 10, quality: 'orange', breakthrough_stage: 1 }
   getCurrentStarState.mockResolvedValue({ generation: 2, entries: [stone] })
   getCurrentStarLoadout.mockResolvedValue({ generation: 2, revision: 5, loadouts: { op: { main1: 'new-stone' } } })
   if (kind === '装配') {
@@ -769,7 +775,7 @@ it.each(['快照', '装配'])('较早星石快照迟到时不能覆盖较新的%
   const modal = wrapper.getComponent({ name: 'StarLoadoutModal' })
   expect(modal.props('open')).toBe(kind === '装配')
   expect(wrapper.get('.ledger-stones .stone-slot').text()).toContain('新星石')
-  oldState.resolve({ generation: 1, entries: [] })
+  oldState.resolve({ generation: 1, entries: [{ ...stone, breakthrough_stage: null }] })
   oldLoadout.resolve({ generation: 1, revision: 0, loadouts: {} })
   await flushPromises()
   expect(modal.props('open')).toBe(kind === '装配')
@@ -807,15 +813,16 @@ it('星石装配保存成功后，保存前发出的快照不能恢复旧佩戴'
 it.each([390, 1440])('真实密探完整编辑器跨双端布局保留草稿、焦点和唯一面板：%ipx', async width => {
   const viewport = installViewport(width)
   const wrapper = await openEditor(undefined, operator, {}, { attachTo: document.body })
-  const panel = wrapper.get('.editor-panel').element
-  const input = wrapper.findAll('.level-row input[type="number"]')[0]
+  await wrapper.get('.own-switch input').setValue(true)
+  const panel = wrapper.get('.agent-editor').element
+  const input = wrapper.findAll('.level-grid input[type="number"]')[0]
   await input.setValue('37')
   input.element.focus()
   const reads = operatorApi.getOperatorCurrent.mock.calls.length
   for (const next of [640, 641, 767, 768, 900, 1080, 1081, 320, 1440]) {
     viewport.resize(next); await flushPromises()
-    expect(wrapper.findAll('.editor-panel')).toHaveLength(1)
-    expect(wrapper.get('.editor-panel').element).toBe(panel)
+    expect(wrapper.findAll('.agent-editor')).toHaveLength(1)
+    expect(wrapper.get('.agent-editor').element).toBe(panel)
     expect(input.element.value).toBe('37')
     expect(document.activeElement).toBe(input.element)
     expect(operatorApi.getOperatorCurrent).toHaveBeenCalledTimes(reads)
@@ -1026,12 +1033,14 @@ it('更多筛选仅统计高级条件，关闭面板仍保留条件与结果', a
   operatorApi.getOperatorCurrent.mockResolvedValue([{ entries: { op: { level: 90, elite: 15, star_level: 1 } } }])
   const wrapper = renderPage({ attachTo: document.body })
   await flushPromises()
+  await wrapper.get('#operator-tab-catalog').trigger('click')
   const panel = wrapper.get('.catalog-tools')
   const more = panel.get('.dossier-more')
   expect(more.text()).toBe('更多筛选')
   await wrapper.get('.catalog-tools input[type="search"]').setValue('不存在')
   expect(more.text()).toBe('更多筛选')
   await more.trigger('click')
+  expect(more.attributes('aria-expanded')).toBe('true')
   expect(panel.get('.dossier-extra').isVisible()).toBe(true)
   await panel.get('.rarity-filter button:last-child').trigger('click')
   await panel.get('[aria-label="启用等级筛选"]').setValue(true)
@@ -1118,7 +1127,7 @@ const decimalEntry = { level: 90, elite: 15, starLevel: 8, revision: 3,
 
 it.each(['攻击力', '生命值'])('卡片%s奇闻快捷入口仍拒绝小数并保留草稿', async label => {
   const wrapper = await openEditor(decimalEntry, decimalCatalog)
-  await wrapper.get('.editor-cancel').trigger('click')
+  await wrapper.get('.btn-cancel').trigger('click')
   await flushPromises()
   await wrapper.findAll('[role="tab"]').find(tab => tab.text() === '养成总览').trigger('click')
   await flushPromises()
@@ -1134,12 +1143,12 @@ it.each(['攻击力', '生命值'])('卡片%s奇闻快捷入口仍拒绝小数�
 
 it('后端字段错误保留第三项草稿并关联错误提示', async () => {
   const wrapper = await openEditor(decimalEntry, decimalCatalog)
-  const input = wrapper.findAll('.oddity-field input')[2]
+  const input = wrapper.findAll('.odd-row input')[2]
   await input.setValue('0.5')
   operatorApi.patchOperatorCurrent.mockRejectedValueOnce(Object.assign(new Error('超过图鉴上限'), {
     payload: { error: { code: 'invalid_combat_stats', field_path: 'combat_stats.oddities.special.current' } },
   }))
-  await wrapper.get('.editor-save').trigger('click')
+  await wrapper.get('.btn-save').trigger('click')
   await flushPromises()
   expect(input.element.value).toBe('0.5')
   expect(input.attributes('aria-invalid')).toBe('true')
@@ -1149,13 +1158,13 @@ it('后端字段错误保留第三项草稿并关联错误提示', async () => {
 
 it('第三项小数回显、逐步输入与粘贴提交，接口拒绝保留草稿', async () => {
   const wrapper = await openEditor(decimalEntry, decimalCatalog)
-  const input = wrapper.findAll('.oddity-field input')[2]
+  const input = wrapper.findAll('.odd-row input')[2]
   expect(input.element.value).toBe('3.2')
   await input.setValue('0')
   await input.setValue('0.')
   await input.setValue('0.5')
   operatorApi.patchOperatorCurrent.mockRejectedValueOnce(new Error('最多一位小数'))
-  await wrapper.get('.editor-save').trigger('click')
+  await wrapper.get('.btn-save').trigger('click')
   await flushPromises()
   expect(operatorApi.patchOperatorCurrent).toHaveBeenCalledWith(expect.objectContaining({ patch: expect.objectContaining({
     expected_revision: 3, combat_stats: expect.objectContaining({ oddities: {
@@ -1163,11 +1172,11 @@ it('第三项小数回显、逐步输入与粘贴提交，接口拒绝保留草�
     } }),
   }) }))
   expect(input.element.value).toBe('0.5')
-  expect(wrapper.get('.editor-action-status').text()).toContain('最多一位小数')
+  expect(wrapper.get('.foot-status').text()).toContain('最多一位小数')
   await input.setValue('0.50')
   expect(Number(input.element.value)).toBe(0.5)
   operatorApi.patchOperatorCurrent.mockRejectedValueOnce(new Error('synthetic save failure'))
-  await wrapper.get('.editor-save').trigger('click')
+  await wrapper.get('.btn-save').trigger('click')
   await flushPromises()
   expect(operatorApi.patchOperatorCurrent.mock.lastCall[0].patch.combat_stats.oddities.special.current).toBe(0.5)
   wrapper.unmount()
@@ -1178,19 +1187,19 @@ it('保存后关闭重开和重新读取仍保留第三项小数', async () => {
     attack: { current: 10 }, hp: { current: 20 }, special: { current: 0.5 },
   } } }
   const wrapper = await openEditor(decimalEntry, decimalCatalog)
-  await wrapper.findAll('.oddity-field input')[2].setValue('0.5')
+  await wrapper.findAll('.odd-row input')[2].setValue('0.5')
   operatorApi.patchOperatorCurrent.mockResolvedValueOnce(saved)
-  await wrapper.get('.editor-save').trigger('click')
+  await wrapper.get('.btn-save').trigger('click')
   await flushPromises()
-  expect(wrapper.get('.editor-action-status').text()).toContain('养成资料已保存')
-  await wrapper.get('.editor-cancel').trigger('click')
+  expect(wrapper.get('.foot-status').text()).toContain('养成资料已保存')
+  await wrapper.get('.btn-cancel').trigger('click')
   await flushPromises()
   await wrapper.get('[aria-label="编辑测试密探"]').trigger('click')
   await flushPromises()
-  expect(wrapper.findAll('.oddity-field input')[2].element.value).toBe('0.5')
+  expect(wrapper.findAll('.odd-row input')[2].element.value).toBe('0.5')
   wrapper.unmount()
   const reopened = await openEditor(saved, decimalCatalog)
-  expect(reopened.findAll('.oddity-field input')[2].element.value).toBe('0.5')
+  expect(reopened.findAll('.odd-row input')[2].element.value).toBe('0.5')
   reopened.unmount()
 })
 
@@ -1199,30 +1208,30 @@ it.each([
   [0, '0.5', '整数'], [1, '0.5', '整数'],
 ])('非法奇闻输入保留草稿并定位字段 %#', async (index, value, message) => {
   const wrapper = await openEditor(decimalEntry, decimalCatalog, {}, { attachTo: document.body })
-  const input = wrapper.findAll('.oddity-field input')[index]
+  const input = wrapper.findAll('.odd-row input')[index]
   await input.setValue(value)
-  await wrapper.get('#operator-editor-tab-discs').trigger('click')
-  await wrapper.get('.editor-save').trigger('click')
+  await wrapper.get('[aria-controls="operator-editor-discs"]').trigger('click')
+  await wrapper.get('.btn-save').trigger('click')
   await flushPromises()
-  expect(wrapper.get('#operator-editor-tab-growth').attributes('aria-selected')).toBe('true')
+  expect(wrapper.get('#operator-editor-odd').isVisible()).toBe(true)
   expect(document.activeElement).toBe(input.element)
   expect(operatorApi.patchOperatorCurrent).not.toHaveBeenCalled()
   expect(input.element.value).toBe(value)
   expect(input.attributes('aria-invalid')).toBe('true')
-  expect(wrapper.get('.editor-action-status').text()).toContain(message)
+  expect(wrapper.get('.foot-status').text()).toContain(message)
   wrapper.unmount()
 })
 
 it('新草稿默认1级1修为且未拥有，打开不写云端，保存才提交默认值', async () => {
   const wrapper = await openEditor()
   expect(growthValues(wrapper)).toEqual(['1', '1'])
-  expect(wrapper.get('.star-groups .on').text()).toBe('未拥有')
+  expect(wrapper.get('.own-switch input').element.checked).toBe(false)
   expect(operatorApi.patchOperatorCurrent).not.toHaveBeenCalled()
   expect(operatorApi.importOperator).not.toHaveBeenCalled()
   expect(putCurrentStarLoadout).not.toHaveBeenCalled()
   await pickStar(wrapper, '1星')
   operatorApi.patchOperatorCurrent.mockRejectedValueOnce(new Error('synthetic save failure'))
-  await wrapper.get('.editor-save').trigger('click')
+  await wrapper.get('.btn-save').trigger('click')
   await flushPromises()
   expect(operatorApi.patchOperatorCurrent).toHaveBeenCalledWith(expect.objectContaining({
     accountId: 'acc', operatorId: 'op', patch: expect.objectContaining({ level: 1, elite: 1, huaji: { owned: true, stage: 1, awakened: null } }),
@@ -1236,7 +1245,7 @@ it.each(['1星', '5星'])('已有零值保留到选择%s，切回未拥有不清
   expect(growthValues(wrapper)).toEqual(['1', '1'])
   await pickStar(wrapper, '未拥有')
   expect(growthValues(wrapper)).toEqual(['1', '1'])
-  expect(wrapper.get('.star-groups .on').text()).toBe('未拥有')
+  expect(wrapper.get('.own-switch input').element.checked).toBe(false)
   expect(operatorApi.patchOperatorCurrent).not.toHaveBeenCalled()
 })
 
@@ -1263,15 +1272,15 @@ it.each([
     level: 90, elite: 15, starLevel: 8,
     combat_stats: { oddities: { attack: { current: 10 }, hp: { current: 20 }, special: { current: 7 } } },
   }, { ...operator, rarity: 4, oddity_schema: schema })
-  await wrapper.findAll('.editor-fill-max').find(button => (button.attributes('aria-label') || button.text()) === label).trigger('click')
+  await wrapper.get(label === '奇闻全部拉满' ? '#operator-editor-odd .mini-chip' : '.quick .strong').trigger('click')
   await flushPromises()
   expect(growthValues(wrapper)).toEqual(expectedGrowth.map(String))
-  expect(wrapper.findAll('.oddity-field input').map(input => input.element.value)).toEqual(['350', '1820', '11'])
+  expect(wrapper.findAll('.odd-row input').map(input => input.element.value)).toEqual(['350', '1820', '11'])
   expect(operatorApi.patchOperatorCurrent).not.toHaveBeenCalled()
   expect(operatorApi.importOperator).not.toHaveBeenCalled()
   expect(putCurrentStarLoadout).not.toHaveBeenCalled()
   operatorApi.patchOperatorCurrent.mockRejectedValueOnce(new Error('synthetic save failure'))
-  await wrapper.get('.editor-save').trigger('click')
+  await wrapper.get('.btn-save').trigger('click')
   await flushPromises()
   expect(operatorApi.patchOperatorCurrent).toHaveBeenCalledWith(expect.objectContaining({
     accountId: 'acc', operatorId: 'op', patch: expect.objectContaining({
@@ -1291,10 +1300,10 @@ it('奇闻独立拉满保留图鉴缺少上限的原值，并提示确认后保�
   }, { ...operator, oddity_schema: {
     attack: { max: 300 }, hp: { max: 1560 }, special: { name: '增伤值', max: null },
   } })
-  await wrapper.get('.oddity-fill-max').trigger('click')
+  await wrapper.get('#operator-editor-odd .mini-chip').trigger('click')
   expect(growthValues(wrapper)).toEqual(['90', '15'])
-  expect(wrapper.findAll('.oddity-field input').map(input => input.element.value)).toEqual(['300', '1560', '7'])
-  expect(wrapper.get('.editor-action-status').text()).toContain('增伤值暂无图鉴上限，已保留原值，请确认后保存')
+  expect(wrapper.findAll('.odd-row input').map(input => input.element.value)).toEqual(['300', '1560', '7'])
+  expect(wrapper.get('#operator-editor-odd .mod-value').text()).toBe('图鉴待维护')
   expect(operatorApi.patchOperatorCurrent).not.toHaveBeenCalled()
   wrapper.unmount()
 })
@@ -1302,18 +1311,18 @@ it('奇闻独立拉满保留图鉴缺少上限的原值，并提示确认后保�
 it.each([[100, 17], [90, 15]])('单个密探练度预设 %i+%i 可切换，只填草稿且保留奇闻与化极', async (level, elite) => {
   const oddities = { attack: { current: 10 }, hp: { current: 20 }, special: { current: 7 } }
   const wrapper = await openEditor({ level: 80, elite: 12, starLevel: 8, combat_stats: { oddities } })
-  const preset = targetLevel => wrapper.findAll('.editor-growth-preset').find(button => button.text().startsWith(`${targetLevel}级`))
+  const preset = targetLevel => wrapper.findAll('.quick .mini-chip').find(button => button.text().startsWith(targetLevel + '/'))
   await preset(level === 100 ? 90 : 100).trigger('click')
   await preset(level).trigger('click')
   await flushPromises()
   expect(growthValues(wrapper)).toEqual([String(level), String(elite)])
-  expect(wrapper.findAll('.oddity-field input').map(input => input.element.value)).toEqual(['10', '20', '7'])
-  expect(wrapper.get('.editor-action-status').text()).toContain('请确认后保存')
+  expect(wrapper.findAll('.odd-row input').map(input => input.element.value)).toEqual(['10', '20', '7'])
+  expect(wrapper.get('.foot-status').text()).toContain('未保存')
   expect(operatorApi.patchOperatorCurrent).not.toHaveBeenCalled()
   expect(operatorApi.importOperator).not.toHaveBeenCalled()
   expect(putCurrentStarLoadout).not.toHaveBeenCalled()
   operatorApi.patchOperatorCurrent.mockRejectedValueOnce(new Error('synthetic save failure'))
-  await wrapper.get('.editor-save').trigger('click')
+  await wrapper.get('.btn-save').trigger('click')
   await flushPromises()
   expect(operatorApi.patchOperatorCurrent).toHaveBeenCalledWith(expect.objectContaining({
     patch: expect.objectContaining({ level, elite, combat_stats: expect.objectContaining({ oddities }) }),
@@ -1323,12 +1332,12 @@ it.each([[100, 17], [90, 15]])('单个密探练度预设 %i+%i 可切换，只�
 
 it('隐密不展示五星或觉醒按钮，历史异常可以仅编辑其它字段', async () => {
   const wrapper = await openEditor({ level: 80, elite: 12, starLevel: 31, huaji: { owned: true, stage: null, awakened: null } }, { ...operator, rarity: 3 })
-  expect(wrapper.findAll('.star-groups button').map(button => button.text())).not.toContain('5星')
-  expect(wrapper.findAll('.star-groups button').map(button => button.text())).not.toContain('觉醒')
+  expect(wrapper.findAll('.seg-star button').map(button => button.text())).not.toContain('5星')
+  expect(wrapper.findAll('.seg-star button').map(button => button.text())).not.toContain('觉醒')
   expect(wrapper.text()).toContain('历史化极待复核')
-  await wrapper.findAll('.level-row input[type="number"]')[0].setValue('90')
+  await wrapper.findAll('.level-grid input[type="number"]')[0].setValue('90')
   operatorApi.patchOperatorCurrent.mockRejectedValueOnce(new Error('synthetic save failure'))
-  await wrapper.get('.editor-save').trigger('click')
+  await wrapper.get('.btn-save').trigger('click')
   await flushPromises()
   expect(operatorApi.patchOperatorCurrent).toHaveBeenCalledTimes(1)
   const patch = operatorApi.patchOperatorCurrent.mock.calls[0][0].patch
@@ -1339,15 +1348,15 @@ it('隐密不展示五星或觉醒按钮，历史异常可以仅编辑其它字�
 
 it('五星默认未选觉醒，主动选择觉醒才提交觉醒事实', async () => {
   const wrapper = await openEditor({ level: 80, elite: 12, starLevel: 25, huaji: { owned: true, stage: 25, awakened: null } }, { ...operator, rarity: 4 })
-  const awakening = wrapper.findAll('.star-groups button').find(button => button.text() === '觉醒')
-  expect(wrapper.find('.star-groups [role="switch"]').exists()).toBe(false)
-  expect(wrapper.get('.star-groups .on').text()).toBe('5星')
+  const awakening = wrapper.findAll('.seg-star button').find(button => button.text() === '觉醒')
+  expect(wrapper.find('.seg-star [role="switch"]').exists()).toBe(false)
+  expect(wrapper.get('.seg-star .on').text()).toBe('5星')
   expect(awakening.attributes('aria-pressed')).toBe('false')
   await awakening.trigger('click')
   expect(awakening.attributes('aria-pressed')).toBe('true')
   expect(operatorApi.patchOperatorCurrent).not.toHaveBeenCalled()
   operatorApi.patchOperatorCurrent.mockRejectedValueOnce(new Error('synthetic save failure'))
-  await wrapper.get('.editor-save').trigger('click')
+  await wrapper.get('.btn-save').trigger('click')
   await flushPromises()
   const patch = operatorApi.patchOperatorCurrent.mock.calls[0][0].patch
   expect(patch.huaji).toEqual({ owned: true, stage: 25, awakened: true })
@@ -1356,15 +1365,15 @@ it('五星默认未选觉醒，主动选择觉醒才提交觉醒事实', async (
 
 it('低星可直接选择觉醒，历史觉醒保持选中且保存其它字段不改写', async () => {
   const wrapper = await openEditor({ level: 80, elite: 12, starLevel: 19, huaji: { owned: true, stage: 19, awakened: null } }, { ...operator, rarity: 4 })
-  expect(wrapper.findAll('.star-groups button').find(button => button.text() === '觉醒').attributes('aria-pressed')).toBe('false')
+  expect(wrapper.findAll('.seg-star button').find(button => button.text() === '觉醒').attributes('aria-pressed')).toBe('false')
   expect(operatorApi.patchOperatorCurrent).not.toHaveBeenCalled()
   wrapper.unmount()
   const old = await openEditor({ level: 80, elite: 12, starLevel: 31, revision: 3, huaji: { owned: true, stage: null, awakened: true } }, { ...operator, rarity: 4 })
-  expect(old.findAll('.star-pill.on').map(pill => pill.text())).toEqual(['觉醒'])
-  expect(old.findAll('.star-groups button').find(button => button.text() === '觉醒').attributes('aria-pressed')).toBe('true')
-  await old.findAll('.level-row input[type="number"]')[0].setValue('90')
+  expect(old.findAll('.seg-star .on').map(pill => pill.text())).toEqual(['觉醒'])
+  expect(old.findAll('.seg-star button').find(button => button.text() === '觉醒').attributes('aria-pressed')).toBe('true')
+  await old.findAll('.level-grid input[type="number"]')[0].setValue('90')
   operatorApi.patchOperatorCurrent.mockRejectedValueOnce(new Error('synthetic save failure'))
-  await old.get('.editor-save').trigger('click'); await flushPromises()
+  await old.get('.btn-save').trigger('click'); await flushPromises()
   expect(operatorApi.patchOperatorCurrent.mock.lastCall[0].patch.level).toBe(90)
   expect(operatorApi.patchOperatorCurrent.mock.lastCall[0].patch).not.toHaveProperty('huaji')
   expect(operatorApi.patchOperatorCurrent.mock.lastCall[0].patch).not.toHaveProperty('star_level')
@@ -1372,21 +1381,21 @@ it('低星可直接选择觉醒，历史觉醒保持选中且保存其它字段�
 
 it.each([null, false, true])('星级选择保留已存觉醒%s，打开或保存其它字段不改写觉醒事实', async awakened => {
   const wrapper = await openEditor({ level: 80, elite: 12, starLevel: 25, huaji: { owned: true, stage: 25, awakened } }, { ...operator, rarity: 4 })
-  expect(wrapper.findAll('.star-groups button').find(button => button.text() === '觉醒').attributes('aria-pressed')).toBe(String(awakened === true))
+  expect(wrapper.findAll('.seg-star button').find(button => button.text() === '觉醒').attributes('aria-pressed')).toBe(String(awakened === true))
   expect(wrapper.find('.star-card select').exists()).toBe(false)
-  await wrapper.findAll('.level-row input[type="number"]')[0].setValue('90')
+  await wrapper.findAll('.level-grid input[type="number"]')[0].setValue('90')
   operatorApi.patchOperatorCurrent.mockRejectedValueOnce(new Error('synthetic save failure'))
-  await wrapper.get('.editor-save').trigger('click'); await flushPromises()
+  await wrapper.get('.btn-save').trigger('click'); await flushPromises()
   expect(operatorApi.patchOperatorCurrent.mock.lastCall[0].patch).not.toHaveProperty('huaji')
 })
 
 it('新档案默认未拥有，可直接选择觉醒，再选五星只保存stage25+false', async () => {
   const wrapper = await openEditor(null, { ...operator, rarity: 4 })
-  expect(wrapper.get('.star-groups .on').text()).toBe('未拥有')
+  expect(wrapper.get('.own-switch input').element.checked).toBe(false)
   await pickStar(wrapper, '1星')
-  expect(wrapper.get('.star-groups .on').text()).toBe('1星')
+  expect(wrapper.get('.seg-star .on').text()).toBe('1星')
   await pickStar(wrapper, '5星')
-  const awakening = wrapper.findAll('.star-groups button').find(button => button.text() === '觉醒')
+  const awakening = wrapper.findAll('.seg-star button').find(button => button.text() === '觉醒')
   expect(awakening.element.disabled).toBe(false)
   expect(awakening.attributes('aria-pressed')).toBe('false')
   await awakening.trigger('click')
@@ -1394,7 +1403,7 @@ it('新档案默认未拥有，可直接选择觉醒，再选五星只保存stag
   await pickStar(wrapper, '5星')
   expect(awakening.attributes('aria-pressed')).toBe('false')
   operatorApi.patchOperatorCurrent.mockRejectedValueOnce(new Error('synthetic save failure'))
-  await wrapper.get('.editor-save').trigger('click'); await flushPromises()
+  await wrapper.get('.btn-save').trigger('click'); await flushPromises()
   expect(operatorApi.patchOperatorCurrent.mock.lastCall[0].patch.huaji).toEqual({ owned: true, stage: 25, awakened: false })
   expect(operatorApi.previewOperatorUpgrade).not.toHaveBeenCalled()
   expect(operatorApi.executeOperatorUpgrade).not.toHaveBeenCalled()
@@ -1402,18 +1411,18 @@ it('新档案默认未拥有，可直接选择觉醒，再选五星只保存stag
 
 it('降星时清除新开启及历史觉醒事实', async () => {
   const wrapper = await openEditor({ level: 80, elite: 12, starLevel: 25, huaji: { owned: true, stage: 25, awakened: null } }, { ...operator, rarity: 4 })
-  await wrapper.findAll('.star-groups button').find(button => button.text() === '觉醒').trigger('click')
+  await wrapper.findAll('.seg-star button').find(button => button.text() === '觉醒').trigger('click')
   await pickStar(wrapper, '4星')
-  expect(wrapper.get('.star-groups .on').text()).toBe('4星')
+  expect(wrapper.get('.seg-star .on').text()).toBe('4星')
   operatorApi.patchOperatorCurrent.mockRejectedValueOnce(new Error('synthetic save failure'))
-  await wrapper.get('.editor-save').trigger('click'); await flushPromises()
+  await wrapper.get('.btn-save').trigger('click'); await flushPromises()
   expect(operatorApi.patchOperatorCurrent.mock.lastCall[0].patch.huaji).toEqual({ owned: true, stage: 19, awakened: false })
   wrapper.unmount()
   const old = await openEditor({ level: 80, elite: 12, starLevel: 31, huaji: { owned: true, stage: null, awakened: true } }, { ...operator, rarity: 4 })
   await pickStar(old, '4星')
-  expect(old.get('.star-groups .on').text()).toBe('4星')
+  expect(old.get('.seg-star .on').text()).toBe('4星')
   operatorApi.patchOperatorCurrent.mockRejectedValueOnce(new Error('synthetic save failure'))
-  await old.get('.editor-save').trigger('click'); await flushPromises()
+  await old.get('.btn-save').trigger('click'); await flushPromises()
   expect(operatorApi.patchOperatorCurrent.mock.lastCall[0].patch.huaji).toEqual({ owned: true, stage: 19, awakened: false })
 })
 
@@ -1421,16 +1430,17 @@ it('SP历史觉醒在人工降星时清除', async () => {
   const wrapper = await openEditor({ level: 80, elite: 12, starLevel: 2, huaji: { owned: true, stage: 7, awakened: true } }, { ...operator, rarity: 5, spOf: 'base' })
   await pickStar(wrapper, '3星')
   operatorApi.patchOperatorCurrent.mockRejectedValueOnce(new Error('synthetic save failure'))
-  await wrapper.get('.editor-save').trigger('click'); await flushPromises()
+  await wrapper.get('.btn-save').trigger('click'); await flushPromises()
   expect(operatorApi.patchOperatorCurrent.mock.lastCall[0].patch.huaji).toEqual({ owned: true, stage: 13, awakened: false })
 })
 
 it('觉醒衔接：补录stage与觉醒后的面板观测使用同一组独立事实', async () => {
   const wrapper = await openEditor({ level: 80, elite: 12, starLevel: 31, huaji: { owned: true, stage: null, awakened: true } }, { ...operator, rarity: 4 })
   await pickStar(wrapper, '觉醒')
-  await wrapper.get('[aria-label="校正攻击力，清空后按面板来源显示"]').setValue('1000')
+  await wrapper.get('[aria-label="填写攻击校正值"]').trigger('click')
+  await wrapper.get('[aria-label="攻击校正值"]').setValue('1000')
   operatorApi.patchOperatorCurrent.mockRejectedValueOnce(new Error('synthetic save failure'))
-  await wrapper.get('.editor-save').trigger('click'); await flushPromises()
+  await wrapper.get('.btn-save').trigger('click'); await flushPromises()
   const patch = operatorApi.patchOperatorCurrent.mock.lastCall[0].patch
   expect(patch.combat_stats.observed_inputs.huaji).toEqual({ owned: true, stage: 25, awakened: true })
   expect(patch.combat_stats.combat_input_signature).toContain('"stage":25')
@@ -1473,7 +1483,8 @@ it.each([
   const wrapper = await openCardStarEditor({ level: 100, elite: 17, starLevel: 25,
     huaji: { owned: true, stage: 25, awakened } })
   const stock = wrapper.get('.ledger-heart-stock')
-  expect(stock.text()).toBe(`${count}/100`)
+  expect(stock.text()).toBe(count >= 100 ? '觉醒' : '缺' + (100 - count))
+  expect(stock.attributes('aria-label')).toContain(`${count}/100`)
   expect(stock.attributes('aria-label')).toContain('心纸库存/觉醒参考需求')
   expect(getInventoryCurrent).toHaveBeenCalledWith({ accountId: 'acc', entityType: 'agent' })
   await wrapper.get('.ledger-huaji-value').trigger('click')
@@ -1507,17 +1518,19 @@ it('五星心纸加载中显示未知，库存返回后更新数量', async () =
   getInventoryCurrent.mockImplementation(({ entityType }) => entityType === 'agent' ? pending : Promise.resolve([]))
   const wrapper = await openCardStarEditor({ level: 100, elite: 17, starLevel: 25,
     huaji: { owned: true, stage: 25, awakened: false } })
-  expect(wrapper.get('.ledger-heart-stock').text()).toBe('—/100')
+  expect(wrapper.get('.ledger-heart-stock').text()).toBe('—')
+  expect(wrapper.get('.ledger-heart-stock').attributes('aria-label')).toContain('—/100')
   resolve([{ entity_type: 'agent', entries: { op: { count: 39 } } }])
   await flushPromises()
-  expect(wrapper.get('.ledger-heart-stock').text()).toBe('39/100')
+  expect(wrapper.get('.ledger-heart-stock').attributes('aria-label')).toContain('39/100')
 })
 
 it('五星心纸读取失败保留未知，不显示为零库存', async () => {
   getInventoryCurrent.mockRejectedValue(new Error('库存读取失败'))
   const wrapper = await openCardStarEditor({ level: 100, elite: 17, starLevel: 25,
     huaji: { owned: true, stage: 25, awakened: false } })
-  expect(wrapper.get('.ledger-heart-stock').text()).toBe('—/100')
+  expect(wrapper.get('.ledger-heart-stock').text()).toBe('—')
+  expect(wrapper.get('.ledger-heart-stock').attributes('aria-label')).toContain('—/100')
 })
 
 it.each([false, null])('觉醒衔接：五星卡片%s通过完整编辑的星级入口记录觉醒，不预览扣库', async awakened => {
@@ -1527,12 +1540,12 @@ it.each([false, null])('觉醒衔接：五星卡片%s通过完整编辑的星级
   const wrapper = renderPage({ attachTo: document.body }); await flushPromises()
   await wrapper.get('#operator-tab-current').trigger('click'); await flushPromises()
   await wrapper.get('.ledger-full-edit').trigger('click'); await flushPromises()
-  expect(wrapper.findAll('.star-groups button').find(button => button.text() === '觉醒').attributes('aria-pressed')).toBe('false')
-  await wrapper.findAll('.star-groups button').find(button => button.text() === '觉醒').trigger('click')
+  expect(wrapper.findAll('.seg-star button').find(button => button.text() === '觉醒').attributes('aria-pressed')).toBe('false')
+  await wrapper.findAll('.seg-star button').find(button => button.text() === '觉醒').trigger('click')
   expect(operatorApi.patchOperatorCurrent).not.toHaveBeenCalled()
   expect(operatorApi.previewOperatorUpgrade).not.toHaveBeenCalled()
   operatorApi.patchOperatorCurrent.mockResolvedValueOnce({ ...current, revision: 4, huaji: { ...current.huaji, awakened: true } })
-  await wrapper.get('.editor-save').trigger('click'); await flushPromises()
+  await wrapper.get('.btn-save').trigger('click'); await flushPromises()
   expect(operatorApi.patchOperatorCurrent.mock.lastCall[0].patch).toMatchObject({ expected_revision: 3, reason: 'manual_correction', huaji: { owned: true, stage: 25, awakened: true } })
   expect(operatorApi.executeOperatorUpgrade).not.toHaveBeenCalled()
   expect(wrapper.get('.ledger-huaji-value').text()).toBe('觉醒')
@@ -1556,7 +1569,7 @@ it('觉醒衔接：stage24→25沿用原扣库预览与执行，五星后不追�
   expect(operatorApi.executeOperatorUpgrade.mock.lastCall[0]).toMatchObject({ dimension: 'huaji', target: 25 })
   expect(wrapper.get('.ledger-huaji-value').text()).toBe('5')
   expect(wrapper.get('.ledger-huaji-value').element.parentElement.querySelector('.ledger-next-action:not(.ledger-heart-stock)')).toBeNull()
-  expect(wrapper.get('.ledger-heart-stock').text()).toBe('0/100')
+  expect(wrapper.get('.ledger-heart-stock').attributes('aria-label')).toContain('0/100')
   expect(operatorApi.patchOperatorCurrent).not.toHaveBeenCalled()
 })
 
@@ -1687,7 +1700,7 @@ it.each([null, false])('快捷扣料觉醒：五星%s预览只读，确认保留
   let resolve
   operatorApi.executeOperatorUpgrade.mockImplementationOnce(() => new Promise(yes => { resolve = yes }))
   const wrapper = await openCardStarEditor(current, { ...operator, rarity: 4, huajiCapabilities: { awakening_upgrade_supported: true } })
-  expect(wrapper.get('.ledger-heart-stock').text()).toBe('120/100')
+  expect(wrapper.get('.ledger-heart-stock').attributes('aria-label')).toContain('120/100')
   await wrapper.get('.ledger-heart-stock').trigger('click'); await flushPromises()
   expect(operatorApi.previewOperatorUpgrade).toHaveBeenCalledWith(expect.objectContaining({ accountId: 'acc', dimension: 'awakening', target: 1, expectedOperatorRevision: 3 }))
   expect(wrapper.get('.ledger-upgrade-popover').text()).toContain('觉醒')
@@ -1764,6 +1777,7 @@ it('快捷扣料觉醒：服务错误保留状态，重试沿用同一幂等键'
 })
 
 it.each(['preview', 'execute'])('快捷扣料觉醒：%s响应迟到不更新新账号', async phase => {
+  operatorApi.listOperatorAccounts.mockResolvedValue([{ id: 'acc', game: '如鸢' }, { id: 'account-b', game: '如鸢' }])
   const current = awakeningCurrent()
   let resolve
   const pending = new Promise(yes => { resolve = yes })
@@ -1773,13 +1787,14 @@ it.each(['preview', 'execute'])('快捷扣料觉醒：%s响应迟到不更新新
   const wrapper = await openCardStarEditor(current, awakeningCatalog)
   await wrapper.get('.ledger-heart-stock').trigger('click'); await flushPromises()
   if (phase === 'execute') await awakeningConfirm(wrapper).trigger('click')
+  operatorApi.getOperatorCurrent.mockResolvedValue([{ entries: { op: { level: 20, elite: 2, star_level: 1 } } }])
   activeAccount.id = 'account-b'; await flushPromises()
   resolve(phase === 'preview' ? awakeningPreview() : { transaction_id: 'old-account',
     operator: { ...current, huaji: { ...current.huaji, awakened: true }, revision: 4 }, consumed: [{ entity_type: 'agent', id: 'op', balance_after: 0 }] })
   await flushPromises()
   expect(wrapper.find('.ledger-upgrade-popover').exists()).toBe(false)
   expect(wrapper.text()).not.toContain('已提升并扣除库存')
-  expect(wrapper.get('.agent-ledger-card').text()).not.toContain('觉醒')
+  expect(wrapper.get('.ledger-huaji-value').attributes('aria-label')).toContain('1 星')
   expect(operatorApi.executeOperatorUpgrade).toHaveBeenCalledTimes(phase === 'execute' ? 1 : 0)
   expect(operatorApi.patchOperatorCurrent).not.toHaveBeenCalled()
 })
@@ -1807,7 +1822,7 @@ it.each([24, 25])('快捷觉醒通知：同步stage%s的状态与两种库存，
   expect(operatorApi.patchOperatorCurrent).not.toHaveBeenCalled()
   // 人工校正回五星不扣料，库存应保留事件回传余额。
   await wrapper.get('[aria-label="快捷设置星级与觉醒"]').setValue('5')
-  expect(wrapper.get('.ledger-heart-stock').text()).toBe('20/100')
+  expect(wrapper.get('.ledger-heart-stock').attributes('aria-label')).toContain('20/100')
 })
 
 
@@ -1826,13 +1841,16 @@ it.each(['catalog', 'current', 'tracking'])('查看他人 BOX 全流程后保留
   const catalog = wrapper.get('#operator-panel-catalog').element
   const before = catalog.innerHTML
   const selected = wrapper.get('#operator-tab-' + tab)
-  const entry = wrapper.get('.roster-view-box')
+  const menu = wrapper.get('.roster-header .tool-more')
+  await menu.get('summary').trigger('click')
+  expect(menu.element.open).toBe(true)
+  const entry = menu.get('.roster-view-box')
   entry.element.focus()
   navigation.push.mockClear(); navigation.replace.mockClear()
   await entry.trigger('click'); await flushPromises()
   expect(entry.attributes('aria-expanded')).toBe('true')
   const modal = new DOMWrapper(document.getElementById('operator-box-viewer'))
-  await modal.get('input').setValue('https://yuan.example/operator/share/test-code')
+  await modal.get('input').setValue('/operator/share#code=' + codeA)
   await modal.get('form').trigger('submit'); await flushPromises()
   expect(modal.get('article[role="listitem"]').text()).toContain('测试密探')
   await modal.get('[aria-label="关闭查看他人 BOX"]').trigger('click'); await flushPromises()
@@ -1842,7 +1860,7 @@ it.each(['catalog', 'current', 'tracking'])('查看他人 BOX 全流程后保留
   expect(wrapper.get('#operator-panel-catalog').element).toBe(catalog)
   expect(catalog.innerHTML).toBe(before)
   expect(search.element.value).toBe('测试密探')
-  expect(document.activeElement).toBe(wrapper.get('.roster-header .tool-more summary').element)
+  expect(document.activeElement).toBe(menu.get('summary').element)
   expect(window.scrollTo).toHaveBeenLastCalledWith(0, 560)
   expect(activeAccount.id).toBe('acc')
   expect(activeAccount.set).not.toHaveBeenCalled()
@@ -1857,16 +1875,16 @@ it('90级突破独立读回，改等级再返回保留明确选择，不重签�
   const wrapper = await openEditor({ level: 90, elite: 15, revision: 7, level_breakthrough_stage: 9,
     huaji: { owned: true, stage: 1, awakened: false }, combat_stats: { observed_attack: 1234,
       observed_status: 'unverified', observed_inputs: { level: 90, level_breakthrough_stage: null } } })
-  const checkbox = () => wrapper.get('.editor-panel .level-breakthrough-check input')
+  const checkbox = () => wrapper.get('.agent-editor .level-breakthrough-check input')
   expect(checkbox().element.checked).toBe(true)
   await checkbox().setValue(false)
-  await wrapper.get('.editor-panel .level-row input[max="100"]').setValue(91)
-  expect(wrapper.find('.editor-panel .level-breakthrough-check').exists()).toBe(false)
-  await wrapper.get('.editor-panel .level-row input[max="100"]').setValue(90)
+  await wrapper.get('.agent-editor .level-grid input[max="100"]').setValue(91)
+  expect(wrapper.find('.agent-editor .level-breakthrough-check').exists()).toBe(false)
+  await wrapper.get('.agent-editor .level-grid input[max="100"]').setValue(90)
   expect(checkbox().element.checked).toBe(false)
   expect(checkbox().element.indeterminate).toBe(false)
   operatorApi.patchOperatorCurrent.mockRejectedValueOnce(new Error('synthetic save failure'))
-  await wrapper.get('.editor-save').trigger('click'); await flushPromises()
+  await wrapper.get('.btn-save').trigger('click'); await flushPromises()
   const patch = operatorApi.patchOperatorCurrent.mock.lastCall[0].patch
   expect(patch).toMatchObject({ level: 90, level_breakthrough_stage: 8, expected_revision: 7 })
   expect(patch.combat_stats).not.toHaveProperty('observed_inputs')
@@ -1874,20 +1892,20 @@ it('90级突破独立读回，改等级再返回保留明确选择，不重签�
   expect(operatorApi.executeOperatorUpgrade).not.toHaveBeenCalled()
 })
 
-it.each([undefined, 'base'])('历史未知突破在标签/等级切换后默认未突破，普通/SP保存默认值且不推断化极', async spOf => {
+it.each([undefined, 'base'])('历史未知突破在分区/等级切换后默认未突破，普通/SP保存默认值且不推断化极', async spOf => {
   const wrapper = await openEditor({ level: 90, elite: 15, revision: 3, level_breakthrough_stage: null,
     huaji: { owned: true, stage: null, awakened: null } }, { ...operator, sp_of: spOf })
-  const level = wrapper.get('.editor-panel .level-row input[max="100"]')
+  const level = wrapper.get('.agent-editor .level-grid input[max="100"]')
   expect(wrapper.get('.level-breakthrough-check input').element.checked).toBe(false)
   await level.setValue(89)
   expect(wrapper.find('.level-breakthrough-check').exists()).toBe(false)
   await level.setValue(90)
-  await wrapper.get('#operator-editor-tab-discs').trigger('click')
-  await wrapper.get('#operator-editor-tab-growth').trigger('click')
+  await wrapper.get('[aria-controls="operator-editor-discs"]').trigger('click')
+  await wrapper.get('[aria-controls="operator-editor-level"]').trigger('click')
   expect(wrapper.get('.level-breakthrough-check').text()).toBe('已突破')
   expect(wrapper.get('.level-breakthrough-check input').element.checked).toBe(false)
   operatorApi.patchOperatorCurrent.mockRejectedValueOnce(new Error('synthetic save failure'))
-  await wrapper.get('.editor-save').trigger('click'); await flushPromises()
+  await wrapper.get('.btn-save').trigger('click'); await flushPromises()
   expect(operatorApi.patchOperatorCurrent.mock.lastCall[0].patch).toMatchObject({ level: 90, level_breakthrough_stage: 8 })
   expect(operatorApi.patchOperatorCurrent.mock.lastCall[0].patch).not.toHaveProperty('huaji')
 })
@@ -1895,15 +1913,15 @@ it.each([undefined, 'base'])('历史未知突破在标签/等级切换后默认�
 it('只修改星石也会在取消时确认，拒绝放弃保留原草稿', async () => {
   getCurrentStarState.mockResolvedValue({ generation: 0, entries: [{ instance_id: 'stone-a', kind: 'main', name: '天府', level: 10 }] })
   const wrapper = await openEditor({ level: 90, elite: 15, star_level: 1 })
-  expect(wrapper.get('.editor-save').element.disabled).toBe(true)
+  expect(wrapper.get('.btn-save').element.disabled).toBe(true)
   const starEditor = wrapper.getComponent({ name: 'StarLoadoutEditor' })
   starEditor.vm.$emit('update:draft-loadouts', { op: { main1: 'stone-a' } })
   await flushPromises()
-  expect(wrapper.get('.editor-save').element.disabled).toBe(false)
+  expect(wrapper.get('.btn-save').element.disabled).toBe(false)
   dialog.confirm.mockResolvedValueOnce(false)
-  await wrapper.get('.editor-cancel').trigger('click'); await flushPromises()
+  await wrapper.get('.btn-cancel').trigger('click'); await flushPromises()
   expect(dialog.confirm).toHaveBeenCalledOnce()
-  expect(wrapper.find('.editor-panel').exists()).toBe(true)
+  expect(wrapper.find('.agent-editor').exists()).toBe(true)
   expect(starEditor.props('draftLoadouts').op.main1).toBe('stone-a')
   expect(operatorApi.patchOperatorCurrent).not.toHaveBeenCalled()
   expect(putCurrentStarLoadout).not.toHaveBeenCalled()
@@ -1926,11 +1944,11 @@ it('信赖与传闻在名册内懒加载，草稿阻止取消的页签切换', a
   expect(panel.find('.relationships-summary').exists()).toBe(false)
   expect(panel.find('.relationships-filters').exists()).toBe(false)
   await panel.get('input[type="search"]').setValue('不存在的密探')
-  expect(panel.findAll('.relationship-card')).toHaveLength(0)
-  expect(panel.text()).toContain('没有符合筛选的密探')
+  expect(panel.findAll('.rel-card')).toHaveLength(0)
+  expect(panel.text()).toContain('没有符合当前筛选条件的密探')
   expect(wrapper.get('#operator-panel-current input[type="search"]').element.value).toBe('不存在的密探')
   await panel.get('.current-filter-reset').trigger('click')
-  expect(panel.findAll('.relationship-card')).toHaveLength(1)
+  expect(panel.findAll('.rel-card')).toHaveLength(1)
   expect(panel.find('.relationships-exchange').exists()).toBe(false)
   const backupEntry = wrapper.findAll('.tool-more button').find(button => button.text() === '信赖与传闻备份')
   expect(backupEntry).toBeTruthy()
@@ -1938,10 +1956,10 @@ it('信赖与传闻在名册内懒加载，草稿阻止取消的页签切换', a
   const backupDialog = new DOMWrapper(document.body)
   expect(backupDialog.get('[role="dialog"]').text()).toContain('信赖与传闻备份')
   await backupDialog.get('[aria-label="关闭信赖与传闻备份"]').trigger('click'); await flushPromises()
-  const edit = panel.find('.relationship-edit')
+  const edit = panel.find('.rel-card-trigger')
   expect(edit).toBeTruthy()
   await edit.trigger('click'); await flushPromises()
-  await new DOMWrapper(document.body).get('.relationship-editor input').setValue('100')
+  await new DOMWrapper(document.body).get('.rel-rumor-input').setValue('100')
   dialog.confirm.mockResolvedValueOnce(false)
   await wrapper.get('#operator-tab-current').trigger('click'); await flushPromises()
   expect(wrapper.get('#operator-tab-relationships').attributes('aria-selected')).toBe('true')
@@ -1965,7 +1983,8 @@ it.each([
   expect(wrapper.find('#operator-tab-relationships').exists()).toBe(false)
   expect(wrapper.find('#operator-panel-relationships').exists()).toBe(false)
   expect(wrapper.text()).not.toContain('信赖与传闻备份')
-  expect(wrapper.get('#operator-tab-catalog').attributes('aria-selected')).toBe('true')
+  if (loggedIn) expect(wrapper.get('#operator-tab-catalog').attributes('aria-selected')).toBe('true')
+  else expect(wrapper.get('.operator-entry-guide').text()).toContain('登录后使用密探名册')
   expect(relationshipApi.getRelationshipCatalog).not.toHaveBeenCalled()
   expect(relationshipApi.getRelationships).not.toHaveBeenCalled()
   expect(relationshipApi.patchRelationships).not.toHaveBeenCalled()
@@ -2007,7 +2026,7 @@ it('手机筛选弹层预览数量与应用后图鉴一致，取消标签恢复�
 it('信赖与传闻不展示快捷预设或命盘，也不继承养成命盘筛选结果', async () => {
   operatorApi.getOperatorCurrent.mockResolvedValue([{ entries: { op: { level: 90, elite: 15, star_level: 1 } } }])
   relationshipApi.getRelationshipCatalog.mockResolvedValue({ game: '如鸢', version: 'test', operators: {} })
-  relationshipApi.getRelationships.mockResolvedValue({ account_id: 'acc', game: '如鸢', revision: 0, entries: {} })
+  relationshipApi.getRelationships.mockResolvedValue({ account_id: 'acc', game: '如鸢', catalog_version: 'test', revision: 0, entries: {} })
   const wrapper = renderPage()
   await flushPromises()
   await wrapper.get('#operator-tab-current').trigger('click'); await flushPromises()
@@ -2027,7 +2046,7 @@ it('信赖与传闻不展示快捷预设或命盘，也不继承养成命盘筛�
 it('三页使用统一工具区，信赖弹层不含命盘或预设且确认不清空养成命盘选择', async () => {
   operatorApi.getOperatorCurrent.mockResolvedValue([{ entries: { op: { level: 90, elite: 15, star_level: 1 } } }])
   relationshipApi.getRelationshipCatalog.mockResolvedValue({ game: '如鸢', version: 'test', operators: {} })
-  relationshipApi.getRelationships.mockResolvedValue({ account_id: 'acc', game: '如鸢', revision: 0, entries: {} })
+  relationshipApi.getRelationships.mockResolvedValue({ account_id: 'acc', game: '如鸢', catalog_version: 'test', revision: 0, entries: {} })
   const wrapper = renderPage({ attachTo: document.body })
   await flushPromises()
   expect(wrapper.get('.catalog-tools .operator-mobile-toolbar').exists()).toBe(true)

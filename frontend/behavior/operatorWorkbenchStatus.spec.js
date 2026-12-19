@@ -13,7 +13,7 @@ import { deferred } from '../test-support/factories.js'
 const events = vi.hoisted(() => ({ handler: null }))
 vi.mock('vue-router', () => ({
   RouterLink: { name: 'RouterLink', props: ['to'], template: '<a><slot /></a>' },
-  useRouter: () => ({ replace: vi.fn().mockResolvedValue(), push: vi.fn() }),
+  useRouter: () => ({ replace: vi.fn().mockResolvedValue(), push: vi.fn(), options: { history: { state: { position: 0 } } } }),
   useRoute: () => ({ query: { tab: 'current' }, path: '/operator' }),
   onBeforeRouteLeave: () => {}, onBeforeRouteUpdate: () => {},
 }))
@@ -85,10 +85,7 @@ it('批量标注直接展开属性、职业和品质筛选，退出后恢复紧�
   await flushPromises()
   const filters = wrapper.get('#operator-panel-current .operator-filter-dossier')
   expect(filters.get('.current-filter-secondary').findAll('button').map(button => button.text()))
-    .toEqual(['特别关注优先', '管理', '分类设置', '批量选择'])
-  expect(filters.get('.current-manage-trigger').attributes('aria-expanded')).toBe('false')
-  await filters.get('.current-manage-trigger').trigger('click')
-  expect(filters.get('.current-manage-trigger').attributes('aria-expanded')).toBe('true')
+    .toEqual(['特别关注优先', '分类设置', '批量选择'])
   expect(filters.get('.dossier-extra').isVisible()).toBe(false)
   await filters.get('.current-batch-toggle[title="批量选择密探"]').trigger('click')
   for (const selector of ['.pf-prof-row', '.pf-subprof-row', '.pf-rarity-row']) {
@@ -260,7 +257,7 @@ it('旧状态密探可收到化极提醒、主动编辑和提升，保留特别�
   expect(card(wrapper, 'd').get('[aria-label="取消特别关注d"]').attributes('aria-pressed')).toBe('true')
   expect(card(wrapper, 'd').findAll('button').some(node => (node.attributes('aria-label') || '').startsWith('化极：'))).toBe(true)
   await card(wrapper, 'd').get('.ledger-full-edit').trigger('click'); await flushPromises()
-  expect(wrapper.find('.editor-panel').exists()).toBe(true)
+  expect(wrapper.find('.agent-editor').exists()).toBe(true)
   noObjectiveWrites()
 })
 

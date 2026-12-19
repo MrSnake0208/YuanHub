@@ -89,7 +89,9 @@ it.each(['unavailable', 'invalid', 'invalid entries'])('keeps plans and local na
   planner.getTrainingWorkspace.mockResolvedValue(data)
   const wrapper = render(); await flushPromises()
   expect(wrapper.findAll('.training-member-name').map(name => name.text())).toEqual(['杨修', unknown])
-  expect(wrapper.findAll('.operator-avatar > span').map(avatar => avatar.text())).toEqual(['杨', 'c'])
+  const avatars = wrapper.findAll('.operator-avatar')
+  expect(avatars[0].get('img').attributes('src')).toContain(yangxiu)
+  expect(avatars[1].get('span').text()).toBe('c')
   expect(wrapper.text()).toContain('优先练主队')
   expect(wrapper.find('[role=alert]').exists()).toBe(false)
 })
@@ -148,7 +150,7 @@ it('bounds the real member strip to five without changing totals or the manageme
   expect(wrapper.get('.training-count').text()).toBe('6人')
   expect(wrapper.text()).toContain('1 个清单 · 6 条培养目标')
   expect(wrapper.text()).toContain('另有 1 名密探')
-  expect(wrapper.getComponent(RouterLinkStub).props('to')).toEqual({ path: '/operator', query: { tab: 'current' } })
+  expect(wrapper.getComponent(RouterLinkStub).props('to')).toEqual({ path: '/operator', query: { tab: 'tracking' } })
   expect(data.plans[1].operator_ids).toHaveLength(6)
 })
 
@@ -215,12 +217,13 @@ it('clears visible A notes before B loads, including A to B to A late responses'
   expect(wrapper.text()).not.toContain('优先练主队')
 })
 
-it.each(['workspace', 'annotations', 'favorites', 'targets'])('rejects foreign-account %s data', async kind => {
+it.each(['workspace', 'annotations', 'annotation item', 'favorites'])('rejects foreign-account %s data', async kind => {
   if (kind === 'workspace') planner.getTrainingWorkspace.mockResolvedValue(workspace('b'))
   if (kind === 'annotations') operators.getOperatorAnnotations.mockResolvedValue({ account_id: 'b', items: [{ operator_id: yangxiu, note: '其他账号秘密' }] })
+  if (kind === 'annotation item') operators.getOperatorAnnotations.mockResolvedValue({ account_id: 'a', items: [{ account_id: 'b', operator_id: yangxiu, note: '其他账号秘密' }] })
   if (kind === 'favorites') inventory.listAgentFavorites.mockResolvedValue({ account_id: 'b', agent_ids: [yangxiu] })
-  if (kind === 'targets') operators.getOperatorGrowthTargets.mockResolvedValue({ account_id: 'b', items: [] })
   const wrapper = render(); await flushPromises()
+  expect(operators.getOperatorGrowthTargets).not.toHaveBeenCalled()
   expect(wrapper.find('[role=alert]').exists()).toBe(true)
   expect(wrapper.find('.training-plan').exists()).toBe(false)
   expect(wrapper.text()).not.toContain('其他账号秘密')
@@ -276,6 +279,7 @@ it('refreshes for current-account changes, coalesces events, and retains labelle
   expect(wrapper.get('[role=alert]').text()).toContain('下方保留上次读取内容')
   expect(wrapper.text()).toContain('优先练主队')
   operators.getOperatorAnnotations.mockResolvedValue({ account_id: 'a', items: [{ operator_id: yangxiu, note: '已同步的新备注' }] })
+  await vi.advanceTimersByTimeAsync(60_000)
   window.dispatchEvent(new Event('pageshow')); await vi.advanceTimersByTimeAsync(180); await flushPromises()
   expect(wrapper.text()).toContain('已同步的新备注')
   expect(wrapper.find('[role=alert]').exists()).toBe(false)
