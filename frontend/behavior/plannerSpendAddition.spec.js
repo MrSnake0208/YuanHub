@@ -13,6 +13,9 @@ import { createGain, createSpend, normalizePlannerPreferences, planTotals } from
 import { migrationKey, plannerDateInZone, scheduleBody, scheduleFromRemote, workspaceBody } from '../src/data/operatorPlannerRemote.js'
 import { addCalendarDays, BUSINESS_DAY_START_HOUR, BUSINESS_TIMEZONE } from '../src/utils/businessDay.js'
 
+// VTU 的 teleport: true 每次渲染都会重建弹窗子树。用稳定的原位容器保留表单和焦点。
+vi.mock('vue', async importOriginal => ({ ...await importOriginal(), Teleport: 'teleport-stub' }))
+
 const api = vi.hoisted(() => ({ workspace: vi.fn(), schedule: vi.fn(), put: vi.fn(), inventory: vi.fn(), getTemplates: vi.fn(), putTemplates: vi.fn() }))
 vi.mock('../src/api/customSpendTemplates.js', () => ({ getCustomSpendTemplates: api.getTemplates, putCustomSpendTemplates: api.putTemplates }))
 vi.mock('../src/api/operatorPlanner.js', () => ({ getTrainingWorkspace: api.workspace, getStaminaSchedule: api.schedule, putStaminaSchedule: api.put }))
@@ -45,7 +48,7 @@ async function saveDay(wrapper) {
   await flushPromises()
 }
 async function setup() {
-  const wrapper = mount(OperatorGrowthTracker, { attachTo: document.body, props: { accountId: 'a', isLoggedIn: true }, global: { stubs: { teleport: true } } })
+  const wrapper = mount(OperatorGrowthTracker, { attachTo: document.body, props: { accountId: 'a', isLoggedIn: true } })
   await flushPromises()
   await edit(wrapper)
   return wrapper

@@ -15,6 +15,9 @@ import { dialog } from '../src/utils/dialog.js'
 const originalScrollIntoView = HTMLElement.prototype.scrollIntoView
 afterEach(() => { HTMLElement.prototype.scrollIntoView = originalScrollIntoView })
 
+// VTU 的 teleport: true 每次渲染都会重建弹窗子树。用稳定的原位容器保留表单和焦点。
+vi.mock('vue', async importOriginal => ({ ...await importOriginal(), Teleport: 'teleport-stub' }))
+
 vi.mock('../src/api/operatorPlanner.js', async importOriginal => {
   const actual = await importOriginal()
   return Object.fromEntries(Object.keys(actual).map(key => [key, vi.fn()]))
@@ -84,7 +87,7 @@ async function mountRoster() {
       currentEntries: ids.map(id => ({ id, level: 1, elite: 1, starLevel: 1 })),
       catalogEntries: ids.map(id => ({ id, name: id, rarity: 3 })),
     },
-    global: { stubs: { PlannerExactOptimizer: true, teleport: true } },
+    global: { stubs: { PlannerExactOptimizer: true } },
   })
   await flushPromises()
   await openStrategy(wrapper)
@@ -97,7 +100,7 @@ it('新建第三张培养清单后仍可切回特别关注和已有自定义清�
   plannerApi.getTrainingWorkspace.mockResolvedValue({ schema_version: 1, account_id: 'acc', revision: 1, active_plan_id: existing.id, plans: [favorites, existing] })
   let revision = 1
   plannerApi.putTrainingWorkspace.mockImplementation(async (_account, body) => ({ ...body, account_id: 'acc', revision: ++revision }))
-  const wrapper = mount(Tracker, { attachTo: document.body, props: { accountId: 'acc', isLoggedIn: true }, global: { stubs: { PlannerExactOptimizer: true, teleport: true } } })
+  const wrapper = mount(Tracker, { attachTo: document.body, props: { accountId: 'acc', isLoggedIn: true }, global: { stubs: { PlannerExactOptimizer: true } } })
   await flushPromises()
   await wrapper.get('.plan-title-trigger').trigger('click')
   await wrapper.findAll('[role="menuitem"]').find(button => button.text() === '新建清单').trigger('click')
@@ -183,7 +186,7 @@ it('规划首页仅保留三模块，按需保存策略/偏好/关卡；两种�
   })
   const wrapper = mount(Tracker, { attachTo: document.body,
     props: { accountId: 'acc', isLoggedIn: true, currentEntries: [{ id: 'op', level: 1, elite: 1, starLevel: 1 }], catalogEntries: [{ id: 'op', name: '测试密探', rarity: 3 }] },
-    global: { stubs: { PlannerExactOptimizer: true, teleport: true } },
+    global: { stubs: { PlannerExactOptimizer: true } },
   })
   await flushPromises()
   const click = async text => { await wrapper.findAll('button').find(button => button.text().includes(text)).trigger('click'); await flushPromises() }
@@ -258,7 +261,7 @@ it.each([false, true])('月卡保存直接同步并等待云端确认，目标�
   plannerApi.putStaminaSchedule.mockImplementation((_account, _plan, body) => { sent = body; return new Promise(resolve => { finish = resolve }) })
   const wrapper = mount(Tracker, { attachTo: document.body,
     props: { accountId: 'acc', isLoggedIn: true, game: '如鸢', currentEntries: [{ id: 'op', level: 1, elite: 1, starLevel: 1 }], catalogEntries: [{ id: 'op', name: '测试密探', rarity: 3 }] },
-    global: { stubs: { PlannerExactOptimizer: true, teleport: true } },
+    global: { stubs: { PlannerExactOptimizer: true } },
   })
   await flushPromises()
   expect(plannerApi.putTrainingWorkspace).not.toHaveBeenCalled()
@@ -293,7 +296,7 @@ it('偏好云端保存失败后结束忙碌状态，保留草稿并显示可恢�
   plannerApi.putStaminaSchedule.mockRejectedValue(new Error('网络中断'))
   const wrapper = mount(Tracker, { attachTo: document.body,
     props: { accountId: 'acc', isLoggedIn: true, currentEntries: [{ id: 'op', level: 1, elite: 1, starLevel: 1 }], catalogEntries: [{ id: 'op', name: '测试密探', rarity: 3 }] },
-    global: { stubs: { PlannerExactOptimizer: true, teleport: true } },
+    global: { stubs: { PlannerExactOptimizer: true } },
   })
   await flushPromises()
   await openStrategy(wrapper)
@@ -317,7 +320,7 @@ it('A→B→A 时旧来源保存完成不能污染新会话的预测', async () 
   plannerApi.putTrainingWorkspace.mockImplementation((_account, body) => { sent = body; return new Promise(resolve => { finish = resolve }) })
   const wrapper = mount(Tracker, { attachTo: document.body,
     props: { accountId: 'acc', isLoggedIn: true, currentEntries: [{ id: 'op', level: 1, elite: 1, starLevel: 1 }], catalogEntries: [{ id: 'op', name: '测试密探', rarity: 3 }] },
-    global: { stubs: { PlannerExactOptimizer: true, teleport: true } },
+    global: { stubs: { PlannerExactOptimizer: true } },
   })
   await flushPromises()
   await openStrategy(wrapper)
@@ -340,7 +343,7 @@ it('切换子账号清空未保存的期限与储备独立试算', async () => {
   plannerApi.getStaminaSchedule.mockImplementation(async account => ({ schema_version: 1, rules_version: PLANNER_RULES.version, account_id: account, revision: 0 }))
   const wrapper = mount(Tracker, { attachTo: document.body,
     props: { accountId: 'acc', isLoggedIn: true, currentEntries: [{ id: 'op', level: 1, elite: 1, starLevel: 1 }], catalogEntries: [{ id: 'op', name: '测试密探', rarity: 3 }] },
-    global: { stubs: { PlannerExactOptimizer: true, teleport: true } },
+    global: { stubs: { PlannerExactOptimizer: true } },
   })
   await flushPromises()
   await openStrategy(wrapper)
@@ -363,7 +366,7 @@ it.each([390, 1440])('真实养成追踪父级跨布局保留清单名称草稿�
   const wrapper = mount(Tracker, { attachTo: document.body,
     props: { accountId: 'acc', isLoggedIn: true, currentEntries: [{ id: 'op', level: 1, elite: 1, starLevel: 1 }],
       catalogEntries: [{ id: 'op', name: '测试密探', rarity: 3 }] },
-    global: { stubs: { PlannerExactOptimizer: true, teleport: true } },
+    global: { stubs: { PlannerExactOptimizer: true } },
   })
   await flushPromises()
   await wrapper.get('.plan-title-trigger').trigger('click')
@@ -390,7 +393,7 @@ it('追踪页通过密探进度添加密探，并将真实拥有状态传入养�
     props: { accountId: 'acc', isLoggedIn: true,
       currentEntries: [{ id: 'op', starLevel: 1 }], growthStates: { op: 'growing' },
       catalogEntries: [{ id: 'op', name: '测试密探', rarity: 3 }, { id: 'missing', name: '未拥有密探', rarity: 3 }] },
-    global: { stubs: { PlannerExactOptimizer: true, teleport: true } },
+    global: { stubs: { PlannerExactOptimizer: true } },
   })
   await flushPromises()
   expect(wrapper.get('.plan-heading').text()).not.toContain('添加密探')
@@ -436,7 +439,7 @@ it('等级修为非零但星级未拥有时，规划不标完成、不显示快�
     props: { accountId: 'acc', isLoggedIn: true, currentEntries: [current], quickUpgrade: vi.fn(),
       catalogEntries: [{ id: 'op', name: '测试密探', rarity: 3 }] },
     slots: { remark: ({ row }) => h('span', { 'data-testid': 'ownership' }, String(row.owned)) },
-    global: { stubs: { PlannerExactOptimizer: true, teleport: true } },
+    global: { stubs: { PlannerExactOptimizer: true } },
   })
   await flushPromises()
   expect(wrapper.get('[data-testid="ownership"]').text()).toBe('false')
@@ -460,7 +463,7 @@ it.each(['level', 'elite', 'star'])('快捷提升弹层仅打开%s时计算内�
       currentEntries: [{ id: 'op', level: 1, elite: 1, starLevel: 1 }],
       catalogEntries: [{ id: 'op', name: '测试密探', rarity: 3 }],
       growthActionTargetLabel, growthActionBreakthrough, growthActionTargetInput: (_row, key) => key === 'level' ? { min: 2, max: 100, value: 2 } : null },
-    global: { stubs: { PlannerExactOptimizer: true, teleport: true } },
+    global: { stubs: { PlannerExactOptimizer: true } },
   })
   await flushPromises()
   await wrapper.get('[aria-controls="planner-roster-view"]').trigger('click'); await flushPromises()
@@ -490,7 +493,7 @@ it('电影目标使用直接星级，不显示普通心纸和节点，并保留�
       catalogEntries: [{ id: 'base', name: '本体', prof: '风', subProf: '神纪', rarity: 4 },
         { id: 'movie', name: '电影形态', spOf: 'base', prof: '阳', subProf: '神纪', rarity: 5 }],
       currentEntries: [{ id: 'base', level: 90, elite: 16, starLevel: 31 }, { id: 'movie', level: 90, elite: 16, starLevel: 2 }] },
-    global: { stubs: { PlannerExactOptimizer: true, teleport: true } },
+    global: { stubs: { PlannerExactOptimizer: true } },
   })
   await flushPromises()
   const card = wrapper.get('.growth-card')
@@ -521,7 +524,7 @@ it.each([
     props: { accountId: 'acc', isLoggedIn: true,
       currentEntries: starLevel == null ? [] : [{ id: 'op', level: 1, elite: 1, starLevel }],
       catalogEntries: [{ id: 'op', name: '测试密探', rarity: 4 }] },
-    global: { stubs: { PlannerExactOptimizer: true, teleport: true } },
+    global: { stubs: { PlannerExactOptimizer: true } },
   })
   await flushPromises()
   const card = wrapper.get('.growth-card')
@@ -557,7 +560,7 @@ it.each([390, 1440])('培养卡化极保留完整数值单位，并解释当前�
     props: { accountId: 'acc', isLoggedIn: true,
       currentEntries: [{ id: 'op', level: 90, elite: 15, starLevel: 13 }],
       catalogEntries: [{ id: 'op', name: '测试密探', rarity: 4 }] },
-    global: { stubs: { PlannerExactOptimizer: true, teleport: true } },
+    global: { stubs: { PlannerExactOptimizer: true } },
   })
   await flushPromises()
   const card = wrapper.get('.growth-card')
@@ -578,7 +581,7 @@ it.each([390, 1440])('培养卡化极保留完整数值单位，并解释当前�
 async function openMonthlyTracker() {
   const wrapper = mount(Tracker, { attachTo: document.body,
     props: { accountId: 'acc', isLoggedIn: true, currentEntries: [{ id: 'op', level: 1, elite: 1, starLevel: 1 }], catalogEntries: [{ id: 'op', name: '测试密探', rarity: 3 }] },
-    global: { stubs: { PlannerExactOptimizer: true, teleport: true } },
+    global: { stubs: { PlannerExactOptimizer: true } },
   })
   await flushPromises()
   await openStrategy(wrapper)
@@ -669,7 +672,7 @@ it('每日账本月卡直达已有设置，6-24范围安排走原云端保存并
   })
   const wrapper = mount(Tracker, { attachTo: document.body,
     props: { accountId: 'acc', isLoggedIn: true, currentEntries: [{ id: 'op', level: 1, elite: 1, starLevel: 1 }], catalogEntries: [{ id: 'op', name: '测试密探', rarity: 3 }] },
-    global: { stubs: { PlannerExactOptimizer: true, teleport: true } } })
+    global: { stubs: { PlannerExactOptimizer: true } } })
   await flushPromises(); await editDay(wrapper)
   const click = async text => { const target = wrapper.findAll('button').find(button => button.text() === text); expect(target).toBeTruthy(); await target.trigger('click'); await flushPromises() }
   const gain = wrapper.get('.add-wrap .add-button')
@@ -713,7 +716,7 @@ it('编辑当日直达每日步骤，按原账号和日期保存，返回保留�
   plannerApi.putStaminaSchedule.mockImplementation(async (_account, _plan, body) => ({ ...body, account_id: 'acc', plan_id: 'plan', revision: ++revision }))
   const wrapper = mount(Tracker, { attachTo: document.body,
     props: { accountId: 'acc', isLoggedIn: true, currentEntries: [{ id: 'op', level: 1, elite: 1, starLevel: 1 }], catalogEntries: [{ id: 'op', name: '测试密探', rarity: 3 }] },
-    global: { stubs: { PlannerExactOptimizer: true, teleport: true } } })
+    global: { stubs: { PlannerExactOptimizer: true } } })
   await flushPromises()
   const date = wrapper.vm.plannerDates[1]
   expect(date).toBeTruthy()

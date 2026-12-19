@@ -891,6 +891,8 @@ useModalFocus(() => viewMode.value === 'edit', strategyPanel, {
   onEscape: () => {
     const select = strategyPanel.value?.querySelector('[role="combobox"][aria-expanded="true"]')
     if (select) document.getElementById(select.getAttribute('aria-controls'))?.hidePopover?.()
+    else if (addMenu.value === 'spend') closeSpendMenu()
+    else if (addMenu.value === 'gain') closeGainMenu()
     else closeEditOverlay()
   },
   preventScroll: true, preventRestoreScroll: true,
@@ -1527,7 +1529,15 @@ function cancelInlineEdit(restoreFocus = true) {
   draftStartPlan.value = null
   restoringRecommendation.value = false
   if (!plannerDates.value.includes(selectedDate.value)) selectedDate.value = plannerDates.value[0] || plannerToday.value
-  if (restoreFocus) nextTick(() => dayEditRef.value?.focus({ preventScroll: true }))
+  if (!restoreFocus) return
+  const focusEdit = () => dayEditRef.value?.focus({ preventScroll: true })
+  if (!schedulePending.value) return nextTick(focusEdit)
+  // 云端确认前编辑按钮仍禁用，等待期间不要抢走玩家移到别处的焦点。
+  watch([schedulePending, () => scheduleState.value.error, customDailyContext, selectedDate],
+    ([pending, failure, context, date], [, , previousContext, previousDate]) => {
+      if (!pending && !failure && context === previousContext && date === previousDate &&
+        props.active && plannerView.value === 'today' && document.activeElement === document.body) focusEdit()
+    }, { once: true, flush: 'post' })
 }
 function restoreDraftRecommendation() {
   inlineDraft.value = clonePlannerValue(basePlan.value)
@@ -1636,7 +1646,7 @@ const shownMaterials = computed(() => {
 })
 const progressItems = shownMaterials
 const yieldResourceOptions = computed(() => [...new Set(['__xp__', ...Object.keys(aggregatePlannerState(plannerRequirementState.value)),
-  ...TRAINING_GROUPS.flatMap(group => group.items?.map(item => item.id) || group.stages.flatMap(stage => Object.keys(stage.rewards)))])]
+  ...TRAINING_GROUPS.flatMap(group => group.items)])]
   .filter(id => !EXPERIENCE_BOOK_IDS.has(id)).map(id => ({ id, name: resourceName(id) })))
 function simulationLabel(result) {
   if (planRows.value.some(row => row.calculation.star.unsupported || row.calculation.sharedUnsupported)) return '仅估算已知材料'
@@ -1948,7 +1958,7 @@ function returnToDaily() {
   if (inlineDraft.value) setPlannerStep('daily', false)
   else openInlineFromStrategy()
 }
-watch(() => [props.accountId, workspace.value.activePlanId], () => { dailySettingsOrigin.value = null })
+watch([() => props.accountId, () => workspace.value.activePlanId], () => { dailySettingsOrigin.value = null })
 const repeatLastDate = computed(() => plannerDateAfter(fixedSchedule.value?.baselineDate || plannerToday.value, PLANNER_RULES.maxEtaDays - 1))
 const pendingRoutineSave = ref(null)
 async function saveCommonSpends(items, done) {
@@ -2429,7 +2439,11 @@ function toggleAddMenu(kind) {
   addMenu.value = kind
   if (kind === 'spend') { spendAddError.value = ''; spendFeedback.value = ''; focusSpendMenu() }
 }
-function addGain(channelId) { const { next, plan } = ensureManualPlan(); const existing = plan.gains.find(gain => gain.id === channelId && !gain.custom); if (existing) existing.value += createGain(channelId).value; else plan.gains.push(createGain(channelId)); commitManualPlan(next); addMenu.value = '' }
+function closeGainMenu() {
+  addMenu.value = ''
+  strategyPanel.value?.querySelector('.add-wrap .add-button')?.focus({ preventScroll: true })
+}
+function addGain(channelId) { const { next, plan } = ensureManualPlan(); const existing = plan.gains.find(gain => gain.id === channelId && !gain.custom); if (existing) existing.value += createGain(channelId).value; else plan.gains.push(createGain(channelId)); commitManualPlan(next); closeGainMenu() }
 async function recalculateFromCurrentDay() {
   if (scheduleDifferences.value.goalsChanged || !pendingRecalculation.value || cloudBlocked.value || schedulePending.value || loading.value || targetLoading.value || error.value || reviewingHistory.value) return
   const previousSchedule = fixedSchedule.value, previousPlans = manualPlans.value
@@ -2539,7 +2553,7 @@ watch(() => [schedulePending.value, scheduleState.value.error, cloudSnapshot.val
   spendHighlightTimer = setTimeout(() => { highlightedSpendId.value = '' }, 2400)
   closeSpendMenu(addMenu.value === 'spend')
 }, { flush: 'post' })
-watch(() => [props.accountId, props.isLoggedIn, workspace.value.activePlanId, selectedDate.value], () => {
+watch([() => props.accountId, () => props.isLoggedIn, () => workspace.value.activePlanId, selectedDate], () => {
   pendingSpendAddition.value = null
   closeSpendMenu(false)
   addMenu.value = ''; spendFeedback.value = ''; highlightedSpendId.value = ''
@@ -2799,7 +2813,7 @@ watch(() => [props.reserveSession, props.reserveRequest, props.reserveAllowed], 
   if (allowed && request && (previousRequest === undefined || request !== previousRequest)) plannerView.value = 'reserve'
   else if ((!allowed && plannerView.value === 'reserve') || (previousSession && session !== previousSession)) plannerView.value = 'today'
 }, { immediate: true })
-watch(() => [props.accountId, props.game, props.isLoggedIn, activePlan.value?.id], () => {
+watch([() => props.accountId, () => props.game, () => props.isLoggedIn, () => activePlan.value?.id], () => {
   if (inlineDraft.value) cancelInlineEdit(false)
   closeEditOverlay()
   showAllMaterials.value = false
