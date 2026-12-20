@@ -100,7 +100,17 @@ impl Upload<'_> {
         };
         if help && !image(mime) { return Err(status(400,"帮助中心仅支持上传 JPG、PNG 或 WebP 图片")); }
         if self.bytes.len()>max { return Err(status(413,&format!("文件大小超过限制({} MiB)",max/1024/1024))); }
-        if !signature(self.bytes,mime) { return Err(status(400,"文件内容与声明类型不匹配")); }
+        if !signature(self.bytes,mime) {
+            let message = match mime {
+                "application/zip" if self.bytes.starts_with(b"Rar!\x1a\x07") =>
+                    "这个压缩包实际是 RAR 格式，请重新压缩成 ZIP 后再上传",
+                "application/zip" if self.bytes.starts_with(b"7z\xbc\xaf\x27\x1c") =>
+                    "这个压缩包实际是 7z 格式，请重新压缩成 ZIP 后再上传",
+                "application/zip" => "这个文件不是真正的 ZIP 压缩包，请重新压缩成 ZIP 后再上传",
+                _ => "文件实际内容和后缀名对不上，可能是改过后缀或文件已损坏，请检查后再上传",
+            };
+            return Err(status(400,message));
+        }
         Ok((mime,ext))
     }
 }

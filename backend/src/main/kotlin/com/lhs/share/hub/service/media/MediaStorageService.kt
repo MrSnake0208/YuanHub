@@ -124,8 +124,9 @@ class MediaStorageService(
                     "文件大小超过限制(${maxSize / 1024 / 1024} MiB)",
                 )
             }
-            if (!hasExpectedContent(tempPath, uploadType)) {
-                throw ResponseStatusException(HttpStatus.BAD_REQUEST, "文件内容与声明类型不匹配")
+            val header = Files.newInputStream(tempPath).use { input -> input.readNBytes(CONTENT_PREFIX_SIZE) }
+            if (!hasExpectedContent(header, uploadType.mime)) {
+                throw ResponseStatusException(HttpStatus.BAD_REQUEST, contentMismatchMessage(header, uploadType.mime))
             }
 
             if (useCos) {
@@ -353,9 +354,11 @@ class MediaStorageService(
         }
     }
 
-    private fun hasExpectedContent(path: Path, type: UploadType): Boolean {
-        val header = Files.newInputStream(path).use { input -> input.readNBytes(CONTENT_PREFIX_SIZE) }
-        return hasExpectedContent(header, type.mime)
+    private fun contentMismatchMessage(header: ByteArray, mime: String): String = when {
+        mime != "application/zip" -> "文件实际内容和后缀名对不上，可能是改过后缀或文件已损坏，请检查后再上传"
+        startsWith(header, RAR_SIGNATURE) -> "这个压缩包实际是 RAR 格式，请重新压缩成 ZIP 后再上传"
+        startsWith(header, SEVEN_ZIP_SIGNATURE) -> "这个压缩包实际是 7z 格式，请重新压缩成 ZIP 后再上传"
+        else -> "这个文件不是真正的 ZIP 压缩包，请重新压缩成 ZIP 后再上传"
     }
 
     fun hasExpectedContent(header: ByteArray, mime: String): Boolean = when (mime) {
@@ -420,6 +423,8 @@ class MediaStorageService(
             .map { it.toByte() }
             .toByteArray()
         private val PDF_SIGNATURE = "%PDF-".toByteArray()
+        private val RAR_SIGNATURE = byteArrayOf(0x52, 0x61, 0x72, 0x21, 0x1A, 0x07)
+        private val SEVEN_ZIP_SIGNATURE = byteArrayOf(0x37, 0x7A, 0xBC.toByte(), 0xAF.toByte(), 0x27, 0x1C)
         private val ZIP_SIGNATURES = listOf(
             byteArrayOf(0x50, 0x4B, 0x03, 0x04),
             byteArrayOf(0x50, 0x4B, 0x05, 0x06),
