@@ -202,6 +202,7 @@
 </template>
 
 <script setup>
+import { cloneData } from '@/utils/browserPolyfills.js'
 import { useCatalogUpdates } from '../../composables/useCatalogUpdates.js'
 import { computed, nextTick, onMounted, onScopeDispose, ref, watch } from 'vue'
 import { useViewportTier } from '@/composables/useViewportTier.js'
@@ -367,7 +368,7 @@ function accept(value, saved = false) {
   const index = selectedId
     ? value.draft.findIndex(row => row.bond_id === selectedId)
     : saved ? selected.value : null
-  data.value = value; draft.value = structuredClone(value.draft); baseline.value = JSON.stringify(draft.value); publication.value = null; importCandidate.value = null
+  data.value = value; draft.value = cloneData(value.draft); baseline.value = JSON.stringify(draft.value); publication.value = null; importCandidate.value = null
   conflict.value = false; latestRevision.value = null
   selected.value = index != null && index >= 0 && draft.value[index] ? index : shownEntries.value[0]?.index ?? null
   if (!editing.value) mobileDetail.value = false

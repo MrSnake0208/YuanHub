@@ -129,14 +129,39 @@
             <AlertTriangle :size="24" />
           </div>
           <div class="tsf-state-copy">
-            <h2>暂时无法读取密探记录</h2>
-            <p>{{ auth.isLoggedIn ? '请重新读取当前账号的密探数据。' : '登录已失效，请重新登录后读取密探数据。' }}</p>
+            <template v-if="resolvedErrorKind === 'compat'">
+              <h2>当前浏览器暂不支持此功能</h2>
+              <p>请更新浏览器，或复制网址到其他浏览器打开。已保存的密探数据不会丢失。</p>
+            </template>
+            <template v-else-if="resolvedErrorKind === 'render'">
+              <h2>页面处理密探数据时遇到异常</h2>
+              <p>已保存的密探数据不会丢失。请刷新重试，或复制网址到其他浏览器打开。</p>
+            </template>
+            <template v-else>
+              <h2>暂时无法读取密探记录</h2>
+              <p>{{ resolvedErrorKind === 'auth' ? '登录已失效，请重新登录后读取密探数据。' : '请重新读取当前账号的密探数据。' }}</p>
+            </template>
             <div class="tsf-state-actions">
-              <button v-if="auth.isLoggedIn" type="button" class="tsf-btn-primary" @click="retry">
-                <RefreshCw :size="15" aria-hidden="true" />
-                重新读取
-              </button>
-              <router-link v-else class="tsf-btn-primary" :to="{ path: '/login', query: { redirect: '/taishan' } }">重新登录</router-link>
+              <router-link v-if="resolvedErrorKind === 'auth'" class="tsf-btn-primary" :to="{ path: '/login', query: { redirect: '/taishan' } }">重新登录</router-link>
+              <template v-else>
+                <button v-if="resolvedErrorKind !== 'compat'" type="button" class="tsf-btn-primary" @click="retry">
+                  <RefreshCw :size="15" aria-hidden="true" />
+                  重新读取
+                </button>
+                <button
+                  v-if="resolvedErrorKind === 'compat' || resolvedErrorKind === 'render'" type="button"
+                  class="tsf-copy-url" :class="resolvedErrorKind === 'compat' ? 'tsf-btn-primary' : 'tsf-btn-ghost'"
+                  @click="copyUrl"
+                >
+                  <Check v-if="copiedUrl" :size="15" aria-hidden="true" />
+                  <Copy v-else :size="15" aria-hidden="true" />
+                  <span aria-live="polite">{{ copiedUrl ? '已复制网址' : '复制当前网址' }}</span>
+                </button>
+                <button v-if="resolvedErrorKind === 'compat'" type="button" class="tsf-btn-ghost" @click="retry">
+                  <RefreshCw :size="15" aria-hidden="true" />
+                  重新读取
+                </button>
+              </template>
             </div>
           </div>
         </section>
@@ -466,7 +491,7 @@
 <script setup>
 import { computed, nextTick, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import {
-  AlertTriangle, ArrowLeftRight, ArrowRight, BookUser, Check, Lock, MoreHorizontal, Pin, PinOff,
+  AlertTriangle, ArrowLeftRight, ArrowRight, BookUser, Check, Copy, Lock, MoreHorizontal, Pin, PinOff,
   RefreshCw, RotateCcw, Shield, SlidersHorizontal, Sparkles,
 } from '@lucide/vue'
 import { listAccounts } from '../../api/accounts.js'
@@ -484,6 +509,8 @@ import { useAccountListUpdates } from '../../store/accountList.js'
 import { activeAccount } from '../../store/activeAccount.js'
 import { auth } from '../../store/auth.js'
 import { battleStorageScope } from '../../utils/battleDraft.js'
+import { getBrowserCompatReport, isLikelyCompatError } from '../../utils/browserCompat.js'
+import { copyText } from '../../utils/copyText.js'
 import { dialog } from '../../utils/dialog.js'
 import { calculateOperatorCombatStats, normalizeOperatorCombatStats } from '../../utils/operatorCombatStats.js'
 import { isOperatorOwned, subProfList, tokens } from '../../utils/operatorFilters.js'
@@ -519,6 +546,21 @@ const pinnedGarrisons = shallowRef({})
 const skipTraining = shallowRef({})
 const panelOverrides = shallowRef({})
 const boxState = ref('loading')
+const boxErrorKind = ref('')
+const resolvedErrorKind = computed(() => (!auth.isLoggedIn || !owner.value) ? 'auth' : (boxErrorKind.value || 'network'))
+const copiedUrl = ref(false)
+let copyTimer
+
+async function copyUrl() {
+  try {
+    copiedUrl.value = await copyText(location.href)
+    clearTimeout(copyTimer)
+    copyTimer = setTimeout(() => { copiedUrl.value = false }, 2000)
+  } catch {
+    copiedUrl.value = false
+    showNotice('自动复制受限，请手动复制浏览器地址。')
+  }
+}
 const panelsRetrying = ref(false)
 const viewState = computed(() => {
   if (!owner.value || accountError.value) return 'error'
@@ -578,7 +620,8 @@ const activeLineupIds = computed(() => {
     return true
   })
 })
-const lineupAgents = computed(() => activeLineupIds.value.map(id => agentsById.value.get(id)))
+const lineupAgents = computed(() => viewState.value === 'ready'
+  ? activeLineupIds.value.map(id => agentsById.value.get(id)) : [])
 const lineupCharacters = computed(() => lineupCharacterIds(rawBox.value, activeLineupIds.value))
 const planSettings = () => ({
   clearedStages: clearedStages.value, actualGarrison: actualGarrison.value, completed: completed.value, pins: pins.value, recordedAgent,
@@ -750,7 +793,7 @@ const missingPanelIds = computed(() => {
     .map(agent => agent.id))
 })
 const manualOverrideCount = computed(() => effectiveBox.value.filter(agent => agent.isManual).length)
-const moreHasBadge = computed(() => !!missingPanelIds.value.size || !!suggestions.value.length)
+const moreHasBadge = computed(() => viewState.value === 'ready' && (!!missingPanelIds.value.size || !!suggestions.value.length))
 const garrisonChanges = computed(() => {
   if (!Object.keys(actualGarrison.value).length) return []
   return stages.value.filter(stage => !stage.locked).flatMap(stage => stage.conditions.flatMap(condition => {
@@ -782,6 +825,7 @@ onScopeDispose(() => {
   boxRead += 1
   clearTimeout(noticeTimer)
   clearTimeout(flashTimer)
+  clearTimeout(copyTimer)
 })
 
 const pickedContext = computed(() => {
@@ -1028,13 +1072,15 @@ async function loadAccounts() {
   const read = ++accountsRead
   accountsLoading.value = !!user
   accountError.value = ''
+  boxErrorKind.value = user ? '' : 'auth'
   if (!user) return
   try {
     const rows = await listAccounts(user)
     if (read === accountsRead && user === owner.value) applyAccounts(rows)
-  } catch {
+  } catch (error) {
     if (read !== accountsRead || user !== owner.value) return
     accountsLoading.value = false
+    boxErrorKind.value = isLikelyCompatError(error) ? 'compat' : 'network'
     accountError.value = '游戏账号读取失败'
   }
 }
@@ -1158,10 +1204,12 @@ async function loadBox({ refresh = false } = {}) {
     catalogById.value = new Map()
     starSnapshot.value = undefined
     boxState.value = 'loading'
+    boxErrorKind.value = user ? '' : 'auth'
   }
   if (!user || !id) return
+  let catalog, snapshots
   try {
-    const [catalog, snapshots] = await Promise.all([
+    [catalog, snapshots] = await Promise.all([
       getOperatorCatalog(),
       getOperatorCurrent({ accountId: id, game: version }, { fresh: true }),
     ])
@@ -1170,7 +1218,17 @@ async function loadBox({ refresh = false } = {}) {
       snapshot?.account_id !== id || String(snapshot.user_id) !== String(user) ||
       !snapshot.entries || typeof snapshot.entries !== 'object' || Array.isArray(snapshot.entries)
     )) throw new Error('密探记录响应无效')
+  } catch (error) {
+    if (!isCurrent()) return
+    panelsRetrying.value = false
+    if (!refresh) {
+      boxErrorKind.value = isLikelyCompatError(error) ? 'compat' : 'network'
+      boxState.value = 'error'
+    }
+    return
+  }
 
+  try {
     const metadata = new Map(catalog.operators.map(entry => [entry.operatorId || entry.operator_id || entry.id, entry]))
     const entries = Object.assign(Object.create(null), ...snapshots.map(snapshot => snapshot.entries))
     const owned = Object.entries(entries).filter(([, entry]) => isOperatorOwned(entry))
@@ -1218,12 +1276,12 @@ async function loadBox({ refresh = false } = {}) {
       }
     })
     if (owned.length) {
-      boxState.value = 'ready'
       if (!refresh) {
         const initialStages = basePlan.value.stages
         activeStageIdx.value = initialStages.find(stage => !stage.locked && !stage.done && stage.missing)?.idx ??
           initialStages.find(stage => !stage.locked && !stage.done)?.idx ?? Math.max(0, clearedStages.value - 1)
       }
+      boxState.value = 'ready'
       const rule = Object.values(panels ?? {}).find(panel => panel?.rule_version)?.rule_version
       // 面板照常先显示；星石只补算，不阻塞原配排布。
       void readTaishanStars(id).then(snapshot => {
@@ -1237,8 +1295,11 @@ async function loadBox({ refresh = false } = {}) {
     } else {
       boxState.value = 'empty'
     }
-  } catch {
-    if (isCurrent() && !refresh) boxState.value = 'error'
+  } catch (error) {
+    if (isCurrent() && !refresh) {
+      boxErrorKind.value = isLikelyCompatError(error) || getBrowserCompatReport().level !== 'ok' ? 'compat' : 'render'
+      boxState.value = 'error'
+    }
   } finally {
     if (isCurrent()) panelsRetrying.value = false
   }

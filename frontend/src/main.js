@@ -1,3 +1,4 @@
+import '@/utils/browserPolyfills.js'
 import { createApp } from 'vue'
 import App from './App.vue'
 import router from './router'
@@ -87,5 +88,7 @@ app.directive('reveal', reveal)
 window.addEventListener('vite:preloadError', rememberPreloadError)
 if (import.meta.hot) import.meta.hot.dispose(() => window.removeEventListener('vite:preloadError', rememberPreloadError))
 window.yuanhubStartup?.setStage?.('正在确认账号状态')
-app.use(router)
-watchStartupReadiness(router, document, () => app.mount('#app'))
+if (window.__YUANHUB_BROWSER_COMPAT__?.level !== 'unsupported') {
+  app.use(router)
+  watchStartupReadiness(router, document, () => app.mount('#app'))
+}

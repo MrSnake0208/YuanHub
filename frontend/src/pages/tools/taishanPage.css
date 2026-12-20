@@ -1163,6 +1163,8 @@
   max-width: 58ch;
 }
 
+.tsf-state-actions .tsf-copy-url { min-width: 136px; }
+
 .tsf-state-actions {
   display: flex;
   flex-wrap: wrap;

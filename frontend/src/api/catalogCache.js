@@ -1,3 +1,4 @@
+import { cloneData } from '../utils/browserPolyfills.js'
 import { request } from './request.js'
 
 const prefix = 'yh:catalog:v1:' + (import.meta.env?.VITE_API_BASE || '') + ':'
@@ -28,7 +29,7 @@ function publish(key, data) {
   if (!previous || JSON.stringify(previous) === JSON.stringify(data)) return
   for (const listener of [...group.listeners]) {
     if (!group.listeners.has(listener)) continue
-    try { listener(structuredClone(data)) } catch (error) { console.error('目录更新处理失败', error) }
+    try { listener(cloneData(data)) } catch (error) { console.error('目录更新处理失败', error) }
   }
 }
 
@@ -80,7 +81,7 @@ export async function readCatalog(key, path, field, { waitForFresh = false } = {
   const group = subscriptions.get(key)
   if (group && !group.previous) group.previous = entry.data
   const age = Date.now() - entry.time
-  if (entry.data && age >= 0 && age < ttl) return structuredClone(entry.data)
+  if (entry.data && age >= 0 && age < ttl) return cloneData(entry.data)
   if (!entry.pending) {
     entry.pending = request(catalogPath(key, path, stamp)).then(data => {
       if (memory.get(key) !== entry || revision(key) !== stamp) return readCatalog(key, path, field, { waitForFresh: true })
@@ -95,9 +96,9 @@ export async function readCatalog(key, path, field, { waitForFresh = false } = {
   }
   if (!waitForFresh && entry.data && age >= 0 && age < staleLimit) {
     void entry.pending.catch(() => {})
-    return structuredClone(entry.data)
+    return cloneData(entry.data)
   }
-  return structuredClone(await entry.pending)
+  return cloneData(await entry.pending)
 }
 
 export const recruitmentCatalogKeys = ['recruitment:如鸢', 'recruitment:代号鸢']

@@ -6,6 +6,90 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#F6EDD0">
 <script type="application/json" id="yuanhub-build-info"></script>
+<script id="browser-compat">
+(function () {
+  var missing = []
+  var required = ['Proxy', 'Promise', 'fetch', 'Map', 'Set', 'URL']
+  var i
+  if (!('noModule' in document.createElement('script'))) missing.push('ESM')
+  for (i = 0; i < required.length; i++) {
+    if (typeof window[required[i]] !== 'function') missing.push(required[i])
+  }
+  var unsupported = missing.length > 0
+  if (!unsupported) {
+    if (typeof Object.hasOwn !== 'function') missing.push('Object.hasOwn')
+    if (typeof Array.prototype.at !== 'function') missing.push('Array.prototype.at')
+    if (typeof window.structuredClone !== 'function') missing.push('structuredClone')
+    if (typeof Array.prototype.findLast !== 'function') missing.push('Array.prototype.findLast')
+    if (!window.HTMLDialogElement || !window.HTMLDialogElement.prototype ||
+        typeof window.HTMLDialogElement.prototype.showModal !== 'function') missing.push('HTMLDialogElement.showModal')
+  }
+  window.__YUANHUB_BROWSER_COMPAT__ = {
+    level: unsupported ? 'unsupported' : missing.length ? 'degraded' : 'ok',
+    missing: missing,
+    fingerprint: missing.sort().join('|')
+  }
+
+  function showCompat() {
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', showCompat)
+      return
+    }
+    var splash = document.getElementById('startup-splash')
+    var card = document.getElementById('compat-card')
+    if (!splash || !card || splash.className === 'compat-splash') return
+    splash.className = 'compat-splash'
+    splash.setAttribute('role', 'alert')
+    splash.removeChild(card)
+    splash.textContent = ''
+    splash.appendChild(card)
+    card.style.display = 'block'
+    var input = card.querySelector('input')
+    var button = card.querySelector('button')
+    var feedback = document.getElementById('compat-feedback')
+    var timer
+    input.value = window.location.href
+    input.onclick = input.onfocus = function () { input.select() }
+    function result(ok) {
+      feedback.textContent = ok ? '已复制网址，请粘贴到 Chrome、Edge 或系统浏览器打开。' : '自动复制受限，请长按上方网址手动复制。'
+      button.textContent = ok ? '已复制网址' : '复制当前网址'
+      clearTimeout(timer)
+      timer = setTimeout(function () { button.textContent = '复制当前网址' }, 2000)
+    }
+    function fallback() {
+      var area = document.createElement('textarea')
+      var ok = false
+      area.value = input.value
+      area.readOnly = true
+      area.style.cssText = 'position:fixed;left:0;top:0;opacity:0'
+      document.body.appendChild(area)
+      try {
+        area.focus()
+        area.select()
+        ok = document.execCommand('copy')
+      } catch (e) { /* 保留手动复制入口。 */ }
+      document.body.removeChild(area)
+      button.focus()
+      result(ok)
+    }
+    button.onclick = function () {
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(input.value).then(function () { result(true) }, fallback)
+          return
+        }
+      } catch (e) { /* 受限环境尝试传统复制。 */ }
+      fallback()
+    }
+    document.getElementById('compat-retry').onclick = function () {
+      if (window.yuanhubStartup) window.yuanhubStartup.reload('retry')
+      else window.location.reload()
+    }
+  }
+  window.yuanhubShowCompat = showCompat
+  if (unsupported) showCompat()
+})()
+</script>
 <script id="share-entry">
 (() => {
   const match = /^\/(operator|star)\/share(?:\/|$)/i.exec(location.pathname)
@@ -31,18 +115,21 @@
 <script id="startup-recovery">
 // 入口模块本身也可能加载失败，因此恢复逻辑随 HTML 一起到达。
 (() => {
+  const compat = window.__YUANHUB_BROWSER_COMPAT__
+  if (compat && compat.level === 'unsupported') return
   const key = '__yh_boot'
   const url = new URL(location.href)
   const marker = url.searchParams.get(key) || ''
   const alreadyRetried = /^retry-\d+$/.test(marker)
   if (alreadyRetried || /^update-\d+$/.test(marker)) {
     url.searchParams.delete(key)
-    try { history.replaceState(history.state, '', url) } catch { /* 受限 WebView 保留原地址。 */ }
+    try { history.replaceState(history.state, '', url) } catch (e) { /* 受限 WebView 保留原地址。 */ }
   }
 
   let finished = false
   let retryStarted = false
   let failed = false
+  let compatFailed = false
   let entryStyleFailed = false
   const downloadStage = '正在下载页面'
   let stage = downloadStage
@@ -54,7 +141,7 @@
     location.replace(next.href)
   }
   function showRetry(message) {
-    if (finished) return
+    if (finished || compatFailed) return
     const splash = document.getElementById('startup-splash')
     if (!splash) {
       if (document.readyState === 'loading') {
@@ -72,11 +159,16 @@
   }
   const stageTimer = setTimeout(() => { showStage = true; updateStage() }, 5000)
   const slowTimer = setTimeout(() => { slow = true; updateStage() }, 15000)
-  function fail(assetFailed) {
+  function fail(assetFailed, syntaxError = false) {
     if (finished || retryStarted) return
     failed = true
     clearTimeout(stageTimer)
     clearTimeout(slowTimer)
+    if (syntaxError || (!assetFailed && !entryStyleFailed && navigator.onLine !== false && compat && compat.level === 'degraded')) {
+      compatFailed = true
+      window.yuanhubShowCompat()
+      return
+    }
     if (assetFailed && !alreadyRetried && navigator.onLine !== false) {
       retryStarted = true
       showRetry('正在重新加载页面…')
@@ -87,7 +179,9 @@
   }
   function onEntryError(event) {
     const element = event.target
-    if (element instanceof HTMLScriptElement && element.type === 'module' && element.src &&
+    if (event.error instanceof SyntaxError || /SyntaxError/.test(event.message || '')) {
+      fail(false, true)
+    } else if (element instanceof HTMLScriptElement && element.type === 'module' && element.src &&
         new URL(element.src).origin === location.origin) {
       fail(true)
     } else if (stage === downloadStage && element instanceof HTMLLinkElement && element.rel === 'stylesheet' && element.href) {
@@ -212,6 +306,36 @@ html[data-theme="dark"] #startup-splash{--theme-text:#f2e7d8;--theme-muted:#d2c4
   #startup-splash{animation:startup-splash-reveal 1ms linear .4s forwards}
   #startup-splash i::after{animation:none;width:100%;opacity:1;transform:none}
 }
+#startup-splash.compat-splash {
+  top:0;right:0;bottom:0;left:0;display:flex;overflow:auto;animation:none;opacity:1;
+  padding:24px 16px;pointer-events:auto;background:#F6EDD0;background:var(--paper,#F6EDD0);
+}
+#compat-card,#compat-card * {box-sizing:border-box}
+#compat-card {
+  margin:auto;width:100%;max-width:440px;padding:28px 24px 24px;text-align:center;
+  border:1px solid rgba(156,122,77,.3);border-color:var(--line,rgba(156,122,77,.3));border-radius:18px;
+  background:#FFFDF6;background:var(--surface,#FFFDF6);color:#493B2C;color:var(--ink,#493B2C);
+  box-shadow:0 12px 32px rgba(73,59,44,.08)
+}
+#compat-card img {display:block;margin:0 auto 16px}
+#compat-card h1 {margin:0 0 10px;font:700 19px/1.4 'Noto Serif SC','Songti SC',serif;font-family:var(--font-s,'Songti SC',serif)}
+#startup-splash #compat-card p {margin:0 0 16px;font-size:13.5px;font-weight:400;line-height:1.65;letter-spacing:normal;color:rgba(73,59,44,.78);color:var(--ink-60,rgba(73,59,44,.78))}
+#compat-card input {
+  width:100%;margin-bottom:16px;padding:10px 12px;border:1px solid rgba(156,122,77,.3);
+  border-color:var(--line,rgba(156,122,77,.3));border-radius:10px;background:#FFF8EC;background:var(--cream,#FFF8EC);
+  color:inherit;font:600 13px/1.4 monospace;text-align:center
+}
+#startup-splash #compat-copy {
+  display:block;width:100%;min-height:42px;padding:10px 16px;border:0;border-radius:12px;
+  background:#5A4633;background:var(--tea,#5A4633);color:#FFF8EC;color:var(--on-strong,#FFF8EC);
+  font-size:14px;font-weight:700;line-height:1.2
+}
+#startup-splash #compat-retry {
+  margin-top:12px;padding:6px 12px;border:0;background:transparent;color:rgba(73,59,44,.78);
+  color:var(--ink-60,rgba(73,59,44,.78));font-size:13px;font-weight:600;line-height:1.4;text-decoration:underline
+}
+#startup-splash #compat-card #compat-feedback {margin:12px 0 0;font-size:12.5px;font-weight:600;line-height:1.5}
+#compat-feedback:empty {display:none}
 </style>
 </head>
 <body>
@@ -221,6 +345,15 @@ html[data-theme="dark"] #startup-splash{--theme-text:#f2e7d8;--theme-muted:#d2c4
   <p>正在加载…</p>
   <i aria-hidden="true"></i>
   <button type="button" hidden onclick="window.yuanhubStartup.reload('retry')">重新加载</button>
+  <div id="compat-card" class="compat-splash-card" style="display:none">
+    <img src="/brand/yuanhub-logo.webp" alt="YuanHub" width="64" height="64">
+    <h1>当前浏览器版本过低，无法打开 YuanHub</h1>
+    <p>请更新浏览器，或复制下方网址到最新版 Chrome、Edge 或手机系统浏览器打开。已保存的数据不会受影响。</p>
+    <input type="text" readonly aria-label="当前页面网址">
+    <button type="button" id="compat-copy">复制当前网址</button>
+    <button type="button" id="compat-retry">仍尝试重新加载</button>
+    <p id="compat-feedback" role="status"></p>
+  </div>
 </div>
 <script type="module" src="/src/main.js"></script>
 </body>
