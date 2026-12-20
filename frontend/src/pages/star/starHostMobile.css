@@ -116,7 +116,14 @@
 @media (max-width: 640px) {
   .star-workbench-header { gap: 6px; }
   .star-workbench-header .star-tabs.tool-workspace-tabs { flex-wrap: nowrap; }
-  .star-workbench-header .star-import-action { padding-inline: 12px; }
+  .star-workbench-header .star-tabs.tool-workspace-tabs > button { padding-inline: 10px; }
+  .star-workbench-header .star-import-action { padding-inline: 8px; }
+}
+@media (max-width: 767px) {
+  .star-summary-row > .star-display-mode,
+  .star-workbench-header > .star-import-action { inline-size: 92px; }
+  .star-display-mode :deep(.soft-select-trigger) { height: 32px; min-height: 32px; font-size: 13px; }
+  .star-display-mode :deep(.soft-select-option) { font-size: 13px; }
 }
 .star-import-action, .star-empty-buttons > .btn { flex: none; width: auto; min-height: var(--control-h-lg); padding: 8px 16px; font-size: 13px; white-space: nowrap; }
 .page-star #product-root :deep(.review-toolbar) { padding: 0; margin-bottom: 16px; }

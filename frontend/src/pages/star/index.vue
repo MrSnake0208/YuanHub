@@ -47,9 +47,9 @@
             <SoftSelect
               v-if="activeTab === 'review' && starDisplayModeAvailable && (summary.currentCount || starBrowseEmpty || cloudSyncError)"
               class="star-display-mode"
-              aria-label="星石视图"
+              aria-label="星石版式"
               :model-value="starDisplayMode"
-              :options="starDisplayOptions"
+              :options="STAR_BAG_DISPLAY_OPTIONS"
               :disabled="!productReady || starExchangeBusy || cloudRecoveryBusy"
               @change="setStarDisplayMode"
             />
@@ -198,6 +198,7 @@ import SoftSelect from "../../components/ui/SoftSelect.vue";
 import DataExchangeDialog from "../../components/DataExchangeDialog.vue";
 import OperatorShareManager from "../../components/operator/OperatorShareManager.vue";
 import StarBagImageShare from "../../components/star/StarBagImageShare.vue";
+import { STAR_BAG_DISPLAY_OPTIONS } from "../../domain/starBagImage.js";
 import IslandSidebar from "../../components/IslandSidebar.vue";
 import SiteFooter from "../../components/SiteFooter.vue";
 import { listAccounts } from "../../api/accounts.js";
@@ -246,10 +247,6 @@ const summary = ref({ currentCount: 0, planCount: 0, gameVersion: "如鸢", plan
 const starReviewView = usePersistedTab('star-review-view', 'bag', ['bag', 'plan']);
 const starDisplayMode = ref('images');
 let bagDisplayMode = 'images';
-const starDisplayOptions = [
-  { value: 'images', label: '图片视图' },
-  { value: 'table', label: '表格视图' },
-];
 const starDisplayModeAvailable = ref(false);
 const growthBottlePending = ref(false);
 function growthBottleWriter(owner) {
@@ -317,12 +314,13 @@ async function readBagImageInventory() {
   const current = handle;
   const inBag = starReviewView.value === 'bag';
   const filtered = inBag ? current.getBagImageFilter?.() ?? null : null;
-  const display = inBag ? current.getInventoryDisplayMode?.() ?? bagDisplayMode : bagDisplayMode;
+  const defaults = current.getBagImageOptions?.();
+  const display = defaults?.display ?? (inBag ? current.getInventoryDisplayMode?.() ?? bagDisplayMode : bagDisplayMode);
   const snapshot = await current.getCloudBusinessSnapshot();
   if (!productReady.value || handle !== current || owner !== selectedHostAccount()?.accountId) {
     throw new Error('账号已切换，请重新打开分享窗口。');
   }
-  return { inventory: snapshot.inventory, filtered, display };
+  return { inventory: snapshot.inventory, filtered, display, view: defaults?.view, sort: defaults?.sort };
 }
 const starImportPreview = ref(null);
 const starSelectedFile = shallowRef(null);

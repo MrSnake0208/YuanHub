@@ -102,6 +102,74 @@ describe('vendored YuanStar embed behavior', () => {
     } finally { await handle.dispose(); root.remove() }
   }, 60000)
 
+  it('reads backpack image defaults from the bag even when the plan is open', async () => {
+    vi.stubGlobal('matchMedia', query => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} }))
+    localStorage.clear()
+    const { root, handle } = await mountEmbed({ reviewView: 'bag', bagDiscUrl: () => '/fixture-disc.svg' })
+    function choose(selector, value) {
+      const select = root.querySelector(selector)
+      expect(select).toBeInstanceOf(HTMLSelectElement)
+      select.value = value
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    }
+    try {
+      await handle.applyCloudBusinessSnapshot(businessSnapshot)
+      handle.setActiveTab('review')
+      expect(handle.setInventoryDisplayMode('table')).toBe(true)
+      choose('#sort-filter', 'level')
+      expect(handle.getBagImageOptions()).toEqual({ display: 'table', view: 'detail', sort: 'level' })
+
+      choose('#view-mode-toggle', 'summary')
+      expect(handle.getBagImageOptions()).toEqual({ display: 'table', view: 'summary', sort: 'level' })
+      handle.setReviewView('plan')
+      expect(handle.setInventoryDisplayMode('images')).toBe(true)
+      expect(handle.getBagImageOptions()).toEqual({ display: 'table', view: 'summary', sort: 'level' })
+    } finally {
+      await handle.dispose()
+      root.remove()
+      localStorage.clear()
+      vi.unstubAllGlobals()
+    }
+  }, 60000)
+
+  it('exports filtered stones from both phone category tabs', async () => {
+    vi.stubGlobal('matchMedia', query => ({ matches: query === '(max-width: 767px)', media: query, addEventListener() {}, removeEventListener() {} }))
+    localStorage.clear()
+    const { root, handle } = await mountEmbed({ reviewView: 'bag', bagDiscUrl: () => '/fixture-disc.svg' })
+    const inventory = [...businessSnapshot.inventory,
+      { starInstanceId: 'star-d', kind: '辅星', name: '右弼', quality: '橙', level: 30 }]
+    function filtered() {
+      return handle.getBagImageFilter().ids.sort()
+    }
+    try {
+      await handle.applyCloudBusinessSnapshot({ ...businessSnapshot, inventory })
+      handle.setActiveTab('review')
+      expect(handle.setInventoryDisplayMode('images')).toBe(true)
+      const supportTab = '[data-bag-tab="support"]'
+      expect(filtered()).toEqual(['star-a', 'star-b', 'star-c', 'star-d'])
+      root.querySelector(supportTab).click()
+      expect(root.querySelector(supportTab).getAttribute('aria-selected')).toBe('true')
+      expect(filtered()).toEqual(['star-a', 'star-b', 'star-c', 'star-d'])
+
+      const quality = root.querySelector('#quality-filter')
+      quality.value = '橙'
+      quality.dispatchEvent(new Event('change', { bubbles: true }))
+      expect(filtered()).toEqual(['star-a', 'star-d'])
+
+      const search = root.querySelector('#name-filter')
+      search.value = '天府'
+      search.dispatchEvent(new Event('input', { bubbles: true }))
+      expect(filtered()).toEqual(['star-a', 'star-d'])
+      root.querySelector('#apply-filter').click()
+      expect(filtered()).toEqual(['star-a'])
+    } finally {
+      await handle.dispose()
+      root.remove()
+      localStorage.clear()
+      vi.unstubAllGlobals()
+    }
+  }, 60000)
+
   it.each(['images', 'table'])('batch addition and copy use the bag editor in %s view', async (mode) => {
     vi.stubGlobal('matchMedia', query => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} }))
     const committed = vi.fn(() => true)

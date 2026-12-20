@@ -8,6 +8,8 @@ export const BOX_IMAGE_WIDTH = 1440
 // Fixed export geometry is independent of the overview and the generating device.
 export const BOX_IMAGE_LAYOUT_WIDTH = 1080
 export const BOX_IMAGE_PAGE_SIZE = 15
+const MAX_EXPORT_HEIGHT = 16384
+const MAX_EXPORT_PIXELS = 16000000
 
 const discColorOrder = { 金: 0, gold: 0, 紫: 1, purple: 1, 蓝: 2, blue: 2 }
 
@@ -97,7 +99,7 @@ export function renderOperatorBoxImage(element) {
   return renderShareImage(element, { prepare: prepareOperatorBoxImage, imageLabel: '立绘' })
 }
 
-export async function renderShareImage(element, { prepare, imageLabel = '图片' } = {}) {
+export async function renderShareImage(element, { prepare, imageLabel = '图片', fitLongImage = false } = {}) {
   await waitForAssets(element, imageLabel)
   const { default: html2canvas } = await import('html2canvas')
   const options = {
@@ -110,8 +112,19 @@ export async function renderShareImage(element, { prepare, imageLabel = '图片'
     onclone: async (document, cloned) => {
       try {
         await waitForAssets(cloned, imageLabel)
-        const pixelHeight = Math.ceil(cloned.scrollHeight * options.scale)
-        if (pixelHeight > 16384 || pixelHeight * BOX_IMAGE_WIDTH > 16000000) {
+        const layoutHeight = Math.max(cloned.scrollHeight, Math.ceil(cloned.getBoundingClientRect().height))
+        if (fitLongImage && layoutHeight > 0) {
+          // html2canvas reads scale after onclone. Reserve room for the rounded pixel height.
+          const width = Math.floor(Math.min(
+            BOX_IMAGE_WIDTH,
+            (MAX_EXPORT_HEIGHT - 1) * options.width / layoutHeight,
+            Math.sqrt((MAX_EXPORT_PIXELS - BOX_IMAGE_WIDTH) * options.width / layoutHeight),
+          ))
+          if (width > 0) options.scale = width / options.width
+        }
+        const pixelHeight = Math.ceil(layoutHeight * options.scale)
+        const pixelWidth = Math.floor(options.width * options.scale)
+        if (pixelHeight > MAX_EXPORT_HEIGHT || pixelHeight * pixelWidth > MAX_EXPORT_PIXELS) {
           throw new Error('完整长图过长，请改用分段图片。')
         }
         await prepare?.(document, cloned)
