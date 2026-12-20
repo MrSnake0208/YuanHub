@@ -171,7 +171,16 @@
             </div>
             <div v-if="!ledgerMode || manual.channel === '手动补录' || requiresStamina" :class="ledgerMode ? 'ledger-channel-extra' : 'manual-contents'">
               <div class="reward-metadata">
-                <label v-if="!dailyMode && manual.channel === '手动补录' && !manual.presets.length" class="custom-channel-field"><span>自定义渠道名称 <small>例如：活动邮件、月卡奖励</small></span><input v-model.trim="manual.customChannel" type="text" maxlength="64" placeholder="填写这笔奖励的来源" @input="clearPreview" /></label>
+                <div v-if="!dailyMode && manual.channel === '手动补录' && !manual.presets.length" class="custom-channel-field">
+                  <span><label :for="customChannelInputId">自定义渠道名称</label><small>选常见渠道或自行填写</small></span>
+                  <div class="custom-channel-controls">
+                    <select :value="customChannelPreset" aria-label="常见渠道" @change="changeCustomChannelPreset($event.target.value)">
+                      <option v-for="preset in CUSTOM_REWARD_CHANNEL_PRESETS" :key="preset" :value="preset">{{ preset }}</option>
+                      <option value="__custom__">其他（自定义）</option>
+                    </select>
+                    <input :id="customChannelInputId" ref="customChannelInput" v-model.trim="manual.customChannel" type="text" maxlength="64" placeholder="填写这笔奖励的来源" @input="clearPreview" />
+                  </div>
+                </div>
                 <RewardDateTimePicker v-if="!ledgerMode" v-model:date="manual.date" v-model:clock="manual.clock" :disabled="manualFieldsDisabled" @update:date="clearPreview" @update:clock="clearPreview" />
                 <label v-if="requiresStamina" class="stamina-field"><span>消耗体力<small v-if="!ledgerMode">本次派遣</small></span><span class="stamina-input"><Flame :size="16" aria-hidden="true" /><input v-model="manual.stamina" type="text" inputmode="numeric" aria-label="消耗体力" placeholder="填写实际消耗" @input="clearPreview" /><span>点</span></span></label>
                 <p v-if="!ledgerMode" class="baseline-note"><History :size="14" aria-hidden="true" /><span>{{ manualBeforeLatestSnapshot ? '这笔奖励早于最近一次已知盘点，已在盘点中计入的部分只补历史，不会再次增加库存。' : '按实际获得时间记录。已在后续盘点中计入的部分只补历史，不会再次增加库存；奖励记录不能代替完整盘点。' }}</span></p>
@@ -431,7 +440,7 @@ import { workspaceFromRemote, workspaceBody } from '../../data/operatorPlannerRe
 import { getDailyZhuyuPreference, saveDailyZhuyuPreference } from '../../api/dailyZhuyuPreference.js'
 import { monthlyCardTier, monthlyCardTiers } from '../../data/monthlyCard.js'
 import { buildRewardDocument, buildReportDocument, parseRewardReport } from '../../data/inventory/rewardImport.js'
-import { REWARD_CHANNELS, SHOUCHUN_DISPATCH_CHANNEL, DAILY_REWARD_PRESETS, dailyRewardRecordId, validateRewardAnnotation, rewardOptionsForChannel, validateManualRewardChannel, manualAcquisitionChannel, manualRewardTimestamp } from '../../data/inventory/rewardChannels.js'
+import { REWARD_CHANNELS, SHOUCHUN_DISPATCH_CHANNEL, CUSTOM_REWARD_CHANNEL_PRESETS, DAILY_REWARD_PRESETS, dailyRewardRecordId, validateRewardAnnotation, rewardOptionsForChannel, validateManualRewardChannel, manualAcquisitionChannel, manualRewardTimestamp } from '../../data/inventory/rewardChannels.js'
 import { agentMatchesGame } from '../../data/inventory/agentManifest.js'
 import { AGENT_PROFS } from '../../data/inventory/catalog.js'
 import { TRAINING_REWARD_GROUPS, TRAINING_REWARD_LEVELS, DEFAULT_TRAINING_REWARD_LEVELS, calculateTrainingRewards, calculateTrainingRewardBatch, trainingRewardUnavailableReason } from '../../data/inventory/trainingRewards.js'
@@ -642,6 +651,12 @@ function freshTraining(channel = '历练') {
   return { mode: trainingUnavailableReason(channel, props.game) ? 'materials' : 'runs', selections: [], draft: freshTrainingSelection(), dirty: false, editingKey: null, notice: '', replacePrompt: false }
 }
 const manual = ref(freshManual())
+const customChannelInputId = useId()
+const customChannelInput = ref(null)
+const customChannelPreset = computed(() => {
+  const name = manual.value.customChannel.trim()
+  return CUSTOM_REWARD_CHANNEL_PRESETS.includes(name) ? name : '__custom__'
+})
 const officialAffairs = computed(() => manual.value.channel === OFFICIAL_AFFAIRS_CHANNEL)
 const mainStage = computed(() => manual.value.channel === MAIN_STAGE_CHANNEL)
 const fixedRewardStages = computed(() => officialAffairs.value || mainStage.value)
@@ -1472,6 +1487,19 @@ async function removeTrainingSelection(key) {
   await nextTick()
   document.getElementById('training-runs')?.focus()
 }
+function changeCustomChannelPreset(value) {
+  if (manualFieldsDisabled.value) return
+  if (value !== '__custom__') {
+    manual.value.customChannel = value
+    clearPreview()
+    return
+  }
+  if (customChannelPreset.value !== '__custom__') {
+    manual.value.customChannel = ''
+    clearPreview()
+  }
+  nextTick(() => customChannelInput.value?.focus())
+}
 function changeChannel(channel) {
   if (channel === manual.value.channel || locked.value) return
   const previousCount = basketEntries.value.length
@@ -1836,9 +1864,9 @@ onBeforeUnmount(() => {
 .ledger-channel-extra { display: flex; align-items: start; flex-wrap: wrap; gap: 8px 16px; margin-top: 12px; padding: 12px; border-radius: 10px; background: var(--cream); }
 .ledger-channel-extra .reward-metadata { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
 .ledger-channel-extra .reward-metadata:has(.custom-channel-field), .ledger-dispatch-purpose { flex: 1 1 240px; min-width: 0; }
-.ledger-channel-extra label > span:first-child, .ledger-dispatch-purpose .whitecoin-purpose { font-size: 13px; font-weight: 600; }
-.ledger-channel-extra label small { font-size: 12px; }
-.ledger-channel-extra input, .ledger-dispatch-purpose select { height: var(--control-h); padding-block: 5px; font-size: 14px; font-weight: 400; }
+.ledger-channel-extra :is(label, .custom-channel-field) > span:first-child, .ledger-dispatch-purpose .whitecoin-purpose { font-size: 13px; font-weight: 600; }
+.ledger-channel-extra :is(label, .custom-channel-field) small { font-size: 12px; }
+.ledger-channel-extra :is(input, select), .ledger-dispatch-purpose select { height: var(--control-h); padding-block: 5px; font-size: 14px; font-weight: 400; }
 .ledger-channel-extra .custom-channel-field { width: auto; flex: 1 1 220px; }
 .ledger-channel-extra .stamina-field { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .ledger-channel-extra .stamina-field > span:first-child { margin: 0; }
@@ -1972,6 +2000,10 @@ fieldset { border: 0; }
 .channel-option.selected { border-color: var(--reward-gold); background: linear-gradient(130deg,var(--cream),var(--paper)); box-shadow: inset 0 0 0 2px var(--surface); }
 .channel-option.selected > svg { color: var(--theme-strong-text, var(--tea)); }
 .channel-check { border-radius: 50%; background: var(--tea); color: var(--on-strong); border: 2px solid var(--surface); }
+.custom-channel-controls { gap: 8px; }
+.custom-channel-controls :is(input, select) { min-width: 0; padding-inline: 11px var(--field-native-end, 11px); }
+.legacy-manual .custom-channel-controls :is(input, select) { height: 40px; min-height: 40px; padding-block: 9px; }
+.ledger-channel-extra .custom-channel-controls :is(input, select) { min-height: var(--control-h); }
 .custom-channel-field small { color: var(--ink-60); }
 .custom-channel-field input:focus { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 2px; }
 .legacy-manual :is(.reward-picker, .reward-receipt) { border-top: 1px solid var(--line); }

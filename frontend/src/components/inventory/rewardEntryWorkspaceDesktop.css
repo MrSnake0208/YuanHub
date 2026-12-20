@@ -111,7 +111,10 @@ fieldset { margin: 0; padding: 0; min-width: 0; }
 .custom-channel-field { display: block; min-width: 0; width: 100%; }
 .custom-channel-field > span { display: flex; align-items: baseline; gap: 9px; margin-bottom: 7px; font-size: 11px; font-weight: 800; }
 .custom-channel-field small { font-size: 10px; font-weight: 400; }
-.custom-channel-field input { width: 100%; min-height: 40px; padding: 9px 11px; font-size: 12px; }
+.custom-channel-controls { display: flex; }
+.custom-channel-controls select { flex: 0 0 156px; }
+.custom-channel-controls input { flex: 1 1 180px; }
+.legacy-manual .custom-channel-controls :is(input, select) { font-size: 12px; }
 .reward-metadata { display: grid; grid-template-columns: minmax(0, 1fr) minmax(140px, 200px); gap: 18px; align-items: end; margin-top: 20px; }
 .custom-channel-field { grid-column: 1 / -1; }
 .manual-columns { display: grid; grid-template-columns: minmax(0,1fr) 320px; }

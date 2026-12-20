@@ -8,6 +8,10 @@ import { OFFICIAL_AFFAIRS_CHANNEL, OFFICIAL_AFFAIRS_ITEM_IDS } from './officialA
 import { MAIN_STAGE_CHANNEL, MAIN_STAGE_REWARD_ID } from './mainStageRewards.js'
 import { TRAINING_REWARD_GROUPS } from './trainingRewards.js'
 
+export const CUSTOM_REWARD_CHANNEL_PRESETS = Object.freeze([
+  '手动记录', '月卡', '补偿邮件', '活动', '密探特训', '氪金', '签到/成就', '商店兑换',
+])
+
 export const DAILY_REWARD_PRESETS = Object.freeze([
   { id: 'daily-zhuyu', channel: '每日茱萸', itemId: 'zhuyu', itemName: '茱萸', count: 1 },
   { id: 'agent-daily', channel: '密探日常', itemId: 'baijinbi', itemName: '白金币', count: 50 },
