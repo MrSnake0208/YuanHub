@@ -209,7 +209,7 @@ impl Accounts for MongoAccounts {
     async fn verify(&self, email: &str, purpose: Purpose, code: &str, registration: Option<String>) -> Result<()> {
         let result: i64 = Script::new(CONSUME_EMAIL_CODE).key(code_key(email, purpose, registration))
             .arg(code.to_uppercase()).invoke_async(&mut self.identity.redis.clone()).await.map_err(storage)?;
-        if result != 1 { return Err(Error::Business(401, "验证码错误".into())); }
+        if result != 1 { return Err(Error::Business(401, "验证码错误或已过期，请核对或重新获取".into())); }
         Ok(())
     }
 

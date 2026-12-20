@@ -46,7 +46,7 @@ impl Service {
     pub async fn reset(&self, email: String, code: String, password: String) -> Result<()> {
         self.store.check_code(&email).await?;
         self.store.verify(&email, Purpose::Reset, &code, None).await?;
-        let user = self.store.by_email(&email).await?.ok_or_else(|| Error::Business(401, "验证码错误".into()))?;
+        let user = self.store.by_email(&email).await?.ok_or_else(|| Error::Business(401, "验证码错误或已过期，请核对或重新获取".into()))?;
         self.modify(&user.id, None, password).await
     }
 

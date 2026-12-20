@@ -7,4 +7,4 @@
 <h1 style=" color: #333333; font-size: 28px; font-weight: 400; line-height: 1.4; margin: 0; padding-bottom: 4%">
     ${obj}
 </h1>
-<p style="font-size: 10px">为了确认您输入的邮箱地址，请输入以上验证码</p>
+<p style="font-size: 10px">为了确认您输入的邮箱地址，请输入以上验证码（10 分钟内有效）。</p>

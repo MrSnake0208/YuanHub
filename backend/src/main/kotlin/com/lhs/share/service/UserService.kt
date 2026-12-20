@@ -197,7 +197,7 @@ class UserService(
     fun modifyPasswordByActiveCode(passwordResetDTO: PasswordResetDTO) {
         emailService.verifyVCode(passwordResetDTO.email, EmailCodePurpose.RESET_PASSWORD, passwordResetDTO.activeCode)
         val maaUser = userRepository.findByEmail(passwordResetDTO.email)
-            ?: throw ApiResultException(HttpStatus.UNAUTHORIZED.value(), "验证码错误")
+            ?: throw ApiResultException(HttpStatus.UNAUTHORIZED.value(), "验证码错误或已过期，请核对或重新获取")
         modifyPassword(maaUser.userId!!, passwordResetDTO.password, verifyOriginPassword = false)
     }
 

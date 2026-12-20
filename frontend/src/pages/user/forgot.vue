@@ -6,18 +6,19 @@
     <p class="back"><router-link :to="authDestination('/login')"><ArrowLeft :size="16" aria-hidden="true" /> 返回登录</router-link></p>
 
     <!-- 步骤一：发送验证码 -->
-        <form v-if="step === 1" class="auth-form" @submit.prevent="onSend" novalidate>
+        <form v-if="step === 1" ref="resetForm" class="auth-form" @submit.prevent="onSend" novalidate>
           <div class="field">
             <label for="forgot-email">邮箱 <em>*</em></label>
             <div class="split-row">
               <div class="input-wrap" :class="{ focus: focusField === 'email' }">
-                <input id="forgot-email" v-model.trim="form.email" name="email" type="email" autocomplete="email" spellcheck="false" placeholder="you@example.com" @focus="focusField='email'" @blur="focusField=''" />
+                <input id="forgot-email" v-model.trim="form.email" name="email" type="email" autocomplete="email" spellcheck="false" placeholder="you@example.com" @focus="focusField='email'" @blur="focusField=''"
+                  :aria-invalid="!!errors.email" aria-describedby="forgot-email-error" @input="errors.email = ''" />
               </div>
               <button
                 class="code-btn" type="button" :disabled="sending || countdown > 0 || !emailOk" @click="onSend"
               >{{ countdown > 0 ? countdown + 's' : (sending ? '发送中…' : '发送验证码') }}</button>
             </div>
-            <p class="field-err" v-if="errors.email">{{ errors.email }}</p>
+            <p id="forgot-email-error" class="field-err" v-if="errors.email">{{ errors.email }}</p>
             <p class="field-err grn" v-else-if="codeMsg">{{ codeMsg }}</p>
           </div>
           <p class="form-err" v-if="serverMsg" role="alert"><span class="dot"></span>{{ serverMsg }}</p>
@@ -27,13 +28,16 @@
         </form>
 
         <!-- 步骤二：验证码 + 新密码 -->
-        <form v-else class="auth-form" @submit.prevent="onSubmit" novalidate>
+        <form v-else ref="resetForm" class="auth-form" @submit.prevent="onSubmit" novalidate>
           <div class="field">
             <label for="forgot-code">邮箱验证码 <em>*</em></label>
             <div class="input-wrap" :class="{ focus: focusField === 'code' }">
-              <input id="forgot-code" v-model.trim="form.activeCode" name="code" type="text" autocomplete="one-time-code" spellcheck="false" placeholder="请输入验证码" inputmode="numeric" @focus="focusField='code'" @blur="focusField=''" />
+              <input id="forgot-code" :value="form.activeCode" name="code" type="text" autocomplete="one-time-code"
+                spellcheck="false" placeholder="请输入验证码" autocapitalize="characters" :aria-invalid="!!errors.activeCode"
+                aria-describedby="forgot-code-error" @input="onCodeInput" @focus="focusField='code'"
+                @blur="focusField=''; form.activeCode && validateCode()" />
             </div>
-            <p class="field-err" v-if="errors.activeCode">{{ errors.activeCode }}</p>
+            <p id="forgot-code-error" class="field-err" v-if="errors.activeCode">{{ errors.activeCode }}</p>
           </div>
           <div class="recovery-actions">
             <button class="code-btn" type="button" :disabled="sending || countdown > 0" @click="onSend">{{ sending ? '发送中…' : countdown > 0 ? `重新发送（${countdown}s）` : '重新发送验证码' }}</button>
@@ -42,13 +46,17 @@
           <p v-if="codeMsg" class="field-err grn" role="status">{{ codeMsg }}</p>
           <div class="field">
             <label for="forgot-password">新密码 <em>*</em></label>
-            <PasswordInput id="forgot-password" v-model="form.password" name="password" placeholder="8~32 位" autocomplete="new-password" />
-            <p class="field-err" v-if="errors.password">{{ errors.password }}</p>
+            <PasswordInput id="forgot-password" v-model="form.password" name="password" placeholder="8~32 位" autocomplete="new-password"
+              :aria-invalid="!!errors.password" aria-describedby="forgot-password-error"
+              @input="errors.password = errors.confirm = ''" @blur="form.password && validatePassword()" />
+            <p id="forgot-password-error" class="field-err" v-if="errors.password">{{ errors.password }}</p>
           </div>
           <div class="field">
             <label for="forgot-confirm">确认新密码 <em>*</em></label>
-            <PasswordInput id="forgot-confirm" v-model="form.confirm" name="confirm-password" placeholder="再次输入密码" autocomplete="new-password" />
-            <p class="field-err" v-if="errors.confirm">{{ errors.confirm }}</p>
+            <PasswordInput id="forgot-confirm" v-model="form.confirm" name="confirm-password" placeholder="再次输入密码" autocomplete="new-password"
+              :aria-invalid="!!errors.confirm" aria-describedby="forgot-confirm-error"
+              @input="errors.confirm = ''" @blur="form.confirm && validateConfirm()" />
+            <p id="forgot-confirm-error" class="field-err" v-if="errors.confirm">{{ errors.confirm }}</p>
           </div>
           <p class="form-err" v-if="serverMsg" role="alert"><span class="dot"></span>{{ serverMsg }}</p>
           <button class="btn-submit" type="submit" :disabled="loading">
@@ -69,7 +77,7 @@
 
 <script setup>
 import { ArrowLeft } from '@lucide/vue'
-import { computed, onUnmounted, reactive, ref } from 'vue'
+import { computed, nextTick, onUnmounted, reactive, ref } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import AuthLayout from '../../components/AuthLayout.vue'
 import PasswordInput from '../../components/PasswordInput.vue'
@@ -82,6 +90,7 @@ const router = useRouter()
 const route = useRoute()
 function authDestination(path) { return { path, query: { redirect: safeBetaRedirect(route.query.redirect) } } }
 const step = ref(1)
+const resetForm = ref(null)
 const loading = ref(false)
 const sending = ref(false)
 const serverMsg = ref('')
@@ -108,20 +117,31 @@ function startCountdown() {
 function clearTimer() { if (timer) { clearInterval(timer); timer = null } }
 onUnmounted(clearTimer)
 
+async function focusError() {
+  await nextTick()
+  const el = resetForm.value?.querySelector('input[aria-invalid="true"]')
+  el?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+  el?.focus?.()
+}
+
+function onCodeInput({ target }) {
+  form.activeCode = target.value = target.value.replace(/\s+/g, '').toUpperCase().slice(0, 6)
+  errors.activeCode = ''
+}
+
 async function onSend() {
   if (sending.value) return
   if (sentEmail.value === form.email && countdown.value > 0 && step.value === 1) { step.value = 2; return }
   if (countdown.value > 0) return
   codeMsg.value = ''
   serverMsg.value = ''
-  errors.email = ''
-  if (!form.email) { errors.email = '请输入邮箱'; return }
-  if (!emailRe.test(form.email)) { errors.email = '邮箱格式不正确'; return }
+  errors.email = !form.email ? '请输入邮箱' : emailOk.value ? '' : '邮箱格式不正确'
+  if (errors.email) return focusError()
   sending.value = true
   try {
     await sendResetVCode({ email: form.email })
     sentEmail.value = form.email
-    codeMsg.value = '若邮箱已注册，你会收到验证码，请查看收件箱。'
+    codeMsg.value = '若邮箱已注册，请查收 6 位验证码（10 分钟内有效）。'
     startCountdown()
     step.value = 2
   } catch (e) {
@@ -131,19 +151,30 @@ async function onSend() {
   }
 }
 
-function validate() {
-  errors.activeCode = errors.password = errors.confirm = ''
+function validateCode() {
+  errors.activeCode = ''
   if (!form.activeCode) errors.activeCode = '请输入验证码'
+  else if (!/^[A-Z0-9]{6}$/.test(form.activeCode)) errors.activeCode = '请输入 6 位字母或数字验证码'
+}
+
+function validatePassword() {
+  errors.password = ''
   if (!form.password) errors.password = '请输入新密码'
   else if (form.password.length < 8 || form.password.length > 32) errors.password = '密码长度需在 8~32 位之间'
+}
+
+function validateConfirm() {
+  errors.confirm = ''
   if (!form.confirm) errors.confirm = '请再次输入密码'
   else if (form.confirm !== form.password) errors.confirm = '两次输入的密码不一致'
-  return !errors.activeCode && !errors.password && !errors.confirm
 }
 
 async function onSubmit() {
   serverMsg.value = ''
-  if (!validate()) return
+  validateCode()
+  validatePassword()
+  validateConfirm()
+  if (errors.activeCode || errors.password || errors.confirm) return focusError()
   loading.value = true
   try {
     await resetPassword({

@@ -51,6 +51,6 @@ class EmailService(
     }
 
     fun verifyVCode(email: String, purpose: EmailCodePurpose, code: String, registration: String? = null) {
-        if (!codes.verify(key(email, purpose, registration), purpose, code)) throw ApiResultException(HttpStatus.UNAUTHORIZED.value(), "验证码错误")
+        if (!codes.verify(key(email, purpose, registration), purpose, code)) throw ApiResultException(HttpStatus.UNAUTHORIZED.value(), "验证码错误或已过期，请核对或重新获取")
     }
 }

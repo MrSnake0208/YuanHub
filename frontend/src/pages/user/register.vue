@@ -3,13 +3,14 @@
     <p class="back-row">
       <router-link :to="authDestination('/login')"><ArrowLeft :size="15" aria-hidden="true" />返回登录</router-link>
     </p>
-    <form class="reg-form" novalidate @submit.prevent="onSubmit">
+    <form ref="registerForm" class="reg-form" novalidate @submit.prevent="onSubmit" @input="clearValidationHint">
       <div class="field">
         <label for="register-email">邮箱 <em>*</em></label>
         <div class="input-slot" :class="{ 'is-invalid': errors.email, 'is-disabled': locked }">
           <input id="register-email" v-model.trim="form.email" class="field-unstyled" name="email" type="email"
             autocomplete="email" spellcheck="false" placeholder="you@example.com" :disabled="locked || sending"
-            :aria-invalid="!!errors.email" aria-describedby="email-note" @input="errors.email = codeMsg = ''" />
+            :aria-invalid="!!errors.email" aria-describedby="email-note" @input="errors.email = codeMsg = ''"
+            @blur="form.email && !errors.email && validateField('email')" />
           <span class="slot-divider" aria-hidden="true" />
           <button type="button" class="slot-action code-btn" :class="{ 'is-busy': sending }" :aria-busy="sending"
             :disabled="locked || sending || countdown > 0 || !noticeReady" @click="sendCode">
@@ -21,17 +22,18 @@
       </div>
       <div class="field">
         <label for="register-code">验证码 <em>*</em></label>
-        <input id="register-code" v-model.trim="form.registrationToken" class="code-input" name="code" type="text"
-          maxlength="6" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false"
+        <input id="register-code" :value="form.registrationToken" class="code-input" name="code" type="text"
+          autocomplete="one-time-code" autocapitalize="characters" spellcheck="false"
           placeholder="6 位字母或数字验证码" :disabled="locked" :aria-invalid="!!errors.registrationToken"
-          aria-describedby="code-error" @input="errors.registrationToken = ''" />
+          aria-describedby="code-error" @input="onCodeInput"
+          @blur="form.registrationToken && !errors.registrationToken && validateField('registrationToken')" />
         <p id="code-error" class="field-error" role="alert">{{ errors.registrationToken }}</p>
       </div>
       <div class="field">
         <label for="register-username">用户名 <em>*</em></label>
         <input id="register-username" v-model.trim="form.userName" name="username" type="text" autocomplete="username"
-          spellcheck="false" placeholder="4~24 位字母、数字或下划线" :disabled="locked" :aria-invalid="!!errors.userName"
-          aria-describedby="username-error" @input="errors.userName = ''" />
+          spellcheck="false" placeholder="4~24 位字符" :disabled="locked" :aria-invalid="!!errors.userName"
+          aria-describedby="username-error" @input="errors.userName = ''" @blur="form.userName && validateField('userName')" />
         <p id="username-error" class="field-error" role="alert">{{ errors.userName }}</p>
       </div>
       <div v-for="field in passwords" :key="field.key" class="field">
@@ -39,7 +41,8 @@
         <div class="input-slot" :class="{ 'is-invalid': errors[field.key], 'is-disabled': locked }">
           <input :id="'register-' + field.key" v-model="form[field.key]" class="field-unstyled" :name="field.name"
             :type="field.visible ? 'text' : 'password'" autocomplete="new-password" :placeholder="field.placeholder"
-            :disabled="locked" :aria-invalid="!!errors[field.key]" :aria-describedby="field.key + '-error'" @input="errors[field.key] = ''" />
+            :disabled="locked" :aria-invalid="!!errors[field.key]" :aria-describedby="field.key + '-error'"
+            @input="errors[field.key] = errors.confirm = ''" @blur="form[field.key] && validateField(field.key)" />
           <button type="button" class="slot-action is-quiet visibility-toggle" :disabled="locked"
             :aria-label="field.visible ? '隐藏密码' : '显示密码'" :aria-pressed="field.visible" @click="field.visible = !field.visible">
             {{ field.visible ? '隐藏' : '显示' }}
@@ -58,7 +61,7 @@
       <div v-else-if="docs.enabled" class="agree-wrap">
         <label class="agree-label">
           <input id="registration-terms" v-model="accepted" type="checkbox" :disabled="locked || sending"
-            :aria-invalid="!!agreeError" aria-describedby="agree-error" @change="agreeError = ''" />
+            :aria-invalid="!!agreeError" aria-describedby="agree-error" @change="agreeError = ''; clearValidationHint()" />
           <span>我已满 18 周岁，并同意
             <a :href="documentLink('S', docs.terms.id)" target="_blank" rel="noopener noreferrer">《用户服务协议》</a>
             和 <a :href="documentLink('P', docs.privacy.id)" target="_blank" rel="noopener noreferrer">《隐私政策》</a>
@@ -95,7 +98,7 @@
 
 <script setup>
 import { AlertTriangle, ArrowLeft, Loader2 } from '@lucide/vue'
-import { computed, onUnmounted, reactive, ref } from 'vue'
+import { computed, nextTick, onUnmounted, reactive, ref } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import BetaNotice from '../../components/beta/BetaNotice.vue'
 import AuthLayout from '../../components/AuthLayout.vue'
@@ -110,6 +113,8 @@ function authDestination(path) { return { path, query: { redirect: safeBetaRedir
 const loading = ref(false)
 const sending = ref(false)
 const serverMsg = ref('')
+const registerForm = ref(null)
+const validationHint = '请先修正上方标红项'
 const codeMsg = ref('')
 const agreeError = ref('')
 const passwords = reactive([
@@ -142,15 +147,34 @@ function startCountdown() {
 function clearTimer() { if (timer) { clearInterval(timer); timer = null } }
 onUnmounted(clearTimer)
 
+function clearValidationHint() {
+  if (!uncertain.value && serverMsg.value === validationHint) serverMsg.value = ''
+}
+
+async function focusError(selector = 'input[aria-invalid="true"]') {
+  await nextTick()
+  const el = registerForm.value?.querySelector(selector)
+  el?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+  el?.focus?.()
+}
+
+function onCodeInput({ target }) {
+  form.registrationToken = target.value = target.value.replace(/\s+/g, '').toUpperCase().slice(0, 6)
+  errors.registrationToken = ''
+}
+
 async function sendCode() {
   if (sending.value || loading.value || countdown.value || uncertain.value) return
   codeMsg.value = ''
   serverMsg.value = ''
-  if (!form.email) { errors.email = '请先输入邮箱'; return }
-  if (!emailRe.test(form.email)) { errors.email = '邮箱格式不正确'; return }
-  errors.email = ''
+  validateField('email')
+  if (!form.email) errors.email = '请先输入邮箱'
+  if (errors.email) return focusError('#register-email')
   // 发码前须先完成年龄与协议声明，未勾选时就近提示，不发请求。
-  if (docs.value?.enabled && !accepted.value) { agreeError.value = '请先勾选确认已满 18 周岁并同意协议，再获取验证码'; return }
+  if (docs.value?.enabled && !accepted.value) {
+    agreeError.value = '请先勾选确认已满 18 周岁并同意协议，再获取验证码'
+    return focusError('#registration-terms')
+  }
   sending.value = true
   let confirmation
   try {
@@ -158,7 +182,7 @@ async function sendCode() {
     await sendRegistrationToken({ email: form.email, ...(confirmation ? { confirmation } : {}) })
     if (!notice.delivered(confirmation)) return
     form.registrationToken = errors.registrationToken = ''
-    codeMsg.value = '若邮箱可用于注册，请查收 6 位验证码。'
+    codeMsg.value = '若邮箱可用于注册，请查收 6 位验证码（10 分钟内有效）。'
     startCountdown()
   } catch (e) {
     if (e?.code === 'registration_precondition_missing' && confirmation?.adult === false) {
@@ -172,20 +196,31 @@ async function sendCode() {
   }
 }
 
+function validateField(key) {
+  const value = form[key]
+  errors[key] = ''
+  if (key === 'email') {
+    if (!value) errors.email = '请输入邮箱'
+    else if (!emailRe.test(value)) errors.email = '邮箱格式不正确'
+  } else if (key === 'registrationToken') {
+    if (!/^[A-Z0-9]{6}$/.test(value)) errors.registrationToken = '请输入 6 位字母或数字验证码'
+  } else if (key === 'userName') {
+    if (!value) errors.userName = '请输入用户名'
+    else if (value.length < 4 || value.length > 24) errors.userName = '用户名长度需在 4~24 位之间'
+  } else if (key === 'password') {
+    if (!value) errors.password = '请输入密码'
+    else if (value.length < 8 || value.length > 32) errors.password = '密码长度需在 8~32 位之间'
+  } else if (key === 'confirm') {
+    if (!value) errors.confirm = '请再次输入密码'
+    else if (value !== form.password) errors.confirm = '两次输入的密码不一致'
+  }
+}
+
 function validate() {
-  errors.email = errors.userName = errors.registrationToken = errors.password = errors.confirm = ''
-  if (!form.email) errors.email = '请输入邮箱'
-  else if (!emailRe.test(form.email)) errors.email = '邮箱格式不正确'
-  if (!form.userName) errors.userName = '请输入用户名'
-  else if (form.userName.length < 4 || form.userName.length > 24) errors.userName = '用户名长度需在 4~24 位之间'
-  if (!/^[a-zA-Z0-9]{6}$/.test(form.registrationToken)) errors.registrationToken = '请输入 6 位字母或数字验证码'
-  else if (docs.value?.enabled && !generation.value) errors.registrationToken = '请先获取本次验证码'
+  Object.keys(errors).forEach(validateField)
+  if (!errors.registrationToken && docs.value?.enabled && !generation.value) errors.registrationToken = '请先获取本次验证码'
   agreeError.value = docs.value?.enabled && !accepted.value ? '请先勾选确认已满 18 周岁并同意协议' : ''
-  if (!form.password) errors.password = '请输入密码'
-  else if (form.password.length < 8 || form.password.length > 32) errors.password = '密码长度需在 8~32 位之间'
-  if (!form.confirm) errors.confirm = '请再次输入密码'
-  else if (form.confirm !== form.password) errors.confirm = '两次输入的密码不一致'
-  return !agreeError.value && !errors.email && !errors.userName && !errors.registrationToken && !errors.password && !errors.confirm
+  return !agreeError.value && !Object.values(errors).some(Boolean)
 }
 
 function registered() {
@@ -205,7 +240,10 @@ async function onSubmit() {
   if (uncertain.value) return
   if (loading.value || sending.value || !noticeReady.value) return
   serverMsg.value = ''
-  if (!validate()) return
+  if (!validate()) {
+    serverMsg.value = validationHint
+    return focusError()
+  }
   loading.value = true
   let submitted = false
   try {
