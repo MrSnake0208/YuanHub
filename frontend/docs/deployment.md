@@ -28,7 +28,7 @@ Web 版从入口 HTML 的 `yuanhub-build-info` JSON 数据块同步读取产品�
 
 ## 前端静态缓存与压缩
 
-仅在前端 HTTPS 站点按响应状态和最终 URI 设置 `Cache-Control`。建议用 `map` 选择策略，在 `server` 层与安全头一起发送，避免在 `location` 单独添加响应头导致其他头不再继承。
+前端静态文件按响应状态和最终 URI 设置 `Cache-Control`。建议用 `map` 选择策略，在 `server` 层与安全头一起发送，避免在 `location` 单独添加响应头导致其他头不再继承。
 
 | 资源 | 缓存策略 |
 | --- | --- |
@@ -41,6 +41,12 @@ Web 版从入口 HTML 的 `yuanhub-build-info` JSON 数据块同步读取产品�
 刷新横幅比较 HTML 内的当前版本与发布时生成的 `/deploy-meta.json` 中的 `version`。缓存旧元数据会漏报更新，缓存旧 HTML 会让刷新后仍进入旧版。发布时确认该文件与入口属于同一版本，缺失时返回 404，不能用 HTML 或 `/build-info.json` 替代。
 
 启用 gzip 和 `gzip_vary on`，最小长度 512 字节，压缩 HTML、JS、CSS、JSON、SVG、WASM 和纯文本。保留 `Vary: Accept-Encoding`，不重复压缩 WebP、PNG 等已压缩图片。
+
+## 密探上传图片
+
+发布 Web 版前，在前端站点的静态文件匹配和 SPA 回退之前，将 `/avatar/`、`/portraits/`、`/xinzhi/` 下的图片请求反代到 API 上游，只允许 GET 和 HEAD。`/portrait/` 兼容路径转到 `/portraits/`。Web 使用同源路径，开发时由 Vite 代理。Android 继续使用 `VITE_API_BASE`，已有的绝对地址保持不变。
+
+前端站点和 API 站点都隐藏上游图片的 `Cache-Control`，保留站点安全头。仅对 GET 和 HEAD 的 200、206、304 响应设置公开缓存。查询参数 `v` 为 16 或 64 位十六进制内容哈希时使用 `public, max-age=31536000, immutable`，其余使用 `public, max-age=86400`。CDN 缓存键需保留 `v`，更新图片时同步更新哈希。公开的 `/media/` 图片仅在 API 站点使用相同策略。
 
 ## 站内服务慢提示
 

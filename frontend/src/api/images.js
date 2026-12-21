@@ -1,13 +1,10 @@
 import { API_BASE } from './base.js'
 
-/**
- * 把后端返回的相对资源路径拼成完整 URL。
- * 密探头像的 avatar 字段是相对路径（如 "/avatar/char_xxx.webp"），
- * 这里统一加 API_BASE；已是绝对 URL（如未来 CDN 地址）则原样返回。
- */
+// Web 从站点同源加载密探图片，Android 继续使用远端 API。
 export function avatarUrl(path) {
   if (!path) return "";
   if (/^https?:\/\//i.test(path)) return path;
+  if (import.meta.env?.MODE !== 'android' && /^\/(?:avatar|portraits?|xinzhi)\//.test(path)) return path;
   return API_BASE + path;
 }
 

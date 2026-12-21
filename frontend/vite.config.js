@@ -105,6 +105,10 @@ export function buildDevServerConfig(mode, env = {}) {
     '/media': proxyTarget,
     '/avatar': proxyTarget,
     '/xinzhi': proxyTarget,
+    '/portrait/': {
+      ...proxyTarget,
+      rewrite: path => path.replace(/^\/portrait\//, '/portraits/')
+    },
     '/portraits': proxyTarget,
     '/ready': proxyTarget,
     '/version': proxyTarget
