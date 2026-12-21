@@ -42,7 +42,8 @@
             <span class="bn" aria-hidden="true">
               <span class="bn-sweep" />
               <span v-if="coverPortraits(pool).length" class="bn-art" :class="{ solo: coverPortraits(pool).length === 1, trio: coverPortraits(pool).length === 3 }">
-                <img v-for="portrait in coverPortraits(pool)" :key="portrait.id" :src="portrait.src" alt="" loading="lazy" decoding="async" @error="markPortraitFailed(portrait.src)" />
+                <OperatorImage v-for="portrait in coverPortraits(pool)" :key="portrait.id" class="bn-portrait" portrait
+                  :operator-id="portrait.operatorId" :src="portrait.src" alt="" @error="markPortraitFailed(portrait.src)" />
               </span>
               <span v-else class="bn-mark">鸢</span>
               <span class="bn-text">
@@ -61,7 +62,7 @@
                 <span v-if="summaryAgents(pool).length" class="pool-up-row" aria-hidden="true">
                   <span class="pool-up-label">{{ regularsByPool.has(pool.pool_id) ? '常客' : 'UP' }}</span>
                   <span v-for="agent in summaryAgents(pool)" :key="agent.id" class="pool-up-item" :class="{ 'is-muted': agent.count === 0 || agent.count == null }">
-                    <OperatorAvatar class="pool-up-avatar" :avatar="agent.avatar" :name="agent.name" :rarity="agent.rarity" />
+                    <OperatorAvatar class="pool-up-avatar" :operator-id="agent.operatorId" :avatar="agent.avatar" :name="agent.name" :rarity="agent.rarity" />
                     <span class="pool-up-text">
                       <span class="pool-up-name">{{ agent.name }}</span>
                       <span class="pool-up-count">{{ agent.count == null ? '—' : '×' + agent.count }}</span>
@@ -96,6 +97,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } fro
 import { ArrowUpWideNarrow, Minimize2, Maximize2, ArrowDownWideNarrow, X } from '@lucide/vue'
 import RecruitmentRecordsPreview from './RecruitmentRecordsPreview.vue'
 import OperatorAvatar from '../../components/operator/OperatorAvatar.vue'
+import OperatorImage from '../../components/operator/OperatorImage.vue'
 import { dateInZone } from '../../utils/businessDay.js'
 import { recruitmentPoolCatalog } from './rules.js'
 import { calendarDayDistance } from '../../data/activityCalendar.js'
@@ -244,7 +246,7 @@ const avatarResults = computed(() => new Map(props.pools.map(pool => [pool.pool_
   activeUpSlots(pool).map(slot => {
     const agent = upSlotAgent(slot)
     const count = props.poolSummaries[pool.pool_id]?.up_agent_counts?.[slot.id]
-    return { id: slot.id, name: agent?.name || slot.name || '未知密探', rarity: Number(agent?.rarity) || 5,
+    return { id: slot.id, operatorId: slot.operator_id || '', name: agent?.name || slot.name || '未知密探', rarity: Number(agent?.rarity) || 5,
       portrait: resolveOperatorPortrait(slot.operator_id, agent),
       avatar: agent?.avatar || agent?.avatar_url || resolveOperatorPortrait(slot.operator_id, agent),
       count: Number.isSafeInteger(count) && count >= 0 ? count : null }
@@ -258,7 +260,7 @@ const regularsByPool = computed(() => {
     if (!counts?.length || !permanent(pool)) continue
     regulars.set(pool.pool_id, counts.map(({ agent_id, name, count }) => {
       const agent = props.agents.find(item => item.id === agent_id)
-      return { id: agent_id, name, count, rarity: 5,
+      return { id: agent_id, operatorId: agent_id, name, count, rarity: 5,
         avatar: agent ? agent.avatar || agent.avatar_url || resolveOperatorPortrait(agent_id, agent) : '' }
     }))
   }
@@ -278,7 +280,7 @@ function cardLabel(pool) {
 const activeUpSlots = pool => (details(pool).up_agents || []).filter(slot => slot.active !== false)
 const upSlotAgent = slot => props.agents.find(agent => agent.id === slot.operator_id)
 const coverPortraits = pool => coverAgents(pool)
-  .map(agent => ({ id: agent.id, src: agent.portrait }))
+  .map(agent => ({ id: agent.id, operatorId: agent.operatorId, src: agent.portrait }))
   .filter(portrait => portrait.src && !failedPortraits.value.has(portrait.src))
   .slice(0, 3)
 function markPortraitFailed(src) { if (src) failedPortraits.value.add(src) }
@@ -354,17 +356,17 @@ watch(() => props.contextVersion, () => { year.value = ''; searchText.value = ''
   -webkit-mask-image: linear-gradient(90deg, #000 62%, transparent 98%);
   mask-image: linear-gradient(90deg, #000 62%, transparent 98%);
 }
-.bn-art img { position: absolute; bottom: -20%; height: 128%; width: auto; max-width: none; filter: drop-shadow(0 4px 10px rgba(73,59,44,.22)); }
-.bn-art img:nth-child(1) { left: -6%; z-index: 1; }
-.bn-art img:nth-child(2) { left: 29%; z-index: 2; height: 138%; bottom: -26%; }
-.bn-art.trio img {
+.bn-art > .bn-portrait { position: absolute; bottom: -20%; height: 128%; width: auto; max-width: none; filter: drop-shadow(0 4px 10px rgba(73,59,44,.22)); }
+.bn-art > .bn-portrait:nth-child(1) { left: -6%; z-index: 1; }
+.bn-art > .bn-portrait:nth-child(2) { left: 29%; z-index: 2; height: 138%; bottom: -26%; }
+.bn-art.trio > .bn-portrait {
   height: 110%;
   bottom: -14%;
 }
-.bn-art.trio img:nth-child(1) { left: -10%; }
-.bn-art.trio img:nth-child(2) { left: 18%; }
-.bn-art.trio img:nth-child(3) { left: 46%; z-index: 1; }
-.bn-art.solo img { left: 4%; height: 150%; bottom: -36%; }
+.bn-art.trio > .bn-portrait:nth-child(1) { left: -10%; }
+.bn-art.trio > .bn-portrait:nth-child(2) { left: 18%; }
+.bn-art.trio > .bn-portrait:nth-child(3) { left: 46%; z-index: 1; }
+.bn-art.solo > .bn-portrait { left: 4%; height: 150%; bottom: -36%; }
 .bn-mark {
   position: absolute; z-index: 1; left: 6%; top: 50%; transform: translateY(-50%);
   font: 900 26cqw/1 var(--font-s); opacity: .14; letter-spacing: -.05em;
@@ -407,7 +409,7 @@ watch(() => props.contextVersion, () => { year.value = ''; searchText.value = ''
 .pool-up-name,.pool-type-label{font:13px/1.4 var(--font-s)}
 .pool-up-name{min-width:0;color:var(--ink)}
 .pool-type-label{color:var(--ink-60)}
-.pool-up-row .pool-up-avatar{border:1.5px solid var(--accent);border-radius:50%}.pool-up-row :deep(.pool-up-avatar img){border-radius:50%}
+.pool-up-row .pool-up-avatar{border:1.5px solid var(--accent);border-radius:50%}.pool-up-row :deep(.pool-up-avatar > img){border-radius:50%}
 .pool-up-row :deep(.pool-up-avatar > span){display:grid;place-items:center;width:100%;height:100%;font-size:13px;line-height:1;font-weight:700;border-radius:50%;overflow:hidden}
 .pool-up-item.is-muted .pool-up-count{color:var(--ink-60)}
 .banner-content{container-type:inline-size}

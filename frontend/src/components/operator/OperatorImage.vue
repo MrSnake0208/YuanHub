@@ -39,15 +39,15 @@ const link = computed(() => props.portrait ? entry.value?.portraitLink : entry.v
 const crop = computed(() => (props.portrait ? entry.value?.portraitCrop : entry.value?.avatarCrop) || {})
 const failed = ref(new Set())
 watch([link, () => props.src, () => props.operatorId], () => failed.value.clear())
-const linked = computed(() => link.value && !failed.value.has(link.value))
 const local = computed(() => {
   if (props.preview) return ''
   if (props.src && !failed.value.has(props.src)) return props.src
-  if (!link.value) return ''
+  if (!props.operatorId) return ''
   const fallback = props.portrait ? resolveOperatorPortrait(props.operatorId)
     : avatarUrl('/avatar/' + props.operatorId + '.webp')
   return fallback && !failed.value.has(fallback) && fallback.split('?')[0] !== props.src.split('?')[0] ? fallback : ''
 })
+const linked = computed(() => !local.value && link.value && !failed.value.has(link.value))
 
 function fail(url) {
   failed.value.add(url)

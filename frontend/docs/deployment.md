@@ -26,6 +26,22 @@ Web 版从入口 HTML 的 `yuanhub-build-info` JSON 数据块同步读取产品�
 
 切页时遇到明确的资源下载错误，在线会自动重试一次，仍需确认未保存的修改。重试后仍下载失败时可整页恢复，同一目标 30 秒内最多一次。无法恢复时可在原页点「重试」，离线时请先恢复网络。
 
+## 前端静态缓存与压缩
+
+仅在前端 HTTPS 站点按响应状态和最终 URI 设置 `Cache-Control`。建议用 `map` 选择策略，在 `server` 层与安全头一起发送，避免在 `location` 单独添加响应头导致其他头不再继承。
+
+| 资源 | 缓存策略 |
+| --- | --- |
+| `/assets/` 直属文件中以 `-<8 位内容哈希>.<扩展名>` 结尾的 JS、CSS、字体、图片、WASM、JSON 和 Markdown | `public, max-age=31536000, immutable` |
+| 不带哈希的公开图片，包括 `/assets/operator-portraits/`、`/inventory-icons/`、`/achievement/`、`/stronghold-icons/`、`/icons/`、`/tutorial/`、`/maayuan/` 和 `/yuanstar-embed/` 下的图片 | `public, max-age=604800`，保留 ETag 和 Last-Modified |
+| HTML、SPA 回退、`/sw.js` 及其依赖、`/manifest.webmanifest`、`/deploy-meta.json`、`/build-info.json`、`/site-notice.json` 和其他固定名称的运行时 JSON | 默认 `no-cache`，每次复用前向源站确认 |
+
+两种长期策略只用于 200、206 和 304。CDN 按源站策略缓存静态资源，绕过页面、更新检测、公告和服务状态。独立状态片段的 `no-store`、维护页 503 和 OCR 跳转沿用各自规则。
+
+刷新横幅比较 HTML 内的当前版本与发布时生成的 `/deploy-meta.json` 中的 `version`。缓存旧元数据会漏报更新，缓存旧 HTML 会让刷新后仍进入旧版。发布时确认该文件与入口属于同一版本，缺失时返回 404，不能用 HTML 或 `/build-info.json` 替代。
+
+启用 gzip 和 `gzip_vary on`，最小长度 512 字节，压缩 HTML、JS、CSS、JSON、SVG、WASM 和纯文本。保留 `Vary: Accept-Encoding`，不重复压缩 WebP、PNG 等已压缩图片。
+
 ## 站内服务慢提示
 
 Web 版构建从当前站点读取 `/service-status.json`，不走业务 API 或 Service Worker 缓存，也不携带凭据。页面可见时，打开页面和成功切页后按需检查，至少间隔 30 秒。只显示 60 秒内的 `degraded` 状态，状态未知、过期或读取失败不显示。提示可收起，恢复后撤下，不刷新页面或重试业务请求。手机配队与操作图的提示让开底部工具栏，录入面板、养成规划保存提示等活动时让位给原有操作。
@@ -45,7 +61,7 @@ Web 版构建从当前站点读取 `/service-status.json`，不走业务 API 或
 location = /site-notice.json {
     alias /srv/yuanhub/notices/site-notice.json;
     default_type application/json;
-    add_header Cache-Control "no-store" always;
+    # 继承前端 server 的 Cache-Control: no-cache 和安全头
     expires off;
     open_file_cache off;
     etag off;
