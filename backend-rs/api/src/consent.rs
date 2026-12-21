@@ -101,6 +101,13 @@ fn escape(line: &str) -> String {
         .replace('"', "&quot;").replace('\'', "&#39;")
 }
 
+fn contact_html(contact: &str) -> String {
+    match contact.strip_prefix("qq-group:") {
+        Some(group) => format!("QQ 群 {group}，入群后请私聊管理员。请勿在群里公开账号资料。"),
+        None => format!(r#"<a href="mailto:{contact}">{contact}</a>"#),
+    }
+}
+
 fn render(document: &Document, index: &Index<'_>, now: Time) -> String {
     let meta = &document.version;
     let kind = &meta.kind;
@@ -117,7 +124,7 @@ fn render(document: &Document, index: &Index<'_>, now: Time) -> String {
         if line.starts_with("# ") || line.starts_with("## ") { format!("<h2>{escaped}</h2>") }
         else if line.trim().is_empty() { String::new() } else { format!("<p>{escaped}</p>") }
     }).collect::<Vec<_>>().join("\n");
-    let contact = index.contact;
+    let contact = contact_html(index.contact);
     let summary = escape(&meta.summary);
     let id = &meta.id;
     let effective = meta.effective_at.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true);
@@ -129,7 +136,7 @@ fn render(document: &Document, index: &Index<'_>, now: Time) -> String {
             a{{color:#79431f;text-underline-offset:.2em}}aside{{padding:1em;background:#f6edd0}}nav a{{display:inline-block;padding:.45em}}</style></head>
             <body><nav><a href="/documents/S">用户服务协议</a><a href="/documents/P">隐私政策</a></nav>
             <main><h1>{title}</h1><aside>{label} · {id} · 生效时间 {effective}<br>{summary}</aside>
-            <p>联系站务　<a href="mailto:{contact}">{contact}</a></p>{body}
+            <p>联系站务　{contact}</p>{body}
             <h2>全部版本</h2><nav>{history}</nav></main></body></html>"#)
 }
 
@@ -201,6 +208,14 @@ async fn decide(State(app): State<App>, p: Authenticated, headers: HeaderMap, in
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn contact_links_only_for_email() {
+        let group = contact_html("qq-group:123456789");
+        assert!(group.contains("123456789") && !group.contains("mailto:"));
+        let email = ["support", "example.com"].join("@");
+        assert!(contact_html(&email).contains(&format!("mailto:{email}")));
+    }
 
     #[test]
     fn html_and_refusal_headers() {

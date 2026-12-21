@@ -19,8 +19,9 @@
             <a :href="documentLink('S', docs.terms.id)" target="_blank" rel="noopener noreferrer">用户服务协议</a>
             <span class="link-slash" aria-hidden="true">/</span>
             <a :href="documentLink('P', docs.privacy.id)" target="_blank" rel="noopener noreferrer">隐私政策</a>
-            <span class="link-slash" aria-hidden="true">/</span>
-            <a :href="'mailto:' + docs.contact">联系站务</a>
+            <span v-if="group || email" class="link-slash" aria-hidden="true">/</span>
+            <span v-if="group">联系站务　QQ 群 <strong>{{ group }}</strong>，入群后请私聊管理员</span>
+            <a v-else-if="email" :href="'mailto:' + email">联系站务</a>
           </nav>
         </div>
 
@@ -146,6 +147,8 @@ import { dialog } from '../../utils/dialog.js'
 
 const info = computed(() => accountChoices.value?.owner === auth.userInfo?.id ? accountChoices.value : null)
 const docs = computed(() => info.value?.docs)
+const group = computed(() => /^qq-group:([1-9][0-9]{4,10})$/.exec(docs.value?.contact)?.[1])
+const email = computed(() => /^[a-zA-Z0-9._+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.exec(docs.value?.contact)?.[0])
 const state = computed(() => info.value?.state)
 const editing = ref(false), busy = ref(false), adult = ref(false), accept = ref(false), upcoming = ref(false)
 const message = ref(''), receipt = ref(null), saving = ref(false)

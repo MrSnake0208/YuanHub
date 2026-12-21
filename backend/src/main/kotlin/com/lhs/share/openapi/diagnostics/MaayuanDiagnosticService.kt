@@ -381,7 +381,9 @@ class MaayuanDiagnosticService(
     }
 
     @Scheduled(fixedDelay = 3_600_000, initialDelay = 60_000)
-    fun cleanup() = cleanupAt(Instant.now())
+    fun cleanup() {
+        if (!media.cleanupPaused) cleanupAt(Instant.now())
+    }
 
     fun cleanupAt(now: Instant) {
         val expired = Criteria.where("diagnosticEventId").ne(null).and("diagnosticExpiresAt").lte(now)

@@ -123,6 +123,7 @@ share:
   xinzhi:
     dir: ${SHARE_XINZHI_DIR:./data/xinzhi}
   media:
+    cleanup-paused: ${SHARE_MEDIA_CLEANUP_PAUSED:false}
     # 公开图片存储目录(存放 med_xxx.{jpg,png,webp};生产用环境变量 SHARE_MEDIA_DIR 覆盖)
     dir: ${SHARE_MEDIA_DIR:./data/media}
     # 私有附件存储目录(不得位于公开图片目录下;生产用环境变量 SHARE_PRIVATE_MEDIA_DIR 覆盖)

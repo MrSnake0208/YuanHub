@@ -129,7 +129,7 @@ fn time(s: &str) -> Result<Time> {
 impl Catalog {
     pub fn parse(bytes: &[u8], now: Time) -> Result<Self> {
         static CONTACT: LazyLock<Regex> = LazyLock::new(|| crate::fixed_pattern(
-            r"^[a-zA-Z0-9._+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$"
+            r"^(?:qq-group:[1-9][0-9]{4,10}|[a-zA-Z0-9._+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})$"
         ));
         let Object(package): Object<Package> = serde_json::from_slice(bytes).map_err(|_| Error::Unavailable)?;
         let required_at = time(&package.required_at)?;

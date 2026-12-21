@@ -73,6 +73,15 @@ class DocumentBundleTest(unittest.TestCase):
         self.assertEqual(package.stat().st_mode & 0o222, 0)
         return package
 
+    def test_group_contact_is_text_only_and_strict(self):
+        self.source["contact"] = "qq-group:123456789"
+        page = (self.run_build().parent / "archive" / "contact.html").read_text(encoding="utf-8")
+        self.assertIn("123456789", page)
+        self.assertNotIn("mailto:", page)
+        for value in ("123456789", "qq-group:00000", "qq-group:1234", "qq-group:123456789012", "qq-group:12345<"):
+            self.source["contact"] = value
+            self.run_build("bad", fails=True)
+
     def test_approved_pair_and_safe_independent_archive(self):
         package = self.run_build()
         self.assertEqual(package.read_bytes(), self.run_build("again").read_bytes())
@@ -83,7 +92,7 @@ class DocumentBundleTest(unittest.TestCase):
             self.assertEqual(hashlib.sha256(doc["text"].encode()).hexdigest(), doc["sha256"])
             self.assertNotIn("file", doc)
         archive = package.parent / "archive"
-        self.assertTrue((archive / "contact.html").is_file())
+        self.assertIn("mailto:help@example.com", (archive / "contact.html").read_text(encoding="utf-8"))
         for kind in ("S", "P"):
             self.assertTrue((archive / "documents" / kind / "index.html").is_file())
         pages = list(archive.rglob("*.html"))

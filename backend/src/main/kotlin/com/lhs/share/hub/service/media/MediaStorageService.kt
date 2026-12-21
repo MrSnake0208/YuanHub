@@ -37,6 +37,7 @@ class MediaStorageService(
     val cosStorage: CosMediaStorage = CosMediaStorage(properties),
 ) {
     private val random = SecureRandom()
+    val cleanupPaused: Boolean get() = properties.media.cleanupPaused
     private val hexChars = "0123456789abcdef"
 
     private data class UploadType(

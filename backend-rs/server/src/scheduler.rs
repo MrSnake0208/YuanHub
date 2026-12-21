@@ -10,6 +10,7 @@ pub struct Scheduler {
     pub beta: Arc<beta::Service>,
     pub system: Arc<System>,
     pub media: Arc<Storage>,
+    pub media_cleanup_paused: bool,
 }
 
 #[derive(Debug)]
@@ -20,6 +21,12 @@ enum Job {
     Versions,
     Diagnostics,
     Contributions,
+}
+
+impl Job {
+    fn enabled(&self, media_cleanup_paused: bool) -> bool {
+        !media_cleanup_paused || !matches!(self, Self::Diagnostics | Self::Contributions)
+    }
 }
 
 impl Scheduler {
@@ -41,7 +48,11 @@ impl Scheduler {
             (Job::Diagnostics, start + delay(60), 3600),
             (Job::Contributions, start + delay(60), 3600),
         ];
-        while let Some((job, due, interval)) = jobs.iter_mut().min_by_key(|entry| entry.1) {
+        if self.media_cleanup_paused {
+            tracing::info!("scheduled diagnostic and contribution cleanup paused");
+        }
+        while let Some((job, due, interval)) = jobs.iter_mut()
+            .filter(|(job, _, _)| job.enabled(self.media_cleanup_paused)).min_by_key(|entry| entry.1) {
             tokio::select! {
                 biased;
                 _ = stop.changed() => return,
@@ -66,6 +77,22 @@ impl Scheduler {
             }
             if accelerated { eprintln!("X4 end {job:?} {}", start.elapsed().as_millis()); }
             *due = Instant::now() + delay(*interval);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Job;
+
+    #[test]
+    fn media_pause_preserves_other_jobs() {
+        for job in [Job::Diagnostics, Job::Contributions] {
+            assert!(job.enabled(false));
+            assert!(!job.enabled(true));
+        }
+        for job in [Job::Account, Job::Notification, Job::Beta, Job::Versions] {
+            assert!(job.enabled(false) && job.enabled(true));
         }
     }
 }

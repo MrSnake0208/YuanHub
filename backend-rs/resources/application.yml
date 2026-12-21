@@ -128,6 +128,7 @@ share:
   xinzhi:
     dir: ${SHARE_XINZHI_DIR:./data/xinzhi}
   media:
+    cleanup-paused: ${SHARE_MEDIA_CLEANUP_PAUSED:false}
     dir: ${SHARE_MEDIA_DIR:./data/media}
     private-dir: ${SHARE_PRIVATE_MEDIA_DIR:./data/private-media}
     max-size: 10485760

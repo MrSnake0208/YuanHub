@@ -122,7 +122,7 @@ class DocumentCatalog private constructor(
             require(root.path("approved").isBoolean && root.path("approved").booleanValue())
             val site = root.string("site", 64).also { require(key.matches(it)) }
             val contact = root.string("contact", 254)
-            require(Regex("""[a-zA-Z0-9._+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}""").matches(contact))
+            require(Regex("""(?:qq-group:[1-9][0-9]{4,10}|[a-zA-Z0-9._+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})""").matches(contact))
             val required = Instant.parse(root.string("required_at", 40))
             val list = root.path("documents")
             require(list.isArray && list.size() in 2..256)

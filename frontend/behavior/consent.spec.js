@@ -160,6 +160,22 @@ it('只解析本站和已声明旧站的分享码，不访问旧站或任意外�
   } finally { vi.unstubAllEnvs() }
 })
 
+it('联系站务只为邮箱生成邮件链接，群号显示为文本', async () => {
+  accountChoices.value = { owner: 'alice', docs, state }
+  const wrapper = mountChoices()
+  expect(wrapper.get('a[href^="mailto:"]').attributes('href')).toBe('mailto:support@example.com')
+  for (const contact of ['qq-group:123456789', 'qq-group:123456789?subject=x']) {
+    accountChoices.value = { owner: 'alice', docs: { ...docs, contact }, state }
+    await flushPromises()
+    expect(wrapper.find('a[href^="mailto:"]').exists()).toBe(false)
+    const links = wrapper.get('.choice-links')
+    const valid = contact === 'qq-group:123456789'
+    expect(links.text().includes('123456789')).toBe(valid)
+    expect(links.findAll('.link-slash')).toHaveLength(valid ? 2 : 1)
+  }
+  wrapper.unmount()
+})
+
 it('原账号继续使用时没有补勾、倒计时或重新确认按钮', async () => {
   accountChoices.value = { owner: 'alice', docs, state: { ...state, continuing: true, restricted: false, review: [] } }
   const wrapper = mountChoices()

@@ -54,6 +54,12 @@ class DocumentController(private val catalog: DocumentCatalog) {
                 else -> "<p>$escaped</p>"
             }
         }
+        val contact = if (index.contact.startsWith("qq-group:")) {
+            val group = index.contact.removePrefix("qq-group:")
+            "QQ 群 $group，入群后请私聊管理员。请勿在群里公开账号资料。"
+        } else {
+            """<a href="mailto:${index.contact}">${index.contact}</a>"""
+        }
         val html = """<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
             <meta name="viewport" content="width=device-width,initial-scale=1">
             <title>$title · YuanHub</title>
@@ -62,7 +68,7 @@ class DocumentController(private val catalog: DocumentCatalog) {
             a{color:#79431f;text-underline-offset:.2em}aside{padding:1em;background:#f6edd0}nav a{display:inline-block;padding:.45em}</style></head>
             <body><nav><a href="/documents/S">用户服务协议</a><a href="/documents/P">隐私政策</a></nav>
             <main><h1>$title</h1><aside>$label · ${meta.id} · 生效时间 ${meta.effectiveAt}<br>${HtmlUtils.htmlEscape(meta.summary, "UTF-8")}</aside>
-            <p>联系站务　<a href="mailto:${index.contact}">${index.contact}</a></p>$body
+            <p>联系站务　$contact</p>$body
             <h2>全部版本</h2><nav>$history</nav></main></body></html>"""
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
             .header("Referrer-Policy", "no-referrer").header("X-Content-Type-Options", "nosniff")

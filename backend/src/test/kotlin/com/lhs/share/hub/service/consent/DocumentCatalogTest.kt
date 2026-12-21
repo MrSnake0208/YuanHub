@@ -1,11 +1,13 @@
 package com.lhs.share.hub.service.consent
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.lhs.share.hub.controller.consent.DocumentController
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import org.springframework.mock.web.MockHttpServletRequest
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Instant
@@ -41,6 +43,23 @@ internal fun documents(
 }
 
 class DocumentCatalogTest {
+    @Test
+    fun `contact accepts email or explicit group only`() {
+        val source = documents().decodeToString()
+        fun parse(contact: String) = DocumentCatalog.parse(source.replace("support@example.com", contact).toByteArray())
+        for (contact in listOf("support@example.com", "qq-group:123456789")) {
+            val catalog = parse(contact)
+            assertEquals(contact, catalog.index().contact)
+            val html = requireNotNull(DocumentController(catalog).read("S", null, MockHttpServletRequest()).body)
+            assertTrue(html.contains(contact.removePrefix("qq-group:")))
+            assertEquals('@' in contact, html.contains("mailto:"))
+        }
+        for (invalid in listOf("123456789", "qq-group:00000", "qq-group:1234", "qq-group:123456789012", "qq-group:12345<")) {
+            assertThrows<IllegalArgumentException> { parse(invalid) }
+        }
+    }
+
+
     @Test
     fun `sealed bundles reject draft summaries and stray fields even with a valid content digest`() {
         val source = documents().decodeToString()

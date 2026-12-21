@@ -14,7 +14,6 @@ import { isFeatureEnabled } from '../src/config/features.js'
 import { CALENDAR_VIEW_STORAGE_KEY, monthGridRange, timelineRange } from '../src/data/activityCalendar.js'
 import { CALENDAR_SUBSCRIPTIONS } from '../src/data/activityCalendarSubscriptions.js'
 import { denseMonthItems } from '../test-support/calendarMonthFixtures.js'
-import { installViewport } from '../test-support/viewport.js'
 
 vi.mock('../src/api/activityCalendar.js', () => ({ listActivityCalendar: vi.fn() }))
 vi.mock('../src/config/features.js', async importOriginal => ({ ...(await importOriginal()), isFeatureEnabled: vi.fn(() => true) }))

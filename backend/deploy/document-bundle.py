@@ -62,7 +62,7 @@ def validate_root(root, source=False):
             "清单字段不完整或含未知字段")
     require(root["approved"] is True, "需要明确 approved=true")
     require(KEY.fullmatch(string(root["site"], 64)), "站点标识无效")
-    require(re.fullmatch(r"[a-zA-Z0-9._+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}", string(root["contact"], 254)), "联系邮箱无效")
+    require(re.fullmatch(r"(?:qq-group:[1-9][0-9]{4,10}|[a-zA-Z0-9._+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})", string(root["contact"], 254)), "联系邮箱或 QQ 群号无效")
     instant(root["required_at"])
     require(type(root["documents"]) is list and len(root["documents"]) <= 256, "文档清单格式或数量无效")
 
@@ -180,7 +180,10 @@ a{{color:#79431f;text-underline-offset:.2em}}article{{white-space:pre-wrap}}li{{
 def archive(root, directory):
     site = root["site"]
     contact = escape(root["contact"])
-    address = f'<p>联系站务或提出申请　<a href="mailto:{contact}">{contact}</a></p>'
+    if contact.startswith("qq-group:"):
+        address = f'<p>联系站务或提出申请　QQ 群 {contact.removeprefix("qq-group:")}，入群后请私聊管理员。请勿在群里公开账号资料。</p>'
+    else:
+        address = f'<p>联系站务或提出申请　<a href="mailto:{contact}">{contact}</a></p>'
     back = '<a href="index.html">全部归档</a>'
     yield directory / "contact.html", page("联系站务", f"<p>适用站点　{site}</p>{address}{back}")
     links = {kind: [] for kind in TITLES}

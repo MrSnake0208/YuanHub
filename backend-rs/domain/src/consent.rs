@@ -307,6 +307,22 @@ mod tests {
         })
     }
 
+    #[test]
+    fn contact_accepts_email_or_explicit_group_only() {
+        let now = DATE.parse().unwrap();
+        let mut input = package();
+        let email = ["support", "example.com"].join("@");
+        for contact in [email.as_str(), "qq-group:123456789"] {
+            input["contact"] = json!(contact);
+            let catalog = Catalog::parse(input.to_string().as_bytes(), now).unwrap();
+            assert_eq!(catalog.index(now).unwrap().contact, contact);
+        }
+        for invalid in ["123456789", "qq-group:00000", "qq-group:1234", "qq-group:123456789012", "qq-group:12345<"] {
+            input["contact"] = json!(invalid);
+            assert!(Catalog::parse(input.to_string().as_bytes(), now).is_err());
+        }
+    }
+
     fn policy() -> (Policy, Time) {
         let now = DATE.parse().unwrap();
         let catalog = Catalog::parse(package().to_string().as_bytes(), now).unwrap();

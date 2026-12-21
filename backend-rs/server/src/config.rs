@@ -341,6 +341,18 @@ mod tests {
     }
 
     #[test]
+    fn media_cleanup_pause_is_independent_and_rejects_invalid_values() {
+        let load = |env: Map| Properties::build(&env, Map::new(), |_| Ok(None)).unwrap();
+        let key = "share.media.cleanup-paused";
+        assert!(!load(Map::new()).parse::<bool>(key).unwrap());
+        let env = |value: &str| Map::from([("SHARE_MEDIA_CLEANUP_PAUSED".into(), value.into())]);
+        let paused = load(env("true"));
+        assert!(paused.parse::<bool>(key).unwrap());
+        assert!(paused.parse::<bool>("share.scheduling.enabled").unwrap());
+        assert!(load(env("invalid")).parse::<bool>(key).is_err());
+    }
+
+    #[test]
     fn profile_overlay_environment_and_json_precedence() {
         let mut env = Map::from([
             ("SPRING_PROFILES_ACTIVE".into(), "local".into()),

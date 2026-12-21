@@ -30,6 +30,7 @@ async fn main() -> Result<(), &'static str> {
     let env: BTreeMap<_, _> = env::vars().collect();
     let features = Settings::resolve(&env)?;
     let config = Properties::load(&env)?;
+    let media_cleanup_paused = config.parse::<bool>("share.media.cleanup-paused")?;
     let battle_panel_enabled = config.parse::<bool>("share.battle-panel.enabled")?;
     let rules = config.get("share.battle-panel.rules");
     let rules_present = !rules.trim().is_empty() && std::path::Path::new(rules).is_file();
@@ -178,7 +179,7 @@ async fn main() -> Result<(), &'static str> {
     };
     let jobs = scheduler::Scheduler {
         accounts: accounts.clone(), notifications: notifications.clone(),
-        beta: beta.clone(), system: app.clone(), media,
+        beta: beta.clone(), system: app.clone(), media, media_cleanup_paused,
     };
     let routes = yuanhub_api::router(app, service, beta, notifications, accounts, content, options)?;
     runtime::run(&config, stores, routes, jobs, users).await

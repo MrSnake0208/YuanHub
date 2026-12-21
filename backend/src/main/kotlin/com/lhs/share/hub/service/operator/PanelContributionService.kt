@@ -436,7 +436,7 @@ class PanelContributionService(
 
     @Scheduled(fixedDelay = 3_600_000, initialDelay = 60_000)
     fun cleanupContributionUploads() {
-        if (!media.cosStorage.enabled) return
+        if (media.cleanupPaused || !media.cosStorage.enabled) return
         val expired = Criteria.where("storageBackend").`is`("cos").and("privateStorage").`is`(true)
             .and("storagePath").regex("^$CONTRIBUTION_IMAGE_PREFIX").and("diagnosticEventId").`is`(null)
             .and("contributionExpiresAt").lte(Instant.now()).and("status").`in`("pending", "invalid")

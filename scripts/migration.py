@@ -57,6 +57,44 @@ def media_index(root):
 
 FROZEN = ("yuanhub_choices", "yuanhub_choice_events", "yuanhub_registration")
 SHARED = ("maa_user", *FROZEN)
+SESSIONS = "login_session"
+MEDIA_INDEX = {"v": 2, "key": {"feedbackTicketId": 1}, "name": "feedbackTicketId"}
+NEW_BUSINESS = {
+    "share_revocations": [
+        {"v": 2, "key": {"binding": 1}, "name": "binding_1"},
+        {"v": 2, "key": {"expires": 1}, "name": "expires_1", "expireAfterSeconds": 0},
+    ],
+    "battle_panel_drafts": [
+        {"v": 2, "key": {"userId": 1, "accountId": 1, "slot": 1},
+         "name": "battle_panel_draft_slot", "unique": True},
+    ],
+}
+
+
+def empty_header(extra):
+    indexes = [{"v": 2, "key": {"_id": 1}, "name": "_id_"}, *extra]
+    return BSON.encode({"options": {}, "indexes": indexes})
+
+
+def empty_summary(header):
+    return [0, hashlib.sha256(header).hexdigest()]
+
+
+def legacy_headers(db):
+    # Never treat a partially visible consent history as a pre-consent installation.
+    names = db.list_collection_names(filter={"name": {"$in": list(SHARED)}})
+    require(names == ["maa_user"], "legacy identity requires only maa_user among shared collections")
+    headers = definitions(db, ["maa_user"])
+    for name, extra in {
+        "yuanhub_choices": [],
+        "yuanhub_choice_events": [{"v": 2, "key": {"owner": 1}, "name": "owner_1"}],
+        "yuanhub_registration": [
+            {"v": 2, "key": {"expires": 1}, "name": "expires_1", "expireAfterSeconds": 0},
+            {"v": 2, "key": {"lookup": 1}, "name": "lookup_1", "unique": True},
+        ],
+    }.items():
+        headers[name] = empty_header(extra)
+    return headers
 
 
 def definitions(db, names=None):
@@ -92,20 +130,54 @@ def scan(coll, header, output=None, session=None):
     return [count, h.hexdigest()]
 
 
-def inventory(db, names=None):
-    return {name: scan(db[name], header) for name, header in definitions(db, names).items()}
+def inventory(db, names=None, reset=None, legacy_indexes=False):
+    headers = definitions(db, names)
+    expected = {}
+    if legacy_indexes:
+        require("hub_media" in headers and not headers.keys() & NEW_BUSINESS.keys(),
+                "unexpected legacy business collections")
+        media = headers["hub_media"].decode()
+        require(all(i["name"] != MEDIA_INDEX["name"] and i["key"] != MEDIA_INDEX["key"]
+                    for i in media["indexes"]), "unexpected legacy media index")
+        # Project the approved additions into the expected digest, never into the source.
+        media["indexes"].append(MEDIA_INDEX)
+        media["indexes"].sort(key=lambda i: i["name"])
+        headers["hub_media"] = BSON.encode(media)
+        expected.update({name: empty_summary(empty_header(indexes)) for name, indexes in NEW_BUSINESS.items()})
+    if reset is not None:
+        require(SESSIONS in headers, "missing session collection")
+        header = headers.pop(SESSIONS)
+        indexes = header.decode()["indexes"]
+        require(any(i["key"] == {"expires": 1} and i.get("expireAfterSeconds") == 0
+                    for i in indexes), "missing session TTL index")
+        # Retain fingerprints, never session credentials. Only TTL expiry may remove a row.
+        rows = {}
+        with raw_rows(db[SESSIONS]) as cursor:
+            for row in cursor:
+                expiry = row.get("expires")
+                require(isinstance(expiry, datetime), "invalid session expiry")
+                rows[hashlib.sha256(row.raw).hexdigest()] = expiry.isoformat()
+        if "rows" not in reset:
+            reset["rows"] = rows
+        else:
+            previous = reset["rows"]
+            now = db.command("hello")["localTime"].isoformat()
+            require(rows.keys() <= previous.keys() and
+                    all(previous[h] <= now for h in previous.keys() - rows.keys()), "source session drift")
+        expected[SESSIONS] = empty_summary(header)
+    return expected | {name: scan(db[name], header) for name, header in headers.items()}
 
 
 def shared_file(root, name):
     return root / f"identity.{name}.bson.gz"
 
 
-def capture_shared(root, db, data):
-    headers = definitions(db, SHARED)
+def capture_shared(root, db, data, legacy):
+    headers = legacy_headers(db) if legacy else definitions(db, SHARED)
     indexes = headers["maa_user"].decode()["indexes"]
     require(any(i["key"] == {"email": 1} and i.get("unique") and not i.get("sparse")
                 and "partialFilterExpression" not in i for i in indexes), "missing unique maa_user email index")
-    frozen = {name: scan(db[name], headers[name]) for name in FROZEN}
+    frozen = {} if legacy else {name: scan(db[name], headers[name]) for name in FROZEN}
     data["identity"] = {}
     with tempfile.TemporaryDirectory(dir=root) as tmp:
         for name in SHARED:
@@ -124,6 +196,9 @@ def capture_shared(root, db, data):
                     report["delta"] = report["after"] - report["before"]
                     data["maa_user"] = report
                     print("maa_user", json.dumps(report))
+                elif legacy:
+                    out.write(headers[name])
+                    summary = empty_summary(headers[name])
                 else:
                     summary = scan(db[name], headers[name], out)
                     require(summary == frozen[name], "shared collection changed during capture: " + name)
@@ -131,7 +206,8 @@ def capture_shared(root, db, data):
             archive = shared_file(root, name)
             part.replace(archive)
             data["archives"][name] = digest(archive)
-    require(definitions(db, SHARED) == headers, "shared collection definition changed during capture")
+    current = legacy_headers(db) if legacy else definitions(db, SHARED)
+    require(current == headers, "shared collection definition changed during capture")
 
 
 def restore_shared(root, db):
@@ -223,7 +299,27 @@ SYSTEM_ACTORS = {
 }
 
 
-def references(name, row):
+LEGACY_ACTOR_FIELDS = {
+    "achievement_catalogs": {"history.publishedBy"},
+    "admin_audit_logs": {"actorUserId"},
+    "admin_role_bindings": {"grantedBy"},
+    "bond_catalogs": {"published.publishedBy", "history.publishedBy"},
+    "help_article_revisions": {"actor"},
+    "help_articles": {"updatedBy"},
+    "hub_media": {"ownerUserId"},
+    "level_catalog": {"createdBy", "updatedBy"},
+    "level_catalog_revisions": {"actorUserId"},
+    "maayuan_diagnostic_issues": {"statusUpdatedBy"},
+    "operator_panel_contribution_submission": {"reviewerUserId"},
+}
+
+
+def actor_proof(database, name, path, value, raw):
+    prefix = "\0".join((database, name, path, value, "")).encode()
+    return hashlib.sha256(prefix + raw).hexdigest()
+
+
+def references(name, row, approved=None):
     if name in UID_KEYS:
         yield row["_id"]
     required = "userId" if name in USER_COLLECTIONS else OWNERS.get(name)
@@ -241,7 +337,7 @@ def references(name, row):
         if isinstance(resource, str) and resource.startswith(("admin_role_bindings/", "feedback_access_grants/")):
             yield resource.split("/", 1)[1]
 
-    def walk(doc):
+    def walk(doc, prefix=""):
         for field, value in doc.items():
             if value is None:
                 continue
@@ -251,18 +347,20 @@ def references(name, row):
                     continue
                 if name == "achievement_catalogs" and field == "publishedBy" and value == "":
                     continue
+                if approved and prefix + field in LEGACY_ACTOR_FIELDS[name] and approved(prefix + field, value):
+                    continue
                 yield value
             elif isinstance(value, dict):
-                yield from walk(value)
+                yield from walk(value, prefix + field + ".")
             elif isinstance(value, list):
                 for item in value:
                     if isinstance(item, dict):
-                        yield from walk(item)
+                        yield from walk(item, prefix + field + ".")
 
     yield from walk(row)
 
 
-def verify_owners(target, collections):
+def verify_owners(target, collections, proofs=()):
     users = set()
     for row in target["identity"]["maa_user"].find({}, {"_id": 1}):
         key = row["_id"]
@@ -270,16 +368,37 @@ def verify_owners(target, collections):
                 "invalid or ambiguous maa_user UID")
         users.add(str(key))
     missing = {}
+    expected, seen = set(proofs), set()
+    hub = target["business"]
     for name in sorted(collections):
         fields = UID_FIELDS | set(NESTED.get(name, "").split())
         if name in OWNERS:
             fields.add(OWNERS[name])
-        with target["business"][name].find({}, sorted(fields)) as rows:
+        review = expected and name in LEGACY_ACTOR_FIELDS
+        raw = hub[name].with_options(codec_options=DEFAULT_RAW_BSON_OPTIONS)
+
+        def approved(path, value):
+            if not isinstance(value, str) or not value or "\0" in value or ObjectId.is_valid(value) or value in users:
+                return False
+            document = raw.find_one({"_id": {"$eq": row["_id"]}})
+            require(document is not None, "missing legacy actor document")
+            if name == "hub_media" and (document.get("privateStorage") or document.get("storageBackend")
+                    or not document.get("mime", "").startswith("image/") or any(document.get(k) for k in (
+                        "feedbackUpload", "feedbackTicketId", "diagnosticEventId", "contributionRequestKey"))):
+                return False
+            proof = actor_proof(hub.name, name, path, value, document.raw)
+            if proof not in expected:
+                return False
+            seen.add(proof)
+            return True
+
+        with hub[name].find({}, sorted(fields)) as rows:
             for row in rows:
                 if any(not isinstance(uid, (str, ObjectId)) or str(uid) not in users
-                       for uid in references(name, row)):
+                       for uid in references(name, row, approved if review else None)):
                     missing[name] = missing.get(name, 0) + 1
     require(not missing, "missing UID references (documents): " + json.dumps(missing))
+    require(seen == expected, "unused legacy actor proofs")
 
 
 def compare(expected, actual, label):
@@ -290,7 +409,7 @@ def compare(expected, actual, label):
         raise Stop(f"{label} mismatch: {len(changed)} entries, name hashes {refs}")
 
 
-def transfer(root, uri, source, archive, target=None):
+def transfer(root, uri, source, archive, target=None, reset_sessions=False):
     # Database Tools read credentials from a private config, never argv.
     url = urlsplit(uri)
     require(not url.username or "authSource=" in url.query, "explicit authSource required")
@@ -300,6 +419,8 @@ def transfer(root, uri, source, archive, target=None):
         args = (["mongorestore", "--stopOnError", "--nsInclude", source + ".*",
                  "--nsFrom", source + ".*", "--nsTo", target + ".*"] if target else
                 ["mongodump", "--db", source])
+        if reset_sessions:
+            args.append("--nsExclude=" + source + "." + SESSIONS if target else "--excludeCollection=" + SESSIONS)
         outcome = subprocess.run([*args, "--config", config.name, "--gzip", "--archive=" + str(archive)],
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         require(outcome.returncode == 0, f"{args[0]} failed ({outcome.returncode}); inspect isolated target")
@@ -352,6 +473,15 @@ def run(root, action, stack):
     names = set()
     source = cfg["source"]
     shared = "sharedIdentity" in source
+    legacy = source.get("legacyIdentity", False)
+    reset_sessions = source.get("resetLoginSessions", False)
+    legacy_indexes = source.get("legacyBusinessIndexes", False)
+    proofs = source.get("legacyActorProofs", [])
+    require(isinstance(proofs, list) and (legacy or not proofs)
+            and all(isinstance(p, str) and re.fullmatch("[0-9a-f]{64}", p) for p in proofs)
+            and len(set(proofs)) == len(proofs), "invalid legacy actor proofs")
+    require(all(isinstance(v, bool) for v in (legacy, reset_sessions, legacy_indexes)) and (not legacy or shared),
+            "invalid legacyIdentity, resetLoginSessions or legacyBusinessIndexes mode")
     require(shared != ("identity" in source) and (shared or "sharedIdentityDatabase" not in source)
             and not {"sharedIdentity", "sharedIdentityDatabase"}.intersection(cfg["target"]),
             "choose exactly one source identity mode; shared identity is source-only")
@@ -397,10 +527,16 @@ def run(root, action, stack):
     def check(side):
         for role in ROLES:
             if shared and side == "source" and role == "identity":
+                if legacy:
+                    legacy_headers(dbs[side][role])
+                    continue
                 expected = {name: data[role][name] for name in FROZEN}
                 compare(expected, inventory(dbs[side][role], FROZEN), "source frozen identity")
             else:
-                compare(data[role], inventory(dbs[side][role]), side + " " + role)
+                business_source = side == "source" and role == "business"
+                reset = data["resetSessions"] if reset_sessions and business_source else None
+                actual = inventory(dbs[side][role], reset=reset, legacy_indexes=legacy_indexes and business_source)
+                compare(data[role], actual, side + " " + role)
         compare(data["media"], media_index(media[side]), side + " media")
 
     # Once the candidate is selected, observed data drift is evidence that
@@ -422,14 +558,16 @@ def run(root, action, stack):
         for role in ROLES:
             db = dbs["source"][role]
             if shared and role == "identity":
-                capture_shared(root, db, data)
+                capture_shared(root, db, data, legacy)
                 continue
-            data[role] = inventory(db)
+            reset = reset_sessions and role == "business"
+            data[role] = inventory(db, reset=data.setdefault("resetSessions", {}) if reset else None,
+                                   legacy_indexes=legacy_indexes and role == "business")
             require(data[role], f"empty source {role}")
             archive = root / (role + ".gz")
             with tempfile.TemporaryDirectory(dir=root) as tmp:
                 part = Path(tmp) / "dump"
-                transfer(root, cfg["source"][role], db.name, part)
+                transfer(root, cfg["source"][role], db.name, part, reset_sessions=reset)
                 part.replace(archive)
             data["archives"][role] = digest(archive)
         check("source")
@@ -458,7 +596,20 @@ def run(root, action, stack):
                 if shared and role == "identity":
                     restore_shared(root, db)
                 else:
-                    transfer(root, cfg["target"][role], dbs["source"][role].name, root / (role + ".gz"), db.name)
+                    reset = reset_sessions and role == "business"
+                    origin = dbs["source"][role]
+                    transfer(root, cfg["target"][role], origin.name, root / (role + ".gz"), db.name, reset)
+                    if reset:
+                        header = definitions(origin, [SESSIONS])[SESSIONS].decode()
+                        require(empty_summary(BSON.encode(header)) == data[role][SESSIONS], "session definition changed")
+                        db.create_collection(SESSIONS, check_exists=False, **header["options"])
+                        db.command("createIndexes", SESSIONS, indexes=[
+                            i for i in header["indexes"] if i["name"] != "_id_"])
+                    if legacy_indexes and role == "business":
+                        db.command("createIndexes", "hub_media", indexes=[MEDIA_INDEX])
+                        for name, indexes in NEW_BUSINESS.items():
+                            db.create_collection(name, check_exists=False)
+                            db.command("createIndexes", name, indexes=indexes)
             compare(data[role], inventory(db), "restored " + role)
         if not dest.exists():
             data["copy_started"] = True
@@ -474,7 +625,7 @@ def run(root, action, stack):
         check("target")
         if shared:
             verify_shared(root, dbs["target"]["identity"], data["archives"])
-        verify_owners(dbs["target"], data["business"])
+        verify_owners(dbs["target"], data["business"], proofs)
         save({"verify": "verified", "select": "selected"}[action],
              "source" if action == "verify" else "target")
 

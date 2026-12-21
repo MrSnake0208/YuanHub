@@ -185,6 +185,7 @@ data class ShareProperties(
         var privateDir: String = "./data/private-media",
         @NestedConfigurationProperty
         var cos: Cos = Cos(),
+        var cleanupPaused: Boolean = false,
     )
 
     // 不生成包含密钥的 data class toString。

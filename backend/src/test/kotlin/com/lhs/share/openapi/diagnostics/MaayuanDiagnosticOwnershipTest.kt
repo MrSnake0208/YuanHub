@@ -15,6 +15,7 @@ import com.lhs.share.hub.repository.entity.MaayuanDiagnosticLog
 import com.lhs.share.hub.repository.entity.MediaAsset
 import com.lhs.share.hub.repository.entity.MediaKind
 import com.lhs.share.hub.service.media.MediaStorageService
+import com.lhs.share.hub.service.operator.PanelContributionService
 import com.lhs.share.hub.service.report.FeedbackAccessService
 import com.lhs.share.hub.service.report.FeedbackArea
 import com.lhs.share.openapi.OpenApiPrincipal
@@ -22,6 +23,7 @@ import com.lhs.share.openapi.integration.IntegrationPrincipal
 import com.lhs.share.openapi.integration.IntegrationScope
 import com.lhs.share.openapi.integration.IntegrationTokenService
 import com.mongodb.client.result.UpdateResult
+import io.mockk.Called
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
@@ -464,6 +466,19 @@ class MaayuanDiagnosticOwnershipTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun `paused media maintenance skips both scheduled jobs before storage access`() {
+        val mongo = mockk<MongoTemplate>()
+        val media = mockk<MediaStorageService>()
+        every { media.cleanupPaused } returns true
+        ingestion(mongo, media).cleanup()
+        PanelContributionService(
+            mockk(), mockk(), mockk(), mockk(), media, mockk(), mockk(), mockk(), mockk(), mongo,
+        ).cleanupContributionUploads()
+        verify { mongo wasNot Called }
+        verify(exactly = 2) { media.cleanupPaused }
     }
 
     private fun ingestion(mongo: MongoTemplate, media: MediaStorageService, quotas: MaayuanDiagnosticQuota = mockk(relaxed = true)) =

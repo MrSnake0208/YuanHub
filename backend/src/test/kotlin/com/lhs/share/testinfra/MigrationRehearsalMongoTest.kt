@@ -15,6 +15,8 @@ import org.junit.jupiter.api.Test
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.PosixFilePermissions
+import java.security.MessageDigest
+import java.util.HexFormat
 import java.util.concurrent.TimeUnit
 
 @Tag("integration")
@@ -65,7 +67,7 @@ class MigrationRehearsalMongoTest {
 
     private fun collection(side: Map<String, String>, role: String) = database(side, role).getCollection(role)
 
-    private fun batch(name: String, source: Map<String, String>, target: Map<String, String>): Path {
+    private fun batch(name: String, source: Map<String, Any>, target: Map<String, String>): Path {
         val directory = Files.createDirectory(
             root.resolve("batch-$name"),
             PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")),
@@ -91,6 +93,138 @@ class MigrationRehearsalMongoTest {
         } finally {
             root.toFile().deleteRecursively()
         }
+    }
+
+    @Test
+    fun legacyHandoffRequiresRelogin() {
+        val source = profile("legacy")
+        Files.createDirectory(root.resolve("legacy"))
+        val identity = database(source, "identity")
+        val users = identity.getCollection("maa_user")
+        users.createIndex(Document("email", 1), IndexOptions().unique(true))
+        val uid = ObjectId()
+        users.insertOne(Document("_id", uid).append("email", "old@example.com"))
+        val hub = database(source, "business")
+        hub.getCollection("sub_accounts").insertOne(Document("userId", uid.toHexString()))
+        val media = hub.getCollection("hub_media")
+        media.createIndex(Document("ownerUserId", 1))
+        media.insertOne(Document("ownerUserId", uid.toHexString()).append("feedbackTicketId", "ticket"))
+        val sessions = hub.getCollection("login_session")
+        sessions.createIndex(Document("expires", 1), IndexOptions().expireAfter(0L, TimeUnit.SECONDS))
+        val live = Document("_id", "live").append("user", uid.toHexString())
+            .append("expires", java.util.Date(System.currentTimeMillis() + 3600000))
+        sessions.insertOne(live)
+        sessions.insertOne(Document("_id", "expired").append("expires", java.util.Date(0)))
+        val shared = (source - "identity") + mapOf(
+            "sharedIdentity" to source.getValue("identity"),
+            "sharedIdentityDatabase" to identity.name,
+        )
+        val target = profile("new")
+        batch("strict", shared, target).runStep("capture", "missing shared identity collection", true)
+        val config = shared + mapOf(
+            "legacyIdentity" to true,
+            "resetLoginSessions" to true,
+            "legacyBusinessIndexes" to true,
+        )
+        val copy = batch("legacy", config, target)
+        copy.runStep("capture", "captured source")
+        sessions.deleteOne(Document("_id", "expired"))
+        copy.runStep("restore", "restored source")
+        val destination = database(target, "identity")
+        assertEquals(users.find().first(), destination.getCollection("maa_user").find().first())
+        for (name in listOf("yuanhub_choices", "yuanhub_choice_events", "yuanhub_registration")) {
+            assertTrue(name in destination.listCollectionNames().toList())
+            assertEquals(0L, destination.getCollection(name).countDocuments())
+        }
+        val business = database(target, "business")
+        val newMedia = business.getCollection("hub_media")
+        assertEquals(media.find().first(), newMedia.find().first())
+        assertEquals(2, media.listIndexes().toList().size)
+        assertEquals(3, newMedia.listIndexes().toList().size)
+        assertTrue(newMedia.listIndexes().toList().any { it["name"] == "feedbackTicketId" })
+        val drafts = business.getCollection("battle_panel_drafts")
+        val revocations = business.getCollection("share_revocations")
+        assertEquals(0L, drafts.countDocuments())
+        assertEquals(0L, revocations.countDocuments())
+        assertTrue(drafts.listIndexes().toList().any { it["unique"] == true && it["name"] == "battle_panel_draft_slot" })
+        assertEquals(3, revocations.listIndexes().toList().size)
+        assertTrue(revocations.listIndexes().toList().any { it["expireAfterSeconds"] == 0 })
+        val fresh = business.getCollection("login_session")
+        assertEquals(0L, fresh.countDocuments())
+        assertEquals(sessions.listIndexes().toList(), fresh.listIndexes().toList())
+        assertEquals(live, sessions.find().first())
+        assertEquals(listOf("maa_user"), identity.listCollectionNames().toList())
+        sessions.deleteOne(Document("_id", "live"))
+        copy.runStep("verify", "source session drift", true)
+        sessions.insertOne(live)
+        fresh.insertOne(live)
+        copy.runStep("verify", "target business mismatch", true)
+        fresh.deleteOne(Document("_id", "live"))
+        newMedia.dropIndex("feedbackTicketId")
+        copy.runStep("verify", "target business mismatch", true)
+        newMedia.createIndex(Document("feedbackTicketId", 1), IndexOptions().name("feedbackTicketId"))
+        copy.runStep("verify", "verified source")
+        copy.runStep("select", "selected target")
+        val complete = batch("fresh", config, profile("fresh"))
+        complete.runStep("capture", "captured source")
+        complete.runStep("restore", "restored source")
+        complete.runStep("verify", "verified source")
+        complete.runStep("select", "selected target")
+        complete.runStep("seal", "sealed target")
+        hub.createCollection("share_revocations")
+        batch("conflict", config, profile("conflict")).runStep("capture", "unexpected legacy business collections", true)
+        hub.getCollection("share_revocations").drop()
+        identity.createCollection("yuanhub_choice_events")
+        copy.runStep("seal", "legacy identity requires only maa_user", true)
+        copy.runStep("status", "blocked target")
+        batch("partial", config, profile("partial")).runStep("capture", "legacy identity requires only maa_user", true)
+    }
+
+    @Test
+    fun legacyActorsRequireExactBatchAndDocument() {
+        val source = profile("actors")
+        Files.createDirectory(root.resolve("actors"))
+        val identity = database(source, "identity")
+        val users = identity.getCollection("maa_user")
+        users.createIndex(Document("email", 1), IndexOptions().unique(true))
+        users.insertOne(Document("email", "account@example.com"))
+        val shared = (source - "identity") + mapOf(
+            "sharedIdentity" to source.getValue("identity"),
+            "sharedIdentityDatabase" to identity.name,
+            "legacyIdentity" to true,
+        )
+        val hub = database(source, "business")
+        val actor = "migration:fixture"
+        val name = "bond_catalogs"
+        val history = hub.getCollection(name)
+        history.insertOne(Document("history", listOf(Document("publishedBy", actor))))
+        val target = profile("approved")
+        fun proof(dest: Map<String, String>, collection: String, field: String): String {
+            val database = database(dest, "business").name
+            val raw = hub.getCollection(collection, RawBsonDocument::class.java).find().first()!!
+            val hash = MessageDigest.getInstance("SHA-256")
+            hash.update(listOf(database, collection, field, actor, "").joinToString("\u0000").toByteArray())
+            hash.update(raw.byteBuffer.asNIO())
+            return HexFormat.of().formatHex(hash.digest())
+        }
+        fun verify(label: String, dest: Map<String, String>, tokens: List<String>, expected: String, fails: Boolean) {
+            val copy = batch(label, shared + ("legacyActorProofs" to tokens), dest)
+            copy.runStep("capture", "captured source")
+            copy.runStep("restore", "restored source")
+            copy.runStep("verify", expected, fails)
+        }
+        val token = proof(target, name, "history.publishedBy")
+        verify("other", profile("other"), listOf(token), "missing UID references", true)
+        verify("approved", target, listOf(token), "verified source", false)
+        val changed = profile("changed")
+        val stale = proof(changed, name, "history.publishedBy")
+        history.updateOne(Document(), Document("\$set", Document("extra", true)))
+        verify("changed", changed, listOf(stale), "missing UID references", true)
+        val media = hub.getCollection("hub_media")
+        media.insertOne(Document("ownerUserId", actor).append("privateStorage", true).append("mime", "image/png"))
+        val privateTarget = profile("private-target")
+        val proofs = listOf(proof(privateTarget, name, "history.publishedBy"), proof(privateTarget, "hub_media", "ownerUserId"))
+        verify("private", privateTarget, proofs, "\"hub_media\": 1", true)
     }
 
     @Test
