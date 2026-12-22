@@ -1370,7 +1370,6 @@ const backdropClose = useBackdropClose(close, { busy: () => props.busy || screen
 .drag-grip { color: var(--ink-60); }
 .record-detail { border: 0; border-radius: 7px; background: transparent; }
 .record-detail:not(:disabled):hover { background: transparent; }
-.pull-result small { color: color-mix(in srgb, var(--on-surface) 88%, transparent); }
 .pending-mark { border-radius: 999px; }
 .pool-editor :is(.pending-mark, .agent-record-flag.is-pending) { border: 1px solid currentColor; background: transparent; color: var(--theme-danger-text, var(--rouge)); }
 .pool-editor.is-autosaving :is(.pending-mark, .agent-record-flag.is-pending) { border-color: transparent; color: var(--ink-60); }
