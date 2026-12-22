@@ -14,7 +14,7 @@ umask 077
 printf '%s\n' "$DEPLOY_KEY" > "$work/key"
 printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$work/known_hosts"
 unset DEPLOY_KEY DEPLOY_KNOWN_HOSTS
-ssh-keygen -y -P '' -f "$work/key" >/dev/null
+ssh-keygen -y -f "$work/key" </dev/null >/dev/null
 opts=(-F /dev/null -T -p "$DEPLOY_PORT" -i "$work/key" -o BatchMode=yes -o IdentitiesOnly=yes
       -o ConnectTimeout=15 -o ServerAliveInterval=10 -o ServerAliveCountMax=3
       -o StrictHostKeyChecking=yes -o GlobalKnownHostsFile=/dev/null -o "UserKnownHostsFile=$work/known_hosts")

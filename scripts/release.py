@@ -67,7 +67,7 @@ def require_main():
 
 def variables():
     return {v['name']: v['value'] for v in json.loads(command(
-        'gh', 'variable', 'list', '--repo', REPO, '--limit', '1000', '--json', 'name,value'))}
+        'gh', 'variable', 'list', '--repo', REPO, '--json', 'name,value'))}
 
 
 def next_patch(value):
