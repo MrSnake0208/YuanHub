@@ -1,3 +1,4 @@
+import { shallowRef } from 'vue'
 import { cachedRead, cloneResult, invalidateWrite, readScope, readSession } from './readCache.js'
 import { isBetaAccessError, requiresBetaApi } from '../utils/betaAccess.js'
 import {
@@ -8,7 +9,8 @@ import {
 import { FALLBACK_PRODUCT_VERSION, productVersion } from '../config/buildInfo.js'
 import { markDisabled } from '../config/instanceFeatures.js'
 import { API_BASE } from './base.js'
-import { captureAuthSession } from '../store/authSession.js'
+import { rememberedAccess } from './readSnapshots.js'
+import { captureAuthSession, currentAuthStore } from '../store/authSession.js'
 
 // 统一的 fetch 请求封装
 // - 统一 baseURL（VITE_API_BASE，未配置时使用当前站点）
@@ -43,6 +45,7 @@ const clientVersionHeaderValue =
   productVersion && productVersion !== FALLBACK_PRODUCT_VERSION ? productVersion : "";
 
 const inFlightGets = new Map();
+export const activeRequests = shallowRef(0)
 let betaAccessBlockedListener
 
 export function subscribeBetaAccessBlocked(listener) {
@@ -213,6 +216,7 @@ export async function request(
     let res = null
     let payload = null
     let blobResult = null
+    activeRequests.value++
     try {
       if (isWrite) {
         writeStarted = true
@@ -246,6 +250,7 @@ export async function request(
       }
       throw error
     } finally {
+      activeRequests.value--
       if (combined) {
         signal.removeEventListener('abort', abortFromCaller)
         timeout.signal.removeEventListener('abort', abortFromTimeout)
@@ -382,15 +387,15 @@ export async function request(
     !path.startsWith('/v1/admin/beta') &&
     !hasNoCacheHeader(extraHeaders);
 
-  if (read && timeoutMs === undefined && dedupe !== false && (!cache || ['default', 'reload', 'no-cache'].includes(cache)) &&
+  if (read && (!read.displayOnly || onRevalidated || fresh) && timeoutMs === undefined && dedupe !== false && (!cache || ['default', 'reload', 'no-cache'].includes(cache)) &&
       (!extraHeaders || Object.entries(extraHeaders).every(([key, value]) =>
         key.toLowerCase() === 'cache-control' && String(value).trim().toLowerCase() === 'no-cache'))) {
-    const { auth: store } = await import('../store/auth.js')
+    const store = currentAuthStore() || (await import('../store/auth.js')).auth
     assertIdentity(store)
     if (store.accessToken && store.userInfo?.id && !store.refreshRejected) {
       cacheOwner = store.userInfo.id
-      await checkBetaAccess()
       const force = fresh || cache === 'reload' || cache === 'no-cache' || hasNoCacheHeader(extraHeaders)
+      if (force || !onRevalidated || !rememberedAccess(cacheOwner)) await checkBetaAccess()
       const assertCacheIdentity = () => {
         assertIdentity(store)
         if (store.refreshRejected) throw requestError('登录状态已失效，请重新登录。', 401)

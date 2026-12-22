@@ -118,6 +118,7 @@ import { listTodayActivities } from '../../api/activityCalendar.js'
 import { revalidatePublicCalendar } from '../../composables/useCalendarRefresh.js'
 import { getCurrent as getInventoryCurrent } from '../../api/inventory.js'
 import { getOperatorReserveWorkspace } from '../../api/operator.js'
+import { hasRestoredRead } from '../../api/readCache.js'
 import { getOperatorDailyTasks, adoptOperatorDailyTasks, completeOperatorDailyTask, replaceOperatorReserveTasks } from '../../api/operatorDailyTasks.js'
 import { refreshAndroidTodoWidget } from '../../platform/androidWidgetBridge.js'
 import { addCalendarDays, calendarTimeBounds, millisecondsUntilServerMidnight, normalizeCalendarItems, serverToday } from '../../data/activityCalendar.js'
@@ -145,7 +146,8 @@ const snapshot = ref(null), loading = ref(false), saving = ref(false), error = r
 const savingAdoption = ref('')
 const firstReadPending = computed(() => !snapshot.value && !error.value && !props.contextError)
 const readBusy = computed(() => loading.value || firstReadPending.value || (!props.contextReady && !props.contextError))
-defineExpose({ firstReadPending })
+const waitForOverview = computed(() => firstReadPending.value && !hasRestoredRead(owner.value, 'training-daily', props.accountId))
+defineExpose({ firstReadPending: waitForOverview })
 const plannedStage624 = computed(() => snapshot.value?.source.stage624)
 const sourceItems = computed(() => [
   ...(snapshot.value?.source.items || []).map(trainingTaskView),
@@ -331,7 +333,7 @@ async function load(explicit = false) {
   const token = ticket(), account = props.accountId, plan = props.planId, day = date.value, user = owner.value
   loading.value = true
   try {
-    const result = decodeDailyTraining(await getOperatorDailyTasks(account, plan, day, user), account, plan, day)
+    const result = decodeDailyTraining(await getOperatorDailyTasks(account, plan, day, user, () => { if (current(token)) void load() }), account, plan, day)
     if (!current(token)) return
     snapshot.value = result; error.value = ''
   } catch (err) { if (current(token)) reject(err) }

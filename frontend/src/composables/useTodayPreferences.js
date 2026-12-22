@@ -119,7 +119,7 @@ export function useTodayPreferences() {
     state.baseVersion = snapshot.version
     state.conflict = false; state.saveError = ''
   }
-  function load(mode, { replaceDraft = false, ifStale = false } = {}) {
+  function load(mode, { replaceDraft = false, ifStale = false, revalidated = false } = {}) {
     if (!owner.value || states[mode].saving || (ifStale && Date.now() - states[mode].checkedAt < 30000)) return Promise.resolve(false)
     if (flights.has(mode)) {
       const pending = flights.get(mode), user = owner.value, ticket = epoch
@@ -131,11 +131,13 @@ export function useTodayPreferences() {
       })
     }
     const user = owner.value, ticket = epoch, state = states[mode]
-    const fresh = Boolean(state.snapshot || replaceDraft || state.error)
+    const fresh = !revalidated && Boolean(state.snapshot || replaceDraft || state.error)
     state.loading = true; state.error = ''; state.checkedAt = Date.now()
     const promise = (async () => {
       try {
-        const snapshot = decode(await getTodayPreferences(mode, user, fresh), mode)
+        const snapshot = decode(await getTodayPreferences(mode, user, fresh, () => {
+          if (current(user, ticket)) void load(mode, { revalidated: true })
+        }), mode)
         if (!current(user, ticket)) return false
         const keepDraft = dirty(mode) || state.conflict
         state.snapshot = snapshot

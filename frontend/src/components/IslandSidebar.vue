@@ -1,5 +1,5 @@
 <template>
-  <MobileHeader :pinned="menuOpen" @keydown.esc.prevent="closeMenu">
+  <MobileHeader :pinned="menuOpen" v-on="linkIntent" @keydown.esc.prevent="closeMenu">
     <button
       ref="menuToggle"
       class="mobile-menu-button touch-target"
@@ -44,6 +44,7 @@
         id="mobile-main-nav"
         ref="menuPanel"
         class="mobile-drawer"
+        v-on="linkIntent"
         aria-label="YuanHub 导航"
         tabindex="-1"
       >
@@ -157,7 +158,7 @@
     </div>
   </Transition>
 
-  <aside class="island" aria-label="主要导航">
+  <aside class="island" aria-label="主要导航" v-on="linkIntent">
     <router-link class="brand" to="/" aria-label="返回首页">
       <img class="brand-mark" src="/brand/yuanhub-logo.webp" alt="" aria-hidden="true" />
       <div class="brand-txt">
@@ -310,7 +311,8 @@ import { beta } from "@/store/beta.js";
 import { FEATURE_KEYS, isFeatureEnabled } from "@/config/features.js";
 import { isFeatureAccessible } from "@/utils/featureAccess.js";
 import { betaCommunity } from "@/store/betaCommunity.js";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
+import { useSidebarPrefetch } from "@/router/prefetch.js";
 import { dialog } from "@/utils/dialog.js";
 import { modalFocusState, useModalFocus } from "@/composables/useModalFocus.js";
 import { useAdminNavPins } from "@/composables/useAdminNavPins.js";
@@ -403,6 +405,7 @@ const navGroups = computed(() => {
 const shownNavGroups = computed(() => navGroups.value.map(group => ({
   ...group, items: group.items.filter(item => !item.id || item.active || navPreferences.shown(item.id)),
 })).filter(group => group.items.length));
+const linkIntent = useSidebarPrefetch(useRouter(), route, shownNavGroups);
 const editableNavGroups = computed(() => navGroups.value.map(group => ({
   ...group, items: group.items.filter(item => item.id),
 })).filter(group => group.items.length));

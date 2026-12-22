@@ -46,6 +46,7 @@ import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { Check, ChevronDown, LoaderCircle, Plus, Settings, X } from '@lucide/vue'
 import { activeAccount, normalizeAccountGame } from '../store/activeAccount.js'
+import { confirmDisplayedReads, hasUnconfirmedReads } from '../api/readCache.js'
 import { auth } from '../store/auth.js'
 import { useModalFocus } from '../composables/useModalFocus.js'
 import GameAccountManager from './GameAccountManager.vue'
@@ -90,6 +91,7 @@ async function openManager(view = 'list', opener) {
   const version = contextVersion
   close()
   await nextTick()
+  if (hasUnconfirmedReads() && !await confirmDisplayedReads(props.accountId)) return
   if (!alive || version !== contextVersion || props.disabled || props.loading) return
   ;(opener || trigger.value)?.focus()
   managerView.value = props.loadError ? 'list' : view; managerOpen.value = true

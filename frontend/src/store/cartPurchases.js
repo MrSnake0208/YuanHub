@@ -31,16 +31,18 @@ export function useCartPurchases(scope) {
     : state.value?.scope === scope.value ? state.value.status : 'loading')
   const inContext = (selected, token) => scope.value === selected && token === generation
 
-  async function reload() {
+  async function reload(display = false) {
     const selected = scope.value
     const token = ++generation
-    state.value = null
+    if (!display || state.value?.scope !== selected) state.value = null
     if (!selected) return
     try {
       const write = pending.get(selected.key)
       if (write) await write.catch(() => {})
       if (!inContext(selected, token)) return
-      const records = selected.userId ? indexRecords(await listLedgerPurchases(selected)) : readLocal(selected.game)
+      const records = selected.userId ? indexRecords(await listLedgerPurchases(selected, display ? () => {
+        if (inContext(selected, token)) void reload(true)
+      } : undefined)) : readLocal(selected.game)
       if (inContext(selected, token)) state.value = { scope: selected, status: 'ready', records }
     } catch {
       if (inContext(selected, token)) state.value = { scope: selected, status: 'error' }
@@ -96,7 +98,7 @@ export function useCartPurchases(scope) {
     }
   }
 
-  watch(scope, reload, { immediate: true })
+  watch(scope, () => reload(true), { immediate: true })
   onScopeDispose(() => { generation++ })
   return { status, reload, quantity, setQuantity }
 }

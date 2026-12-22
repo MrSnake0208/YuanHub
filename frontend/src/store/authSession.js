@@ -5,6 +5,10 @@ export function registerAuthSession(auth) {
   session = auth
 }
 
+export function currentAuthStore() {
+  return session
+}
+
 export function captureAuthSession(store = session) {
   if (!store) return
   return { userId: store.userInfo?.id, generation: store.sessionGeneration, authenticated: !!store.accessToken }

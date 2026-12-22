@@ -3,6 +3,7 @@ import { beta } from '../store/beta.js'
 import { betaLandingFor, safeBetaRedirect } from '../utils/betaAccess.js'
 import { createRouter, createWebHistory, isNavigationFailure, NavigationFailureType, START_LOCATION } from 'vue-router'
 import { routes } from './routes.js'
+import { withPrefetch } from './prefetch.js'
 import { scrollBehavior } from './scrollBehavior.js'
 import { siteTitle } from '../config/site.js'
 import { FEATURE_KEYS, isFeatureEnabled } from '@/config/features.js'
@@ -18,7 +19,7 @@ import { cleanSharePath, parseShareLink, shareRoute } from '@/utils/shareLink.js
 
 const router = createRouter({
   history: createWebHistory(),
-  routes,
+  routes: routes.map(withPrefetch),
   scrollBehavior,
 })
 
@@ -113,11 +114,12 @@ export async function authGuard(to, from, next) {
     const confirmed = authed
       ? beta.personalLoaded && beta.canUseBetaFeatures
       : beta.campaign?.accessMode === 'OPEN' && !beta.publicError
-    if (confirmed) void beta.refresh({ silent: true })
+    const remembered = () => authed && !needsAdminAccess(to.meta) && beta.canDisplayRemembered()
+    if (confirmed || remembered()) void beta.refresh({ silent: true })
     else await beta.refresh()
     if (isNavigationCancelled(to) || (auth.accessToken && auth.userInfo ? auth.userInfo.id : null) !== navigationUserId) return next(false)
     if (authed) {
-      if (!beta.canUseBetaFeatures) return next(betaLandingFor(to.fullPath))
+      if (!beta.canUseBetaFeatures && !remembered()) return next(betaLandingFor(to.fullPath))
     } else if (beta.campaign?.accessMode !== 'OPEN' || beta.publicError) {
       return next(betaLandingFor(to.fullPath))
     }

@@ -145,7 +145,9 @@ async function load() {
   lastLoadedDay = today.value
   loading.value = true; listLoading.value = true
   try {
-    const list = await listCalendarSubscriptions({ account_id: props.accountId, from: today.value, to: addCalendarDays(today.value, 90) }, identity.value)
+    const list = await listCalendarSubscriptions({ account_id: props.accountId, from: today.value, to: addCalendarDays(today.value, 90) }, identity.value, () => {
+      if (current(context) && token === generation) void load()
+    })
     if (!current(context) || token !== generation) return
     const hasPending = Object.hasOwn(list ?? {}, 'total_pending')
     const validCount = value => Number.isSafeInteger(value) && value >= 0

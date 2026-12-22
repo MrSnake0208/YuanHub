@@ -96,7 +96,7 @@ it('切换账号和用户忽略迟到读取，空账号不请求', async () => {
   expect(ui().text()).not.toContain('8,910')
   getMailboxReserve.mockResolvedValueOnce(record('b', 3))
   await wrapper.setProps({ userId: 'other' }); await flushPromises()
-  expect(getMailboxReserve).toHaveBeenLastCalledWith('b', 'other')
+  expect(getMailboxReserve).toHaveBeenLastCalledWith('b', 'other', expect.any(Function))
   expect(ui().text()).toContain('270 白金币')
   const calls = getMailboxReserve.mock.calls.length
   await wrapper.setProps({ accountId: '' }); await flushPromises()

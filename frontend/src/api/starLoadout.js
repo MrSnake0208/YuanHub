@@ -3,8 +3,8 @@ import { request } from './request.js'
 
 const PATH = '/v1/star-loadout/current'
 
-export function getCurrentStarLoadout(accountId) {
-  return request(PATH + '?account_id=' + encodeURIComponent(accountId), { auth: true })
+export function getCurrentStarLoadout(accountId, onRevalidated) {
+  return request(PATH + '?account_id=' + encodeURIComponent(accountId), { auth: true, onRevalidated })
 }
 
 export function putCurrentStarLoadout(accountId, body) {

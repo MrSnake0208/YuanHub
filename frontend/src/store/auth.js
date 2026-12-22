@@ -14,6 +14,7 @@
 // 依赖关系：store/auth.js 依赖 api/user.js（接口），api/user.js 依赖 api/request.js，
 // request.js 仅在运行时通过「动态 import」读取本模块，故无模块初始化循环。
 import { clearAllReadCache, invalidateReads } from '../api/readCache.js'
+import { endReadSession, startReadSession } from '../api/readSnapshots.js'
 import { reactive, ref } from 'vue'
 import { registerAuthSession } from './authSession.js'
 import { beta } from './beta.js'
@@ -132,7 +133,7 @@ export const auth = reactive({
     sessionGeneration.value++
     clearAllReadCache()
     clearAdminAccess()
-    setTokens(data)
+    setTokens(data, true, true)
     auth.refreshRejected = false
     // 登录是「刚建立会话」的确定时刻，此时显式同步管理权限，不存在并发刷新。
     await auth.refreshAdminAccess({ suppressErrors: true })
@@ -143,8 +144,7 @@ export const auth = reactive({
   // 只做 token 刷新，不再牵连管理权限；并发调用共享同一次请求。
   async refresh() {
     if (!auth.refreshToken) {
-      auth.refreshRejected = true
-      invalidateReads(userId())
+      rejectRefresh()
       return false
     }
     adoptNewerRefresh()
@@ -165,8 +165,8 @@ export const auth = reactive({
         if (!current()) return false
         if (adoptNewerRefresh()) return true
         // 只有后端明确拒绝才算登录态失效；超时 / 断网不能把用户直接踢下线。
-        auth.refreshRejected = !!(error && (error.status === 401 || error.status === 403))
-        if (auth.refreshRejected) invalidateReads(identity)
+        if ([401, 403].includes(error?.status)) rejectRefresh()
+        else auth.refreshRejected = false
         return false
       }
     })()
@@ -253,6 +253,13 @@ export const auth = reactive({
 })
 registerAuthSession(auth)
 
+function rejectRefresh() {
+  // Keep the request generation until the 401 handler finishes logout.
+  auth.refreshRejected = true
+  invalidateReads(userId())
+  endReadSession()
+}
+
 function clearAdminAccess() {
   auth.adminAccess = null
   auth.adminAccessLoading = false
@@ -262,12 +269,13 @@ function clearAdminAccess() {
 }
 
 // 用登录 / 刷新接口的 data 更新并持久化 token 与用户信息
-export function setTokens(payload, save = true) {
+export function setTokens(payload, save = true, login = false) {
   if (!payload || typeof payload !== 'object') {
     throw new Error('登录响应异常：缺少 token 数据')
   }
   const { token, refresh_token, user_info } = payload
-  if (!token || user_info && String(user_info.id || '') !== userId()) {
+  const changed = user_info && String(user_info.id || '') !== userId()
+  if (!token || changed) {
     clearAllReadCache()
     sessionGeneration.value++
     clearAdminAccess()
@@ -276,6 +284,7 @@ export function setTokens(payload, save = true) {
   auth.refreshToken = refresh_token || ''
   auth.userInfo = user_info || auth.userInfo || null
   beta.setIdentity(auth.userInfo?.id || '')
+  if (token && (changed || login)) startReadSession(userId(), true)
   if (save) persist()
   void syncAndroidWidgetSession(auth)
   return auth

@@ -7,11 +7,19 @@
 // 方案：
 // - index.html 内置一个极轻量的启动反馈（Logo + 正在加载… + 细进度条），
 //   它的 CSS 自带 400ms 延迟淡入，所以快速启动时不会闪现；
-// - 这里只负责在「首次导航真正完成」后立刻把它从 DOM 移除，不遮挡任何已渲染页面；
-// - 不使用 setTimeout 硬等，只是监听 router 的首次导航结果。
+// - 首次导航挂载时，数据页可在首屏就绪后提前结束启动反馈。
+import { shallowRef, watch } from 'vue'
 import { isAssetDownloadError } from './assetLoadError.js'
 
 export const STARTUP_SPLASH_ID = 'startup-splash'
+export const startupReady = shallowRef(false)
+
+let reportReady
+export function useStartupReady(ready) {
+  if (!reportReady) return
+  const report = reportReady
+  report(ready)
+}
 
 function resolveDocument(doc) {
   if (doc) return doc
@@ -38,24 +46,56 @@ export function watchStartupReadiness(router, doc, mount) {
   const target = resolveDocument(doc)
   let settled = false
   const recovery = target?.defaultView?.yuanhubStartup
+  let reveal
+  let stopReady
+  function markReady() {
+    stopReady?.()
+    startupReady.value = true
+    reveal?.()
+  }
   function settle() {
     if (settled || recovery?.entryStyleFailed) return false
     settled = true
     try {
       recovery?.setStage?.('正在打开页面')
+      let ready
+      reportReady = check => { ready = check }
       mount?.()
+      const root = target?.getElementById('app')
+      if (ready && root && !ready()) {
+        root.style.opacity = '0'
+        root.inert = true
+        const timer = setTimeout(() => reveal?.(), 800)
+        // 启动画面超时只让骨架可见，后台下载仍等首屏数据就绪。
+        stopReady = watch(ready, value => { if (value) markReady() }, { flush: 'post' })
+        reveal = () => {
+          reveal = null
+          clearTimeout(timer)
+          root.style.opacity = ''
+          root.inert = false
+          if (!recovery?.entryStyleFailed) {
+            recovery?.finish()
+            removeStartupSplash(target)
+          }
+        }
+        return
+      }
     } catch (error) {
       console.error('页面挂载失败', error)
       recovery?.fail(false)
       return false
+    } finally {
+      reportReady = null
     }
+    markReady()
     recovery?.finish()
     return removeStartupSplash(target)
   }
 
   const stopAfterEach = router.afterEach(function (_to, _from, failure) {
     if (failure) return
-    settle()
+    if (settled) markReady()
+    else settle()
   })
 
   if (typeof router.isReady === 'function') {
@@ -67,6 +107,8 @@ export function watchStartupReadiness(router, doc, mount) {
 
   return function dispose() {
     settled = true
+    stopReady?.()
+    reveal?.()
     if (typeof stopAfterEach === 'function') stopAfterEach()
   }
 }

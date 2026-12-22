@@ -34,6 +34,8 @@
 <script setup>
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { ArrowRight, ChevronDown, X } from '@lucide/vue'
+import { auth } from '../../store/auth.js'
+import { cachedDisplay } from '../../api/readCache.js'
 import { listChangelog } from '../../api/changelog.js'
 import { addCalendarDays, BUSINESS_TIMEZONE, dateInZone } from '../../utils/businessDay.js'
 import { changelogHighlights } from '../../utils/changelogHighlights.js'
@@ -45,34 +47,43 @@ const notice = ref(null)
 const expanded = ref(false)
 let disposed = false
 
-onMounted(async () => {
+async function readNotice() {
+  const { data: [entry] } = await listChangelog({ page: 1, size: 1, notify: true })
+  if (!entry?.id) return {}
+
+  const revision = entry.publishedRevision
+  const title = revision?.title ?? entry.title
+  const releaseDate = revision?.releaseDate ?? entry.releaseDate
+  if (!title || !releaseDate) return {}
+  const date = new Date(releaseDate)
+
+  return {
+    id: entry.id,
+    title,
+    versionLabel: revision?.versionLabel || entry.versionLabel,
+    releaseDate,
+    date: date.toLocaleDateString('zh-CN', { timeZone: 'UTC', month: 'long', day: 'numeric' }),
+    shortDate: (date.getUTCMonth() + 1) + '/' + date.getUTCDate(),
+    highlights: changelogHighlights(revision?.body ?? entry.body, title)
+  }
+}
+
+async function load() {
   try {
-    const { data: [entry] } = await listChangelog({ page: 1, size: 1, notify: true })
-    if (disposed || !entry?.id || !hasUnseenChangelog(entry.id)) return
-
-    const revision = entry.publishedRevision
-    const title = revision?.title ?? entry.title
-    const releaseDate = revision?.releaseDate ?? entry.releaseDate
+    const item = await cachedDisplay('/v1/changelog/notice', auth.userInfo?.id, readNotice, () => {
+      if (!disposed) void load()
+    })
     const today = dateInZone(BUSINESS_TIMEZONE)
-    if (!title || !releaseDate || releaseDate < addCalendarDays(today, -7) || releaseDate > today) return
-    const date = new Date(releaseDate)
-
-    notice.value = {
-      id: entry.id,
-      title,
-      versionLabel: revision?.versionLabel || entry.versionLabel,
-      releaseDate,
-      date: date.toLocaleDateString('zh-CN', { timeZone: 'UTC', month: 'long', day: 'numeric' }),
-      shortDate: (date.getUTCMonth() + 1) + '/' + date.getUTCDate(),
-      highlights: changelogHighlights(revision?.body ?? entry.body, title)
-    }
+    if (!disposed) notice.value = item.id && hasUnseenChangelog(item.id) &&
+      item.releaseDate >= addCalendarDays(today, -7) && item.releaseDate <= today ? item : null
   } catch {
     // An unavailable changelog must not interrupt the Today page.
   } finally {
     if (!disposed) emit('settled')
   }
-})
+}
 
+onMounted(load)
 onBeforeUnmount(() => { disposed = true })
 
 function dismiss() {

@@ -4,12 +4,12 @@ const PLAYER_PATH = '/v1/redeem-codes'
 const ADMIN_PATH = '/v1/admin/redeem-codes'
 const signed = expectedUserId => ({ auth: true, expectedUserId })
 
-export function listRedeemCodes(game, { accountId, userId, eventId, signal } = {}) {
+export function listRedeemCodes(game, { accountId, userId, eventId, signal, onRevalidated } = {}) {
   const params = new URLSearchParams({ game })
   if (accountId) params.set('account_id', accountId)
   if (eventId) params.set('event_id', eventId)
   return request(PLAYER_PATH + '?' + params, {
-    ...(accountId ? signed(userId) : {}), signal, cache: 'no-store'
+    ...(accountId ? signed(userId) : {}), ...(onRevalidated ? { onRevalidated } : { signal, cache: 'no-store' })
   })
 }
 

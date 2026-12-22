@@ -2,10 +2,12 @@ import '@/utils/browserPolyfills.js'
 import { createApp } from 'vue'
 import App from './App.vue'
 import router from './router'
-import { init as authInit } from '@/store/auth.js'
+import { preloadReads, clearAllReadCache } from '@/api/readCache.js'
+import { onReadSessionRevoked } from '@/api/readSnapshots.js'
+import { auth, init as authInit } from '@/store/auth.js'
 import { initPwaInstall } from '@/utils/pwaInstall.js'
 import { watchStartupReadiness } from '@/utils/startupFeedback.js'
-import { rememberPreloadError } from '@/utils/assetLoadError.js'
+import { commonPages } from '@/router/prefetch.js'
 import './styles/main.css'
 import { initTheme } from '@/store/theme.js'
 import { refreshInstanceFeatures } from '@/config/instanceFeatures.js'
@@ -87,10 +89,14 @@ if (import.meta.hot) import.meta.hot.dispose(() => document.removeEventListener(
 
 const app = createApp(App)
 app.directive('reveal', reveal)
-window.addEventListener('vite:preloadError', rememberPreloadError)
-if (import.meta.hot) import.meta.hot.dispose(() => window.removeEventListener('vite:preloadError', rememberPreloadError))
 window.yuanhubStartup?.setStage?.('正在确认账号状态')
 if (window.__YUANHUB_BROWSER_COMPAT__?.level !== 'unsupported') {
+  const preloaded = preloadReads(auth.accessToken && auth.userInfo?.id)
+  onReadSessionRevoked(clearAllReadCache)
+  const stopPreload = router.beforeResolve(async to => {
+    stopPreload()
+    if (commonPages.includes(to.name)) await preloaded
+  })
   app.use(router)
   watchStartupReadiness(router, document, () => app.mount('#app'))
 }

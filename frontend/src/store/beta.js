@@ -1,4 +1,6 @@
-import { reactive } from 'vue'
+import { clearAllReadCache } from '../api/readCache.js'
+import { rememberAccess, rememberedAccess } from '../api/readSnapshots.js'
+import { reactive, watch } from 'vue'
 import * as api from '../api/beta.js'
 import { betaAccessError } from '../utils/betaAccess.js'
 
@@ -20,6 +22,11 @@ export function createBetaStore(client = api, now = () => Date.now()) {
   const state = reactive({
     campaign: null, mine: null, userId: '', publicLoading: false, personalLoading: false,
     publicError: '', personalError: '', publicRefreshError: '', personalRefreshError: '', personalLoaded: false, personalCooldownUntil: 0,
+    personalTemporaryFailure: false,
+    canDisplayRemembered() {
+      return (!state.personalLoaded || state.personalTemporaryFailure) &&
+        (!state.mine || state.mine.canUseBetaFeatures === true) && rememberedAccess(state.userId)
+    },
     get canUseBetaFeatures() {
       // The backend owns the final access decision. This also lets administrators bypass
       // beta campaign state without the browser re-applying ordinary-user restrictions.
@@ -37,10 +44,13 @@ export function createBetaStore(client = api, now = () => Date.now()) {
       state.mine = null
       state.personalError = ''
       state.personalRefreshError = ''
+      state.personalTemporaryFailure = false
       state.personalLoaded = false
       state.personalLoading = false
     },
     invalidate(error = '') {
+      state.personalTemporaryFailure = !!error
+      if (state === beta && error && !state.canDisplayRemembered()) clearAllReadCache()
       generation += 1
       meRequest = null
       meAt = 0
@@ -75,10 +85,10 @@ export function createBetaStore(client = api, now = () => Date.now()) {
       publicRequest = pending
       return pending
     },
-    async loadMe({ force = false, silent = false } = {}) {
+    async loadMe({ force = false, silent = false, manual = false } = {}) {
       if (!state.userId) return null
       if (meRequest) return meRequest
-      if (meRateLimitedUntil > now()) return state.mine
+      if (!manual && meRateLimitedUntil > now()) return state.mine
       if (!force && state.mine && !state.personalError && now() - meAt < STATUS_TTL_MS) return state.mine
       const owner = state.userId
       const revision = generation
@@ -88,6 +98,7 @@ export function createBetaStore(client = api, now = () => Date.now()) {
         if (owner === state.userId && revision === generation) {
           meRateLimitedUntil = 0
           state.personalCooldownUntil = 0
+          state.personalTemporaryFailure = false
           state.mine = data; state.personalError = ''; state.personalLoaded = true; meAt = now()
           publicRevision += 1
           state.campaign = data.campaign; state.publicError = ''; state.publicRefreshError = ''; publicAt = now(); armDeadline()
@@ -95,6 +106,8 @@ export function createBetaStore(client = api, now = () => Date.now()) {
         return owner === state.userId && revision === generation ? data : null
       }).catch(error => {
         if (owner === state.userId && revision === generation) {
+          state.personalTemporaryFailure = isTemporaryError(error) || error.status === 429
+          if (state === beta && [401, 403].includes(error?.status)) clearAllReadCache()
           if (error && error.status === 429) {
             meRateLimitedUntil = now() + PERSONAL_RATE_LIMIT_COOLDOWN_MS
             state.personalCooldownUntil = meRateLimitedUntil
@@ -133,6 +146,7 @@ export function createBetaStore(client = api, now = () => Date.now()) {
         // Invalidate reads started while this mutation was in flight.
         generation += 1; meRequest = null; state.personalLoading = false; meRateLimitedUntil = 0
         state.personalCooldownUntil = 0
+        state.personalTemporaryFailure = false
         state.mine = result; state.campaign = result.campaign; state.personalError = ''; state.publicError = ''
         state.personalRefreshError = ''; state.publicRefreshError = ''
         state.personalLoaded = true; meAt = now(); publicAt = now(); publicRevision += 1; armDeadline()
@@ -154,6 +168,7 @@ export function createBetaStore(client = api, now = () => Date.now()) {
         if (owner !== state.userId || revision !== generation) return null
         generation += 1; meRequest = null; state.personalLoading = false; meRateLimitedUntil = 0
         state.personalCooldownUntil = 0
+        state.personalTemporaryFailure = false
         state.mine = result; state.campaign = result.campaign; state.personalError = ''; state.publicError = ''
         state.personalRefreshError = ''; state.publicRefreshError = ''
         state.personalLoaded = true; meAt = now(); publicAt = now(); publicRevision += 1; armDeadline()
@@ -174,6 +189,7 @@ export function createBetaStore(client = api, now = () => Date.now()) {
         if (owner !== state.userId || revision !== generation) return null
         generation += 1; meRequest = null; state.personalLoading = false; meRateLimitedUntil = 0
         state.personalCooldownUntil = 0
+        state.personalTemporaryFailure = false
         state.mine = result; state.campaign = result.campaign; state.personalError = ''; state.publicError = ''
         state.personalRefreshError = ''; state.publicRefreshError = ''
         state.personalLoaded = true; meAt = now(); publicAt = now(); publicRevision += 1; armDeadline()
@@ -217,3 +233,8 @@ export function createBetaStore(client = api, now = () => Date.now()) {
 }
 
 export const beta = createBetaStore()
+watch(() => [beta.userId, beta.personalLoaded, beta.mine, beta.personalError], () => {
+  if (!beta.userId || !beta.personalLoaded) return
+  if (beta.canUseBetaFeatures) rememberAccess(beta.userId)
+  else if (!beta.personalError) clearAllReadCache()
+})

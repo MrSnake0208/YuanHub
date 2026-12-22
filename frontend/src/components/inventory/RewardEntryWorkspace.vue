@@ -448,6 +448,7 @@ import { OFFICIAL_AFFAIRS_CHANNEL, OFFICIAL_AFFAIRS_GROUPS, calculateOfficialAff
 import { MAIN_STAGE_CHANNEL, MAIN_STAGE_REWARD_STAGES } from '../../data/inventory/mainStageRewards.js'
 import { drawBackfillCutoff, drawResourcePreview } from '../../data/inventory/drawResources.js'
 import { businessDate, businessDayStartIso, nextBusinessDayStartIso } from '../../utils/businessDay.js'
+import { confirmDisplayedReads, hasRestoredRead } from '../../api/readCache.js'
 import { getMailboxDailyStatus } from '../../api/mailboxReserve.js'
 import RewardDateTimePicker from './RewardDateTimePicker.vue'
 
@@ -560,7 +561,9 @@ async function loadMonthlyPreference(joinPending = false) {
   monthlyPreferenceNote.value = ''
   monthlyReady.value = !props.compactDaily && monthlyTierTouched
   try {
-    const workspace = workspaceFromRemote(await getTrainingWorkspace(account, { fresh: true, joinPending }), account)
+    const workspace = workspaceFromRemote(await getTrainingWorkspace(account, props.compactDaily && joinPending === true
+      ? { onRevalidated: () => { if (token === monthlyPreferenceSeq && !disposed) void loadMonthlyPreference(true) } }
+      : { fresh: true, joinPending }), account)
     if (token !== monthlyPreferenceSeq || disposed || props.accountId !== account || props.game !== game || mode.value !== 'manual' || !props.compactDaily && (manual.value !== draft || monthlyTierTouched)) return
     cloudMonthlyTier = workspace.staminaSources?.monthlyCard.tier ?? null
     if (props.compactDaily || cloudMonthlyTier !== null) monthlyTier.value = cloudMonthlyTier ?? 'yinghuo'
@@ -902,7 +905,7 @@ async function loadDailyStatus(fresh = false) {
   const key = JSON.stringify([user, account, game, day, mode.value, daily])
   if (key !== dailyStatusKey) {
     dailyStatusKey = key
-    dailySettled.value = false
+    dailySettled.value = !!account && hasRestoredRead(user, 'daily', account)
     dailyRecorded.value = new Set()
     mailboxMonthlyCoins.value = null
   }
@@ -912,7 +915,8 @@ async function loadDailyStatus(fresh = false) {
   dailyLoading.value = true
   const current = () => !disposed && seq === dailyStatusSeq && props.accountId === account && props.game === game && dailyDate.value === day && mode.value === 'manual' && dailyMode.value === daily && String(auth.userInfo?.id || '') === user
   try {
-    const mail = await getMailboxDailyStatus(account, user, day, { fresh: fresh === true })
+    const mail = await getMailboxDailyStatus(account, user, day, { fresh: fresh === true,
+      onRevalidated: props.compactDaily ? () => { if (current()) void loadDailyStatus() } : undefined })
     if (!current()) return
     if (!mail || typeof mail.monthly_claimed !== 'boolean' ||
       !(mail.monthly_coins === null || Number.isInteger(mail.monthly_coins) && mail.monthly_coins >= 0)) {
@@ -1125,6 +1129,8 @@ function captureRewardSubmission() {
   return { targetAccount, targetGame, targetDraft, current, requestOptions: { expectedUserId: String(targetUser || '') } }
 }
 async function submitQuick() {
+  const token = dailyStatusSeq
+  if (!await confirmDisplayedReads(props.accountId, ['daily', 'operator', 'inventory']) || disposed || token !== dailyStatusSeq) return
   if (locked.value || props.disabled || result.value) return
   const submission = captureRewardSubmission()
   await previewManual(submission)
@@ -1132,6 +1138,8 @@ async function submitQuick() {
 }
 async function submitDaily() {
   if (props.compactDaily && pendingDocument.value) return submit()
+  const token = dailyStatusSeq
+  if (!await confirmDisplayedReads(props.accountId, ['daily', 'operator', 'inventory']) || disposed || token !== dailyStatusSeq) return
   if (unconfirmedZhuyu.value) { error.value = '请先重新读取茱萸记账设置，或取消选择每日茱萸。'; return }
   if (dailyLoading.value || dailyStatusError.value || locked.value || props.disabled || result.value || props.compactDaily && !manual.value.presets.length) return
   if (props.compactDaily && quickPanel.value !== 'history' && manual.value.whiteCoinPurpose === 'income') {
@@ -1343,7 +1351,7 @@ async function confirmLeave() {
 if (inject(matchedRouteKey, null)?.value) { onBeforeRouteLeave(confirmLeave); onBeforeRouteUpdate(confirmLeave) }
 function beforeUnload(event) { if (locked.value || hasDraft()) { event.preventDefault(); event.returnValue = '' } }
 window.addEventListener('beforeunload', beforeUnload)
-defineExpose({ mode, dailyMode, openDaily: trigger => open('manual', trigger, true), openManual: trigger => open('manual', trigger), openReport: trigger => open('report', trigger), openSnapshotBackfill, hasDraft })
+defineExpose({ dailySettled, mode, dailyMode, openDaily: trigger => open('manual', trigger, true), openManual: trigger => open('manual', trigger), openReport: trigger => open('report', trigger), openSnapshotBackfill, hasDraft })
 
 function close() {
   if (locked.value) return

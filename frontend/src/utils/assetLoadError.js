@@ -8,9 +8,14 @@ const ASSET_LOAD_ERROR_PATTERN =
 
 const preloadErrors = new WeakSet()
 
-export function rememberPreloadError(event) {
-  const error = event.payload
-  if (error && typeof error === 'object') preloadErrors.add(error)
+// 只记录真实导航的导入错误。后台导入也会发出 vite:preloadError，不能据此恢复页面。
+export async function loadRouteModule(load) {
+  try {
+    return await load()
+  } catch (error) {
+    if (error && typeof error === 'object') preloadErrors.add(error)
+    throw error
+  }
 }
 
 // 预加载事件也可能来自模块执行异常，只有明确的下载错误才允许自动恢复。

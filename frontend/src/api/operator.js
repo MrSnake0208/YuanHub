@@ -49,8 +49,8 @@ export async function getCurrentOperatorPanels(accountId, operatorIds) {
   return Object.assign({}, ...panels)
 }
 
-export function getOperatorOrganization(accountId) {
-  return request(PATH + '/organization?' + new URLSearchParams({ account_id: accountId }), { auth: true })
+export function getOperatorOrganization(accountId, onRevalidated) {
+  return request(PATH + '/organization?' + new URLSearchParams({ account_id: accountId }), { auth: true, onRevalidated })
 }
 
 export function putOperatorOrganization(accountId, body) {

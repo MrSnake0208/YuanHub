@@ -1,8 +1,12 @@
+import { cachedDisplay } from './readCache.js'
 import { request } from './request.js'
 
 const path = accountId => '/v1/inventory/mailbox-reserve?' + new URLSearchParams({ account_id: accountId })
-export const getMailboxReserve = (accountId, userId) => request('/v1/inventory/mailbox-reserve/sync?' + new URLSearchParams({ account_id: accountId }), { method: 'POST', auth: true, expectedUserId: userId })
-export const getMailboxDailyStatus = (accountId, userId, day, { fresh = false } = {}) => request('/v1/inventory/mailbox-reserve/daily-status?' + new URLSearchParams({ account_id: accountId, day }), { auth: true, expectedUserId: userId, fresh })
+export function getMailboxReserve(accountId, userId, onRevalidated) {
+  const url = '/v1/inventory/mailbox-reserve/sync?' + new URLSearchParams({ account_id: accountId })
+  return cachedDisplay(url, userId, () => request(url, { method: 'POST', auth: true, expectedUserId: userId }), onRevalidated)
+}
+export const getMailboxDailyStatus = (accountId, userId, day, { fresh = false, onRevalidated } = {}) => request('/v1/inventory/mailbox-reserve/daily-status?' + new URLSearchParams({ account_id: accountId, day }), { auth: true, expectedUserId: userId, fresh, onRevalidated })
 export async function saveMailboxReserve(accountId, userId, body) {
   const result = await request(path(accountId), { method: 'PUT', auth: true, expectedUserId: userId, body })
   if (typeof window !== 'undefined' && result?.account_id === accountId && result.version > body.expected_version) {

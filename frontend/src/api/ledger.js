@@ -9,9 +9,9 @@ import { request } from './request.js'
 const PATH = '/hub/ledger/plan'
 const PURCHASES_PATH = '/hub/ledger/purchases'
 
-export function listLedgerPurchases({ userId, accountId, game }) {
+export function listLedgerPurchases({ userId, accountId, game }, onRevalidated) {
   const query = new URLSearchParams({ account_id: accountId, game })
-  return request(PURCHASES_PATH + '?' + query, { auth: true, expectedUserId: userId, cache: 'no-store', dedupe: false })
+  return request(PURCHASES_PATH + '?' + query, { auth: true, expectedUserId: userId, ...(onRevalidated ? { onRevalidated } : { cache: 'no-store', dedupe: false }) })
 }
 
 export function setLedgerPurchase({ userId, accountId, game }, { content_id, quota_key, purchased_qty }) {

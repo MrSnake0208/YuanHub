@@ -214,10 +214,11 @@ function publish(message) {
   if (!rememberEvent(eventIdOf(message))) return
   const event = message.event || ''
   const account = data.account_id || data.accountId || activeAccount.id
-  // Subscriptions and mailbox responses are read directly by their active views.
-  if (!data.preview && !['calendar_subscriptions_changed', 'mailbox_changed', 'daily_zhuyu_preference_changed'].includes(event)) {
+  if (!data.preview && event !== 'daily_zhuyu_preference_changed') {
     let domains
-    if (event === 'calendar_private_items_changed') domains = ['private-calendar']
+    if (event === 'calendar_subscriptions_changed') domains = ['subscriptions']
+    else if (event === 'mailbox_changed') domains = ['mailbox', 'daily']
+    else if (event === 'calendar_private_items_changed') domains = ['private-calendar']
     else if (event.startsWith('star_')) domains = ['star', 'inventory']
     else if (event === 'operator_favorites' || event.startsWith('inventory_')) domains = ['inventory']
     else if (event.startsWith('operator')) domains = ['operator', 'inventory']

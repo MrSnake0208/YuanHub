@@ -19,10 +19,15 @@
     <button type="button" :disabled="routeLoadingState.retrying" @click="retryRouteLoad">重试</button>
     <button type="button" @click="dismissRouteError">关闭</button>
   </div>
+  <div v-else-if="updateWarning && !warningDismissed && !modalFocusState.active" class="route-load-error" role="alert">
+    <span>{{ updateWarning }}</span>
+    <button v-if="readRetryAvailable || catalogWarning || betaUnavailable" type="button" @click="retryUpdates">重试</button>
+    <button type="button" @click="dismissUpdateWarning">关闭</button>
+  </div>
   <IslandSidebar v-if="showSidebar" />
   <RouterView v-slot="{ Component }">
     <Transition name="fade" mode="out-in" @leave="(_, done) => nextTick(done)">
-      <component :is="Component" />
+      <component :is="Component" v-bind="route.name === 'cart' ? { reportCatalogWarning } : {}" />
     </Transition>
   </RouterView>
   <BackToTop />
@@ -40,9 +45,9 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
 import { accountChoices, clearChoices, refreshChoices } from '@/store/accountChoices.js'
-import { clearAllReadCache } from '@/api/readCache.js'
+import { clearAllReadCache, readRetryAvailable, readWarning, retryReads } from '@/api/readCache.js'
 import { useRoute, useRouter } from 'vue-router'
 import AppDialog from '@/components/AppDialog.vue'
 import IslandSidebar from '@/components/IslandSidebar.vue'
@@ -59,6 +64,7 @@ import { auth } from '@/store/auth.js'
 import { beta } from '@/store/beta.js'
 import { betaCommunity } from '@/store/betaCommunity.js'
 import { startNotificationRealtime } from '@/store/notificationRealtime.js'
+import { needsAdminAccess } from '@/utils/routeAccess.js'
 import { betaLandingFor } from '@/utils/betaAccess.js'
 import { canAccessBattleImages } from '@/utils/featureAccess.js'
 import { activeAccount } from '@/store/activeAccount.js'
@@ -92,6 +98,28 @@ const MONITOR_DISMISSED_KEY = 'yuanhub:operator-monitor-prompt-dismissed:v1'
 const BETA_ACCESS_PROMPT_COOLDOWN_MS = 3_000
 const router = useRouter()
 const route = useRoute()
+const catalogWarning = shallowRef(null)
+function reportCatalogWarning(warning) {
+  catalogWarning.value = warning
+}
+const warningDismissed = shallowRef(false)
+const betaUnavailable = computed(() => beta.personalTemporaryFailure && beta.canDisplayRemembered() &&
+  (route.meta.requiresBeta || route.name === 'cart'))
+const updateWarning = computed(() => catalogWarning.value?.message || readWarning.value ||
+  (betaUnavailable.value ? '暂未更新，显示的是上次内容' : ''))
+watch([() => route.path, () => auth.userInfo?.id, () => !!updateWarning.value], () => { warningDismissed.value = false })
+
+function dismissUpdateWarning() {
+  warningDismissed.value = true
+  readWarning.value = ''
+}
+
+function retryUpdates() {
+  if (beta.userId) void beta.refresh({ force: true, silent: true, manual: true })
+  void catalogWarning.value?.retry()
+  retryReads()
+}
+
 const showSidebar = computed(() => route.matched.length && route.meta.sidebar !== false &&
   (route.name !== 'battle-images' || canAccessBattleImages(auth, beta)))
 
@@ -257,15 +285,13 @@ onMounted(function () {
       route.fullPath,
       beta.personalLoaded,
       beta.personalLoading,
+      beta.personalTemporaryFailure,
       betaCommunity.visible
     ],
     () => {
-      const workspace = route.meta?.requiresBeta === true
-      if (!beta.canUseBetaFeatures) {
-        if (workspace && beta.personalLoaded && !beta.personalLoading && !beta.canUseBetaFeatures) {
-          void router.replace(betaLandingFor(route.fullPath))
-        }
-      }
+      if (!route.meta.requiresBeta || !beta.personalLoaded || beta.personalLoading || beta.canUseBetaFeatures) return
+      if (!needsAdminAccess(route.meta) && beta.canDisplayRemembered()) return
+      void router.replace(betaLandingFor(route.fullPath))
     },
     { immediate: true }
   )
@@ -296,7 +322,7 @@ onBeforeUnmount(function () {
 .route-load-error {
   position: fixed;
   z-index: var(--z-banner);
-  top: calc(12px + env(safe-area-inset-top));
+  top: calc(12px + env(safe-area-inset-top) + var(--site-notice-height, 0px));
   inset-inline: 12px;
   margin: auto;
   display: flex;

@@ -53,6 +53,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { ChevronDown, Copy, Loader2, Ticket } from '@lucide/vue'
+import { confirmDisplayedReads } from '../../api/readCache.js'
 import { listRedeemCodes, setRedeemCodeRedeemed } from '../../api/redeemCodes.js'
 import { FEATURE_KEYS, isFeatureEnabled } from '../../config/features.js'
 import { CALENDAR_ENDING_WINDOW_MS, SERVER_TIME_ZONE } from '../../data/activityCalendar.js'
@@ -93,7 +94,8 @@ async function load() {
   try {
     const games = props.game ? [props.game] : ACCOUNT_GAMES
     const responses = await Promise.all(games.map(game => listRedeemCodes(game, {
-      accountId: props.accountId, userId: props.userId, eventId: props.eventId, signal: controller.signal
+      accountId: props.accountId, userId: props.userId, eventId: props.eventId, signal: controller.signal,
+      onRevalidated: props.accountId && !props.eventId ? () => { if (alive && !controller.signal.aborted) void load() } : undefined
     })))
     if (read !== controller) return
     items.value = responses.flatMap(result => result.items)
@@ -108,6 +110,7 @@ async function load() {
 }
 
 async function toggle(item, checked) {
+  if (!await confirmDisplayedReads(props.accountId, ['redeem']) || !alive || !items.value.includes(item)) return
   if (pending.has(item.id)) return
   read?.abort()
   read = null

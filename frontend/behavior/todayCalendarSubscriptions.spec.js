@@ -58,7 +58,7 @@ it('shows real titles and checked states, prioritizes pending, and separates act
   expect(wrapper.get('.todo-scope').text()).toContain('1 项待办未完成')
   expect(wrapper.text()).toContain('7 项活动尚未标记本期完成')
   expect(wrapper.text()).not.toMatch(/Asia\/Shanghai|本期未完成|待办全部完成/)
-  expect(listCalendarSubscriptions).toHaveBeenCalledWith({ account_id: 'a', from: '2026-10-05', to: '2027-01-03' }, 'user')
+  expect(listCalendarSubscriptions).toHaveBeenCalledWith({ account_id: 'a', from: '2026-10-05', to: '2027-01-03' }, 'user', expect.any(Function))
 })
 
 it('does not truncate the real checklist to the three-activity summary', async () => {

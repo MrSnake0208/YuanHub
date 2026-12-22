@@ -1,6 +1,6 @@
 import { onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { addAgentFavorite, listAgentFavorites, removeAgentFavorite } from '../api/inventory.js'
-import { invalidateReads } from '../api/readCache.js'
+import { confirmDisplayedReads, hasUnconfirmedReads, invalidateReads } from '../api/readCache.js'
 import { activeAccount } from '../store/activeAccount.js'
 import { auth } from '../store/auth.js'
 
@@ -99,6 +99,7 @@ export function useOperatorFavorites({ enabled, humanErr, captureToast, clearToa
     const id = entry?.id, account = activeAccount.id, expectedUserId = owner()
     const session = writes.value
     const current = () => !disposed && session === writes.value
+    if (hasUnconfirmedReads() && (!await confirmDisplayedReads(account, ['inventory']) || !current())) return
     if (disposed || !id || !account || !expectedUserId || !enabled() || favoriteLoading.value || session.has(id)) return
     if (!favoriteLoaded.value && !favoriteBusyIds.value.size) return loadAgentFavorites()
     const applyToast = captureToast?.(account)

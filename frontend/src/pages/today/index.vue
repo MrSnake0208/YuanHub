@@ -139,6 +139,7 @@
 </template>
 
 <script setup>
+import { useStartupReady } from '../../utils/startupFeedback.js'
 import TodaySkeleton from '@/components/skeleton/TodaySkeleton.vue'
 import { useAccountListUpdates } from '../../store/accountList.js'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -733,6 +734,7 @@ onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', onSummaryVisible)
   window.removeEventListener('pageshow', onSummaryVisible)
 })
+useStartupReady(() => !showTodaySkeleton.value && (!needsDailyWorkspace.value || !showDailyRewards.value || rewardLoadFailed.value || dailyRewards.value?.dailySettled === true))
 </script>
 
 <style scoped>

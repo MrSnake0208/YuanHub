@@ -1501,6 +1501,8 @@
 </template>
 
 <script setup>
+import { operatorTabLoaders } from '../../router/prefetch.js'
+import { useStartupReady } from '../../utils/startupFeedback.js'
 import { allowsToolSync } from '../../config/toolAccess.js'
 import { instanceAllows } from '../../config/instanceFeatures.js'
 import { useCatalogUpdates } from '../../composables/useCatalogUpdates.js'
@@ -1614,9 +1616,9 @@ import {
   operatorLedgerCardVersionClass,
 } from "../../config/operatorLedgerCard.js";
 const OperatorScanReviewForm = useRetryableComponent(() => import("../../components/operator/OperatorScanReviewForm.vue"), "采集复核表");
-const OperatorRelationships = useRetryableComponent(() => import("./OperatorRelationships.vue"), "密探关系");
+const OperatorRelationships = useRetryableComponent(operatorTabLoaders.relationships, "密探关系");
 const StarLoadoutEditor = useRetryableComponent(() => import("../../components/operator/StarLoadoutEditor.vue"), "星石装配", { rows: 6 });
-const OperatorGrowthTracker = useRetryableComponent(() => import("../../components/operator/OperatorGrowthTracker.vue"), "养成计划");
+const OperatorGrowthTracker = useRetryableComponent(operatorTabLoaders.tracking, "养成计划");
 const { component: PanelContribution, load: loadContributionPanel, failed: contributionLoadFailed } =
   useLazyComponent(() => import("../../components/operator/contribution/PanelContribution.vue"));
 const DrawResourceEntry = useRetryableComponent(() => import("../../components/inventory/DrawResourceEntry.vue"), "资源表单");
@@ -1691,6 +1693,7 @@ import {
 } from "../../utils/operatorDiscLoadouts.js";
 import { getCurrent as getInventoryCurrent } from "../../api/inventory.js";
 import { isFavoritesChange, useOperatorFavorites } from "../../composables/useOperatorFavorites.js";
+import { confirmDisplayedReads } from "../../api/readCache.js";
 import { getCurrentStarState, patchCurrentStarState } from "../../api/starState.js";
 import { getCurrentStarLoadout, putCurrentStarLoadout } from "../../api/starLoadout.js";
 import { assignInstanceToDraft, emptyLoadout, normalizeLoadout } from "../../domain/starLoadout.js";
@@ -4372,7 +4375,9 @@ async function loadOperatorAnnotations() {
   annotationLoading.value = true;
   annotationError.value = "";
   try {
-    const data = await getOperatorAnnotations(targetAccount);
+    const data = await getOperatorAnnotations(targetAccount, () => {
+      if (seq === annotationLoadSeq && accountId.value === targetAccount) void loadOperatorAnnotations();
+    });
     if (seq !== annotationLoadSeq || accountId.value !== targetAccount) return;
     const items = Array.isArray(data && data.items) ? data.items : [];
     const statuses = {};
@@ -4401,6 +4406,7 @@ async function loadOperatorAnnotations() {
     workbenchRemarks.value = merged.remarks;
     annotationRevisions.value = merged.revisions;
     annotationLoading.value = false;
+    if (!await confirmDisplayedReads(targetAccount, ['operator'], true) || seq !== annotationLoadSeq) return;
     await migrateLocalAnnotations(targetAccount, remoteIds);
     if (seq !== annotationLoadSeq || accountId.value !== targetAccount) return;
     persistWorkbenchMap("statuses", workbenchStatuses.value);
@@ -4557,9 +4563,12 @@ async function loadCardMaterialStock() {
   const seq = ++cardMaterialLoadSeq;
   cardMaterialLoading.value = true;
   try {
+    const onRevalidated = () => {
+      if (seq === cardMaterialLoadSeq && accountId.value === targetAccount) void loadCardMaterialStock();
+    };
     const results = await Promise.all([
-      getInventoryCurrent({ accountId: targetAccount, entityType: "item" }),
-      getInventoryCurrent({ accountId: targetAccount, entityType: "agent" }),
+      getInventoryCurrent({ accountId: targetAccount, entityType: "item" }, { onRevalidated }),
+      getInventoryCurrent({ accountId: targetAccount, entityType: "agent" }, { onRevalidated }),
     ]);
     if (seq !== cardMaterialLoadSeq || accountId.value !== targetAccount)
       return;
@@ -5131,6 +5140,8 @@ function resetCardDraftState(id) {
 }
 
 async function openGrowthAction(entry, field, target, { retriedAfterRefresh = false, nextElite, draftUpgradeId } = {}) {
+  const owner = accountId.value;
+  if (!await confirmDisplayedReads(owner, ['operator', 'inventory']) || owner !== accountId.value || operatorPageDisposed) return;
   if (!catalogReady.value) return;
   const contextSeq = currentContextSeq;
   ensureCardDraft(entry);
@@ -5828,6 +5839,8 @@ function clearBatchSelected() {
 }
 
 async function batchSetStatus(value) {
+  const owner = accountId.value;
+  if (!await confirmDisplayedReads(owner, ['operator']) || owner !== accountId.value || operatorPageDisposed) return;
   if (batchStatusBusy.value || annotationBusyIds.value.size > 0) return;
   // Freeze the selected entries before successful saves move cards out of this group.
   const entries = filteredCurrent.value.filter(entry => batchSelectedIds.value.has(entry.id));
@@ -6012,10 +6025,10 @@ function validStarLoadoutDrafts(loadouts, inventory) {
   }));
 }
 
-async function readStarLoadoutPair(targetAccount) {
+async function readStarLoadoutPair(targetAccount, onRevalidated) {
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const [state, loadout] = await Promise.all([
-      getCurrentStarState(targetAccount), getCurrentStarLoadout(targetAccount),
+      getCurrentStarState(targetAccount, { onRevalidated }), getCurrentStarLoadout(targetAccount, onRevalidated),
     ]);
     if (Number(state?.generation || 0) === Number(loadout?.generation || 0)) return [state, loadout];
   }
@@ -6062,7 +6075,9 @@ async function prepareStarLoadout(operator, slot) {
   starLoadoutLoading.value = true;
   starLoadoutError.value = "";
   try {
-    const [inventory, loadout] = await readStarLoadoutPair(targetAccount);
+    const [inventory, loadout] = await readStarLoadoutPair(targetAccount, () => {
+      if (seq === starLoadoutLoadSeq) void loadStarLoadoutSnapshot(targetAccount);
+    });
     if (operatorPageDisposed || seq !== starLoadoutLoadSeq || accountId.value !== targetAccount) return;
     starInventoryEntries.value = starSnapshotEntries(inventory);
     starStateSnapshot.value = inventory;
@@ -6644,6 +6659,8 @@ async function refreshAfterReset() {
 }
 
 async function openEdit(id, { floatingLoading = false } = {}) {
+  const owner = accountId.value;
+  if (!await confirmDisplayedReads(owner, ['operator', 'star']) || owner !== accountId.value || operatorPageDisposed) return;
   if (!auth.isLoggedIn || !accountId.value) {
     await dialog.alert({ message: "请先登录并选择子账号" });
     return;
@@ -7232,7 +7249,7 @@ async function reloadCurrent(quiet) {
     const data = await getOperatorCurrent({
       accountId: targetAccount,
       game: targetGame,
-    }, { onRevalidated: () => { if (isCurrent()) scheduleEventRefresh(); } });
+    }, { onRevalidated: () => { if (isCurrent()) void reloadCurrent(true); } });
     if (!isCurrent()) return;
     const list = Array.isArray(data) ? data : data ? [data] : [];
     const combined = {};
@@ -8378,6 +8395,7 @@ const cardContext = {
   sortDiscsForPicker, discKey, discDescription, discColorClass, discTooltip, showDiscTooltip, hideDiscTooltip, toggleCardDisc,
   stoneSlots, starStateSnapshot, starLoadoutSlotEntry, operatorRemark, setOperatorRemarkDraft,
 };
+useStartupReady(() => !showEntrySkeleton.value && !showCurrentSkeleton.value && !catalogLoading.value)
 </script>
 
 <style scoped>

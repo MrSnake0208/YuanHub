@@ -19,7 +19,9 @@ export function useOperatorOrganization(accountId, enabled) {
     const target = accountId.value, generation = scope, sequence = ++readSequence
     loading.value = true; error.value = ''
     try {
-      const incoming = response(await getOperatorOrganization(target), target)
+      const incoming = response(await getOperatorOrganization(target, () => {
+        if (current(target, generation) && sequence === readSequence) void reload()
+      }), target)
       if (!current(target, generation) || sequence !== readSequence) return false
       if (incoming.revision >= data.value.revision) data.value = incoming
       loaded.value = true; conflicted.value = false

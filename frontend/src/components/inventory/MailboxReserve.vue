@@ -110,6 +110,7 @@ import { createUuid } from '../../utils/createUuid.js'
 import { computed, inject, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { ChevronRight, CircleAlert, Gift, Info, Mail, Plus } from '@lucide/vue'
 import { matchedRouteKey, onBeforeRouteLeave } from 'vue-router'
+import { confirmDisplayedReads } from '../../api/readCache.js'
 import { getMailboxReserve, saveMailboxReserve, claimMailboxReserve } from '../../api/mailboxReserve.js'
 import { hideFailedItemIcon, itemIconUrl, itemName, showItemIcon } from '../../store/itemCatalog.js'
 import { subscribeAccountEvents } from '../../store/accountEvents.js'
@@ -150,6 +151,8 @@ function claimFieldError(count, max) {
   return amountValid(count) ? '' : `领取封数须为 0 至 ${max} 之间的整数。`
 }
 async function openPanel(value) {
+  const token = sequence
+  if (!await confirmDisplayedReads(props.accountId, ['mailbox']) || token !== sequence) return
   if (today.value !== businessDate() && !dirty.value && !locked.value) { await (loadPromise = load()); if (!loaded.value) return }
   if (props.disabled || locked.value || !loaded.value || conflict.value) return
   error.value = ''
@@ -223,13 +226,15 @@ function apply(data) {
   loaded.value = true
   conflict.value = false
 }
-async function load() {
+async function load(display = false) {
   const seq = ++sequence, account = props.accountId, user = props.userId
   loading.value = true
   loaded.value = false
   error.value = ''
   try {
-    const data = await getMailboxReserve(account, user)
+    const data = await getMailboxReserve(account, user, display ? () => {
+      if (seq === sequence && !dirty.value && !locked.value) loadPromise = load(true)
+    } : undefined)
     if (seq === sequence && data.version >= pendingVersion) apply(data)
   } catch (err) {
     if (seq === sequence) error.value = err.message || '邮箱储备读取失败'
@@ -306,7 +311,7 @@ watch(() => [props.accountId, props.userId], () => {
   conflict.value = false
   error.value = ''
   emit('busy', false)
-  loadPromise = props.accountId && props.userId ? load() : null
+  loadPromise = props.accountId && props.userId ? load(true) : null
 }, { immediate: true, flush: 'sync' })
 function beforeUnload(event) {
   if (dirty.value || locked.value) { event.preventDefault(); event.returnValue = '' }

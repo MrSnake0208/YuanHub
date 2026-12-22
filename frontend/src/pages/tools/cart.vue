@@ -184,7 +184,7 @@
               </div>
 
               <p v-if="catalogLoading" class="sr-only skeleton-status" role="status">正在读取公共目录…</p>
-              <div v-if="catalogError" class="cart-catalog-status">
+              <div v-if="catalogError && (!props.reportCatalogWarning || !(cachedCatalogAt || catalogHasLive))" class="cart-catalog-status">
                 <p role="alert">{{ catalogMessage }}</p>
                 <button type="button" class="btn ghost" :disabled="catalogLoading" @click="loadPublicCatalog">重试读取目录</button>
               </div>
@@ -544,6 +544,7 @@
 </template>
 
 <script setup>
+import { useStartupReady } from '../../utils/startupFeedback.js'
 import { ref, reactive, toRefs, computed, watch, nextTick, onMounted, onBeforeUnmount } from "vue";
 import {
   Plus,
@@ -589,6 +590,7 @@ import {
 import { auth } from "../../store/auth.js";
 import { defaultPricing, ledgerCurrencies, finiteNumber, packagePrice, pricePackage, referenceRate, pricingError, pricingPayload } from "../../utils/ledgerPricing.js";
 import { selectCartDraftAccount, useCartDraft } from "../../store/cartDraft.js";
+import { confirmDisplayedReads, hasUnconfirmedReads } from "../../api/readCache.js";
 import { useCartPurchases } from "../../store/cartPurchases.js";
 import DataAccountContextBar from "../../components/DataAccountContextBar.vue";
 import { listAccounts } from "../../api/accounts.js";
@@ -608,10 +610,12 @@ const editingCustomId = ref(null);
 const publicCatalog = ref(bundledLedgerCatalog);
 const catalogLoading = ref(false);
 const allPackagesReady = computed(() => !catalogLoading.value && publicCatalog.value.packages[version.value].length > 0);
+const props = defineProps({ reportCatalogWarning: Function });
 const catalogMessage = ref("");
 const catalogError = ref(false);
 let catalogSequence = 0;
 let catalogHasLive = false;
+let cachedCatalogAt, initialCatalog;
 const showCustomForm = ref(false);
 const activeCategory = ref("全部");
 const drawFilter = ref("all");
@@ -714,7 +718,8 @@ const purchaseReason = computed(() => {
   if (purchaseStatus.value === 'saving') return '正在保存已购记录…';
   return '';
 });
-const purchaseCatalogReason = computed(() => catalogLoading.value ? '正在读取公共礼包目录…'
+const purchaseCatalogReason = computed(() => catalogLoading.value && cachedCatalogAt && !catalogError.value ? ''
+  : catalogLoading.value ? '正在读取公共礼包目录…'
   : catalogError.value || !catalogHasLive ? '公共礼包目录尚未更新，请重试读取目录。' : '');
 const remainingReason = computed(() => purchaseReason.value || purchaseCatalogReason.value ||
   (!allPackagesReady.value ? '当前游戏没有可售的公共礼包。' : ''));
@@ -751,7 +756,9 @@ async function loadAccounts() {
   accountsLoading.value = true;
   accountError.value = "";
   try {
-    const next = await listAccounts();
+    const next = await listAccounts(auth.userInfo?.id, () => {
+      if (alive && sequence === accountsLoadSequence && identity === cloudIdentity()) void loadAccounts();
+    });
     if (!alive || sequence !== accountsLoadSequence || identity !== cloudIdentity()) return;
     acceptAccounts(next);
   } catch (error) {
@@ -804,11 +811,12 @@ onMounted(() => {
   timer = setInterval(() => {
     now.value = Date.now();
   }, 1000);
-  loadPublicCatalog();
+  initialCatalog = loadPublicCatalog();
   loadAccounts();
   guestPlans.value = readGuestPlans(); // 恢复游客本地暂存（改动点 E5）
 });
 onBeforeUnmount(() => {
+  props.reportCatalogWarning?.(null);
   layoutObserver?.disconnect();
   window.removeEventListener('scroll', scheduleWorkbenchSync);
   window.removeEventListener('resize', scheduleWorkbenchSync);
@@ -1099,6 +1107,14 @@ function replaceCatalog(next) {
     rateDraft.value = String(next.exchangeRate);
   }
 }
+try {
+  const cache = JSON.parse(localStorage.getItem(LEDGER_CACHE_KEY));
+  if (cache && Number.isFinite(Date.parse(cache.savedAt))) {
+    replaceCatalog(normalizeLedgerCatalog(cache.data));
+    cachedCatalogAt = cache.savedAt;
+  }
+} catch { /* Keep the bundled catalog. */ }
+
 async function loadPublicCatalog() {
   const sequence = ++catalogSequence;
   catalogLoading.value = true;
@@ -1106,7 +1122,8 @@ async function loadPublicCatalog() {
     const raw = await getLedgerCatalog();
     const next = normalizeLedgerCatalog(raw);
     if (!alive || sequence !== catalogSequence) return;
-    replaceCatalog(next);
+    if (JSON.stringify(next) !== JSON.stringify(publicCatalog.value)) replaceCatalog(next);
+    props.reportCatalogWarning?.(null);
     catalogHasLive = true;
     catalogError.value = false;
     catalogMessage.value = next.packages.daihao.length || next.packages.ru.length ? "" : "管理员尚未发布可售礼包；已选礼包和私人方案仍保留。";
@@ -1114,17 +1131,17 @@ async function loadPublicCatalog() {
   } catch (error) {
     if (!alive || sequence !== catalogSequence) return;
     catalogError.value = true;
-    let fallback = catalogHasLive ? "沿用本页已加载的礼包资料，价格可能不是最新" : "使用备用礼包资料，价格可能不是最新";
-    if (!catalogHasLive) {
-      try {
-        const cache = JSON.parse(localStorage.getItem(LEDGER_CACHE_KEY));
-        if (cache && Number.isFinite(Date.parse(cache.savedAt))) {
-          replaceCatalog(normalizeLedgerCatalog(cache.data));
-          fallback = `使用上次加载的礼包资料（${new Date(cache.savedAt).toLocaleString()}，价格可能不是最新）`;
-        }
-      } catch { /* Invalid cache falls back to the bundled migration data. */ }
+    if (catalogHasLive || cachedCatalogAt) {
+      const date = new Date(cachedCatalogAt);
+      const label = catalogHasLive ? "" : `（${date.getMonth() + 1}月${date.getDate()}日）`;
+      catalogMessage.value = `使用上次加载的礼包资料${label}，价格可能不是最新。`;
+      props.reportCatalogWarning?.({
+        message: `暂未更新，显示的是上次内容${label}`,
+        retry: loadPublicCatalog,
+      });
+    } else {
+      catalogMessage.value = `礼包信息更新失败：${error.message || "网络异常"}；使用备用礼包资料，价格可能不是最新。购物车已保留。`;
     }
-    catalogMessage.value = `礼包信息更新失败：${error.message || "网络异常"}；${fallback}。购物车已保留。`;
   } finally {
     if (alive && sequence === catalogSequence) catalogLoading.value = false;
   }
@@ -1288,7 +1305,19 @@ function purchaseInfo(id) {
   };
 }
 
-function editPurchase(row) {
+async function confirmPurchases() {
+  const selected = purchaseScope.value;
+  const [confirmed] = await Promise.all([confirmDisplayedReads(accountId.value, ['purchases']), initialCatalog]);
+  if (!alive || selected !== purchaseScope.value || !confirmed) return false;
+  if (purchaseCatalogReason.value) {
+    showResult(purchaseCatalogReason.value, true);
+    return false;
+  }
+  return true;
+}
+
+async function editPurchase(row) {
+  if (!await confirmPurchases()) return;
   const { pkg, reason, qty } = purchaseInfo(row.id);
   if (reason) return;
   purchaseEditorError.value = '';
@@ -1313,6 +1342,7 @@ function savePurchaseEditor(qty) {
 
 async function savePurchase(pkg, qty, undoing = false) {
   const selected = purchaseScope.value;
+  if (!await confirmPurchases()) return;
   const editor = purchaseEditor.value;
   const current = purchaseInfo(pkg.id);
   const editorIsOpen = () => editor && purchaseEditor.value === editor;
@@ -1358,7 +1388,7 @@ async function resetPlan(mode = 'empty') {
   const useAllPackages = mode !== 'empty';
   const remainingOnly = mode === 'remaining';
   if (useAllPackages && !allPackagesReady.value) return;
-  if (remainingOnly && remainingReason.value) return;
+  if (remainingOnly && (remainingReason.value || !await confirmPurchases())) return;
   const identity = cloudContext();
   const selected = purchaseScope.value;
   const game = version.value;
@@ -1469,6 +1499,10 @@ function buildPayload(name) {
 
 // ---- E2：保存（命名 / 另存为 / 覆盖） ----
 async function onConfirmSave(payload) {
+  if (auth.isLoggedIn && hasUnconfirmedReads()) {
+    const context = cloudContext();
+    if (!await confirmDisplayedReads(accountId.value) || !alive || context !== cloudContext()) return;
+  }
   if (planSaving.value || !validCurrentRate()) return;
   const expectedUserId = String(auth.userInfo?.id || "");
   const name = payload.name || "";
@@ -1738,6 +1772,7 @@ function openPlanSave(asNew = false) {
   saveAsNew.value = asNew;
   showPlanSave.value = true;
 }
+useStartupReady(() => (cachedCatalogAt || !catalogLoading.value) && !accountsLoading.value && purchaseStatus.value !== 'loading')
 </script>
 <style scoped>
 .purchase-menu-hint { padding: 0 9px 5px; color: var(--ink-60); font-size: 12px; }

@@ -1014,6 +1014,7 @@
 </template>
 
 <script setup>
+import { useStartupReady } from '../../utils/startupFeedback.js'
 import { allowsToolSync } from '../../config/toolAccess.js'
 import OperatorSkeleton from "@/components/operator/OperatorSkeleton.vue";
 import { useCatalogUpdates } from '../../composables/useCatalogUpdates.js'
@@ -2302,7 +2303,9 @@ async function reloadCurrent(quiet, preserveContent, fresh = false) {
       accountId: accountId.value,
       entityType: entityType.value,
     }, { fresh, onRevalidated: () => {
-      if (!inventoryDisposed && seq === currentLoadSeq && context === stockContext.value) queueInventoryRefresh();
+      if (inventoryDisposed || seq !== currentLoadSeq || context !== stockContext.value) return;
+      if (editingStock.value) queueInventoryRefresh();
+      else void reloadCurrent(true, true);
     } });
     if (inventoryDisposed || seq !== currentLoadSeq || context !== stockContext.value) return;
     const stock = validateCurrentStock({ data, accountId: accountId.value, entityType: entityType.value });
@@ -2952,6 +2955,7 @@ onBeforeUnmount(function () {
   if (unsubscribeAccountEvents) unsubscribeAccountEvents();
   if (accountEventRefreshTimer != null) clearTimeout(accountEventRefreshTimer);
 });
+useStartupReady(() => !showStockSkeleton.value && (!inventoryAccountReady.value || activeTab.value !== 'manifest' || dailyRewards.value?.dailySettled === true))
 </script>
 
 <style scoped>
