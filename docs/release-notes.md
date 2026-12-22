@@ -89,7 +89,7 @@ node tools/release-card/render.mjs \
 推送失败时，归档提交保留在本地，本次不会冻结候选。先执行 `git fetch origin main` 核对远端：仅本地领先时可重试推送；
 若已分叉，先把归档提交整合到最新 main 再推送。等本地与 `origin/main` 一致后，选择同一个前端版本重新 prepare。
 
-`frontend-release.yml` 在 `phase == 'release'` 且健康检查通过后创建或更新基础 GitHub Release，版本号含 `-` 时标记为预发布。
+`frontend-release.yml` 在 `phase == 'release'` 且健康检查、[网页缓存清除和核对](../frontend/docs/deployment.md#网页缓存与补清)都通过后创建或更新基础 GitHub Release，版本号含 `-` 时标记为预发布。清缓存失败会中止流程，补清工作流不补发公告。
 公告步骤只在布尔输入 `announce` 为 `true`（默认）时执行：
 
 1. 从冻结提交的 `CHANGELOG.md` 取该版本区块，写进 GitHub Release 正文（前面是网页版/客户端指引，

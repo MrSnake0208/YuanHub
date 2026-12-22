@@ -6,9 +6,43 @@
 - Release：根 `.github/workflows/frontend-release.yml`，仅 main-ref 手动 dispatch，集中检查通过后使用不可变标签 `frontend/vX.Y.Z`，独立环境 `frontend-production` 要求所有者审批。
 - 版本及精确 SHA 分别记录到组件产物元数据。发布预览从根运行 `./release.sh --dry-run --frontend auto`。
 - 保留原服务器目录、环境变量、数据库及旧版本回滚资产；构建在 GitHub runner 的 `frontend/` 中完成。独立回滚按根手册执行，须先获授权。
-- prepare 默认通过 SSH 将前端压缩包推送到目标服务器，可复用匹配的候选。显式选择 [主动拉取](../../docs/monorepo-operations.md#发布传输方式) 时，服务器下载本次构建的产物。两种方式都先校验摘要、解压并准备候选。publish 补齐旧页面可能请求的带哈希资源链接，再原子切换 `current`。
+- prepare 默认[主动拉取](../../docs/monorepo-operations.md#发布传输方式)当次 Actions 产物，校验 ZIP 后封存候选。手动改用 `push` 时可复用匹配的候选，上传超时 20 分钟。两种方式都先校验摘要、解压并准备候选。publish 补齐旧页面可能请求的带哈希资源链接，再原子切换 `current`。
 
 从根运行 `./release.sh --prepare --frontend VERSION`，再用 `./release.sh --status` 核对候选。推送到 main 和 PR 按组件触发检查。部署须另行授权，使用 `./release.sh --publish`。权限与配置见[发布设置](../../docs/release-settings/README.md)。
+
+## 前端固定 SSH 入口
+
+1. 单独准备无 sudo 权限的部署账号和专用站点目录。部署账号需能在站点根内创建候选、切换链接和清理历史目录，Web 服务需能读取文件。工具目录与站点目录互不包含，工具目录的父目录须预先存在，整条工具路径由 root 持有且组和其他用户不可写。确认站点的 `releases` 是本地目录，Web 根指向 `current`。如有独立公告映射，另核对其实际内容。
+2. 暂停发布操作，在服务器上从受信任、部署账号不可修改的冻结提交副本中，以 root 执行以下命令。变量依次对应固定工具目录和仓库变量 `YUANHUB_FRONTEND_DEPLOY_DIR`、`YUANHUB_FRONTEND_API_BASE`、`YUANHUB_KEEP_RELEASES`。保留数未设置时传空串，默认保留 10，`0` 关闭清理。
+
+   ```sh
+   python3.11 -I -B scripts/deploy/install_frontend.py \
+     --tools-dir "$TOOLS_DIR" --frontend-root "$FRONTEND_ROOT" \
+     --api-base "$API_BASE" --keep-releases "${KEEP_RELEASES:-}"
+   ```
+
+   安装器可重复执行，写入 `frontend.json` 和四个工具，检查属主、权限和工具摘要。更新 `frontend_entry.py`、`download_artifact.py`、`pull_receiver.py`、`frontend-receiver.py` 或调整本机配置时重新安装。安装器不创建账号，不改密钥或站点内容。
+3. 单独配置专用公钥。替换下面的占位符为可信绝对路径和实际公钥，确保部署账号不能改写授权文件。入口忽略客户端命令，只从 stdin 读一行最多 8192 字节的 JSON。仅 push prepare 在其后传压缩包。工具摘要或本机配置不符时停止。
+
+   ```text
+   restrict,command="<python3.11> -I -B <tools-dir>/frontend_entry.py" ssh-ed25519 <public-key>
+   ```
+
+4. 在 `frontend-production` 设置专用 Secrets。连接目标用 `YUANHUB_FRONTEND_VPS_HOST`、`YUANHUB_FRONTEND_VPS_PORT`、`YUANHUB_FRONTEND_VPS_USER`，私钥用 `YUANHUB_FRONTEND_VPS_SSH_KEY`，经独立渠道核实的完整 OpenSSH known_hosts 行用 `YUANHUB_FRONTEND_VPS_KNOWN_HOSTS`。非标准端口使用 `[<host>]:<port>` 形式。五项都必填，主机换钥须先独立核实再更新。
+
+## 网页缓存与补清
+
+EdgeOne 按 HTTPS 完整 URL 匹配 [purge-html](../../scripts/deploy/purge-html) 列出的 12 个无参入口，边缘缓存 600 秒。只缓存公共静态 HTML，浏览器仍遵循源站 `no-cache`。保留查询串差异，带 `__yh_boot` 的首页须回源。入口不得包含身份相关内容或 Set-Cookie。维护前先旁路入口并清除，维护响应使用 503。
+
+生产环境 Secrets 使用 `EDGEONE_ZONE_ID`、`EDGEONE_PURGE_SECRET_ID`、`EDGEONE_PURGE_SECRET_KEY`，专用身份仅在对应站点授权 `teo:CreatePurgeTask`、`teo:DescribePurgeTasks`。工作流固定安装 `tccli==3.1.222.1`。只在清除步骤将后两项映射到 `TENCENTCLOUD_SECRET_ID`、`TENCENTCLOUD_SECRET_KEY`。本机可用相同环境变量或 macOS 钥匙串。预览时只需设置仓库变量对应的 `YUANHUB_FRONTEND_URL`，其 HTTPS 来源必须与脚本固定摘要匹配，不能传入任意目标。
+
+```sh
+python3 scripts/deploy/purge-html
+```
+
+正式切换并核对版本、提交、站点配置摘要和 SW 后，工作流使用 `--apply` 仅清 URL。按 JobId 等待全部精确目标成功，逐页对比两次公开回源首页与入口 HTML 的 SHA-256。单个执行点不能证明所有边缘节点一致。
+
+清除或核对失败时，先查控制台与 JobId，避免重复提交。确认线上版本与 SW 正确，排除配额、凭据和回源异常，再由仓库所有者从 main 手动运行 `frontend-purge.yml`。回滚确认后同样操作。补清与发布共用并发组，不切换版本，也不写 Release 或公告。不要扩大到目录、域名或全站。
 
 ## 页面资源按需加载
 
@@ -36,7 +70,7 @@ Web 版从入口 HTML 的 `yuanhub-build-info` JSON 数据块同步读取产品�
 | 不带哈希的公开图片，包括 `/assets/operator-portraits/`、`/inventory-icons/`、`/achievement/`、`/stronghold-icons/`、`/icons/`、`/tutorial/`、`/maayuan/` 和 `/yuanstar-embed/` 下的图片 | `public, max-age=604800`，保留 ETag 和 Last-Modified |
 | HTML、SPA 回退、`/sw.js` 及其依赖、`/manifest.webmanifest`、`/deploy-meta.json`、`/build-info.json`、`/site-notice.json` 和其他固定名称的运行时 JSON | 默认 `no-cache`，每次复用前向源站确认 |
 
-两种长期策略只用于 200、206 和 304。CDN 按源站策略缓存静态资源，绕过页面、更新检测、公告和服务状态。独立状态片段的 `no-store`、维护页 503 和 OCR 跳转沿用各自规则。
+两种长期策略只用于 200、206 和 304。CDN 按源站策略缓存静态资源，除上述 12 个精确入口外，绕过页面、更新检测、公告和服务状态。独立状态片段的 `no-store`、维护页 503 和 OCR 跳转沿用各自规则。
 
 刷新横幅比较 HTML 内的当前版本与发布时生成的 `/deploy-meta.json` 中的 `version`。缓存旧元数据会漏报更新，缓存旧 HTML 会让刷新后仍进入旧版。发布时确认该文件与入口属于同一版本，缺失时返回 404，不能用 HTML 或 `/build-info.json` 替代。
 

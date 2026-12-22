@@ -227,7 +227,8 @@ class MonorepoWorkflowTest(unittest.TestCase):
             for tag,expected in [(f'{component}/v0.1.2',0),('v0.1.2',1),('wrong/v0.1.2',1),(f'{component}/v0.1.2;echo bad',1)]:
                 result=subprocess.run(['bash','-c',script],env=dict(env,RELEASE_TAG=tag,CONFIRMATION='deploy '+tag+'@'+'a'*40),capture_output=True,text=True)
                 self.assertEqual(expected,result.returncode,(component,tag,result.stdout,result.stderr))
-            self.assertIn("vars.YUANHUB_" + component.upper() + "_TRANSFER_MODE || 'push'", text)
+            default = 'pull' if component == 'frontend' else 'push'
+            self.assertIn(f"vars.YUANHUB_{component.upper()}_TRANSFER_MODE || '{default}'", text)
             tag = f'{component}/v0.1.2'
             for mode, requested, expected in [('pull','pull',0), ('pull','push',1), ('push','pull',1), ('bad','bad',1)]:
                 result = subprocess.run(['bash','-c',script],env=dict(env, RELEASE_TAG=tag,
@@ -248,6 +249,7 @@ class MonorepoWorkflowTest(unittest.TestCase):
     def test_backend_release_only_installs_successful_ci_artifacts(self):
         for component in ['backend']:
             text=(ROOT/'.github/workflows'/f'{component}-release.yml').read_text()
+            self.assertIn("vars.YUANHUB_KOTLIN_DEPLOY_ENABLED == 'true'", text)
             gate=text.split('      - name: Require concentrated release evidence\n',1)[1].split('      - name:',1)[0]
             self.assertNotIn("inputs.phase != 'prepare'", gate)
             self.assertIn('gh run download "$CI_RUN_ID"', text)
@@ -257,6 +259,24 @@ class MonorepoWorkflowTest(unittest.TestCase):
         deploy=(ROOT/'backend/deploy/blue-green-deploy.sh').read_text()
         self.assertNotIn('./gradlew', deploy)
         self.assertIn('PREBUILT_JAR from successful CI is required', deploy)
+
+    def test_frontend_cache_purge_is_serialized_and_blocks_release(self):
+        release = (ROOT / '.github/workflows/frontend-release.yml').read_text()
+        retry = (ROOT / '.github/workflows/frontend-purge.yml').read_text()
+        self.assertNotIn('YUANHUB_PROMO_VPS_', release)
+        self.assertIn('secrets.YUANHUB_FRONTEND_VPS_KNOWN_HOSTS', release)
+        self.assertLess(release.index('name: Health check'), release.index('purge-html --apply'))
+        self.assertLess(release.index('purge-html --apply'), release.index('name: Create or update GitHub Release'))
+        self.assertIn("github.ref == 'refs/heads/main'", retry)
+        self.assertIn('github.actor == github.repository_owner', retry)
+        for workflow in (release, retry):
+            self.assertIn('group: yuanhub-frontend-production', workflow)
+            step = workflow.split('- name: Purge and verify EdgeOne HTML', 1)[1].split('- name:', 1)[0]
+            self.assertNotIn('continue-on-error', step)
+            self.assertIn('purge-html --apply', step)
+            for name in ('EDGEONE_ZONE_ID', 'EDGEONE_PURGE_SECRET_ID', 'EDGEONE_PURGE_SECRET_KEY'):
+                self.assertIn('secrets.' + name, step)
+                self.assertEqual(1, workflow.count('secrets.' + name))
 
     def test_frontend_builds_on_runner_for_missing_candidate(self):
         text=(ROOT/'.github/workflows/frontend-release.yml').read_text()

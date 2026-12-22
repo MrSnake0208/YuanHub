@@ -1,6 +1,6 @@
 # 服务器主动拉取构建产物测速
 
-[`download_artifact.py`](download_artifact.py) 是独立的公开产物下载工具。仅访问 YuanHub 的 GitHub Actions 产物，不解压、不运行、不激活。正式发布默认仍为 `push`。只有显式选择 [服务器主动拉取](../../docs/monorepo-operations.md#发布传输方式) 后，发布接收脚本才会在 prepare 阶段调用此工具。
+[`download_artifact.py`](download_artifact.py) 是独立的公开产物下载工具。仅访问 YuanHub 的 GitHub Actions 产物，不解压、不运行、不激活。前端 prepare 默认[由服务器主动拉取](../../docs/monorepo-operations.md#发布传输方式)，通过[固定入口](../../frontend/docs/deployment.md#前端固定-ssh-入口)调用预装的下载器。更新该文件须同步重装服务器工具。下载失败不会自动改为 SSH 推送。
 
 ## 输入与信任边界
 

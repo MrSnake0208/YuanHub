@@ -52,6 +52,15 @@ elif name == 'ssh-keyscan':
     print('fixture key')
 elif name == 'ssh':
     assert 'fixture-token' not in args[-1] and 'fixture-secret' not in args[-1]
+    if args[-1] == 'frontend-deploy':
+        import runpy
+        assert 'GlobalKnownHostsFile=/dev/null' in args and 'StrictHostKeyChecking=yes' in args
+        known = next(arg.split('=', 1)[1] for arg in args if arg.startswith('UserKnownHostsFile='))
+        assert pathlib.Path(known).read_text().strip() == 'fixture-host-key'
+        entry = runpy.run_path(str(root / 'scripts/deploy/frontend_entry.py'))
+        policy = dict(FRONTEND_ROOT=str(root / 'server'), API_BASE='https://fixture.invalid/api', KEEP_RELEASES='0')
+        entry['receive'](policy)
+        sys.exit(0)
     sys.exit(subprocess.run(['sh', '-c', args[-1]]).returncode)
 elif name == 'gh':
     if '--slurp' in args:
@@ -237,7 +246,7 @@ class ServerPrebuildTest(unittest.TestCase):
             self.proxy(self.bin / tool)
         scripts = self.root / 'scripts/deploy'
         scripts.mkdir(parents=True)
-        for name in ('pull_release.py', 'pull_receiver.py', 'frontend-receiver.py'):
+        for name in ('pull_release.py', 'pull_receiver.py', 'frontend-receiver.py', 'frontend_entry.py', 'frontend-transfer.sh'):
             shutil.copy(ROOT / 'scripts/deploy' / name, scripts)
         deploy = self.root / 'backend/deploy'
         deploy.mkdir(parents=True)
@@ -258,6 +267,13 @@ http.client.HTTPSConnection.return_value.getresponse.side_effect = response
         archive = self.root / 'artifact.zip'
         if component == 'frontend':
             self.bootstrap_frontend()
+            key = self.root / 'test-key'
+            subprocess.run(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', str(key)], check=True)
+            timeout = self.bin / 'timeout'
+            timeout.write_text('#!/bin/sh\nshift 3; exec "$@"\n')
+            timeout.chmod(0o755)
+            self.env.update(DEPLOY_PORT='22', DEPLOY_KNOWN_HOSTS='fixture-host-key',
+                            RUNNER_TEMP=str(self.root), GITHUB_STEP_SUMMARY=str(self.root / 'summary'))
             with ZipFile(archive, 'w') as z:
                 z.write(self.root / 'frontend.tar.gz', 'frontend-dist.tar.gz')
             name, version = f'yuanhub-frontend-12-{self.sha}-1-1', '0.0.1-beta.20'
@@ -271,14 +287,17 @@ http.client.HTTPSConnection.return_value.getresponse.side_effect = response
             name, version = f'yuanhub-backend-jar-{self.sha}-1', '0.1.13'
         source = dict(id=123, name=name, expired=False, size_in_bytes=archive.stat().st_size,
                       digest='sha256:' + hashlib.sha256(archive.read_bytes()).hexdigest())
-        self.env.update(DEPLOY_HOST='fixture', DEPLOY_USER='fixture', DEPLOY_KEY='fixture-secret',
+        self.env.update(DEPLOY_HOST='fixture', DEPLOY_USER='fixture',
+                        DEPLOY_KEY=key.read_text() if component == 'frontend' else 'fixture-secret',
                         GH_TOKEN='fixture-token', GITHUB_REPOSITORY='MrSnake0208/YuanHub', REPO_VISIBILITY='public', CHECK_RUN='12',
                         GITHUB_RUN_ID='13', GITHUB_RUN_ATTEMPT='1', PREPARED_RUN='13-1', ARTIFACT=json.dumps(source),
                         TRANSFER_MODE='pull', REQUESTED_MODE='pull', CI_ARTIFACT_SUFFIX=self.sha+'-1',
                         REQUESTED_COMMIT=self.sha, RELEASE_TAG=f'{component}/v{version}', DRAIN_SECONDS='0')
 
         def execute(phase, **override):
-            return subprocess.run([sys.executable, str(scripts / 'pull_release.py'), component],
+            cmd = (['bash', str(scripts / 'frontend-transfer.sh'), phase] if component == 'frontend'
+                   else [sys.executable, str(scripts / 'pull_release.py'), component])
+            return subprocess.run(cmd,
                                   env=dict(self.env, DEPLOY_PHASE=phase) | override,
                                   text=True, capture_output=True, timeout=20)
         return execute
@@ -300,6 +319,7 @@ http.client.HTTPSConnection.return_value.getresponse.side_effect = response
         asset.write_text('fixture frontend')
         self.assert_ok(pull('release'))
         self.assertEqual(current.resolve(), site)
+        self.assertEqual([], self.events('ssh-keyscan'))
 
     def test_backend_pull_verifies_before_start_and_preserves_rollback(self):
         pull = self.pull_fixture('backend')
@@ -521,31 +541,36 @@ http.client.HTTPSConnection.return_value.getresponse.side_effect = response
         self.assertEqual('releases/old', os.readlink(next(self.server.glob('.switch.*')) / 'previous'))
         self.assertEqual('old frontend', (self.server / 'releases/old/index.html').read_text())
 
-    def test_frontend_transfer_streams_archive_through_remote_command(self):
-        self.bootstrap_frontend()
-        # Use a local shell as the SSH endpoint; exercise quoting, stdin and the real receiver.
-        for name, body in {
-            'ssh-keyscan': 'echo fixture-host-key',
-            'ssh': 'exec bash -c "${!#}"',
-            'timeout': 'shift 3; exec "$@"',
-        }.items():
-            script = self.bin / name
-            script.write_text('#!/bin/bash\n' + body + '\n')
-            script.chmod(0o755)
-        key = self.root / 'test-key'
-        subprocess.run(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', str(key)], check=True)
+    def test_frontend_entry_rejects_untrusted_settings_and_header(self):
+        entry = runpy.run_path(str(ROOT / 'scripts/deploy/frontend_entry.py'))
+        policy = {k: self.env[k] for k in entry['POLICY']}
+        settings = dict(policy, DEPLOY_PHASE='probe', REQUESTED_COMMIT=self.sha,
+                        RELEASE_TAG='frontend/v1.2.3', FRONTEND_SITE_REVISION='')
+        request = dict(mode='push', source='', settings=settings, tools=entry['tools_digest']())
+        for change in (dict(FRONTEND_ROOT=str(self.root)), dict(API_BASE='https://other.invalid'), dict(LD_PRELOAD='x')):
+            data = json.dumps(dict(request, settings=settings | change)).encode() + b'\n'
+            with self.assertRaisesRegex(ValueError, 'policy'):
+                entry['read_request'](io.BytesIO(data), policy)
+        data = json.dumps(dict(request, tools='0'*64)).encode() + b'\n'
+        with self.assertRaisesRegex(ValueError, 'reinstall'):
+            entry['read_request'](io.BytesIO(data), policy)
+        with self.assertRaisesRegex(ValueError, 'oversized'):
+            entry['read_request'](io.BytesIO(b' ' * entry['MAX_LINE'] + b'\n'), policy)
+
+    def test_frontend_push_streams_archive_after_header(self):
+        transfer = self.pull_fixture('frontend')
+        self.env.update(TRANSFER_MODE='push', REQUESTED_MODE='push')
         (self.root / 'frontend.tar.gz').rename(self.root / 'frontend-dist.tar.gz')
-        summary = self.root / 'summary'
-        env = dict(self.env, DEPLOY_HOST='fixture.invalid', DEPLOY_USER='fixture', DEPLOY_KEY=key.read_text(),
-                   RUNNER_TEMP=str(self.root), GITHUB_STEP_SUMMARY=str(summary), REQUESTED_COMMIT=self.sha,
-                   YUANHUB_VERSION='0.0.1-beta.20')
+        for key in ('DEPLOY_HOST', 'DEPLOY_PORT', 'DEPLOY_USER', 'DEPLOY_KEY', 'DEPLOY_KNOWN_HOSTS'):
+            self.assertNotEqual(transfer('probe', **{key: ''}).returncode, 0)
+        self.assertEqual([], self.events('ssh'))
         for mode in ['probe', 'prepare', 'probe', 'release']:
-            result = subprocess.run(['bash', str(ROOT / 'scripts/deploy/frontend-transfer.sh'), mode],
-                                    env=env, capture_output=True, text=True, timeout=10)
+            result = transfer(mode)
             self.assert_ok(result)
             if mode == 'prepare':
                 self.assertEqual('releases/old', os.readlink(self.server / 'current'))
-        self.assertIn('bytes in', summary.read_text())
+        self.assertIn('bytes in', (self.root / 'summary').read_text())
+        self.assertEqual([], self.events('ssh-keyscan'))
         self.assertEqual('fixture frontend', (self.server / 'current/assets/app.js').read_text())
 
     def test_frontend_changed_config_preserves_prepared_release(self):

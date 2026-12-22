@@ -97,9 +97,11 @@ main 推送由 `backend-push.yml` 直接触发后端单测，`ci.yml` 负责前�
 
 ## 发布传输方式
 
-前端和后端分别读取 GitHub **仓库级**变量 `YUANHUB_FRONTEND_TRANSFER_MODE`、`YUANHUB_BACKEND_TRANSFER_MODE`。默认值均为 `push`。未设置时保留现有推送流程，不上传新的前端 Actions 包，不调度后端预装，也不会访问公共镜像。可单独选择一个组件使用 `pull`。切换方式不改变服务器地址、账号、生产部署开关或审批要求。使用 `pull` 前须另行确认目标主机、已有 SSH 凭据、部署目录和生产域名配置。
+前端仓库变量 `YUANHUB_FRONTEND_TRANSFER_MODE` 默认 `pull`。仅在人工选择备用方式时设为 `push` 并重新 prepare，禁止自动降级。两条路径都走[前端固定 SSH 入口](../frontend/docs/deployment.md#前端固定-ssh-入口)。主分支推送、标签推送和 PR 均不部署，正式发布仍需授权和仓库总开关 `YUANHUB_MONOREPO_DEPLOY_ENABLED=true`。
 
-- `pull` 仅用于公开仓库且允许公开分发的产物。目标主机需要 Python 3.10+（后端仍需 3.11+）、tar 和出站 HTTPS，沿用 SSH 传递可信脚本及产物标识。镜像不会收到 GitHub Token、私钥或签名链接。
+**Kotlin 发布默认关闭。** 只有另行启用仓库变量 `YUANHUB_KOTLIN_DEPLOY_ENABLED=true` 才允许选择 Kotlin 后端并运行 `backend-release.yml`（含 prepare、release、config）。`YUANHUB_BACKEND_TRANSFER_MODE` 默认 `push`。下文的 JAR、蓝绿发布和回滚只适用于 Kotlin 实例，不能用于 Rust 站点。Rust 暂无日常发布入口，`backend-rs/` 不计入前端或 Kotlin 的发布变更。
+
+- `pull` 仅用于公开仓库且允许公开分发的产物。目标主机需要 Python 3.11 和出站 HTTPS。前端经 SSH 发送候选标识、摘要和受限配置，接收工具由 root 预装。镜像不会收到 GitHub Token、私钥或签名链接。
 - 前端在 prepare 阶段把 `frontend-dist.tar.gz` 作为独立 Actions 产物上传。后端等集中检查成功后才调度预装，复用对应批次的 JAR。服务器从镜像完整拉取、校验并安装到带独立标识的候选目录。此时不启动服务、不切流。
 - 服务器使用 [下载器](../scripts/deploy/download_artifact.md)，优先 `gh-proxy.org`，出错时切换到 `gh-proxy.com`。默认每组件 4 路、每段最多 4 MiB。完整 ZIP 的大小和 SHA-256 来自 GitHub 官方 API。镜像不可用或摘要不符时停止，不自动换成推送。
 - `--status` 和 `--publish` 检查冻结的传输模式和预装结果。正式激活时重新取得产物元数据并核验已准备的目录、后端 JAR 或前端文件。候选丢失、内容变化、批次变化或模式不一致时停止。切回 `push` 也需要重新 prepare，不能沿用旧候选。
@@ -117,7 +119,7 @@ prepare 并行读取当前生产前端 deploy-meta.json、后端 /version 的实
 
 历史重写后，prepare 和 release-check 仅在本库缺少线上报告的 SHA 时，使用 `scripts/release-baseline-map.json` 中的对应提交做 Git 比较；候选凭据和发布复查仍使用线上报告的真实 SHA。前后端都发布新版本且线上均报告新历史中的 SHA 后，可移除映射及对应换算逻辑。
 
-独立版本与范围可明确指定：
+关闭 Kotlin 发布时仍读取两端基线。Rust 的 `/version` 与现有读取器共用 `data.backend_version` 和 `data.git.commit_id`。本地与工作流使用对应实例的 `YUANHUB_RELEASE_METADATA_TOKEN`，缺少完整 SHA 时停止。自动选择会跳过 Kotlin，显式 `--prepare --backend` 和含 Kotlin 的旧候选也会被拒绝。以下带后端的准备命令仅供启用 Kotlin 的实例使用。
 
 ```bash
 ./release.sh --prepare --frontend 0.1.15
@@ -143,7 +145,7 @@ prepare 并发运行本地检查、GitHub release-check 和前端预构建。仅
 
 前端发版说明写在根 `CHANGELOG.md` 的 `[Unreleased]`：prepare 先检查 tag，再归档；确认归档提交到达 `origin/main` 后冻结候选。待发布区和目标版本区块都没有条目时，需要先补日志，或在 prepare 时用 `--no-changelog` 跳过归档与整条公告链路。格式、恢复步骤与所需 Secrets 见 [发布公告与更新日志](release-notes.md)。
 
-部署成功后，GitHub Actions 将公告卡片上传到 Release，分发流程见[发布公告与更新日志](release-notes.md)。
+前端切换并通过健康检查后，GitHub Actions [清除并核对 12 个网页入口](../frontend/docs/deployment.md#网页缓存与补清)，成功后才写 GitHub Release 并处理[公告](release-notes.md)。失败时可能已经切流，重跑 publish 会跳过同版本同 SHA。先核对线上版本、SW 和清除任务，再由所有者从 main 手动运行 `frontend-purge.yml`。补清不会生成 Release 或公告，须另行核对缺项。
 
 用户要求发版后，Agent 运行 `./release.sh --prepare` 并等待本地测试、GitHub 构建、传输及所需预装全部完成；通过后汇报候选 SHA、组件版本和变更内容，只询问一次是否部署到生产，取得用户明确确认后执行：
 
@@ -174,7 +176,7 @@ publish 首先要求本地测试记录 SHA 匹配、覆盖所选组件且各命�
 
 ## 站点与备案配置
 
-原站运行期间，保持原来的前端域名、API 地址、部署目标和后端配置，`YUANHUB_SITE_CONFIG` 留空。仅准备国内站候选值不会启用新站。原站不加载新站文档或备案资料，仍沿用原实例已经配置的文档状态。首次升级后端时仍按上节处理守卫、分享历史及兼容性，先确认后端支持当前网页接口再部署前端。已运行的旧版服务无需为准备新站重启。
+正式前端使用新站配置。变更 `YUANHUB_FRONTEND_API_BASE` 前核对宣传站发布凭据校验和测速构建，它们也读取该变量。不要将前端 SSH 密钥复用于宣传站或测速。新站后端地址仅用于读取基线和调用已授权接口，保持 Kotlin 发布关闭。
 
 1. 国内正式站用[独立站点配置](../frontend/docs/standards/feature-flags.md#website-identity-and-filings)设定核准站名、产品名、网站 ICP 编号和域名。公安备案待批时完全省略 `police`。编号、查询地址和图标均取得后再纳入新候选。独立轻量站、宣传站和 YuanHub 是不同的发布目标，须分别核对实际对外页面。
 2. 对照 `YUANHUB_FRONTEND_URL`、`YUANHUB_FRONTEND_API_BASE`、`YUANHUB_BACKEND_URL`、部署主机与目录。后端 `SHARE_PUBLIC_BASE_URL` 对应 API 公开地址，`SHARE_CORS_ALLOWED_ORIGIN_PATTERNS` 只列允许的网页来源。主域和 API 使用独立 HTTPS 入口，www 在网关保留路径跳到主域。确认 CSP 允许正式网页所需请求。地址配置不会写入 DNS 或更改网关。
@@ -187,7 +189,7 @@ publish 首先要求本地测试记录 SHA 匹配、覆盖所选组件且各命�
 
 ## 独立回滚
 
-前端选择已有完整 release 目录，核对 deploy-meta.json、index.html、sw.js 后，经授权在实际 FRONTEND_ROOT 以临时 symlink + 原子替换切回 current；遵循原 Nginx 配置兼容要求。不需要后端发布或 Git 回退。回滚只能回到仍保留的版本目录，被自动清理删除的版本不可再选；已删除版本的旧标签页不再由符号链接兜底哈希资源，玩家切换页面时会整页刷新到当前版本后恢复。
+前端选择已有完整 release 目录，核对 deploy-meta.json、index.html、sw.js。按 `keep_open_tab_assets` 的规则从当前新版向回退目录补齐缺失的哈希资源链接，保留两版。经授权在实际 FRONTEND_ROOT 以临时 symlink + 原子替换切回 current，遵循原 Nginx 配置兼容要求。确认公开元数据和 SW 已回退，再按[网页缓存与补清](../frontend/docs/deployment.md#网页缓存与补清)执行。已清理的版本不能回滚，其旧标签页可能需要整页刷新。
 
 后端使用保留的旧 JAR 与精确 SHA/metadata，启动非活动 slot，通过 readiness、公共 /version 和 HubBackend 链路后再切流；失败恢复旧 slot。自动发布需要对应集中检查 artifact（当前保留 7 天）；过期时先在 GitHub Runner 重建并验证，不能在生产服务器补编译。旧多仓版本继续从保留产物恢复，不重打旧标签、不回滚数据库。
 

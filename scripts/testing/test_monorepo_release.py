@@ -38,7 +38,7 @@ def local_tests(components=('frontend', 'backend'), stress=False):
 
 
 def frontend_prepared():
-    return dict(run_id=13, headSha=SHA, status='completed', conclusion='success', url='https://example/run/13')
+    return dict(run_id=13, attempt=1, headSha=SHA, status='completed', conclusion='success', url='https://example/run/13')
 
 
 class ReleaseGateTest(unittest.TestCase):
@@ -217,11 +217,27 @@ else:
 
 
 class ReleasePlanTest(unittest.TestCase):
+    def test_kotlin_disabled_keeps_both_baselines_and_blocks_explicit_and_frozen_backend(self):
+        args = argparse.Namespace(frontend=None, backend=None, stress=False, dry_run=True, no_changelog=True)
+        with (patch.object(release, 'require_main', return_value=SHA),
+              patch.object(release, 'variables', return_value={}),
+              patch.object(release, 'deployed', return_value=dict(version='0.1.1', commit=SHA)) as baseline,
+              patch.object(release, 'changed', side_effect=[['frontend/src/App.vue'], ['backend/build.gradle.kts']]),
+              patch.object(release, 'ensure_tag'), patch.object(release, 'plan', wraps=release.plan) as plan):
+            release.prepare(args)
+            self.assertEqual({'frontend', 'backend'}, {c.args[1] for c in baseline.call_args_list})
+            plan.assert_called_once_with('0.1.2', None, SHA)
+            args.backend = 'auto'
+            with self.assertRaisesRegex(ValueError, 'YUANHUB_KOTLIN_DEPLOY_ENABLED'):
+                release.prepare(args)
+            with self.assertRaisesRegex(ValueError, 'YUANHUB_KOTLIN_DEPLOY_ENABLED'):
+                release.candidate_evidence(dict(rows=[dict(component='backend')]), {})
+
     def test_pull_is_per_component_and_pinned_to_preparation(self):
-        config = {'YUANHUB_BACKEND_TRANSFER_MODE': 'pull'}
+        config = {'YUANHUB_BACKEND_TRANSFER_MODE': 'pull', 'YUANHUB_KOTLIN_DEPLOY_ENABLED': 'true'}
         rows = release.plan('1.2.3', '4.5.6', SHA)
         modes = release.transfer_modes(config, ['frontend', 'backend'])
-        self.assertEqual(modes, {'frontend': 'push', 'backend': 'pull'})
+        self.assertEqual(modes, {'frontend': 'pull', 'backend': 'pull'})
         state = dict(sha=SHA, run_id=12, rows=rows, stress=False, transfer_modes=modes,
                      baselines={'backend': {'commit': SHA}}, local_tests=local_tests(),
                      frontend_prepare_run=frontend_prepared(), check_run=dict(attempt=1))
@@ -231,7 +247,7 @@ class ReleasePlanTest(unittest.TestCase):
             state['backend_prepare_run'] = dict(frontend_prepared(), run_id=14, attempt=1)
             release.validate_preparation(state)
         with self.assertRaisesRegex(ValueError, 'transfer mode changed'):
-            release.candidate_evidence(state, {})
+            release.candidate_evidence(state, dict(config, YUANHUB_FRONTEND_TRANSFER_MODE='push'))
         with patch.object(release, 'verify', return_value=dict(manifest(), attempt=2)):
             with self.assertRaisesRegex(ValueError, 'attempt changed'):
                 release.candidate_evidence(state, config)
@@ -257,6 +273,7 @@ class ReleasePlanTest(unittest.TestCase):
 
             with (patch.object(release, 'require_main', return_value=SHA),
                   patch.object(release, 'variables', return_value=dict(YUANHUB_FRONTEND_TRANSFER_MODE='pull',
+                                                                      YUANHUB_KOTLIN_DEPLOY_ENABLED='true',
                                                                       YUANHUB_BACKEND_TRANSFER_MODE='pull')),
                   patch.object(release, 'deployed', return_value=dict(version='0.1.1', commit=SHA)),
                   patch.object(release, 'changed', return_value=[]), patch.object(release, 'write_state'),
@@ -305,7 +322,8 @@ class ReleasePlanTest(unittest.TestCase):
             state['rows'][1][field] = value
             with patch.object(release,'verify',return_value=evidence):
                 with self.assertRaisesRegex(ValueError,'frozen plan'):
-                    release.candidate_evidence(state,{})
+                    release.candidate_evidence(state, dict(YUANHUB_KOTLIN_DEPLOY_ENABLED='true',
+                                                           YUANHUB_FRONTEND_TRANSFER_MODE='push'))
 
     def test_versions_are_independent_and_need_no_version_file_edit(self):
         rows = release.plan('9.8.7','0.1.40',SHA)
@@ -424,6 +442,7 @@ class ReleasePlanTest(unittest.TestCase):
         self.assertEqual(selected('frontend/docs/developers/api.md'), {'frontend'})
         self.assertEqual(selected('frontend/scripts/portraits/normalize.py'), {'backend'})
         self.assertEqual(selected('backend/build.gradle.kts'), {'backend'})
+        self.assertEqual(selected('backend-rs/api/src/system.rs'), set())
         self.assertEqual(selected('backend/src/main/resources/star/wear-restrictions.json'), {'backend','frontend'})
         self.assertEqual(selected('future-shared-input'), {'backend','frontend'})
         service = 'backend/src/main/kotlin/com/lhs/share/hub/service/recruitment/RecruitmentService.kt'
@@ -617,7 +636,7 @@ class ReleasePlanTest(unittest.TestCase):
                         self.assertEqual([c.args[1]['transfer_mode'] for c in dispatch.call_args_list], ['pull', 'pull'])
                         self.assertEqual(dispatch.call_args_list[1].args[1]['prepared_run'], '13-1')
                     else:
-                        self.assertNotIn('transfer_mode', dispatch.call_args_list[1].args[1])
+                        self.assertEqual('push', dispatch.call_args_list[1].args[1]['transfer_mode'])
 
 
 if __name__ == '__main__':

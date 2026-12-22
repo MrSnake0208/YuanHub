@@ -49,7 +49,7 @@ permissions:
 
 jobs:
   release:
-    if: ${{ vars.YUANHUB_MONOREPO_DEPLOY_ENABLED == 'true' && github.actor == github.repository_owner }}
+    if: ${{ vars.YUANHUB_MONOREPO_DEPLOY_ENABLED == 'true' && vars.YUANHUB_KOTLIN_DEPLOY_ENABLED == 'true' && github.actor == github.repository_owner }}
     name: CI artifact blue/green release
     runs-on: ubuntu-latest
     timeout-minutes: 90

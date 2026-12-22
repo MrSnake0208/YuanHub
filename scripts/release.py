@@ -67,7 +67,7 @@ def require_main():
 
 def variables():
     return {v['name']: v['value'] for v in json.loads(command(
-        'gh', 'variable', 'list', '--repo', REPO, '--json', 'name,value'))}
+        'gh', 'variable', 'list', '--repo', REPO, '--limit', '1000', '--json', 'name,value'))}
 
 
 def next_patch(value):
@@ -145,7 +145,7 @@ def changed(component, baseline, sha):
     paths = command('git', 'diff', '--name-only', '--no-renames', '-z', base, sha, '--').split('\0')
     selected = []
     for path in paths:
-        if not path:
+        if not path or path.startswith('backend-rs/'):
             continue
         if path.startswith('frontend/scripts/portraits/'):
             # Only these inputs go into the backend JAR (tasks.processResources).
@@ -291,8 +291,14 @@ def wait_run(run_id):
     return run_status(run_id)
 
 
+def require_kotlin(config):
+    if config.get('YUANHUB_KOTLIN_DEPLOY_ENABLED') != 'true':
+        raise ValueError('--backend 仅发布 Kotlin JAR，不能部署 Rust。YUANHUB_KOTLIN_DEPLOY_ENABLED 未开启')
+
+
 def transfer_modes(config, components):
-    modes = {c: config.get(f'YUANHUB_{c.upper()}_TRANSFER_MODE') or 'push' for c in components}
+    modes = {c: config.get(f'YUANHUB_{c.upper()}_TRANSFER_MODE') or ('pull' if c == 'frontend' else 'push')
+             for c in components}
     if any(mode not in ('push', 'pull') for mode in modes.values()):
         raise ValueError('transfer mode must be push or pull')
     return modes
@@ -364,6 +370,8 @@ def commit_changelog(block, contents):
 def prepare(args):
     sha = require_main()
     config = variables()
+    if args.backend is not None:
+        require_kotlin(config)
     with ThreadPoolExecutor(max_workers=2) as pool:
         requests = {c: pool.submit(deployed, config, c) for c in ('frontend', 'backend')}
         baselines = {c: request.result() for c, request in requests.items()}
@@ -372,6 +380,8 @@ def prepare(args):
     explicit = args.frontend is not None or args.backend is not None
     for component in ('frontend', 'backend'):
         changes[component] = changed(component, baselines[component], sha)
+        if component == 'backend' and config.get('YUANHUB_KOTLIN_DEPLOY_ENABLED') != 'true':
+            continue
         value = getattr(args, component)
         if (not explicit and any(map(deployable, changes[component]))) or value is not None:
             selected[component] = next_patch(baselines[component]['version']) if value in (None, 'auto') else version(value)
@@ -420,8 +430,7 @@ def prepare(args):
         request = state['request']
         params = dict(tag=row['tag'], phase='prepare', commit=sha, request=request,
                       check_run=str(state['run_id']), confirmation=f'deploy {row["tag"]}@{sha}')
-        if modes[component] == 'pull':
-            params['transfer_mode'] = 'pull'
+        params['transfer_mode'] = modes[component]
         run_id = dispatch(row['workflow'], params, f'Deploy {row["tag"]} [{request}]')
         key = component + '_prepare_run'
         state[key] = dict(run_id=run_id, status='queued', conclusion=None)
@@ -496,6 +505,8 @@ def ensure_tag(row, create=False, *, new_commit=False):
 
 def candidate_evidence(state, config, manifest_cache=None):
     modes = transfer_modes(config, (row['component'] for row in state['rows']))
+    if 'backend' in modes:
+        require_kotlin(config)
     if modes != state.get('transfer_modes', dict.fromkeys(modes, 'push')):
         raise ValueError('transfer mode changed; rerun ./release.sh --prepare')
     manifest = verify(state['run_id'], state['sha'], api_base=config.get('YUANHUB_FRONTEND_API_BASE', ''),
@@ -542,6 +553,9 @@ def publish(args, state):
         expected = dict(version=row['version'], commit=state['sha'])
         if current == expected:
             print(row['tag'] + ' already deployed; skipping')
+            if row['component'] == 'frontend':
+                print('线上版本已切换，跳过发布不会补清缓存或补发公告。若清缓存失败，核对健康检查和 JobId 后，'
+                      '由所有者从 main 手动运行 frontend-purge.yml，另行核对 GitHub Release 与公告。')
             continue
         if current != state['baselines'][row['component']]:
             raise ValueError('production changed since prepare; freeze a new candidate')
@@ -552,11 +566,10 @@ def publish(args, state):
             request = uuid.uuid4().hex
             inputs = dict(tag=row['tag'], phase='release', commit=state['sha'], request=request,
                           check_run=str(state['run_id']), confirmation=f'deploy {row["tag"]}@{state["sha"]}')
-            if state.get('transfer_modes', {}).get(row['component']) == 'pull':
-                inputs['transfer_mode'] = 'pull'
-                if row['component'] == 'frontend':
-                    prepared = state['frontend_prepare_run']
-                    inputs['prepared_run'] = f"{prepared['run_id']}-{prepared['attempt']}"
+            inputs['transfer_mode'] = state.get('transfer_modes', {}).get(row['component'], 'push')
+            if inputs['transfer_mode'] == 'pull' and row['component'] == 'frontend':
+                prepared = state['frontend_prepare_run']
+                inputs['prepared_run'] = f"{prepared['run_id']}-{prepared['attempt']}"
             if row['component'] == 'frontend':
                 changelog = state.get('changelog', {})
                 inputs['announce'] = str(changelog.get('announce', changelog.get('required', True))).lower()
@@ -567,7 +580,9 @@ def publish(args, state):
         except subprocess.CalledProcessError:
             failed = state.pop(key)
             write_state(state)
-            raise ValueError(f'Deploy failed: https://github.com/{REPO}/actions/runs/{failed}; inspect failure before retry/rollback')
+            hint = (' 若已切换但清缓存失败，重跑 publish 会跳过。核对 JobId 后用 frontend-purge.yml 补清。'
+                    if row['component'] == 'frontend' else '')
+            raise ValueError(f'Deploy failed: https://github.com/{REPO}/actions/runs/{failed}; inspect failure before retry/rollback{hint}')
         if deployed(config, row['component']) != expected:
             raise ValueError(row['component'] + ' production metadata mismatch after deployment')
         print(row['tag'] + ' healthy')

@@ -1,0 +1,33 @@
+name: Frontend HTML cache purge
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: yuanhub-frontend-production
+  cancel-in-progress: false
+
+jobs:
+  purge:
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: frontend-production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install EdgeOne CLI
+        run: |
+          python3 -m venv "$RUNNER_TEMP/edgeone"
+          "$RUNNER_TEMP/edgeone/bin/python" -m pip install tccli==3.1.222.1
+      - name: Purge and verify EdgeOne HTML
+        env:
+          YUANHUB_FRONTEND_URL: ${{ vars.YUANHUB_FRONTEND_URL }}
+          EDGEONE_ZONE_ID: ${{ secrets.EDGEONE_ZONE_ID }}
+          TENCENTCLOUD_SECRET_ID: ${{ secrets.EDGEONE_PURGE_SECRET_ID }}
+          TENCENTCLOUD_SECRET_KEY: ${{ secrets.EDGEONE_PURGE_SECRET_KEY }}
+        run: PATH="$RUNNER_TEMP/edgeone/bin:$PATH" python3 scripts/deploy/purge-html --apply

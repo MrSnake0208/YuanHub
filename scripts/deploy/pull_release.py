@@ -1,4 +1,4 @@
-"""Runner side of opt-in server pulls. Only trusted code and metadata cross SSH."""
+"""Resolve Actions artifacts and construct the frontend forced-command request."""
 import io
 import json
 import os
@@ -49,18 +49,36 @@ def artifact(component, env):
     return dict(run=int(run), id=item['id'], size=item['size_in_bytes'], digest=item['digest'])
 
 
-def send(component, env):
+def pull_source(component, env):
     if (env.get('TRANSFER_MODE') != 'pull' or env.get('REQUESTED_MODE') != 'pull'
             or env.get('REPO_VISIBILITY') != 'public'
             or env.get('GITHUB_REPOSITORY') != REPO or env['DEPLOY_PHASE'] not in ('prepare', 'release')):
         raise ValueError('Server pull is not enabled for this request')
-    source = artifact(component, env)
-    names = ('FRONTEND_ROOT', 'API_BASE', 'FRONTEND_SITE_REVISION') if component == 'frontend' else (
-        'BACKEND_ROOT', 'BACKEND_URL', 'PRODUCT_VERSION', 'DRAIN_SECONDS', 'LEGACY_SERVICE')
+    return artifact(component, env)
+
+
+def frontend_request(env):
+    from frontend_entry import POLICY, tools_digest
+    from pull_receiver import checksum
+
+    mode = env['TRANSFER_MODE']
+    if mode == 'pull':
+        source = pull_source('frontend', env)
+    elif mode == env['REQUESTED_MODE'] == 'push':
+        source = checksum(Path(env['RUNNER_TEMP']) / 'frontend-dist.tar.gz') if env['DEPLOY_PHASE'] == 'prepare' else ''
+    else:
+        raise ValueError('Invalid frontend transfer mode')
+    fields = (*POLICY, 'FRONTEND_SITE_REVISION', 'DEPLOY_PHASE', 'REQUESTED_COMMIT', 'RELEASE_TAG')
+    return dict(mode=mode, source=source, tools=tools_digest(), settings={k: env.get(k, '') for k in fields})
+
+
+def send_backend(env):
+    source = pull_source('backend', env)
+    names = ('BACKEND_ROOT', 'BACKEND_URL', 'PRODUCT_VERSION', 'DRAIN_SECONDS', 'LEGACY_SERVICE')
     # Explicit allowlist: never pass runner credentials or environment to the host.
     settings = {k: env.get(k, '') for k in (*names, 'KEEP_RELEASES', 'DEPLOY_PHASE', 'REQUESTED_COMMIT', 'RELEASE_TAG')}
-    request = json.dumps(dict(component=component, source=source, settings=settings))
-    receiver = 'scripts/deploy/frontend-receiver.py' if component == 'frontend' else 'backend/deploy/blue-green-deploy.sh'
+    request = json.dumps(dict(component='backend', source=source, settings=settings))
+    receiver = 'backend/deploy/blue-green-deploy.sh'
     payload = io.BytesIO()
     with tarfile.open(fileobj=payload, mode='w:gz') as bundle:
         for path in ('scripts/deploy/download_artifact.py', 'scripts/deploy/pull_receiver.py', receiver):
@@ -88,4 +106,7 @@ def send(component, env):
 if __name__ == '__main__':
     if sys.argv[1:] not in (['frontend'], ['backend']):
         raise SystemExit('Expected frontend or backend')
-    send(sys.argv[1], os.environ)
+    if sys.argv[1] == 'frontend':
+        print(json.dumps(frontend_request(os.environ)))
+    else:
+        send_backend(os.environ)
