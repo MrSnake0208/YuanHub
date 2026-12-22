@@ -92,9 +92,9 @@ components. Unknown keys are disabled by default.
 
 ## Integration rules
 
-`recruitmentShareImage` is temporarily disabled in development and production
-while avatar CORS issues affect image export. The pool editor opens manual
-screenshot mode directly without loading the share snapshot or generating a PNG.
+`recruitmentShareImage` is enabled in development and production. The pool
+editor exports one PNG per pool in either view, with only five-star agents in
+the details. Manual screenshot mode remains available in the share dialog.
 
 `battleImages` is enabled in development and production. Both navigation entries
 lead to `/tools/battle-images`, which uses the shared Beta route gate; guests may

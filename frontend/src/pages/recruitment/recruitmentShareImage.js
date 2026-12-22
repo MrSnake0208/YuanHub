@@ -5,10 +5,23 @@ import { normalizeRecruitmentPoolType, recruitmentPoolDateLabel, recruitmentPool
 import { resolveOperatorPortrait } from '@/utils/operatorPortrait.js'
 import { poolAgentOptions, recruitmentPoolCatalog, resolveRecruitmentAgent } from './rules.js'
 
+function usableImage(src) {
+  return src && (import.meta.env.MODE === 'android' || new URL(src, location.origin).origin === location.origin)
+}
+
 function portrait(agent) {
+  const id = agent.operator_id || agent.id
   const path = agent.avatar || agent.avatar_url
-  if (!path) return resolveOperatorPortrait(agent.operator_id || agent.id, agent)
-  return path.startsWith('/assets/') ? path : avatarUrl(path)
+  // Web 导出不依赖站外图片的跨域许可，旧直链改用站内素材。
+  try {
+    const avatar = path?.startsWith('/assets/') ? path : avatarUrl(path)
+    if (usableImage(avatar)) return avatar
+    const src = resolveOperatorPortrait(id, agent)
+    if (usableImage(src)) return src
+  } catch {
+    // 无效地址也走本地兜底。
+  }
+  return resolveOperatorPortrait(id) || (id?.startsWith('char_') ? '/avatar/' + encodeURIComponent(id) + '.webp' : '')
 }
 
 // 只挑选出图所需的字段，金序号按保存顺序计算后再反转。

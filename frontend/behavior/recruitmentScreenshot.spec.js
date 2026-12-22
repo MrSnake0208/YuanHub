@@ -8,6 +8,7 @@ const render = (props = {}, teleport = true) => mount(PoolEditor, {
   attachTo: document.body,
   props: {
     open: true, available: true, pool: recruitmentFixture().pools[0], recordsRevision: 3, canRecord: true,
+    readShareRecords: async () => { throw new Error('本池记录未读完整') },
     records: [
       { ...recruitmentEvent('A', 17), agent_snapshot: { agent_id: 'a', name: '甲' }, up_status: 'non_up' },
       { ...recruitmentEvent('B', null), agent_snapshot: { agent_id: 'b', name: '乙' } },
@@ -27,6 +28,7 @@ it.each(['progress', 'agents'])('截图模式保留%s结果样式，隐藏编辑
   const results = () => wrapper.findAll(selector).map(node => ({ text: node.text(), classes: node.classes(), style: node.attributes('style') }))
   const before = results()
   await wrapper.get('.share-entry').trigger('click')
+  await wrapper.get('.share-fallback').trigger('click')
   await flushPromises()
   expect(isScreenshot(wrapper)).toBe(true)
   expect(results()).toEqual(before)
@@ -60,6 +62,7 @@ it('截图展示全部已加载记录，退出恢复搜索、滚动和入口焦�
   ui.get('.editor-body').element.scrollTop = 160
   await ui.get('.editor-body').trigger('scroll')
   await ui.get('.share-entry').trigger('click')
+  await ui.get('.share-fallback').trigger('click')
   await flushPromises()
   expect(ui.findAll('.gacha-record')).toHaveLength(2)
   expect(ui.get('.editor-body').element.scrollTop).toBe(0)
@@ -115,6 +118,7 @@ it.each([{ busy: true }, { recordsLoading: true }, { recordsError: '读取失败
 it('只读档案可截图，分页未读完保留提示与加载入口，重新打开恢复编辑布局', async () => {
   const wrapper = render({ readOnly: true, hasMore: true })
   await wrapper.get('.share-entry').trigger('click')
+  await wrapper.get('.share-fallback').trigger('click')
   await flushPromises()
   expect(isScreenshot(wrapper)).toBe(true)
   expect(wrapper.get('.records-heading').text()).toContain('尚未读完')
