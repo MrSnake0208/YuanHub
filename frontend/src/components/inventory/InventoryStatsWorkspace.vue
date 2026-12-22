@@ -106,7 +106,7 @@
 
       <!-- 四个账簿主体 -->
       <template v-else>
-        <p v-if="favoritesError && (ledger === 'base' || ledger === 'heartPaper')" class="sh-empty-bar" role="alert">
+        <p v-if="favoritesError && ['resources', 'base', 'heartPaper'].includes(ledger)" class="sh-empty-bar" role="alert">
           {{ favoritesError }} <button type="button" class="sh-btn-ghost" @click="$emit('retry-favorites')">重新读取特别关注</button>
         </p>
         <ResourceBalanceReport
@@ -115,6 +115,8 @@
           :from="fromDate"
           :to="toDate"
           :load-mailbox="loadMailbox"
+          :favorites="favorites"
+          :load-agent-records="loadAgentRecords"
           :read-mailbox="readMailbox"
           :mailbox-revision="mailboxRevision"
           @jump-history="forwardJump"
@@ -173,6 +175,7 @@ const props = defineProps({
   error: String,
   recordDisabled: Boolean,
   loadMailbox: Function,
+  loadAgentRecords: Function,
   readMailbox: Function,
   mailboxRevision: Number,
   changeCount: Function,

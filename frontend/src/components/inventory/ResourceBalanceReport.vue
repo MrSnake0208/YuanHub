@@ -170,12 +170,16 @@
                       <span v-if="idx === 0 || day.date.endsWith('-01')" class="month-marker">{{ Number(day.date.slice(5, 7)) }}月</span>
                       {{ Number(day.date.slice(-2)) }}
                     </time>
-                    <span v-for="r in draw.resources" :key="r.id" class="resource-row">
+                    <span v-for="r in dayResources" :key="r.id" class="resource-row" :class="{ 'coin-row': r.id === 'baijinbi' }">
                       <img :src="icon(r.id)" @load="showItemIcon" @error="hideFailedItemIcon" :alt="r.name" width="18" height="18" />
                       <b :class="r.series[idx] == null ? 'sh-muted' : r.daily[idx] > 0 ? 'sh-pos' : r.daily[idx] < 0 ? 'sh-neg' : 'sh-muted'">
                         {{ calendarText(r, day.date, idx) }}
                       </b>
                       <small>{{ fmt(r.series[idx]) }}</small>
+                    </span>
+                    <span v-if="showPapers" class="resource-row">
+                      <Star :size="16" aria-label="关注心纸" role="img" />
+                      <b :class="paperDays?.get(day.date)?.total > 0 ? 'sh-pos' : 'sh-muted'">{{ paperText(day.date) }}</b>
                     </span>
                   </button>
                   <span v-for="n in trailingDays" :key="'end' + n" class="day blank" aria-hidden="true"></span>
@@ -286,8 +290,8 @@
               </text>
             </svg>
 
-            <div class="sh-day-grid-scroll" :class="{ 'sh-report-scroll': chartPoints.length > 30 }"
-              :tabindex="chartPoints.length > 30 ? 0 : undefined" role="region" aria-label="三项逐日净变化">
+            <div class="sh-day-grid-scroll sh-report-scroll"
+              :tabindex="isDesktop || chartPoints.length > 30 ? 0 : undefined" role="region" aria-label="三项逐日净变化">
               <div class="sh-day-strip cmp-day-strip" role="listbox" aria-label="按日净变化">
                 <button
                   v-for="(pt, idx) in chartPoints"
@@ -306,9 +310,9 @@
                     :key="s.id"
                     class="cmp-cell-v sh-num"
                     :class="[s.daily[idx] > 0 ? 'sh-pos' : s.daily[idx] < 0 ? 'sh-neg' : 'is-zero', { 'is-off': hidden.has(s.id) }]"
-                    :style="{ '--c': s.color }"
                   >
-                    <i />{{ s.daily[idx] === 0 ? '·' : compactSigned(s.daily[idx]) }}
+                    <img :src="icon(s.id)" @load="showItemIcon" @error="hideFailedItemIcon" :alt="s.name" width="12" height="12" />
+                    {{ s.daily[idx] === 0 ? '·' : compactSigned(s.daily[idx]) }}
                   </span>
                 </button>
               </div>
@@ -525,18 +529,30 @@
             </button>
           </div>
           <div class="cmp-day-kpi">
-            <div v-for="s in draw.resources" :key="s.id" class="cmp-day-row" :style="{ '--c': colorOf(s.id) }">
-              <span class="cmp-day-name"><i />{{ s.name }}</span>
+            <div v-for="s in dayResources" :key="s.id" class="cmp-day-row">
+              <span class="cmp-day-name">
+                <img :src="icon(s.id)" @load="showItemIcon" @error="hideFailedItemIcon" alt="" width="16" height="16" />
+                {{ s.name }}
+              </span>
               <span class="sh-muted">余额</span>
               <strong class="sh-num">{{ fmt(s.series[selectedIdx]) }}</strong>
               <strong class="sh-num" :class="s.daily[selectedIdx] > 0 ? 'sh-pos' : s.daily[selectedIdx] < 0 ? 'sh-neg' : 'sh-muted'">
                 {{ isCalendar ? calendarText(s, selectedDayObj.date, selectedIdx) : signed(s.daily[selectedIdx]) }}
               </strong>
             </div>
+            <div v-if="showPapers" class="cmp-day-row paper-summary">
+              <span class="cmp-day-name"><Star :size="16" />关注心纸</span>
+              <button v-if="paperError" type="button" class="sh-btn-ghost" @click="loadPapers">读取失败，重试</button>
+              <strong v-else class="sh-num" :class="{ 'sh-pos': selectedPapers?.total > 0 }">{{ paperText(selectedDayObj.date) }}</strong>
+            </div>
           </div>
           <div :key="'cmp-' + selectedDayObj.date" class="sh-day-rec-list sh-report-scroll"
             tabindex="0" role="region" aria-label="当天明细">
-            <template v-if="compareDayRecords.length">
+            <template v-if="compareDayRecords.length || selectedPapers?.gains.size">
+              <div v-for="[id, count] in selectedPapers?.gains" :key="id" class="sh-day-rec-row">
+                <span>{{ AGENT_MAP[id]?.name || id }}</span>
+                <strong class="sh-num sh-pos">{{ signed(count) }}</strong>
+              </div>
               <div v-for="rec in compareDayRecords" :key="rec.id" class="sh-day-rec-row">
                 <div style="min-width: 0;">
                   <div style="display: flex; align-items: center; gap: 6px;">
@@ -558,8 +574,8 @@
                 </div>
               </div>
             </template>
-            <div v-else class="sh-muted" style="padding: 18px 8px; text-align: center; font-size: 12px;">
-              当日三项均无变动记录
+            <div v-else-if="!showPapers || paperDays" class="sh-muted" style="padding: 18px 8px; text-align: center; font-size: 12px;">
+              {{ isCalendar ? '当日无变动记录' : '当日三项均无变动记录' }}
             </div>
           </div>
         </section>
@@ -574,10 +590,11 @@
                 <tr><th scope="col">资源</th><th scope="col">期初</th><th scope="col">收入</th><th scope="col">支出</th><th scope="col">盘点</th><th scope="col">当前</th></tr>
               </thead>
               <tbody>
-                <tr v-for="r in draw.resources" :key="r.id" :style="{ '--c': colorOf(r.id) }">
+                <tr v-for="r in draw.resources" :key="r.id">
                   <th scope="row">
                     <button type="button" class="sh-btn-text cmp-ledger-name" @click="selectResource(r.id)">
-                      <i />{{ r.name }}
+                      <img :src="icon(r.id)" @load="showItemIcon" @error="hideFailedItemIcon" alt="" width="16" height="16" />
+                      {{ r.name }}
                     </button>
                   </th>
                   <td class="sh-num">{{ fmt(r.start) }}</td>
@@ -716,8 +733,9 @@
 <script setup>
 import { hideFailedItemIcon, showItemIcon } from '../../store/itemCatalog.js'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { ArrowUpRight, CalendarDays, Check, ChevronRight, CircleHelp, Mail, Sparkles } from '@lucide/vue'
-import { drawLedger, fmt, signed, icon, kindLabelColor } from './inventoryLedger.js'
+import { ArrowUpRight, CalendarDays, Check, ChevronRight, CircleHelp, Mail, Sparkles, Star } from '@lucide/vue'
+import { AGENT_MAP, drawLedger, fmt, signed, icon, kindLabelColor } from './inventoryLedger.js'
+import { settleRecentHarvest } from './inventorySettlement.js'
 import { localDayKey } from '../../data/inventory/acquiredStats.js'
 import { businessDate } from '../../utils/businessDay.js'
 import { useViewportTier } from '../../composables/useViewportTier.js'
@@ -729,6 +747,8 @@ const props = defineProps({
   to: { type: String, required: true },
   readMailbox: { type: Function, required: true },
   loadMailbox: { type: Function, required: true },
+  favorites: { type: Set, default: () => new Set() },
+  loadAgentRecords: Function,
   mailboxRevision: Number
 })
 defineEmits(['jump-history'])
@@ -774,6 +794,15 @@ const hidden = ref(new Set())
 const flowDirection = ref('income')
 const includeMail = ref(false)
 const includeZhuyu = ref(false)
+const DRAW_ZHUYU_STORAGE_KEY = 'inventory-draw-zhuyu'
+try {
+  includeZhuyu.value = localStorage.getItem(DRAW_ZHUYU_STORAGE_KEY) === 'true'
+} catch { /* 无法读取本机偏好时仍可切换 */ }
+watch(includeZhuyu, value => {
+  try {
+    localStorage.setItem(DRAW_ZHUYU_STORAGE_KEY, String(value))
+  } catch { /* 无法保存本机偏好时保留当前选择 */ }
+})
 const showTip = ref(false)
 const selectedIdx = ref(0)
 const mailbox = ref(null)
@@ -789,6 +818,9 @@ const draw = computed(() => drawLedger(
   mailData.value?.history || [], basis.value
 ))
 
+const dayResources = computed(() => isCalendar.value && !includeZhuyu.value
+  ? [...draw.value.resources, draw.value.zhuyuResource] : draw.value.resources)
+
 function selectResource(id) {
   if (isCalendar.value) view.value = 'trend'
   activeResId.value = id
@@ -802,6 +834,44 @@ function calendarText(resource, date, idx) {
   if (!resource.recordedDays.has(date)) return '未更新'
   if (resource.daily[idx] == null || (date === resource.firstCount && !resource.daily[idx])) return '基准'
   return signed(resource.daily[idx])
+}
+
+const showPapers = computed(() => isCalendar.value && props.favorites.size > 0 && !!props.loadAgentRecords)
+const paperDays = ref(null)
+const paperError = ref(false)
+let paperSeq = 0
+let paperLoading = false
+
+async function loadPapers() {
+  if (!showPapers.value || paperDays.value || paperLoading) return
+  const seq = ++paperSeq
+  const isCurrent = () => seq === paperSeq
+  paperLoading = true
+  paperError.value = false
+  try {
+    const records = await props.loadAgentRecords(props.from, props.to, isCurrent)
+    if (isCurrent()) paperDays.value = settleRecentHarvest(records, props.from, props.favorites).paperDays
+  } catch {
+    if (isCurrent()) paperError.value = true
+  } finally {
+    if (isCurrent()) paperLoading = false
+  }
+}
+
+watch([() => props.records, () => props.from, () => props.to, () => JSON.stringify([...props.favorites].sort())], () => {
+  paperSeq++
+  paperDays.value = null
+  paperLoading = false
+  paperError.value = false
+  loadPapers()
+}, { immediate: true })
+watch(isCalendar, loadPapers)
+
+function paperText(date) {
+  if (paperError.value) return '读取失败'
+  if (!paperDays.value) return '加载中'
+  const day = paperDays.value.get(date)
+  return !day ? '未更新' : day.total == null ? '基准' : signed(day.total)
 }
 
 async function loadMail() {
@@ -831,7 +901,7 @@ watch(() => [props.mailboxRevision, props.records], async () => {
   }
 }, { immediate: true })
 watch(() => [includeMail.value, props.mailboxRevision, props.from, props.to, props.records], loadMail)
-onBeforeUnmount(() => { mailSeq++; summarySeq++ })
+onBeforeUnmount(() => { mailSeq++; summarySeq++; paperSeq++ })
 
 watch(() => [props.from, props.to], () => {
   selectedIdx.value = Math.max(0, draw.value.days.length - 1)
@@ -966,6 +1036,7 @@ const selectedDayObj = computed(
   () => draw.value.days[selectedIdx.value] || draw.value.days[0] || { date: '', label: '', dow: '' }
 )
 const selectedDelta = computed(() => activeRes.value.daily[selectedIdx.value])
+const selectedPapers = computed(() => showPapers.value ? paperDays.value?.get(selectedDayObj.value.date) : null)
 
 const selectedDayRecords = computed(() => {
   const date = selectedDayObj.value.date
@@ -1070,7 +1141,7 @@ const visibleSeries = computed(() => compareSeries.value.filter(s => !hidden.val
 const compareDayRecords = computed(() => {
   const date = selectedDayObj.value.date
   return draw.value.rows.filter(r => r.date === date && r.entityType === 'item' && r.lines)
-    .map(r => ({ ...r, matchedLines: r.lines.filter(([id]) => DRAW_RESOURCES.some(res => res.id === id)) }))
+    .map(r => ({ ...r, matchedLines: r.lines.filter(([id]) => dayResources.value.some(res => res.id === id)) }))
     .filter(r => r.matchedLines.length > 0)
 })
 
@@ -1085,8 +1156,9 @@ function compactNum(n) {
 }
 
 function compactSigned(n) {
-  if (Math.abs(n) >= 1000) {
-    return (n > 0 ? '+' : '−') + (Math.abs(n) / 1000).toFixed(1) + 'k'
+  const amount = Math.abs(n)
+  if (amount >= 1000) {
+    return (n > 0 ? '+' : '−') + (amount / 1000).toFixed(amount >= 9950 ? 0 : 1) + 'k'
   }
   return signed(n)
 }
@@ -1103,6 +1175,8 @@ function compactSigned(n) {
 .calendar { border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
 .day {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: max-content;
   min-width: 0;
   min-height: 118px;
   align-content: start;
@@ -1142,9 +1216,11 @@ function compactSigned(n) {
 .resource-row small { color: var(--ink-60); font-size: 10px; text-align: right; }
 .calendar-state-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 12px 0 0; color: var(--ink-60); font-size: 11px; line-height: 1.6; }
 @container (max-width: 1000px) {
-  .day { padding: 6px; }
-  .resource-row { grid-template-columns: 18px minmax(0, 1fr); gap: 0 4px; }
-  .resource-row small { grid-column: 1 / -1; line-height: 1.4; }
+  .day { padding: 6px 3px; gap: 4px; }
+  .resource-row { grid-template-columns: 16px minmax(0, 1fr) auto; gap: 0 2px; line-height: 16px; }
+  .resource-row img { width: 16px; height: 16px; }
+  .coin-row { grid-template-columns: 16px minmax(0, 1fr); }
+  .coin-row small { grid-column: 1 / -1; line-height: 14px; }
 }
 
 .cmp-toolbar {
@@ -1196,18 +1272,9 @@ function compactSigned(n) {
   inset: -6px -2px;
 }
 
-.cmp-legend-btn i,
-.cmp-cell-v i,
-.cmp-day-name i,
-.cmp-ledger-name i {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--c);
-}
-
 .cmp-legend-btn i {
+  flex: none;
+  background: var(--c);
   width: 14px;
   height: 3px;
   border-radius: 2px;
@@ -1220,6 +1287,8 @@ function compactSigned(n) {
 
 .cmp-legend-btn.is-off i { background: var(--line); }
 .cmp-legend-btn.is-off b { visibility: hidden; }
+
+.cmp-day-strip { container-type: inline-size; }
 
 .cmp-cell {
   align-items: stretch;
@@ -1240,7 +1309,7 @@ function compactSigned(n) {
   overflow: hidden;
 }
 
-.cmp-cell-v i { width: 5px; height: 5px; }
+.cmp-cell-v img, .cmp-day-name img, .cmp-ledger-name img { flex: none; object-fit: contain; }
 .cmp-cell-v.is-zero { color: var(--ink-35); }
 .cmp-cell-v.is-off { opacity: .3; }
 
@@ -1258,12 +1327,14 @@ function compactSigned(n) {
 .cmp-day-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(64px, auto) minmax(56px, auto);
-  align-items: baseline;
+  align-items: center;
   gap: 8px;
   font-size: 12px;
 }
 
 .cmp-day-row strong { text-align: right; font-size: 14px; font-weight: 900; }
+.paper-summary { grid-template-columns: 1fr auto; }
+.cmp-day-kpi:has(.paper-summary) + .sh-day-rec-list { max-height: 45vh; overflow-y: auto; }
 
 .cmp-day-name {
   display: inline-flex;
@@ -1314,11 +1385,19 @@ function compactSigned(n) {
   font-weight: 800;
 }
 
+@media (min-width: 768px) {
+  .cmp-day-strip { grid-template-columns: repeat(auto-fill, minmax(max(51px, calc((100% - 36px) / 10)), 1fr)); }
+  @container (max-width: 636px) {
+    .cmp-cell { padding-inline: 1px; }
+    .cmp-cell-v { gap: 1px; font-size: 10.5px; letter-spacing: -.4px; }
+  }
+}
+
 @media (max-width: 767px) {
   .cmp-ledger th:nth-child(2),
   .cmp-ledger td:nth-child(2) { display: none; }
   .cmp-day-strip { grid-template-columns: repeat(auto-fill, minmax(max(49px, calc((100% - 20px) / 6)), 1fr)); }
-  .cmp-cell { padding-inline: 2px; }
-  .cmp-cell-v { gap: 2px; font-size: 10.5px; }
+  .cmp-cell { padding-inline: 1px; }
+  .cmp-cell-v { gap: 1px; font-size: 10.5px; }
 }
 </style>

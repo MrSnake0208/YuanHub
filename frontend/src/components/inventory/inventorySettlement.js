@@ -45,6 +45,77 @@ export function orderStockRecords(records) {
       || a.record.record_id.localeCompare(b.record.record_id))
 }
 
+export function settleRecentHarvest(records, from, favorites) {
+  const undone = new Set()
+  const coins = new Map([['baijinbi', null], ['zhuyu', null]])
+  const papers = new Map()
+  const agents = Object.create(null)
+  const paperDays = new Map()
+  for (const id of favorites ?? []) papers.set(id, null)
+  function notePaper(day, id, gain) {
+    if (gain > 0) agents[id] = (agents[id] ?? 0) + gain
+    if (!favorites?.has(id)) return
+    if (!paperDays.has(day)) paperDays.set(day, { total: null, gains: new Map() })
+    const summary = paperDays.get(day)
+    // null 只表示建立基准，不能覆盖同日已有的获得或可比较盘点。
+    if (gain == null) return
+    summary.total = (summary.total ?? 0) + gain
+    if (gain > 0) summary.gains.set(id, (summary.gains.get(id) ?? 0) + gain)
+  }
+  for (const record of records) {
+    if (record.record_type === 'resource_delta' && record.transaction_id?.startsWith('upgrade_')) {
+      undone.add(record.transaction_id)
+    }
+    // A full snapshot also establishes zero for agents first named in later records.
+    if (record.entity_type === 'agent') {
+      for (const { id } of record.entries) papers.set(id, null)
+    }
+  }
+
+  let whiteCoin = 0, snapshotCoin = 0, snapshotPaper = 0
+  for (const { record, day } of orderStockRecords(records)) {
+    const type = record.record_type
+    if ((type === 'resource_delta' || type === 'consumption_delta') && undone.has(record.transaction_id)) continue
+    const item = record.entity_type === 'item'
+    const stock = item ? coins : papers
+    if (type !== 'stock_snapshot') {
+      for (const { id, count } of record.entries) {
+        if (!stock.has(id)) continue
+        if (day >= from && type === 'reward_delta') {
+          if (!item) notePaper(day, id, Math.max(0, count))
+          else if (count > 0) whiteCoin += count * (id === 'zhuyu' ? 50 : 1)
+        }
+        const expected = stock.get(id)
+        if (expected != null) stock.set(id, expected + (type === 'consumption_delta' ? -count : count))
+      }
+      continue
+    }
+
+    const observed = new Map(record.entries.map(({ id, count }) => [id, count]))
+    const include = day >= from && !/导入|备份/.test(record.acquisition_channel)
+    let value = 0
+    for (const [id, expected] of stock) {
+      if (record.snapshot_scope !== 'full' && !observed.has(id)) continue
+      const count = observed.get(id) ?? 0
+      stock.set(id, count)
+      if (!include || expected == null) {
+        if (!item && day >= from) notePaper(day, id, null)
+        continue
+      }
+      const delta = count - expected
+      if (item) value += delta * (id === 'zhuyu' ? 50 : 1)
+      else {
+        const gain = Math.max(0, delta)
+        notePaper(day, id, gain)
+        snapshotPaper += gain
+      }
+    }
+    // Net conversions within this snapshot before counting gains.
+    snapshotCoin += Math.max(0, value)
+  }
+  return { whiteCoin: whiteCoin + snapshotCoin, snapshotCoin, agents, snapshotPaper, paperDays }
+}
+
 export function stockPeriod(ordered, id, from = '', to = '') {
   let stock = null
   let start = null
@@ -103,8 +174,7 @@ export function settleDrawResources(records, from, to, mailbox, mailboxHistory, 
     return [...sources].map(([channel, n]) => ({ channel, source: sourceLabel(channel), n }))
       .sort((a, b) => Math.abs(b.n) - Math.abs(a.n))
   }
-  const resources = DRAW_RESOURCES.map(({ id, name }) => {
-    const period = stockPeriod(ordered, id, from, to)
+  function settleResource({ id, name }, period) {
     // 余额会沿用到未更新的日期，单看净变化无法区分未更新和零变化。
     const recordedDays = new Set(period.points.map(point => point.day))
     if (id === 'baijinbi') {
@@ -130,9 +200,11 @@ export function settleDrawResources(records, from, to, mailbox, mailboxHistory, 
       }) : series,
       lastCount: formatCnDate(period.lastCount)
     }
-  })
+  }
+  const resources = DRAW_RESOURCES.map(resource => settleResource(resource, stockPeriod(ordered, resource.id, from, to)))
   return {
     days: dates.map(dayInfo), resources, zhuyu: zhuyu.n,
+    zhuyuResource: settleResource({ id: 'zhuyu', name: '茱萸' }, zhuyu),
     mail: mailbox ? mailboxCoins(mailbox) : null,
     mailTickets: mailbox ? mailbox.fu_chuan_mail_count * 3 : null
   }

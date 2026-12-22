@@ -977,6 +977,7 @@
               :period-id="rangePreset" :from-date="rangeFrom" :to-date="rangeTo"
               :records="acquiredAllRecords" :favorites="favoriteAgentIds" :favorites-error="favoriteError"
               :load-mailbox="loadMailboxReport" :read-mailbox="readMailboxReport" :mailbox-revision="mailboxReportRevision"
+              :load-agent-records="loadAgentRecords"
               :loading="acquiredLoading" :error="statsError" :change-count="onHeartPaperChange"
               :account-id="accountId" :game="agentGameFilter"
               :record-disabled="rewardEntryDisabled || rewardImportBusy || dailyBusy || mailboxBusy"
@@ -1410,7 +1411,7 @@ const {
 } = useOperatorFavorites({
   enabled: () => inventoryVisible.value && inventoryAccountReady.value && (
     activeTab.value === "manifest" && entityType.value === "agent" ||
-    activeTab.value === "acquired" && ["base", "heartPaper"].includes(reportBook.value)
+    activeTab.value === "acquired" && ["resources", "base", "heartPaper"].includes(reportBook.value)
   ),
   humanErr,
   captureToast: captureInventoryToastFavorites,
@@ -2422,6 +2423,27 @@ let acquiredSeq = 0;
 const MAX_ACQUIRED_RECORD_PAGES = 50;
 
 let acquiredRequestKey = "";
+function loadAgentRecords(from, to, isCurrent) {
+  return loadRecordPages({
+    accountId: accountId.value, entityType: "agent", limit: 100,
+    from: dayStartIso(addCalendarDays(from, -1)), to: nextDayStartIso(to),
+  }, { expectedUserId: String(auth.userInfo?.id || ""), fresh: true }, isCurrent);
+}
+
+async function loadRecordPages(params, readOptions, isCurrent) {
+  const records = [];
+  let cursor = null;
+  for (let pageIndex = 0; pageIndex < MAX_ACQUIRED_RECORD_PAGES; pageIndex++) {
+    const page = await listRecords({ ...params, cursor }, readOptions);
+    if (!isCurrent()) return;
+    records.push(...page.items);
+    if (!page.next_cursor) return records;
+    if (cursor === page.next_cursor) throw new Error("记录分页游标重复");
+    cursor = page.next_cursor;
+  }
+  throw new Error("统计范围内记录过多，无法完整读取。");
+}
+
 async function loadAcquired(reuseBook = false) {
   const queryKey = currentAcquiredKey.value;
   if (inventoryDisposed || activeTab.value !== "acquired" || !inventoryAccountReady.value || acquiredRequestKey === queryKey) return;
@@ -2439,7 +2461,7 @@ async function loadAcquired(reuseBook = false) {
   const to = nextDayStartIso(rangeTo.value);
   const params = { accountId: accountId.value, entityType: entity, to, limit: 100 };
   const readOptions = { expectedUserId, fresh: true };
-  if (book === "base" || book === "heartPaper") void loadAgentFavorites();
+  if (book === "resources" || book === "base" || book === "heartPaper") void loadAgentFavorites();
   if (book === "resources") mailboxRefreshPending = false;
   const saved = reportsByBook.get(book);
   try {
@@ -2459,17 +2481,8 @@ async function loadAcquired(reuseBook = false) {
         params.from = from;
         params.kind = "gain";
       }
-      records = [];
-      let cursor = null;
-      for (let pageIndex = 0; pageIndex < MAX_ACQUIRED_RECORD_PAGES; pageIndex++) {
-        const page = await listRecords({ ...params, cursor }, readOptions);
-        if (!isCurrent()) return;
-        records.push(...page.items);
-        if (!page.next_cursor) { cursor = null; break; }
-        if (cursor === page.next_cursor) throw new Error("记录分页游标重复");
-        cursor = page.next_cursor;
-      }
-      if (cursor) throw new Error("统计范围内记录过多，无法完整读取。");
+      records = await loadRecordPages(params, readOptions, isCurrent);
+      if (!isCurrent()) return;
       reportsByBook.set(book, { key: queryKey, at: Date.now(), records });
     }
     acquiredAllRecords.value = records;

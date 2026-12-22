@@ -15,8 +15,16 @@
     <p v-if="summary && !summary.whiteCoin && !summary.heartPaperCount" role="status">近 7 天没有白金币、茱萸或心纸收获。</p>
     <template v-else-if="summary">
       <dl class="harvest-totals">
-        <div><dt>白金币总价值</dt><dd>{{ formatCount(summary.whiteCoin) }}</dd></div>
-        <div><dt>心纸总数</dt><dd>{{ formatCount(summary.heartPaperCount) }}<small> 张</small></dd></div>
+        <div>
+          <dt>白金币总价值</dt>
+          <dd>{{ formatCount(summary.whiteCoin) }}</dd>
+          <dd v-if="summary.snapshotCoin" class="harvest-extra">含盘点新增 {{ formatCount(summary.snapshotCoin) }}</dd>
+        </div>
+        <div>
+          <dt>心纸总数</dt>
+          <dd>{{ formatCount(summary.heartPaperCount) }}<small> 张</small></dd>
+          <dd v-if="summary.snapshotPaper" class="harvest-extra">含盘点新增 {{ formatCount(summary.snapshotPaper) }} 张</dd>
+        </div>
       </dl>
       <template v-if="summary.top.length">
         <h3>心纸获得量前三</h3>
@@ -33,10 +41,11 @@
 <script setup>
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { ArrowRight, ChartNoAxesColumnIncreasing } from '@lucide/vue'
-import { getAcquired } from '../../api/inventory.js'
-import { rankAcquiredAgents, whiteCoinEquivalent } from '../../data/inventory/acquiredStats.js'
+import { listRecords } from '../../api/inventory.js'
+import { rankAcquiredAgents } from '../../data/inventory/acquiredStats.js'
 import { operatorName, readOperatorCatalog } from '../../store/operatorCatalog.js'
 import { addCalendarDays, businessDate, businessDayStartIso, nextBusinessDayStartIso } from '../../utils/businessDay.js'
+import { settleRecentHarvest } from '../inventory/inventorySettlement.js'
 import TodayCardLoading from './TodayCardLoading.vue'
 
 const props = defineProps({
@@ -47,15 +56,25 @@ const loading = ref(true), error = ref(''), summary = ref(null)
 const formatCount = count => count.toLocaleString('zh-CN')
 let sequence = 0
 
-async function readTotals(params, options, entityType) {
-  const response = await getAcquired({ ...params, entityType }, options)
-  const totals = response?.acquired
-  if (response?.account_id !== params.accountId || response.entity_type !== entityType ||
-      !totals || typeof totals !== 'object' || Array.isArray(totals) ||
-      Object.values(totals).some(count => !Number.isSafeInteger(count) || count < 0)) {
-    throw new Error('收获统计响应格式不正确')
-  }
-  return totals
+async function readRecords(params, options, entityType, ticket) {
+  const records = [], seen = new Set()
+  let cursor
+  do {
+    // Item filters would omit full snapshots where both currencies are zero.
+    const page = await listRecords({ ...params, entityType, cursor, limit: 100 }, options)
+    if (ticket !== sequence) return
+    for (const record of page.items) {
+      if (record.account_id !== params.accountId || record.entity_type !== entityType ||
+          record.entries.some(({ count }) => !Number.isSafeInteger(count) || (count < 0 && record.record_type !== 'resource_delta'))) {
+        throw new Error('收获统计响应格式不正确')
+      }
+      records.push(record)
+    }
+    cursor = page.next_cursor
+    if (seen.has(cursor)) throw new Error('记录分页游标重复')
+    seen.add(cursor)
+  } while (cursor)
+  return records
 }
 
 async function reload() {
@@ -63,21 +82,22 @@ async function reload() {
   const today = businessDate()
   const params = {
     accountId: props.accountId,
-    from: businessDayStartIso(addCalendarDays(today, -6)),
+    from: businessDayStartIso(addCalendarDays(today, -7)),
     to: nextBusinessDayStartIso(today)
   }
   const options = { fresh: true, expectedUserId: props.userId }
   loading.value = true
   try {
-    const [items, agents] = await Promise.all([
-      readTotals(params, options, 'item'),
-      readTotals(params, options, 'agent'),
+    const [items, papers] = await Promise.all([
+      readRecords(params, options, 'item', ticket),
+      readRecords(params, options, 'agent', ticket),
       readOperatorCatalog().catch(() => null)
     ])
     if (ticket !== sequence) return
+    const { agents, whiteCoin, snapshotCoin, snapshotPaper } = settleRecentHarvest(items.concat(papers), addCalendarDays(today, -6))
     const ranking = rankAcquiredAgents(agents, id => operatorName(id))
     summary.value = {
-      whiteCoin: whiteCoinEquivalent(items),
+      whiteCoin, snapshotCoin, snapshotPaper,
       heartPaperCount: ranking.reduce((total, agent) => total + agent.count, 0),
       top: ranking.slice(0, 3)
     }
@@ -105,6 +125,7 @@ defineExpose({ reload })
 .harvest-totals { background: var(--cream); border-radius: 8px; }
 .harvest-totals dt, p { color: var(--muted); font-size: 13px; line-height: 1.6; }
 .harvest-totals dd { font: 800 24px/1.3 var(--font-d); overflow-wrap: anywhere; }
+.harvest-totals .harvest-extra { color: var(--muted); font: 400 13px/1.6 var(--font-b); }
 .harvest-totals small { font: 600 13px var(--font-b); }
 h3 { font-size: 13px; }
 .harvest-ranking { font-size: 13px; }
