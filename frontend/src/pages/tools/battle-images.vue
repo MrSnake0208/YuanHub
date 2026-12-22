@@ -201,6 +201,7 @@ import { downloadBlob } from '../../utils/downloadFile.js'
 import './battleImages.css'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { onBeforeRouteLeave, useRouter } from 'vue-router'
+import { usePersistedTab } from '../../utils/persistedTab.js'
 import { auth } from '../../store/auth.js'
 import { beta } from '../../store/beta.js'
 import { betaLandingFor } from '../../utils/betaAccess.js'
@@ -274,7 +275,8 @@ const saveStatus = computed(() => {
 })
 // recording：操作表编辑区展开中，手机端底部改显示回合栏（见 battleImagesMobile.css）。
 const recording = ref(false)
-const kind = ref('team'), fileInput = ref(null), fileError = ref(''), importing = ref(false)
+const kind = usePersistedTab('battle-images-kind', 'team', ['team', 'actions'])
+const fileInput = ref(null), fileError = ref(''), importing = ref(false)
 const pendingName = ref(false), exportOpen = ref(false), exporter = ref(null), exportPanel = ref(null), exportHeading = ref(null), teamEditor = ref(null), exportButton = ref(null), dockExportButton = ref(null), fileErrorEl = ref(null)
 const exportBusy = ref(false), draftMenu = ref(null)
 const exportLabel = computed(() => exportBusy.value ? '正在生成…' : kind.value === 'team' ? '生成配队图' : '生成操作图')

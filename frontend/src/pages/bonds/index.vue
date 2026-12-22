@@ -197,7 +197,8 @@ const { state, identity, accountId, account, available, game, publicGame, writab
 const { isPhone } = useViewportTier()
 const bondTabs = { yuan: '鸢报羁绊', battle: '战斗羁绊' }
 const tab = useBondPreference('yuanhub:bonds:tab', 'yuan', 'battle')
-const view = ref('codex'), settingsOpen = ref(false), exchangeOpen = ref(false), filtersOpen = ref(false), batchMode = ref(false), savingId = ref('')
+const view = useBondPreference('yuanhub:bonds:view', 'codex', 'find')
+const settingsOpen = ref(false), exchangeOpen = ref(false), filtersOpen = ref(false), batchMode = ref(false), savingId = ref('')
 const weatherIconBase = import.meta.env.BASE_URL + 'assets/bond-weather/'
 watch(view, () => { page.value = 0; selected.value = [] })
 const agentOpen = ref(new Map())

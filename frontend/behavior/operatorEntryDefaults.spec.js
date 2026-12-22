@@ -90,6 +90,7 @@ it('今日历练的完整规划链接直接打开已启用的养成页签', asyn
   navigation.query = { tab: 'tracking' }
   const wrapper = renderPage(); await flushPromises()
   expect(wrapper.get('#operator-tab-tracking').attributes('aria-selected')).toBe('true')
+  expect(localStorage.getItem('operator-tabs')).toBe('tracking')
 })
 
 it('今日历练链接不会绕过养成规划功能开关', async () => {
@@ -1134,14 +1135,13 @@ it('未完成读取时显示加载，不显示空档案录入动作', async () =
   await flushPromises()
 })
 
-it('已有密探时隐藏首次引导，筛选无结果不会误报空档案', async () => {
+it('已有密探但没有页签记录时打开图鉴，筛选无结果不会误报空档案', async () => {
   operatorApi.getOperatorCurrent.mockResolvedValue([{ entries: { op: { level: 90, elite: 15, star_level: 7 } } }])
   const wrapper = renderPage()
   await flushPromises()
   expect(wrapper.find('.operator-entry-guide').exists()).toBe(false)
-  expect(wrapper.get('#operator-tab-current').attributes('aria-selected')).toBe('true')
-  expect(wrapper.find('.growth-overview-filters').exists()).toBe(true)
-  await wrapper.get('.operator-tabs button:first-child').trigger('click')
+  expect(wrapper.get('#operator-tab-catalog').attributes('aria-selected')).toBe('true')
+  expect(localStorage.getItem('operator-tabs')).toBeNull()
   expect(wrapper.get('.catalog-tools .catalog-entry').attributes('to')).toContain('mode=supplement')
   expect(wrapper.get('.catalog-record-note').text()).toBe('已录入 1 / 1 位密探')
   await wrapper.get('.catalog-tools input[type="search"]').setValue('不存在的角色')
@@ -1152,6 +1152,23 @@ it('已有密探时隐藏首次引导，筛选无结果不会误报空档案', a
   expect(wrapper.get('.catalog-tools input[type="search"]').element.value).toBe('')
   expect(wrapper.findAll('.slot')).toHaveLength(1)
   expect(operatorApi.patchOperatorCurrent).not.toHaveBeenCalled()
+})
+
+it('已有密探时恢复养成总览，切换页签后保存新选择', async () => {
+  localStorage.setItem('operator-tabs', 'current')
+  operatorApi.getOperatorCurrent.mockResolvedValue([{ entries: { op: { level: 90, elite: 15, star_level: 7 } } }])
+  const wrapper = renderPage(); await flushPromises()
+  expect(wrapper.get('#operator-tab-current').attributes('aria-selected')).toBe('true')
+  expect(wrapper.find('.growth-overview-filters').exists()).toBe(true)
+  await wrapper.get('#operator-tab-catalog').trigger('click')
+  expect(localStorage.getItem('operator-tabs')).toBe('catalog')
+})
+
+it('空账号回到图鉴时保留原来的养成规划选择', async () => {
+  localStorage.setItem('operator-tabs', 'tracking')
+  const wrapper = renderPage(); await flushPromises()
+  expect(wrapper.get('#operator-tab-catalog').attributes('aria-selected')).toBe('true')
+  expect(localStorage.getItem('operator-tabs')).toBe('tracking')
 })
 
 it('未建游戏账号时图鉴入口仍聚焦搜索', async () => {
@@ -2027,8 +2044,10 @@ it.each([
   auth.isLoggedIn = loggedIn
   auth.adminAccess = { roles: ['ARCHIVE_USER', 'OPERATOR_PANEL_USER'], permissions }
   localStorage.setItem('operator-tabs', 'relationships')
+  operatorApi.getOperatorCurrent.mockResolvedValue([{ entries: { op: { level: 90, elite: 15, star_level: 7 } } }])
   navigation.query = { tab: 'relationships' }
   const wrapper = renderPage(); await flushPromises()
+  expect(localStorage.getItem('operator-tabs')).toBe('relationships')
   expect(wrapper.find('#operator-tab-relationships').exists()).toBe(false)
   expect(wrapper.find('#operator-panel-relationships').exists()).toBe(false)
   expect(wrapper.text()).not.toContain('信赖与传闻备份')
@@ -2051,6 +2070,7 @@ it('管理员信赖权限撤销时卸载面板并返回图鉴', async () => {
   expect(wrapper.find('#operator-tab-relationships').exists()).toBe(false)
   expect(wrapper.find('#operator-panel-relationships').exists()).toBe(false)
   expect(wrapper.get('#operator-tab-catalog').attributes('aria-selected')).toBe('true')
+  expect(localStorage.getItem('operator-tabs')).toBe('relationships')
   expect(relationshipApi.patchRelationships).not.toHaveBeenCalled()
 })
 

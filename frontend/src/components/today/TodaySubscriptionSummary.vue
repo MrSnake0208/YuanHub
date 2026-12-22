@@ -2,7 +2,7 @@
   <section v-if="showChecklist && (!hideEmpty || error || count || total || unavailableCount || tasks.length || emptyRecords.length)" ref="root" class="today-subscriptions" aria-labelledby="today-subscriptions-title" :aria-busy="loading">
     <header class="todo-heading">
       <h2 id="today-subscriptions-title"><ListChecks :size="19" aria-hidden="true" /> 活动待办</h2>
-      <router-link v-if="ready && !count && !tasks.length" :to="{ path: '/calendar' }">去订阅活动<ArrowRight :size="14" aria-hidden="true" /></router-link>
+      <router-link v-if="ready && !count && !tasks.length" :to="{ path: '/calendar', query: { scope: 'all' } }">去订阅活动<ArrowRight :size="14" aria-hidden="true" /></router-link>
       <router-link v-else :to="{ path: '/calendar', query: pendingTasks ? mineQuery : { ...mineQuery, task: 'all' } }">查看全部<ArrowRight :size="14" aria-hidden="true" /></router-link>
     </header>
     <p v-if="!identity">登录并选择游戏账号后，可查看自己的活动待办。</p>

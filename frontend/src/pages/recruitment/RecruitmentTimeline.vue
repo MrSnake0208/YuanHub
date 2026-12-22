@@ -96,6 +96,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { ArrowUpWideNarrow, Minimize2, Maximize2, ArrowDownWideNarrow, X } from '@lucide/vue'
 import RecruitmentRecordsPreview from './RecruitmentRecordsPreview.vue'
+import { usePersistedTab } from '../../utils/persistedTab.js'
 import OperatorAvatar from '../../components/operator/OperatorAvatar.vue'
 import OperatorImage from '../../components/operator/OperatorImage.vue'
 import { dateInZone } from '../../utils/businessDay.js'
@@ -120,7 +121,8 @@ function onSearchEscape(event) {
   event.stopPropagation()
   clearSearch()
 }
-const recordView = ref('agents'), expandedPools = ref(new Set())
+const recordView = usePersistedTab('yh_recruitment_record_view', 'agents', ['agents', 'progress'])
+const expandedPools = ref(new Set())
 const hasRecords = pool => (props.poolSummaries[pool.pool_id]?.event_count || 0) > 0
 const isExpanded = pool => expandedPools.value.has(pool.pool_id)
 const hasBatchToggle = computed(() => props.pools.some(hasRecords))

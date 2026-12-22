@@ -21,8 +21,8 @@
         <section class="adm-feedback-content" :class="{ 'adm-feedback-content-categories': view === 'categories' }" :aria-label="view === 'grants' ? '用户授权列表' : '反馈板块列表'">
           <div class="adm-toolbar adm-feedback-toolbar">
             <div v-if="!memberMode" class="adm-seg" role="group" aria-label="反馈授权视图">
-              <button type="button" :aria-pressed="view === 'grants'" @click="view = 'grants'">用户授权</button>
-              <button type="button" :aria-pressed="view === 'categories'" @click="view = 'categories'">反馈板块</button>
+              <button type="button" :aria-pressed="view === 'grants'" @click="preferredView = 'grants'">用户授权</button>
+              <button type="button" :aria-pressed="view === 'categories'" @click="preferredView = 'categories'">反馈板块</button>
             </div>
             <template v-if="view === 'grants'">
               <label class="adm-search">
@@ -277,6 +277,7 @@ import { useModalViewport } from '@/composables/useModalViewport.js'
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue'
 import { copyText } from '@/utils/copyText.js'
 import { useRouter } from 'vue-router'
+import { usePersistedTab } from '@/utils/persistedTab.js'
 import IslandSidebar from '@/components/IslandSidebar.vue'
 import { feedbackCategoryLabel } from '@/utils/feedbackCategories.js'
 import {
@@ -299,10 +300,11 @@ const legacyGroups = [
   { key: 'receiveAreas', label: '接收新反馈通知' },
   { key: 'manageAreas', label: '兼容管理授权（旧接口）' }
 ]
-const view = ref('grants')
+const preferredView = usePersistedTab('feedback-admin-view', 'grants', ['grants', 'categories'])
 const grants = ref([])
 const categoryCatalog = ref([])
 const memberMode = ref(!hasPermission(auth.adminAccess, ADMIN_PERMISSIONS.FEEDBACK_ACCESS_MANAGE))
+const view = computed(() => memberMode.value ? 'grants' : preferredView.value)
 const owned = ref([])
 const scopedCatalog = computed(() => categoryCatalog.value.filter(area => !memberMode.value || owned.value.includes(area.key)))
 const areas = computed(() => scopedCatalog.value.filter(area => !area.hidden))
@@ -524,7 +526,6 @@ async function load() {
     grants.value = Array.isArray(grantData) ? grantData.map(normalizeGrant) : []
     owned.value = accessData.ownerAreas || accessData.owner_areas || []
     memberMode.value = !(accessData.superAdmin ?? accessData.super_admin ?? hasPermission(auth.adminAccess, ADMIN_PERMISSIONS.FEEDBACK_ACCESS_MANAGE))
-    if (memberMode.value) view.value = 'grants'
     const rawAreas = accessData.availableCategories || accessData.available_categories || accessData.availableAreas || accessData.available_areas || []
     const catalog = accessData.categoryCatalog || accessData.category_catalog || rawAreas
     if (!catalog.length) throw new Error('反馈板块目录为空')

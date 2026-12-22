@@ -1660,7 +1660,8 @@ import {
   isLevelBreakthroughBoundary,
   operatorLevelBreakthroughStage,
 } from "../../utils/operatorGrowthRules.js";
-import { setActiveOperatorTab } from "../../utils/operatorTabs.js";
+import { OPERATOR_TABS, OPERATOR_TAB_STORAGE_KEY, setActiveOperatorTab } from "../../utils/operatorTabs.js";
+import { usePersistedTab } from "../../utils/persistedTab.js";
 import { AGENT_PROFS } from "../../data/inventory/catalog.js";
 import { operatorAgents } from "../../store/operatorCatalog.js";
 import {
@@ -1749,6 +1750,7 @@ const router = useRouter();
 const canUseRelationships = computed(() => auth.isLoggedIn &&
   (isFeatureEnabled(FEATURE_KEYS.OPERATOR_RELATIONSHIPS) ||
     hasPermission(auth.adminAccess, ADMIN_PERMISSIONS.OPERATOR_RELATIONSHIP_USE)));
+const preferredTab = usePersistedTab(OPERATOR_TAB_STORAGE_KEY, '', OPERATOR_TABS);
 const activeTab = ref(requestedOperatorTab() || (routeQueryValue(route.query?.focus) ? 'catalog' : ''));
 const relationshipWorkspace = ref(null);
 const visitedTabs = ref(new Set(activeTab.value ? ['catalog', activeTab.value] : ['catalog']));
@@ -3748,7 +3750,8 @@ const catalogEntryExpanded = ref(false);
 const showRosterPanels = computed(() => operatorRosterReady.value || catalogEntryExpanded.value);
 watch([operatorEntryState, catalogLoading], ([, catalogPending]) => {
   if (activeTab.value || catalogPending || !operatorRosterReady.value) return;
-  activateTab(requestedOperatorTab(canUseReserve.value) || (rosterEmpty.value ? 'catalog' : 'current'), false);
+  const saved = !rosterEmpty.value && operatorTabAvailable(preferredTab.value) ? preferredTab.value : 'catalog';
+  activateTab(requestedOperatorTab(canUseReserve.value) || saved, { automatic: true });
 });
 const showCurrentSkeleton = computed(() => !!currentAccount.value && !error.value && !accountError.value &&
   !currentQuietReadFailed.value && currentLoadedKey.value !== accountId.value + ':' + gameFilter.value);
@@ -7037,12 +7040,17 @@ async function leaveRelationshipsThenSetTab(t) {
   return activateTab(t);
 }
 
-function activateTab(t, expand = true) {
-  if (t === "tracking" && !growthTrackingEnabled) return;
-  if (t === "relationships" && !canUseRelationships.value) return;
+function operatorTabAvailable(tab) {
+  if (tab === "tracking") return growthTrackingEnabled;
+  if (tab === "relationships") return canUseRelationships.value;
+  return tab === "catalog" || tab === "current";
+}
+
+function activateTab(t, { automatic = false } = {}) {
   const openingReserve = t === "reserve";
-  if (openingReserve && !canUseReserve.value) return;
+  if (openingReserve ? !canUseReserve.value : !operatorTabAvailable(t)) return;
   if (openingReserve) t = "tracking";
+  if (!automatic) preferredTab.value = t;
   const anchor = operatorTabsAnchor.value;
   const tabBar = operatorTabsBar.value;
   if (t !== activeTab.value && anchor && tabBar) {
@@ -7056,7 +7064,7 @@ function activateTab(t, expand = true) {
       });
     }
   }
-  if (expand && !openingReserve && canUseReserve.value && !operatorRosterReady.value)
+  if (!automatic && !openingReserve && canUseReserve.value && !operatorRosterReady.value)
     catalogEntryExpanded.value = true;
   if (!visitedTabs.value.has(t))
     visitedTabs.value = new Set(visitedTabs.value).add(t);
@@ -7502,8 +7510,7 @@ function routeQueryValue(value) {
 function requestedOperatorTab(reserveAllowed = false) {
   const tab = routeQueryValue(route.query?.tab);
   if (tab === 'tracking' && routeQueryValue(route.query?.planner) === 'reserve' && reserveAllowed) return 'reserve';
-  if (tab === 'catalog' || tab === 'current' || (tab === 'tracking' && growthTrackingEnabled) ||
-      (tab === 'relationships' && canUseRelationships.value) || (tab === 'reserve' && reserveAllowed)) return tab;
+  if (operatorTabAvailable(tab) || (tab === 'reserve' && reserveAllowed)) return tab;
   return '';
 }
 
@@ -8251,7 +8258,7 @@ onMounted(async function () {
   if (operatorPageDisposed) return;
   operatorAccountDataReady = true;
   operatorAccountDataLoaded.value = true;
-  if (!activeTab.value && requestedOperatorTab(canUseReserve.value) === 'reserve') activateTab('reserve', false);
+  if (!activeTab.value && requestedOperatorTab(canUseReserve.value) === 'reserve') activateTab('reserve', { automatic: true });
   void loadScanReviews(true);
   const initialReviewSeq = scanReviewLoadSeq;
   unsubscribeAccountEvents = subscribeAccountEvents(handleAccountEvent);

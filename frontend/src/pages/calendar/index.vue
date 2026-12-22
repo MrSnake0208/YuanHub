@@ -117,6 +117,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useCalendarSubscriptions } from '@/composables/useCalendarSubscriptions.js'
+import { usePersistedTab } from '@/utils/persistedTab.js'
 import { useCalendarPrivateItems } from '@/composables/useCalendarPrivateItems.js'
 import CalendarPrivateItemEditor from '@/components/calendar/CalendarPrivateItemEditor.vue'
 import { subscriptionScope, subscriptionTask, subscriptionScopeQuery, subscriptionMatchesTask } from '@/data/activityCalendarSubscriptions.js'
@@ -155,6 +156,7 @@ try { if (enabled) preferredHideCompleted.value = localStorage.getItem(hideCompl
 const preferredGame = ref(enabled ? readCalendarGamePreference() : '')
 const rememberedGame = ref(preferredGame.value)
 const preferredView = ref(calendarView({}, savedView, wide))
+const preferredScope = usePersistedTab('yuanhub.activity-calendar.scope.v1', 'all', ['all', 'mine'])
 const mine = computed(() => subscriptionScope(route.query))
 const taskStatus = computed(() => subscriptionTask(route.query))
 const mobileMine = computed(() => mine.value && phone.value)
@@ -286,7 +288,11 @@ function clearDetailLink() {
   return router.replace({ query })
 }
 function retry() { if (mine.value) { void subscriptions.load(); void privateItems.load() } else void load() }
-function setScope(value) { return router.replace({ query: subscriptionScopeQuery(route.query, value) }) }
+async function setScope(value) {
+  const failure = await router.replace({ query: subscriptionScopeQuery(route.query, value) })
+  if (!failure || isNavigationFailure(failure, NavigationFailureType.duplicated)) preferredScope.value = value ? 'mine' : 'all'
+  return failure
+}
 function setTask(value, input) {
   if (input) input.value = taskStatus.value
   const query = { ...route.query, task: value }; delete query.pending
@@ -324,8 +330,20 @@ function refreshVisible(event) {
   }
 }
 function onVisibilityChange(event) { if (document.visibilityState === 'visible') refreshVisible(event) }
+function restoreScope() {
+  // 同一历史条目再次挂载时保留原来的范围，避免前进、后退被新偏好改写。
+  try {
+    const state = window.history.state
+    if (state?.calendarVisit === performance.timeOrigin) return
+    if (state?.current === route.fullPath) window.history.replaceState({ ...state, calendarVisit: performance.timeOrigin }, '')
+  } catch { return } // 历史记录受限时只按 URL 显示。
+  if (subscriptions.permitted.value && !Object.keys(route.query).length && preferredScope.value === 'mine') {
+    void router.replace({ query: subscriptionScopeQuery(route.query, true), hash: route.hash })
+  }
+}
 onMounted(() => {
   if (!enabled) return
+  restoreScope()
   checkServerDate()
   document.addEventListener('visibilitychange', onVisibilityChange)
   window.addEventListener('pageshow', refreshVisible)
