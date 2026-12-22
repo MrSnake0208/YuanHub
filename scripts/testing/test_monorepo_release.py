@@ -121,10 +121,14 @@ class ReleaseGateTest(unittest.TestCase):
                 patch.object(gate, 'command', return_value=json.dumps(queued)) as command, \
                 patch.object(gate, 'deployed') as deployed, \
                 patch.dict(os.environ, GITHUB_ENV='fixture-env'), patch('builtins.open', mock_open()) as output:
+            os.environ.pop('YUANHUB_SITE_CONFIG', None)
             gate.main()
         self.assertEqual(1, command.call_count)
         deployed.assert_not_called()
-        output().write.assert_called_once_with('CI_ARTIFACT_SUFFIX=' + SHA + '-1\n')
+        self.assertEqual(output.return_value.write.call_args_list, [
+            call('FRONTEND_SITE_REVISION=\n'),
+            call('CI_ARTIFACT_SUFFIX=' + SHA + '-1\n'),
+        ])
 
     def test_missing_or_expired_evidence_cannot_be_downloaded(self):
         for artifacts in ([], [dict(name='release-candidate-12-1', expired=True)]):

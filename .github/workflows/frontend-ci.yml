@@ -113,8 +113,11 @@ jobs:
           version="${RELEASE_VERSION:-$(tr -d '[:space:]' < VERSION)}"
           test -n "$version" || { echo "::error::VERSION is empty"; exit 1; }
           test -f dist/index.html || { echo "::error::dist/index.html missing"; exit 1; }
-          if ! grep -rqF "$version" dist/assets; then
-            echo "::error::productVersion $version was not found in the built assets"
+          if ! jq -eRs --arg version "$version" --arg sha "$RELEASE_COMMIT" '
+            capture("<script type=\"application/json\" id=\"yuanhub-build-info\">(?<info>[^<]+)</script>")
+            | .info | fromjson | .productVersion == $version and .frontendCommit == $sha
+          ' dist/index.html; then
+            echo "::error::dist/index.html is missing yuanhub-build-info or does not match $version at $RELEASE_COMMIT"
             exit 1
           fi
           python3 - "$version" "$RELEASE_COMMIT" <<'PYVERIFY'

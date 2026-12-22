@@ -242,7 +242,13 @@ jobs:
           NODE_ENV=production npm run build
           jq -e --arg version "$YUANHUB_VERSION" --arg sha "$REQUESTED_COMMIT" --arg site "${FRONTEND_SITE_REVISION:-}" \
             '.productVersion == $version and .frontendCommit == $sha and (.siteRevision // "") == $site' dist/build-info.json
-          grep -rF -- "$YUANHUB_VERSION" dist/assets > /dev/null
+          if ! jq -eRs --arg version "$YUANHUB_VERSION" --arg sha "$REQUESTED_COMMIT" '
+            capture("<script type=\"application/json\" id=\"yuanhub-build-info\">(?<info>[^<]+)</script>")
+            | .info | fromjson | .productVersion == $version and .frontendCommit == $sha
+          ' dist/index.html; then
+            echo "::error::dist/index.html is missing yuanhub-build-info or does not match $YUANHUB_VERSION at $REQUESTED_COMMIT"
+            exit 1
+          fi
           tar -czf "$RUNNER_TEMP/frontend-dist.tar.gz" -C dist .
 
       - name: Store frontend candidate for server pull

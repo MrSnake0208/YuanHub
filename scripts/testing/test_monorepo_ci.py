@@ -146,16 +146,21 @@ class MonorepoWorkflowTest(unittest.TestCase):
         self.assertIn('./gradlew ktlintCheck test assemble --console=plain', backend)
 
     def test_no_automatic_test_or_deploy_triggers(self):
+        automatic = {
+            'ci.yml': ('push', 'pull_request'),
+            'backend-rs-ci.yml': ('push', 'pull_request'),
+            'backend-push.yml': ('push',),
+        }
         for path in (ROOT / '.github/workflows').glob('*.yml'):
             text = path.read_text()
             triggers = text.split('\non:\n', 1)[1].split('\npermissions:', 1)[0].split('\nconcurrency:', 1)[0]
+            allowed = automatic.get(path.name, ())
             for event in ('push', 'pull_request', 'pull_request_target', 'schedule', 'workflow_run', 'release'):
-                if (path.name == 'ci.yml' and event in ('push', 'pull_request')) or (
-                        path.name == 'backend-push.yml' and event == 'push'):
+                if event in allowed:
                     self.assertRegex(triggers, r'(?m)^  ' + event + r':', str(path))
                 else:
                     self.assertNotRegex(triggers, r'(?m)^  ' + event + r':', str(path))
-            if path.name in ('ci.yml', 'backend-push.yml'):
+            if 'push' in allowed:
                 push = re.split(r'(?m)^  \S', triggers.split('  push:\n', 1)[1], maxsplit=1)[0]
                 self.assertRegex(push, r'(?m)^    branches: \[main\]$', str(path))
                 self.assertNotRegex(push, r'(?m)^    (branches-ignore|tags|tags-ignore):', str(path))
