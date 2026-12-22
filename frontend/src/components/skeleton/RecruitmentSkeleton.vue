@@ -1,6 +1,6 @@
 <template>
   <div class="page-skeleton" aria-hidden="true">
-    <div class="skeleton-panel">
+    <div class="skeleton-panel overview">
       <div class="skeleton-fill skeleton-title"></div>
       <div class="metrics">
         <div v-for="item in 4" :key="item" class="skeleton-fill metric"></div>
@@ -30,7 +30,10 @@
 .date { display: grid; align-content: start; gap: 8px; padding-top: 10px; }
 .pool-card { min-height: 90px; }
 @media (max-width: 767px) {
-  .timeline-heading { grid-template-columns: 1fr; }
+  .overview { padding: 10px 12px; }
+  .overview .skeleton-title { display: none; }
+  .metric { height: 41px; }
+  .timeline-heading { grid-template-columns: 1fr 1fr; margin-top: 2px; }
   .pool { grid-template-columns: 40px minmax(0, 1fr); gap: 8px; }
 }
 </style>

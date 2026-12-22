@@ -25,29 +25,7 @@
             :primary="{ label: '选择卡池记一笔', disabled: !writable || !state.archive.pools.some(canRecordPool) }"
             :help="recruitmentHelpTo ? { label: '怎么记抽卡', to: recruitmentHelpTo } : null"
             @primary="focusPoolChoices" />
-          <section v-else class="account-overview" aria-label="当前账号招募摘要">
-            <header class="overview-heading"><h2>抽卡概览</h2></header>
-            <RecruitmentGoldStatistics class="summary" :summary="state.archive.summary" account>
-              <div class="summary-item"><dt><span class="summary-icon" aria-hidden="true"><BookOpen :size="18" /></span><span class="summary-label-full">已知累计抽数</span><span class="summary-label-short" aria-hidden="true">累计抽数</span></dt><dd class="summary-number"><strong>{{ state.archive.summary.known_total_pulls.toLocaleString() }}</strong><small class="number-unit">抽</small></dd></div>
-              <div class="summary-item"><dt title="提前金：距上一金 30 抽内出金"><span class="summary-icon" aria-hidden="true"><Gem :size="18" /></span><span class="summary-label-full">提前金 / 绝密次数</span><span class="summary-label-short" aria-hidden="true">提前金/绝密</span></dt><dd class="summary-number"><strong class="summary-gold-count">{{ state.archive.summary.early_gold_count ?? '—' }}<span class="summary-count-separator"> / </span>{{ state.archive.summary.event_count - (state.archive.summary.four_star_count || 0) }}</strong><small class="number-unit">次</small></dd></div>
-              <div class="summary-item summary-average"><dt><span class="summary-icon" aria-hidden="true"><ChartNoAxesColumn :size="18" /></span><span class="summary-label-full">平均出绝密抽数</span><span class="summary-label-short" aria-hidden="true">平均出金</span></dt><dd class="summary-number"><strong>{{ state.archive.summary.average_gold_pulls?.toFixed(2) ?? '—' }}</strong><small v-if="state.archive.summary.average_gold_pulls != null" class="number-unit">抽</small></dd></div>
-              <div class="summary-item summary-permanent"><dt><span class="summary-icon" aria-hidden="true"><Layers3 :size="18" /></span><span class="summary-label-full">常驻池已知抽数</span><span class="summary-label-short" aria-hidden="true">常驻抽数</span></dt><dd class="summary-number"><strong>{{ state.archive.summary.permanent_known_total_pulls?.toLocaleString() ?? '—' }}</strong><small v-if="state.archive.summary.permanent_known_total_pulls != null" class="number-unit">抽</small></dd></div>
-            </RecruitmentGoldStatistics>
-            <section class="recruitment-highlights" :class="{ 'highlights-empty': highlightsEmpty, 'highlights-open': highlightsOpen }" aria-label="抽卡趣闻">
-              <header class="overview-heading"><h3>抽卡趣闻</h3><p v-if="highlightsEmpty">暂无记录，记录后查看抽卡趣闻</p><button v-if="!highlightsEmpty" type="button" class="highlights-toggle" :aria-expanded="highlightsOpen" aria-controls="recruitment-highlight-grid" @click="highlightsOpen = !highlightsOpen">{{ highlightsOpen ? '收起' : `展开 ${goldAgentHighlights.length} 项` }}</button></header>
-              <div v-if="!highlightsEmpty" id="recruitment-highlight-grid" class="highlight-grid">
-                <div v-for="metric in goldAgentHighlights" :key="metric.key" class="summary-item summary-agent" :class="'summary-' + metric.key">
-                  <span class="summary-icon" aria-hidden="true"><component :is="metric.icon" :size="18" /></span>
-                  <div><span>{{ metric.label }}</span>
-                    <p v-if="metric.agents == null" class="summary-empty">—</p>
-                    <p v-else-if="!metric.agents.length" class="summary-empty">暂无记录</p>
-                    <ul v-else :id="'summary-agents-' + metric.key" class="summary-agent-list"><li v-for="agent in metric.collapsible && !expandedGoldHighlights[metric.key] ? metric.agents.slice(0, 3) : metric.agents" :key="agent.agent_id"><strong>{{ agents.find(item => item.id === agent.agent_id)?.name || agent.name }}</strong><small>{{ agent.count }} 次</small></li></ul>
-                    <button v-if="metric.collapsible && metric.agents?.length > 3" type="button" class="summary-agent-toggle" :aria-expanded="!!expandedGoldHighlights[metric.key]" :aria-controls="'summary-agents-' + metric.key" :aria-label="`${metric.label}：${expandedGoldHighlights[metric.key] ? '收起' : '展开全部并列密探'}`" @click="expandedGoldHighlights[metric.key] = !expandedGoldHighlights[metric.key]">{{ expandedGoldHighlights[metric.key] ? '收起' : `另有 ${metric.agents.length - 3} 位并列 · 展开全部` }}</button>
-                  </div>
-                </div>
-              </div>
-            </section>
-          </section>
+          <RecruitmentOverview v-else :key="state.contextVersion" :summary="state.archive.summary" :agents="agents" />
           <RecruitmentTimeline ref="timeline" tabindex="-1" :pools="state.archive.pools" :catalog="state.catalog || []" :agents="agents" :pool-summaries="state.archive.pool_summaries || {}" :previews="previews.pools" @load-preview="loadPreview" :busy="state.loading || state.busy" :context-version="state.contextVersion" @select="openPool" />
           <div v-if="!archiveEmpty && !state.archive.pools.length" class="actions"><button type="button" :disabled="!writable" @click="exchangePanel?.openImport()">导入备份</button></div>
         </template>
@@ -77,7 +55,7 @@
 <script setup>
 import RecruitmentSkeleton from '@/components/skeleton/RecruitmentSkeleton.vue'
 import { computed, nextTick, ref, shallowRef, watch } from 'vue'
-import { Archive, BookOpen, ChartNoAxesColumn, Crown, Gem, Layers3, Shuffle } from '@lucide/vue'
+import { Archive, Layers3 } from '@lucide/vue'
 import IslandSidebar from '../../components/IslandSidebar.vue'
 import SiteFooter from '../../components/SiteFooter.vue'
 import CompactToolHeader from '../../components/CompactToolHeader.vue'
@@ -89,7 +67,7 @@ import RecruitmentSyncHistory from './RecruitmentSyncHistory.vue'
 import { listRecruitmentSyncBatches } from '../../api/recruitment.js'
 import RecruitmentExchange from './RecruitmentExchange.vue'
 import RecruitmentTimeline from './RecruitmentTimeline.vue'
-import RecruitmentGoldStatistics from './RecruitmentGoldStatistics.vue'
+import RecruitmentOverview from './RecruitmentOverview.vue'
 import RecruitmentRosterPrompt from './RecruitmentRosterPrompt.vue'
 import { FEATURE_KEYS, isFeatureEnabled } from '../../config/features.js'
 import { poolAgentOptions, recruitmentPoolCatalog, resolveRecruitmentAgent } from './rules.js'
@@ -126,7 +104,6 @@ watch([() => state.contextVersion, syncReady], async ([context, ready]) => {
 }, { immediate: true })
 const editorOpen = ref(false), selectedPoolId = ref(''), showArchive = ref(false)
 const { component: PoolEditor, load: loadEditor, failed: editorFailed } = useLazyComponent(() => import('./PoolEditor.vue'))
-const expandedGoldHighlights = ref({}), highlightsOpen = ref(false)
 const saveReceipt = ref(null)
 const timeline = ref(null), exchangePanel = ref(null), poolEditor = ref(null)
 const savingPool = shallowRef(null), poolSaveError = ref('')
@@ -135,17 +112,11 @@ const selectedPool = computed(() => state.archive?.pools.find(pool => pool.pool_
 const showArchiveSkeleton = computed(() => !!identity.value && !state.archive && !state.error &&
   (state.accountsLoading || state.loading && available.value))
 const archiveEmpty = computed(() => state.archive?.summary.event_count === 0 && state.archive.summary.known_total_pulls === 0)
-const goldAgentHighlights = computed(() => [
-  { key: 'most-obtained', label: '抽中最多的绝密', icon: Crown, agents: state.archive?.summary.most_obtained_gold_agents, collapsible: true },
-  { key: 'most-non-up', label: '歪得最多的绝密', icon: Shuffle, agents: state.archive?.summary.most_non_up_gold_agents },
-  { key: 'most-permanent', label: '常驻池抽中最多的绝密', icon: Layers3, agents: state.archive?.summary.most_permanent_gold_agents, collapsible: true }
-])
-const highlightsEmpty = computed(() => goldAgentHighlights.value.every(metric => Array.isArray(metric.agents) && metric.agents.length === 0))
 const canRecordPool = pool => {
   const directory = recruitmentPoolCatalog(pool, state.catalog || [])
   return !!pool?.snapshot.catalog_pool_id && !!directory?.enabled && !directory.hidden && !state.catalogError
 }
-watch(() => state.contextVersion, () => { showArchive.value = false; editorOpen.value = false; selectedPoolId.value = ''; savingPool.value = null; rosterPrompt.value = null; saveReceipt.value = null; poolSaveError.value = ''; expandedGoldHighlights.value = {}; highlightsOpen.value = false })
+watch(() => state.contextVersion, () => { showArchive.value = false; editorOpen.value = false; selectedPoolId.value = ''; savingPool.value = null; rosterPrompt.value = null; saveReceipt.value = null; poolSaveError.value = '' })
 watch(() => state.archive?.game_mismatch, mismatch => { if (mismatch) rosterPrompt.value = null })
 watch([showArchive, showSync, selectedPool], ([archive, sync, pool]) => {
   if (!PoolEditor.value && (archive || sync || !pool)) editorOpen.value = false
@@ -318,19 +289,9 @@ async function addToRoster() {
 button{border:1px solid var(--line);border-radius:10px;color:var(--ink);background:var(--surface);cursor:pointer}button:disabled{opacity:.5;cursor:not-allowed}button:focus-visible{outline:2px solid var(--theme-focus, var(--accent));outline-offset:3px}.error{color:var(--theme-danger-text, var(--rouge))}
 @media(prefers-reduced-motion:reduce){.archive-toggle{transition:none}}
 
-.account-overview{container-type:inline-size;border:1px solid var(--line);border-radius:14px;background:color-mix(in srgb,var(--surface) 94%,transparent)}
 .pool-timeline { scroll-margin-top: var(--mobile-shell-follow-top, 0px); }
 .card.editor-load { position: fixed; z-index: var(--z-banner); inset-inline: 12px; top: calc(12px + env(safe-area-inset-top)); margin: auto; width: fit-content; max-width: calc(100% - 24px); display: flex; align-items: center; gap: 8px; padding: 8px 12px; }
 .editor-load button { flex: none; min-height: 32px; padding: 4px 8px; }
-.overview-heading{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 14px;margin-bottom:10px}.overview-heading h2,.overview-heading h3{margin:0;font:900 22px/1.4 var(--font-s);color:var(--theme-strong-text,var(--tea))}.overview-heading p{margin:0;font-size:12px;color:var(--ink-60)}
-.overview-heading h3{font-size:18px}.summary-label-short,.highlights-toggle{display:none}
-.recruitment-highlights{border-top:1px solid var(--line)}.summary-item{min-width:0}.summary-item>div{min-width:0}.summary-item dt{margin:0}.summary-item dd{margin:4px 0 0}.summary-item dt,.summary-item small{font-size:12px;line-height:1.5}.summary-icon{flex:none}.summary-number{display:flex;align-items:baseline;gap:5px;flex-wrap:wrap}.summary-number strong{color:var(--theme-strong-text,var(--tea));font:800 24px/1.25 var(--font-d);white-space:nowrap}.summary-item .number-unit{white-space:nowrap}
-.summary-number .summary-gold-count{white-space:normal}
-.summary-count-separator{font-size:12px;font-weight:400;color:var(--ink-60)}
-.summary .summary-icon{position:absolute;left:9px;top:15px}.summary-agent{display:flex;align-items:flex-start;gap:10px;padding:12px;border-radius:8px;background:color-mix(in srgb,var(--cream) 65%,var(--surface))}.summary-agent .summary-icon{padding-top:2px}.summary-agent>div{flex:1}.highlight-grid{display:grid;gap:10px}
-.summary-agent-list{display:flex;flex-wrap:wrap;gap:2px 14px;list-style:none;margin:4px 0 0;padding:0}.summary-agent-list li{display:flex;align-items:baseline;flex-wrap:wrap;gap:0 8px}.summary-agent-list strong{font:700 16px/1.5 var(--font-b);overflow-wrap:anywhere}.summary-agent-list small{white-space:nowrap}.summary-empty{margin:4px 0 0;color:var(--ink-60);font-size:13px}
-.summary-agent-toggle{min-height:0;margin-top:4px;padding:4px 0;border:0;background:transparent;color:var(--theme-accent-text, var(--accent-strong));font:12px/1.5 var(--font-b);text-align:left;overflow-wrap:anywhere}
-.highlights-empty .overview-heading{margin-bottom:0}
 </style>
 <style scoped src="./recruitmentWorkspaceDesktop.css"></style>
 <style scoped src="./recruitmentWorkspaceMobile.css"></style>

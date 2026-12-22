@@ -48,10 +48,10 @@ it('平均出绝密使用账号摘要，刷新和切换账号更新且不请求�
   archives['acc-a'].summary.average_gold_pulls = 26.73
   archives['acc-b'].summary.average_gold_pulls = 12
   const wrapper = render(); await flushPromises()
-  expect(wrapper.findAll('.summary .gold-metrics dt').map(item => {
-    const fullLabel = item.find('.summary-label-full, .metric-label-full')
-    return fullLabel.exists() ? fullLabel.text() : item.text()
-  })).toEqual(['已知累计抽数', '提前金 / 绝密次数', '平均出绝密抽数', '常驻池已知抽数', '总 UP 率', '大保底次数'])
+  expect(wrapper.findAll('.metrics-primary .summary-label-full').map(item => item.text()))
+    .toEqual(['已知累计抽数', '平均出绝密抽数', '总 UP 率'])
+  expect(wrapper.findAll('.metrics-secondary .summary-label-full').map(item => item.text()))
+    .toEqual(['提前金 / 绝密次数', '常驻池已知抽数', '大保底次数'])
   expect(wrapper.findAll('.recruitment-highlights .summary-agent')).toHaveLength(3)
   expect(wrapper.find('.account-overview details').exists()).toBe(false)
   expect(wrapper.get('.summary-average').text()).toContain('平均出绝密抽数')
@@ -99,10 +99,10 @@ it('账号总UP和大保底随权威摘要刷新，切账号清空且迟到响�
   wrapper.unmount()
 })
 
-it.each([null, undefined])('平均出绝密无有效样本或旧摘要字段缺失（%s）显示未知', async value => {
+it.each([null, undefined])('有绝密但平均出金为空（%s）时提示未填抽数', async value => {
   archives['acc-a'].summary.average_gold_pulls = value
   const wrapper = render(); await flushPromises()
-  expect(wrapper.get('.summary-average strong').text()).toBe('—')
+  expect(wrapper.get('.summary-average strong').text()).toBe('未填抽数')
   wrapper.unmount()
 })
 

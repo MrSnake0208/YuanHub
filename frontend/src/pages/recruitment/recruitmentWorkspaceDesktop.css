@@ -6,9 +6,3 @@
 .recruitment-main{min-width:0}.recruitment-content{padding-top:8px;padding-bottom:32px}.card{padding:16px;margin:16px 0;min-width:0;overflow-wrap:anywhere}.archive-toggle{padding:8px}.account-controls{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px}.account-controls :deep(.data-account-context-bar){min-width:0;max-width:100%}
 button{min-height:var(--control-h);padding:7px 14px;font:inherit}.actions{display:flex;flex-wrap:wrap;gap:10px}.feedback p{line-height:1.7}
 }
-
-@media (min-width: 1200px) {
-  .account-overview { margin-top: 12px; padding: 16px 18px; }
-  .recruitment-highlights { margin-top: 12px; padding-top: 12px; }
-  .highlight-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}

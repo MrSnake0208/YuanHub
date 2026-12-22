@@ -16,22 +16,22 @@
 .banner-content .banner-metrics b{white-space:nowrap;font:700 17px/1.4 var(--font-d);font-variant-numeric:tabular-nums}
 .banner-content .banner-metrics b.is-unknown{font-size:13px;font-weight:400;color:var(--ink-60)}
 .banner-content .banner-metrics small{font-size:11px;font-weight:500;color:var(--ink-60)}
-.pool-timeline{min-width:0;margin:30px 0}.timeline-heading{display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:14px;margin-bottom:18px}.timeline-heading h2{font:900 clamp(26px,3vw,34px) var(--font-s);letter-spacing:.04em}.timeline-heading p{font-size:13px;line-height:1.8;margin-top:8px}button{font:inherit;min-height:var(--control-h)}.sort-button{display:inline-flex;align-items:center;gap:8px;padding:10px 14px;font-size:12px}.year-filters{display:flex;flex-wrap:wrap;gap:4px;width:fit-content;max-width:100%;padding:4px}.year-filters button{padding:8px 16px;font-size:13px}.timeline-list{list-style:none;margin:0;padding:0;display:grid;gap:14px}.timeline-row{min-width:0;position:relative;padding-left:18px}.timeline-row::before{position:absolute;left:3px;top:8px;bottom:-22px}.timeline-row:last-child::before{bottom:18px}.date-rail{display:flex;align-items:baseline;gap:8px;padding:0 0 10px;font-family:var(--font-s)}.date-rail::before{position:absolute;left:0;top:8px;width:7px;height:7px}.date-rail span{font-size:13px}.date-rail strong{font-size:20px}
+.pool-timeline{min-width:0;margin:30px 0}.timeline-heading h2{font:900 clamp(26px,3vw,34px) var(--font-s);letter-spacing:.04em}button{font:inherit;min-height:var(--control-h)}.sort-button{display:inline-flex;align-items:center;gap:8px;padding:10px 14px;font-size:12px}.year-filters{display:flex;flex-wrap:wrap;gap:4px;width:fit-content;max-width:100%;padding:4px}.year-filters button{padding:8px 16px;font-size:13px}.timeline-list{list-style:none;margin:0;padding:0;display:grid;gap:14px}.timeline-row{min-width:0;position:relative;padding-left:18px}.timeline-row::before{position:absolute;left:3px;top:8px;bottom:-22px}.timeline-row:last-child::before{bottom:18px}.date-rail{display:flex;align-items:baseline;gap:8px;padding:0 0 10px;font-family:var(--font-s)}.date-rail::before{position:absolute;left:0;top:8px;width:7px;height:7px}.date-rail span{font-size:13px}.date-rail strong{font-size:20px}
 .timeline-empty{font-size:14px;line-height:1.9;padding:20px 0}
-.overview-tools button{min-height:var(--control-h-sm)}.metric-note{font-size:10px}
+.metric-note{font-size:10px}
 }
 
 @media (max-width: 767px) {
-  .pool-timeline { margin: 20px 0; }
-  .timeline-heading { margin-bottom: 12px; }
-  .timeline-heading p { margin-top: 4px; color: var(--ink); }
-  .overview-tools { gap: 6px; margin-bottom: 16px; }
-  .overview-tools .sort-button { margin-left: auto; gap: 4px; padding-inline: 10px; border-radius: 10px; }
-  .overview-views { border: 1px solid var(--line); background: var(--surface); }
-  .overview-views button { padding-inline: 9px; }
+  .pool-timeline { margin: 14px 0 20px; }
+  .timeline-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 8px; margin-bottom: 12px; }
+  .timeline-heading, .timeline-filters { display: contents; }
+  .timeline-heading h2 { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .overview-tools { gap: 6px; }
+  .overview-tools .sort-button { gap: 4px; padding-inline: 10px; border-radius: 10px; }
+  .view-row { justify-content: space-between; margin-bottom: 12px; }
+  .overview-views button { min-height: 28px; padding: 3px 12px; }
   .batch-toggle { border-radius: 10px; }
-  .timeline-filters { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-bottom: 16px; }
-  .year-filters { width: 100%; flex-wrap: nowrap; gap: 0; padding: 0; overflow-x: auto; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; }
+  .year-filters { grid-column: 1 / -1; width: 100%; flex-wrap: nowrap; gap: 0; padding: 0; overflow-x: auto; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; }
   .year-filters button { flex: 1 0 auto; padding: 6px 12px; min-height: var(--control-h-sm); border-radius: 0; border-bottom: 2px solid transparent; white-space: nowrap; font-size: 15px; }
   .year-filters button[aria-pressed=true]:not(:disabled) { border-bottom-color: var(--tea); color: var(--ink); background: transparent; font-weight: 700; }
 }

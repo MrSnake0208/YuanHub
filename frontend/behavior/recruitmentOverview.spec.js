@@ -4,7 +4,6 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { useRecruitmentPreviews } from '../src/pages/recruitment/useRecruitmentPreviews.js'
 import RecruitmentRecordsPreview from '../src/pages/recruitment/RecruitmentRecordsPreview.vue'
 import RecruitmentTimeline from '../src/pages/recruitment/RecruitmentTimeline.vue'
-import RecruitmentGoldStatistics from '../src/pages/recruitment/RecruitmentGoldStatistics.vue'
 import PoolEditor from '../src/pages/recruitment/PoolEditor.vue'
 import { listRecruitmentEvents } from '../src/api/recruitment.js'
 import { deferred } from '../test-support/recruitment.js'
@@ -16,28 +15,6 @@ const pool = (id, year = '2026') => ({ pool_id: id, snapshot: { catalog_pool_id:
 const page = (items, next = null, revision = 1) => ({ items, next_cursor: next, archive_revision: revision })
 const entry = items => ({ items, loaded: true, loading: false, cursor: null, error: '' })
 const button = (wrapper, name) => wrapper.findAll('button').find(item => item.text() === name)
-
-it('单池三项统计区分总UP与小保底、样本与推断', async () => {
-  const summary = { up_gold_count: 2, known_up_gold_count: 3, unknown_up_gold_count: 0, total_up_rate: 66.7, guaranteed_gold_count: 1, small_pity_win_rate: 50, pity_status: 'inferred' }
-  const wrapper = mount(RecruitmentGoldStatistics, { props: { summary } })
-  expect(wrapper.get('.total-up-metric strong').text()).toBe('66.7')
-  expect(wrapper.get('.total-up-metric .number-unit').text()).toBe('%')
-  expect(wrapper.get('.guaranteed-gold-metric strong').text()).toBe('1')
-  expect(wrapper.get('.guaranteed-gold-metric .number-unit').text()).toBe('次')
-  expect(wrapper.get('.small-pity-metric strong').text()).toBe('50')
-  expect(wrapper.get('.small-pity-metric .number-unit').text()).toBe('%')
-  expect(wrapper.get('.pity-assumption').text()).toBe('按现有历史、首金小保底推断')
-  expect(wrapper.get('.small-pity-metric').text()).toContain('仅统计小保底，不含保证 UP')
-  await wrapper.setProps({ summary: { up_gold_count: 1, known_up_gold_count: 1, unknown_up_gold_count: 1, total_up_rate: 100, guaranteed_gold_count: null, small_pity_win_rate: null, pity_status: 'insufficient_history' } })
-  expect(wrapper.get('.total-up-metric strong').text()).toBe('100')
-  expect(wrapper.get('.total-up-metric .number-unit').text()).toBe('%')
-  expect(wrapper.get('.total-up-metric').text()).toContain('未知 1 条（未计入比例）')
-  expect(wrapper.get('.guaranteed-gold-metric strong').text()).toBe('—')
-  expect(wrapper.get('.guaranteed-gold-metric').text()).toContain('统计尚未提供')
-  await wrapper.setProps({ summary: { pity_status: 'not_applicable' } })
-  expect(wrapper.findAll('dd strong').map(item => item.text())).toEqual(['—', '—', '—'])
-  wrapper.unmount()
-})
 
 it('卡池编辑不再展示额外UP与保底统计，更新明细或切换卡池也不恢复该区块', async () => {
   const wrapper = mount(PoolEditor, { attachTo: document.body, props: { open: true, pool: { ...pool('a'), progress: 0 }, recordsRevision: 1, records: [event('partial')], readOnly: true, poolSummary: { total_up_rate: 0, up_gold_count: 0, known_up_gold_count: 2, unknown_up_gold_count: 0, guaranteed_gold_count: null, small_pity_win_rate: null, pity_status: 'insufficient_history' } }, global: { stubs: { Teleport: true } } })
@@ -188,7 +165,7 @@ it('默认折叠有记录池，批量只影响筛选结果，独立编辑不折�
   await batchToggle.trigger('click')
   expect(wrapper.findAll('.pool-preview')).toHaveLength(1)
   await button(wrapper, '全部').trigger('click')
-  expect(batchToggle.text()).toBe('展开')
+  expect(batchToggle.text()).toBe('展开明细')
   await batchToggle.trigger('click')
   expect(wrapper.findAll('.pool-preview')).toHaveLength(2)
   expect(wrapper.findAll('.preview-agents')).toHaveLength(2)
@@ -196,10 +173,10 @@ it('默认折叠有记录池，批量只影响筛选结果，独立编辑不折�
   expect(wrapper.get('.small-pity-metric').text()).toContain('—')
   await wrapper.get('.entry-label').trigger('click')
   expect(wrapper.emitted('select')).toEqual([['a']]); expect(wrapper.findAll('.pool-preview')).toHaveLength(2)
-  await button(wrapper, '2026').trigger('click'); await button(wrapper, '折叠').trigger('click')
+  await button(wrapper, '2026').trigger('click'); await button(wrapper, '收起明细').trigger('click')
   expect(wrapper.findAll('.pool-preview')).toHaveLength(0)
   await button(wrapper, '全部').trigger('click'); expect(wrapper.findAll('.pool-preview')).toHaveLength(1)
-  await button(wrapper, '展开').trigger('click'); expect(wrapper.findAll('.pool-preview')).toHaveLength(2)
+  await button(wrapper, '展开明细').trigger('click'); expect(wrapper.findAll('.pool-preview')).toHaveLength(2)
   await button(wrapper, '进度条').trigger('click'); expect(wrapper.findAll('.preview-progress')).toHaveLength(2)
   await wrapper.get('.entry-label').trigger('click')
   expect(wrapper.findAll('.preview-progress')).toHaveLength(2)
@@ -208,7 +185,7 @@ it('默认折叠有记录池，批量只影响筛选结果，独立编辑不折�
   expect(wrapper.emitted('select')).toEqual([['a'], ['a']])
   await wrapper.setProps({ contextVersion: 2, previews: {}, poolSummaries: { a: { event_count: 1 } } })
   expect(wrapper.get('.average-metric').text()).toContain('—')
-  expect(batchToggle.text()).toBe('展开')
+  expect(batchToggle.text()).toBe('展开明细')
   expect(wrapper.findAll('.pool-preview')).toHaveLength(0)
 })
 
@@ -247,9 +224,9 @@ it('首次渲染从摘要显示完整统计，不受明细未加载、分页、�
   for (const preview of [{ ...entry([event('partial', 40)]), cursor: 'next' }, { ...entry([]), error: '失败' }, { loading: true }]) {
     await wrapper.setProps({ previews: { a: preview } }); expectSummary()
   }
-  await button(wrapper, '展开').trigger('click'); expectSummary()
-  await button(wrapper, '折叠').trigger('click'); expectSummary()
+  await button(wrapper, '展开明细').trigger('click'); expectSummary()
   await button(wrapper, '进度条').trigger('click'); expectSummary()
+  await button(wrapper, '收起明细').trigger('click'); expectSummary()
   await wrapper.setProps({ poolSummaries: { a: { event_count: 121, average_gold_pulls: 19, small_pity_win_rate: 0 } } })
   expect(wrapper.get('.average-metric b').text()).toBe('19')
   expect(wrapper.get('.small-pity-metric b').text()).toBe('0%')
@@ -266,17 +243,17 @@ it('首次渲染从摘要显示完整统计，不受明细未加载、分页、�
 
 it('批量按钮随当前筛选和展开状态切换，当前筛选无记录时禁用，全部无记录时隐藏', async () => {
   const wrapper = mount(RecruitmentTimeline, { props: { pools: [pool('a'), pool('b', '2025')], poolSummaries: { a: { event_count: 1 }, b: { event_count: 1 } } }, global: { stubs: { RecruitmentRecordsPreview: true } } })
-  expect(wrapper.get('.batch-toggle').text()).toBe('展开')
+  expect(wrapper.get('.batch-toggle').text()).toBe('展开明细')
   await wrapper.get('.batch-toggle').trigger('click')
-  expect(wrapper.get('.batch-toggle').text()).toBe('折叠')
+  expect(wrapper.get('.batch-toggle').text()).toBe('收起明细')
   await button(wrapper, '2026').trigger('click')
   await wrapper.get('.batch-toggle').trigger('click')
   await button(wrapper, '全部').trigger('click')
-  expect(wrapper.get('.batch-toggle').text()).toBe('展开')
+  expect(wrapper.get('.batch-toggle').text()).toBe('展开明细')
   await button(wrapper, '2025').trigger('click')
-  expect(wrapper.get('.batch-toggle').text()).toBe('折叠')
+  expect(wrapper.get('.batch-toggle').text()).toBe('收起明细')
   await wrapper.get('.batch-toggle').trigger('click')
-  expect(wrapper.get('.batch-toggle').text()).toBe('展开')
+  expect(wrapper.get('.batch-toggle').text()).toBe('展开明细')
   await wrapper.setProps({ poolSummaries: { a: { event_count: 1 }, b: { event_count: 0 } } })
   expect(wrapper.get('.batch-toggle').element.disabled).toBe(true)
   await wrapper.setProps({ poolSummaries: {} })

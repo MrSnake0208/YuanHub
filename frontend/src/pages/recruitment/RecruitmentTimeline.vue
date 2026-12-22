@@ -1,26 +1,29 @@
 <template>
   <section class="pool-timeline" :aria-labelledby="timelineId">
-    <div class="timeline-heading">
-      <div><h2 :id="timelineId">卡池时间线</h2></div>
-    </div>
-    <div class="timeline-filters">
-      <div class="pool-search" @keydown.esc="onSearchEscape">
-        <input ref="searchInput" v-model="searchText" type="text" role="searchbox" aria-label="按 UP 密探搜索卡池" placeholder="搜索密探" />
-        <button v-if="searchText" type="button" aria-label="清空搜索" @click="clearSearch"><X :size="16" aria-hidden="true" /></button>
+    <div class="timeline-controls">
+      <div class="timeline-heading"><h2 :id="timelineId">卡池时间线</h2></div>
+      <div class="timeline-filters">
+        <div class="pool-search" @keydown.esc="onSearchEscape">
+          <input ref="searchInput" v-model="searchText" type="text" role="searchbox" aria-label="按 UP 密探搜索卡池" placeholder="搜索密探" />
+          <button v-if="searchText" type="button" aria-label="清空搜索" @click="clearSearch"><X :size="16" aria-hidden="true" /></button>
+        </div>
+        <div ref="overviewTools" class="overview-tools" role="group" aria-label="卡池明细显示">
+          <button type="button" class="sort-button" :aria-label="descending ? '按时间排序，当前最新优先，点击切换最早优先' : '按时间排序，当前最早优先，点击切换最新优先'" @click="descending = !descending">按时间<ArrowDownWideNarrow v-if="descending" :size="16" aria-hidden="true" /><ArrowUpWideNarrow v-else :size="16" aria-hidden="true" /></button>
+          <button v-if="hasBatchToggle" ref="batchToggle" type="button" class="batch-toggle" :disabled="batchDisabled" :aria-label="batchLabel" @click="setAllExpanded(!allExpanded)">{{ batchAction }}明细<component :is="batchIcon" :size="15" aria-hidden="true" /></button>
+        </div>
+        <div v-if="years.length || year" class="year-filters" role="group" aria-label="卡池年份">
+          <button type="button" :aria-pressed="year === ''" :disabled="!!searchKeyword" @click="year = ''">全部</button>
+          <button v-for="item in yearOptions" :key="item" type="button" :aria-pressed="year === item" :disabled="!!searchKeyword" @click="year = item">{{ item }}</button>
+          <button v-if="hasUndated || year === 'unknown'" type="button" :aria-pressed="year === 'unknown'" :disabled="!!searchKeyword" @click="year = 'unknown'">日期未知</button>
+        </div>
       </div>
-      <div v-if="years.length || year" class="year-filters" role="group" aria-label="卡池年份">
-        <button type="button" :aria-pressed="year === ''" :disabled="!!searchKeyword" @click="year = ''">全部</button>
-        <button v-for="item in yearOptions" :key="item" type="button" :aria-pressed="year === item" :disabled="!!searchKeyword" @click="year = item">{{ item }}</button>
-        <button v-if="hasUndated || year === 'unknown'" type="button" :aria-pressed="year === 'unknown'" :disabled="!!searchKeyword" @click="year = 'unknown'">日期未知</button>
-      </div>
     </div>
-    <div ref="overviewTools" class="overview-tools" aria-label="卡池明细显示">
-      <div v-if="hasBatchToggle" class="overview-views" role="group" aria-label="主页面明细视图">
-        <button type="button" aria-label="进度条视图" :aria-pressed="recordView === 'progress'" @click="recordView = 'progress'">进度条</button>
+    <div v-if="anyExpanded" class="view-row">
+      <span class="view-row-label">明细显示为</span>
+      <div class="overview-views" role="group" aria-label="主页面明细视图">
         <button type="button" aria-label="密探视图" :aria-pressed="recordView === 'agents'" @click="recordView = 'agents'">密探</button>
+        <button type="button" aria-label="进度条视图" :aria-pressed="recordView === 'progress'" @click="recordView = 'progress'">进度条</button>
       </div>
-      <button type="button" class="sort-button" :aria-label="descending ? '按时间排序，当前最新优先，点击切换最早优先' : '按时间排序，当前最早优先，点击切换最新优先'" @click="descending = !descending">按时间<ArrowDownWideNarrow v-if="descending" :size="16" aria-hidden="true" /><ArrowUpWideNarrow v-else :size="16" aria-hidden="true" /></button>
-      <button v-if="hasBatchToggle" ref="batchToggle" type="button" class="batch-toggle" :disabled="batchDisabled" :aria-label="batchLabel" @click="setAllExpanded(!allExpanded)">{{ batchAction }}<component :is="batchIcon" :size="15" aria-hidden="true" /></button>
     </div>
     <button v-if="hasBatchToggle && toolbarPassed" ref="floatingToggle" type="button" class="batch-toggle floating-batch-toggle" :disabled="batchDisabled" :aria-label="batchLabel" @click="toggleFromViewport">{{ batchAction }}<component :is="batchIcon" :size="15" aria-hidden="true" /></button>
     <div class="search-feedback" :class="{ 'is-active': searchKeyword }">
@@ -128,7 +131,8 @@ const isExpanded = pool => expandedPools.value.has(pool.pool_id)
 const hasBatchToggle = computed(() => props.pools.some(hasRecords))
 const batchDisabled = computed(() => !visiblePools.value.some(hasRecords))
 const allExpanded = computed(() => !batchDisabled.value && visiblePools.value.every(pool => !hasRecords(pool) || isExpanded(pool)))
-const batchAction = computed(() => allExpanded.value ? '折叠' : '展开')
+const anyExpanded = computed(() => visiblePools.value.some(pool => hasRecords(pool) && isExpanded(pool)))
+const batchAction = computed(() => allExpanded.value ? '收起' : '展开')
 const batchIcon = computed(() => allExpanded.value ? Minimize2 : Maximize2)
 const batchLabel = computed(() => `${batchAction.value}${searchKeyword.value ? '搜索结果' : '当前年份'}全部明细`)
 const overviewTools = ref(null), batchToggle = ref(null), floatingToggle = ref(null), timelineList = ref(null)
@@ -419,7 +423,13 @@ watch(() => props.contextVersion, () => { year.value = ''; searchText.value = ''
 .banner-content .banner-metrics{border:0;border-radius:12px;background:var(--cream)}
 .pool-cumulative-choice{font-size:12px;line-height:1.7;color:var(--ink-60);overflow-wrap:anywhere}
 .batch-toggle{display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
-.overview-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:16px}.overview-tools button,.floating-batch-toggle{border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:6px 10px;font:inherit;font-size:12px}.overview-views{display:flex;gap:2px;padding:3px;border-radius:10px;background:var(--cream)}.overview-views button{border-color:transparent}.overview-views button[aria-pressed=true]{background:var(--tea);color:var(--on-strong)}.metric-note{font-size:11px;line-height:1.6;color:var(--ink-60)}
+.overview-tools{display:flex;align-items:center;gap:8px}
+.overview-tools button,.floating-batch-toggle{border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:6px 10px;font:inherit;font-size:12px}
+.view-row { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
+.view-row-label { color: var(--ink-60); font-size: 12px; }
+.overview-views { display: flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.overview-views button { padding: 6px 10px; border: 1px solid transparent; border-radius: 8px; background: transparent; font-size: 12px; }
+.overview-views button[aria-pressed=true]{background:var(--tea);color:var(--on-strong)}.metric-note{font-size:11px;line-height:1.6;color:var(--ink-60)}
 .floating-batch-toggle {
   position: fixed;
   right: calc(16px + env(safe-area-inset-right, 0px));
@@ -432,7 +442,7 @@ watch(() => props.contextVersion, () => { year.value = ''; searchText.value = ''
 }
 
 /* 刻意共享字段外观与动效；布局和密度由独立双端文件持有。 */
-.timeline-heading p{color:var(--ink-60)}button{color:var(--ink);cursor:pointer}button:focus-visible{outline:2px solid var(--theme-focus, var(--accent));outline-offset:4px}button:disabled{opacity:.6;cursor:not-allowed}.sort-button{border:1px solid var(--line);background:var(--surface);border-radius:999px}.year-filters{border:1px solid var(--line);border-radius:20px;background:var(--cream)}.year-filters button{border:0;background:transparent;border-radius:999px}.year-filters button[aria-pressed=true]{background:var(--tea);color:var(--on-strong)}.timeline-row::before{content:'';border-left:1px solid var(--line)}.date-rail::before{content:'';border-radius:50%;background:var(--accent);box-shadow:0 0 0 4px var(--paper)}.pool-group{min-width:0;border:1px solid var(--line);border-radius:16px;background:var(--surface)}
+button{color:var(--ink);cursor:pointer}button:focus-visible{outline:2px solid var(--theme-focus, var(--accent));outline-offset:4px}button:disabled{opacity:.6;cursor:not-allowed}.sort-button{border:1px solid var(--line);background:var(--surface);border-radius:999px}.year-filters{border:1px solid var(--line);border-radius:20px;background:var(--cream)}.year-filters button{border:0;background:transparent;border-radius:999px}.year-filters button[aria-pressed=true]{background:var(--tea);color:var(--on-strong)}.timeline-row::before{content:'';border-left:1px solid var(--line)}.date-rail::before{content:'';border-radius:50%;background:var(--accent);box-shadow:0 0 0 4px var(--paper)}.pool-group{min-width:0;border:1px solid var(--line);border-radius:16px;background:var(--surface)}
 .pool-empty{font-size:13px;color:var(--ink-60)}.pool-metrics>span{color:var(--ink-60)}.pool-metrics b{color:var(--ink)}.timeline-empty{color:var(--ink-60)}
 .year-filters button:disabled{background:transparent;color:var(--ink-60);border-bottom-color:transparent}
 .pool-search{display:flex;align-items:center;min-width:0;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
