@@ -113,7 +113,11 @@
                   <div class="c-in"><dt><i></i>收进</dt><dd><span class="st-sr">{{ num(m.coin.collected) }}</span><span aria-hidden="true">{{ n(m.coin.collected) }}</span></dd></div>
                   <div class="c-out"><dt><i></i>消耗</dt><dd><span class="st-sr">{{ num(m.coin.spent) }}</span><span aria-hidden="true">{{ n(m.coin.spent) }}</span></dd></div>
                 </dl>
-                <p v-if="m.balance" class="lead">{{ dot(m.balance.date) }} 盘点余额 {{ num(m.balance.value) }}</p>
+                <p v-if="m.balance || m.coin.estimated" class="lead">
+                  <template v-if="m.balance">{{ dot(m.balance.date) }} 盘点余额 {{ num(m.balance.value) }}</template>
+                  <br v-if="m.balance && m.coin.estimated" />
+                  <template v-if="m.coin.estimated">收支含按库存变化估算的部分</template>
+                </p>
               </div>
               <div class="pg-r card">
                 <ol class="cols" :class="{ dense: m.coinMonths.length > 6 }"><li v-for="r in m.coinMonths" :key="r.m" :aria-label="`${r.m} 月收进 ${r.in}，消耗 ${r.out}`"><span class="st-col"><i class="c-in" :style="{ height: h(r.in, m.coinPeak, 2) }"></i><i class="c-out" :style="{ height: h(r.out, m.coinPeak, 2) }"></i></span><em>{{ r.m }}<small>月</small></em></li></ol>

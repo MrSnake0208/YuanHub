@@ -146,30 +146,64 @@ class YearReviewService(
     private fun coins(account: SubAccount, from: Instant, until: Instant): ReviewCoins {
         val income = LongArray(12)
         val spent = LongArray(12)
-        val parts = linkedMapOf("exchange" to 0L, "growth" to 0L, "other" to 0L)
+        val parts = linkedMapOf("exchange" to 0L, "growth" to 0L, "other" to 0L, "unspecified" to 0L)
+        var balance: Long? = null
+        var adjustedIn = 0L
+        val pendingRefunds = mutableMapOf<String, Instant>()
         var tickets = 0L
         repository.coinChanges(account, from, until).use { stream ->
             stream.iterator().asSequence().chunked(256).forEach { changes ->
-                val ids = changes.mapNotNull { it.transactionId?.takeIf { id -> id.startsWith("upgrade_") } }.toSet()
+                val ids = changes.filter { it.recordType == "consumption_delta" }
+                    .mapNotNull { it.transactionId?.takeIf { id -> id.startsWith("upgrade_") } }.toSet()
                 val undone = repository.undoneUpgrades(account, ids)
                 for (record in changes) {
-                    val count = record.entries.firstOrNull { it.id == "baijinbi" }?.count ?: continue
+                    val count = record.entries.first { it.id == "baijinbi" }.count
                     val month = record.effectiveAt.atZone(zone).monthValue - 1
+                    if (record.recordType == "stock_snapshot") {
+                        val actual = safeCount(count)
+                        val expected = balance
+                        balance = actual
+                        // 已撤销但缺少返还流水时，重新建立基准，避免把返还算作收入。
+                        if (pendingRefunds.values.removeIf { it <= record.effectiveAt } || expected == null) continue
+                        val delta = actual - expected
+                        if (delta >= 0) {
+                            income[month] = safeCount(income[month] + delta)
+                            adjustedIn = safeCount(adjustedIn + delta)
+                        } else {
+                            spent[month] = safeCount(spent[month] - delta)
+                            parts["unspecified"] = safeCount(parts.getValue("unspecified") - delta)
+                        }
+                        continue
+                    }
+                    val amount = safeCount(if (count < 0) Math.negateExact(count) else count)
                     val transaction = record.transactionId
-                    if (record.recordType == "reward_delta") {
-                        if (count > 0) income[month] = safeCount(Math.addExact(income[month], count))
+                    val consumption = record.recordType == "consumption_delta"
+                    if (transaction != null) {
+                        if (consumption) {
+                            undone[transaction]?.let { pendingRefunds[transaction] = it }
+                        } else if (record.recordType == "resource_delta" && count > 0) {
+                            pendingRefunds.remove(transaction)
+                        }
+                    }
+                    balance = balance?.let {
+                        val next = if (consumption) it - count else it + count
+                        if (next < 0) null else safeCount(next)
+                    }
+                    val zhuyu = record.acquisitionChannel == "茱萸兑换白金币"
+                    if (record.recordType == "reward_delta" || (count > 0 && zhuyu && matchesDraw(record))) {
+                        if (count > 0) income[month] = safeCount(income[month] + count)
                         continue
                     }
                     val category = when {
                         transaction?.startsWith("reset_") == true -> continue
-                        record.recordType == "consumption_delta" -> when {
+                        consumption -> when {
                             count <= 0 || (transaction != null && transaction in undone) -> continue
                             // 兼容没有交易编号或回执的旧升级。
                             transaction.isNullOrBlank() || transaction.startsWith("upgrade_") -> "growth"
                             transaction.startsWith("star_completion_") -> "other"
                             else -> continue
                         }
-                        count >= 0 || !isCoinPayment(record) -> continue
+                        count >= 0 || zhuyu || !matchesDraw(record) -> continue
                         record.acquisitionChannel == "白金币兑换" || record.acquisitionChannel == "月卡商店兑换" -> {
                             for (entry in record.entries) {
                                 if (entry.count > 0 && entry.id in setOf("fuchuan", "tianjifuchuan")) {
@@ -180,7 +214,6 @@ class YearReviewService(
                         }
                         else -> "other"
                     }
-                    val amount = if (count < 0) Math.negateExact(count) else count
                     spent[month] = safeCount(Math.addExact(spent[month], amount))
                     parts[category] = safeCount(Math.addExact(parts.getValue(category), amount))
                 }
@@ -189,12 +222,15 @@ class YearReviewService(
         val breakdown = parts.filterValues { it > 0 }.map { (key, value) ->
             ReviewSpending(key, value, tickets.takeIf { key == "exchange" && it > 0 })
         }
-        return ReviewCoins(safeCount(income.sum()), safeCount(spent.sum()), income.toList(), spent.toList(), breakdown)
+        return ReviewCoins(
+            safeCount(income.sum()), safeCount(spent.sum()), income.toList(), spent.toList(), breakdown,
+            adjustedIn, parts.getValue("unspecified"),
+        )
     }
 
-    private fun isCoinPayment(record: InventoryRecord): Boolean {
+    private fun matchesDraw(record: InventoryRecord): Boolean {
         val identity = record.resourceRequestIdentity
-        if (identity.isNullOrBlank()) return false
+        if (record.recordType != "resource_delta" || record.transactionId != null || identity.isNullOrBlank()) return false
         val command = try {
             mapper.readTree(identity) ?: return false
         } catch (_: JsonProcessingException) {
@@ -203,13 +239,17 @@ class YearReviewService(
         val channel = command.path("channel").asText()
         val ticket = command.path("ticket_id").asText()
         val operation = command.path("operation_id").asText()
-        if (record.transactionId != null || operation.isBlank() || record.recordId != "yuanhub:draw:$operation" ||
+        if (operation.isBlank() || record.recordId != "yuanhub:draw:$operation" ||
             command.path("account_id").asText() != record.accountId
         ) return false
         return when (command.path("action").asText()) {
             "use" -> ticket == "baijinbi" && channel.isNotBlank() && record.acquisitionChannel == "白金币使用 · ${channel.trim()}"
             "exchange" -> when (channel) {
-                "standard" -> ticket in setOf("fuchuan", "tianjifuchuan") && record.acquisitionChannel == "白金币兑换"
+                "standard" -> when (ticket) {
+                    "zhuyu" -> record.acquisitionChannel == "茱萸兑换白金币"
+                    "fuchuan", "tianjifuchuan" -> record.acquisitionChannel == "白金币兑换"
+                    else -> false
+                }
                 "monthly-shop" -> ticket == "fuchuan" && record.acquisitionChannel == "月卡商店兑换"
                 else -> false
             }

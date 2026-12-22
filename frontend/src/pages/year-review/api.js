@@ -8,7 +8,7 @@ const labels = {
   inventory: '盘点余额', hearts: '心纸', recruitment: '出金记录', pulls: '卡池抽数',
 }
 const moduleLabels = { inventory: '库存', recruitment: '招募', operators: '密探' }
-const spendingLabels = { exchange: '兑换符传', growth: '密探养成', other: '其他使用' }
+const spendingLabels = { exchange: '兑换符传', growth: '密探养成', other: '其他使用', unspecified: '未注明去向' }
 
 function operator(id) {
   const entry = getOperator(id)
@@ -70,6 +70,7 @@ export async function getYearReview(owner, accountId, game, year, signal) {
     } : null,
     baijinbi: coins?.reward_acquired || coins?.recorded_spent ? {
       collected: coins.reward_acquired, spent: coins.recorded_spent,
+      estimated: (coins.adjusted_in ?? 0) > 0 || (coins.adjusted_out ?? 0) > 0,
       monthsIn: coins.months_in || [], monthsOut: coins.months_out || [],
       spentParts: (coins.spent_parts || []).map(({ key, value, tickets }) => ({ key, value, tickets, label: spendingLabels[key] })),
     } : null,

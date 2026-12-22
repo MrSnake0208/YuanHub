@@ -2,7 +2,7 @@ use super::{Catalogs, owner_filter};
 use chrono::NaiveDate;
 use mongodb::bson::{Bson, DateTime, Document, doc};
 use serde_json::{Value, json};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use yuanhub_application::yearreview::*;
 
 #[async_trait::async_trait]
@@ -63,14 +63,15 @@ fn owner(s: &Scope<'_>, extra: Document) -> Document {
 fn range(s: &Scope<'_>) -> Document {
     doc! {"$gte":DateTime::from_millis(s.period.start),"$lt":DateTime::from_millis(s.period.until)}
 }
-fn day(row: &Document, key: &str) -> Read<NaiveDate> {
+fn instant(row: &Document, key: &str) -> Read<chrono::DateTime<chrono::Utc>> {
     let t = row
         .get_datetime(key)
         .map_err(unavailable)?
         .timestamp_millis();
-    Ok(date(
-        chrono::DateTime::from_timestamp_millis(t).ok_or(Unavailable)?,
-    ))
+    chrono::DateTime::from_timestamp_millis(t).ok_or(Unavailable)
+}
+fn day(row: &Document, key: &str) -> Read<NaiveDate> {
+    Ok(date(instant(row, key)?))
 }
 fn number(row: &Document, key: &str) -> Read<i64> {
     row.get_i64(key)
@@ -99,7 +100,7 @@ fn optional(row: &Document, key: &str) -> Read<Option<String>> {
 }
 fn change(row: Document) -> Read<Change> {
     Ok(Change {
-        day: day(&row, "effectiveAt")?,
+        effective_at: instant(&row, "effectiveAt")?,
         kind: row.get_str("recordType").map_err(unavailable)?.into(),
         record: row.get_str("recordId").map_err(unavailable)?.into(),
         transaction: optional(&row, "transactionId")?,
@@ -112,32 +113,36 @@ impl Catalogs {
     async fn apply_changes(&self, s: &Scope<'_>, coins: &mut Coins, batch: &[Change]) -> Read<()> {
         let ids: Vec<_> = batch
             .iter()
+            .filter(|c| c.kind == "consumption_delta")
             .filter_map(|c| {
                 c.transaction
                     .as_deref()
                     .filter(|id| id.starts_with("upgrade_"))
             })
             .collect();
-        let mut undone = HashSet::new();
+        let mut undone = HashMap::new();
         if !ids.is_empty() {
             let q = owner(s, doc! {"_id":{"$in":ids},"undoneAt":{"$ne":null}});
             let mut cursor = self
                 .rows("operator_upgrade_transaction")
                 .find(q)
-                .projection(doc! {"_id":1})
+                .projection(doc! {"_id":1,"undoneAt":1})
                 .batch_size(256)
                 .await
                 .map_err(unavailable)?;
             while cursor.advance().await.map_err(unavailable)? {
                 let row = cursor.deserialize_current().map_err(unavailable)?;
-                undone.insert(row.get_str("_id").map_err(unavailable)?.to_owned());
+                undone.insert(
+                    row.get_str("_id").map_err(unavailable)?.to_owned(),
+                    row.get_datetime("undoneAt").map_err(unavailable)?.timestamp_millis(),
+                );
             }
         }
         for c in batch {
             coins.push(
                 s.id,
                 c,
-                c.transaction.as_ref().is_some_and(|tx| undone.contains(tx)),
+                c.transaction.as_ref().and_then(|tx| undone.get(tx)).copied(),
             )?
         }
         Ok(())
@@ -358,9 +363,29 @@ impl Store for Catalogs {
     async fn coins(&self, s: &Scope<'_>) -> Read<Value> {
         let q = owner(
             s,
-            doc! {"entityType":"item","entries.id":"baijinbi","recordType":{"$in":["reward_delta","consumption_delta","resource_delta"]},"effectiveAt":range(s)},
+            doc! {
+                "entityType":"item", "effectiveAt":range(s),
+                "recordType":{"$in":["reward_delta","consumption_delta","resource_delta","stock_snapshot"]},
+                "entries.id":"baijinbi"
+            },
         );
-        let mut cursor=self.rows("inventory_records").find(q).projection(doc!{"recordId":1,"recordType":1,"transactionId":1,"acquisitionChannel":1,"resourceRequestIdentity":1,"entries":1,"effectiveAt":1}).batch_size(256).await.map_err(unavailable)?;
+        let mut cursor = self.rows("inventory_records")
+            .aggregate([
+                doc! {"$match":q},
+                doc! {"$project":{
+                    "_id":0,"recordId":1,"recordType":1,"transactionId":1,"acquisitionChannel":1,
+                    "resourceRequestIdentity":1,"effectiveAt":1,"receivedAt":1,
+                    "snapshot":{"$eq":["$recordType","stock_snapshot"]},
+                    "revision":{"$ifNull":["$resourceRevision",0]},
+                    "entries":{"$filter":{"input":"$entries","as":"entry",
+                        "cond":{"$in":["$$entry.id",["baijinbi","fuchuan","tianjifuchuan"]]}}}
+                }},
+                doc! {"$sort":{"effectiveAt":1,"snapshot":1,"revision":1,"receivedAt":1,"recordId":1}},
+            ])
+            .allow_disk_use(true)
+            .batch_size(256)
+            .await
+            .map_err(unavailable)?;
         let mut totals = Coins::default();
         let mut batch = Vec::with_capacity(256);
         while cursor.advance().await.map_err(unavailable)? {

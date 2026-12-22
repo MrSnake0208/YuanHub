@@ -8,6 +8,8 @@ import org.bson.Document
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.data.domain.Sort
 import org.springframework.data.mongodb.core.MongoTemplate
+import org.springframework.data.mongodb.core.aggregation.Aggregation
+import org.springframework.data.mongodb.core.aggregation.AggregationOperation
 import org.springframework.data.mongodb.core.query.Criteria
 import org.springframework.data.mongodb.core.query.Query
 import org.springframework.stereotype.Repository
@@ -121,17 +123,33 @@ class YearReviewRepository(@param:Qualifier("hubMongoTemplate") private val mong
     }
 
     fun coinChanges(account: SubAccount, from: Instant, until: Instant): Stream<InventoryRecord> {
-        val filter = owner(account).and("entityType").`is`("item").and("entries.id").`is`("baijinbi")
-            .and("recordType").`in`("reward_delta", "consumption_delta", "resource_delta")
-            .and("effectiveAt").gte(from).lt(until)
-        return mongo.stream(Query.query(filter), InventoryRecord::class.java)
+        val filter = owner(account).and("entityType").`is`("item").and("effectiveAt").gte(from).lt(until)
+            .and("recordType").`in`("reward_delta", "consumption_delta", "resource_delta", "stock_snapshot")
+            .and("entries.id").`is`("baijinbi")
+        val items = Document("input", "\$entries").append("as", "entry")
+            .append("cond", Document("\$in", listOf("\$\$entry.id", listOf("baijinbi", "fuchuan", "tianjifuchuan"))))
+        val projection = Document("_id", 0).append("userId", 1).append("accountId", 1).append("entityType", 1)
+            .append("producer", 1).append("recordId", 1).append("recordType", 1).append("transactionId", 1)
+            .append("acquisitionChannel", 1).append("resourceRequestIdentity", 1).append("effectiveAt", 1).append("receivedAt", 1)
+            .append("snapshot", Document("\$eq", listOf("\$recordType", "stock_snapshot")))
+            .append("revision", Document("\$ifNull", listOf("\$resourceRevision", 0)))
+            .append("entries", Document("\$filter", items))
+        val order = Document("effectiveAt", 1).append("snapshot", 1).append("revision", 1).append("receivedAt", 1).append("recordId", 1)
+        val pipeline = Aggregation.newAggregation(
+            Aggregation.match(filter),
+            AggregationOperation { Document("\$project", projection) },
+            AggregationOperation { Document("\$sort", order) },
+        ).withOptions(Aggregation.newAggregationOptions().allowDiskUse(true).cursorBatchSize(256).build())
+        return mongo.aggregateStream(pipeline, "inventory_records", InventoryRecord::class.java)
     }
 
     // 撤销可发生在次年。缺少旧回执和已明确撤销的升级不能混为一谈。
-    fun undoneUpgrades(account: SubAccount, ids: Set<String>): Set<String> {
-        if (ids.isEmpty()) return emptySet()
+    fun undoneUpgrades(account: SubAccount, ids: Set<String>): Map<String, Instant> {
+        if (ids.isEmpty()) return emptyMap()
         val query = Query.query(owner(account).and("_id").`in`(ids).and("undoneAt").ne(null))
-        query.fields().include("_id")
-        return mongo.find(query, Document::class.java, "operator_upgrade_transaction").mapTo(mutableSetOf()) { it.getString("_id") }
+        query.fields().include("_id", "undoneAt")
+        return mongo.find(query, Document::class.java, "operator_upgrade_transaction").associate {
+            it.getString("_id") to it.getDate("undoneAt").toInstant()
+        }
     }
 }

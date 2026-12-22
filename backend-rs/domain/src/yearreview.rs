@@ -86,11 +86,14 @@ impl Records {
 pub struct Coins {
     income: [i64; 12],
     spent: [i64; 12],
-    parts: [i64; 3],
+    parts: [i64; 4],
+    adjusted_in: i64,
+    balance: Option<i64>,
+    pending_refunds: BTreeMap<String, i64>,
     tickets: i64,
 }
 pub struct Change {
-    pub day: NaiveDate,
+    pub effective_at: DateTime<Utc>,
     pub kind: String,
     pub record: String,
     pub transaction: Option<String>,
@@ -99,13 +102,15 @@ pub struct Change {
     pub entries: Vec<(String, i64)>,
 }
 impl Change {
-    fn payment(&self, id: &str) -> bool {
+    fn draw_matches(&self, id: &str) -> bool {
+        if self.kind != "resource_delta" || self.transaction.is_some() {
+            return false;
+        }
         let Ok(v) = serde_json::from_str::<Value>(&self.identity) else {
             return false;
         };
         let op = v["operation_id"].as_str().unwrap_or_default();
-        if self.transaction.is_some()
-            || op.trim().is_empty()
+        if op.trim().is_empty()
             || self.record != format!("yuanhub:draw:{op}")
             || v["account_id"] != id
         {
@@ -117,6 +122,7 @@ impl Change {
                 !channel.trim().is_empty()
                     && self.channel == format!("白金币使用 · {}", channel.trim())
             }
+            (Some("exchange"), Some("zhuyu"), "standard") => self.channel == "茱萸兑换白金币",
             (Some("exchange"), Some("fuchuan" | "tianjifuchuan"), "standard") => {
                 self.channel == "白金币兑换"
             }
@@ -126,23 +132,61 @@ impl Change {
     }
 }
 impl Coins {
-    pub fn push(&mut self, id: &str, c: &Change, undone: bool) -> Read<()> {
+    pub fn push(&mut self, id: &str, c: &Change, undone_at: Option<i64>) -> Read<()> {
         let n = c
             .entries
             .iter()
             .find(|(key, _)| key == "baijinbi")
             .ok_or(Unavailable)?
             .1;
-        let m = c.day.month0() as usize;
+        let m = date(c.effective_at).month0() as usize;
+        if c.kind == "stock_snapshot" {
+            let actual = safe(n)?;
+            let at = c.effective_at.timestamp_millis();
+            let pending = self.pending_refunds.len();
+            self.pending_refunds.retain(|_, undo| *undo > at);
+            let previous = self.balance.replace(actual);
+            // A missing refund makes the interval unreliable, not extra income.
+            if pending == self.pending_refunds.len()
+                && let Some(expected) = previous
+            {
+                if actual >= expected {
+                    add(&mut self.income[m], actual - expected)?;
+                    add(&mut self.adjusted_in, actual - expected)?;
+                } else {
+                    add(&mut self.spent[m], expected - actual)?;
+                    add(&mut self.parts[3], expected - actual)?;
+                }
+            }
+            return Ok(());
+        }
+        let amount = safe(n.checked_abs().ok_or(Unavailable)?)?;
         let tx = c.transaction.as_deref().unwrap_or_default();
-        if c.kind == "reward_delta" {
+        if c.kind == "consumption_delta" {
+            if let Some(at) = undone_at {
+                self.pending_refunds.insert(tx.to_owned(), at);
+            }
+        } else if c.kind == "resource_delta" && n > 0 {
+            self.pending_refunds.remove(tx);
+        }
+        if let Some(balance) = self.balance {
+            let next = if c.kind == "consumption_delta" {
+                balance - n
+            } else {
+                balance + n
+            };
+            self.balance = if next < 0 { None } else { Some(safe(next)?) };
+        }
+        if c.kind == "reward_delta"
+            || (n > 0 && c.channel == "茱萸兑换白金币" && c.draw_matches(id))
+        {
             return add(&mut self.income[m], n.max(0));
         }
         if tx.starts_with("reset_") {
             return Ok(());
         }
         let category = if c.kind == "consumption_delta" {
-            if n <= 0 || undone {
+            if n <= 0 || undone_at.is_some() {
                 return Ok(());
             }
             if tx.trim().is_empty() || tx.starts_with("upgrade_") {
@@ -152,7 +196,7 @@ impl Coins {
             } else {
                 return Ok(());
             }
-        } else if n >= 0 || !c.payment(id) {
+        } else if n >= 0 || c.channel == "茱萸兑换白金币" || !c.draw_matches(id) {
             return Ok(());
         } else if matches!(c.channel.as_str(), "白金币兑换" | "月卡商店兑换") {
             for (key, v) in &c.entries {
@@ -164,15 +208,25 @@ impl Coins {
         } else {
             2
         };
-        let amount = n.checked_abs().ok_or(Unavailable)?;
         add(&mut self.spent[m], amount)?;
         add(&mut self.parts[category], amount)
     }
     pub fn finish(self) -> Read<Value> {
-        let parts:Vec<_>=["exchange","growth","other"].into_iter().zip(self.parts).filter(|(_,n)|*n>0).map(|(key,value)|json!({"key":key,"value":value,"tickets":(key=="exchange"&&self.tickets>0).then_some(self.tickets)})).collect();
-        Ok(
-            json!({"reward_acquired":safe(self.income.iter().sum())?,"recorded_spent":safe(self.spent.iter().sum())?,"months_in":self.income,"months_out":self.spent,"spent_parts":parts}),
-        )
+        let parts: Vec<_> = ["exchange", "growth", "other", "unspecified"]
+            .into_iter()
+            .zip(self.parts)
+            .filter(|(_, n)| *n > 0)
+            .map(|(key, value)| json!({
+                "key": key, "value": value,
+                "tickets": (key == "exchange" && self.tickets > 0).then_some(self.tickets)
+            }))
+            .collect();
+        Ok(json!({
+            "reward_acquired": safe(self.income.iter().sum())?,
+            "recorded_spent": safe(self.spent.iter().sum())?,
+            "months_in": self.income, "months_out": self.spent, "spent_parts": parts,
+            "adjusted_in": self.adjusted_in, "adjusted_out": self.parts[3]
+        }))
     }
 }
 
@@ -197,5 +251,105 @@ mod tests {
                 "{instant} year={year}"
             );
         }
+    }
+
+    fn change(kind: &str, count: i64, second: i64) -> Change {
+        Change {
+            effective_at: "2026-01-31T15:59:58Z".parse::<DateTime<Utc>>().unwrap()
+                + chrono::Duration::seconds(second),
+            kind: kind.into(),
+            record: "r".into(),
+            transaction: None,
+            channel: String::new(),
+            identity: String::new(),
+            entries: vec![("baijinbi".into(), count)],
+        }
+    }
+
+    #[test]
+    fn snapshots_start_at_first_observation_and_include_explicit_zero() {
+        let mut coins = Coins::default();
+        for row in [
+            change("stock_snapshot", 1000, 0),
+            change("stock_snapshot", 1300, 1),
+            change("stock_snapshot", 900, 2),
+            change("stock_snapshot", 0, 3),
+        ] {
+            coins.push("a", &row, None).unwrap();
+        }
+        let result = coins.finish().unwrap();
+        assert_eq!(result["reward_acquired"], 300);
+        assert_eq!(result["adjusted_in"], 300);
+        assert_eq!(result["months_in"][0], 300);
+        assert_eq!(result["months_out"][1], 1300);
+        assert_eq!(result["adjusted_out"], 1300);
+        assert_eq!(result["recorded_spent"], 1300);
+    }
+
+    #[test]
+    fn same_instant_flows_precede_snapshot_and_negative_balance_restarts() {
+        let mut coins = Coins::default();
+        for row in [
+            change("stock_snapshot", 100, 0),
+            change("reward_delta", 300, 1),
+            change("stock_snapshot", 400, 1),
+            change("consumption_delta", 500, 2),
+            change("stock_snapshot", 800, 3),
+            change("stock_snapshot", 750, 4),
+        ] {
+            coins.push("a", &row, None).unwrap();
+        }
+        let result = coins.finish().unwrap();
+        assert_eq!(result["reward_acquired"], 300);
+        assert_eq!(result["adjusted_in"], 0);
+        assert_eq!(result["adjusted_out"], 50);
+        let parts = result["spent_parts"].as_array().unwrap();
+        assert_eq!(parts[0]["key"], "growth");
+        assert_eq!(parts[1]["key"], "unspecified");
+        assert_eq!(result["recorded_spent"], 550);
+        assert_eq!(parts.iter().map(|p| p["value"].as_i64().unwrap()).sum::<i64>(), 550);
+    }
+
+    #[test]
+    fn undone_upgrade_replays_both_legs_and_handles_missing_refund() {
+        for refunded in [true, false] {
+            let mut coins = Coins::default();
+            let mut cost = change("consumption_delta", 200, 1);
+            let mut refund = change("resource_delta", 200, 3);
+            cost.transaction = Some("upgrade_1".into());
+            refund.transaction = cost.transaction.clone();
+            coins.push("a", &change("stock_snapshot", 500, 0), None).unwrap();
+            coins.push("a", &cost, Some(refund.effective_at.timestamp_millis())).unwrap();
+            coins.push("a", &change("stock_snapshot", 320, 2), None).unwrap();
+            if refunded {
+                coins.push("a", &refund, None).unwrap();
+            }
+            coins.push("a", &change("stock_snapshot", 520, 4), None).unwrap();
+            coins.push("a", &change("stock_snapshot", 510, 5), None).unwrap();
+            let result = coins.finish().unwrap();
+            assert_eq!(result["reward_acquired"], 20);
+            assert_eq!(result["recorded_spent"], 10);
+        }
+    }
+
+    #[test]
+    fn zhuyu_requires_matching_draw_identity_and_reset_only_moves_balance() {
+        let mut coins = Coins::default();
+        let mut draw = change("resource_delta", 50, 1);
+        draw.record = "yuanhub:draw:x".into();
+        draw.channel = "茱萸兑换白金币".into();
+        draw.identity = json!({"operation_id":"x","account_id":"a","action":"exchange",
+            "ticket_id":"zhuyu","channel":"standard"}).to_string();
+        assert!(!draw.draw_matches("other"));
+        let mut reset = change("resource_delta", 100, 2);
+        reset.transaction = Some("reset_1".into());
+        for row in [change("stock_snapshot", 100, 0), draw, reset, change("stock_snapshot", 250, 3)] {
+            coins.push("a", &row, None).unwrap();
+        }
+        let result = coins.finish().unwrap();
+        assert_eq!(result["reward_acquired"], 50);
+        assert_eq!(result["adjusted_in"], 0);
+        assert_eq!(result["adjusted_out"], 0);
+        assert_eq!(result["spent_parts"], json!([]));
     }
 }

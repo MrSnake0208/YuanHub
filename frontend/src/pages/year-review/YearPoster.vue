@@ -144,7 +144,14 @@
           </div>
         </div>
 
-        <p v-if="spentSummary" class="yp-coin-foot">消耗去向 · {{ spentSummary }}</p>
+        <div v-if="m.coin.spentParts.length || m.coin.estimated" class="yp-coin-foot">
+          <div v-if="m.coin.spentParts.length" class="yp-coin-parts">
+            <span v-for="(part, i) in m.coin.spentParts" :key="part.key" class="yp-nowrap">
+              <template v-if="i === 0">消耗去向 · </template>{{ spentLabel(part) }}
+            </span>
+          </div>
+          <div v-if="m.coin.estimated">收支含按库存变化估算的部分</div>
+        </div>
       </div>
     </section>
 
@@ -314,18 +321,10 @@ const coverAnchor = computed(() => {
   return null
 })
 
-const spentSummary = computed(() => {
-  const parts = m.value.coin?.spentParts || []
-  if (!parts.length) return ''
-  return parts
-    .map(part => {
-      if (part.key === 'exchange' && part.tickets) {
-        return `${part.label} ${num(part.tickets)} 张（${num(part.value)}）`
-      }
-      return `${part.label} ${num(part.value)}`
-    })
-    .join(' · ')
-})
+function spentLabel(part) {
+  if (part.key === 'exchange' && part.tickets) return `${part.label} ${num(part.tickets)} 张（${num(part.value)}）`
+  return `${part.label} ${num(part.value)}`
+}
 
 const poolNameOf = id => m.value.pools.find(pool => pool.id === id)?.name
 

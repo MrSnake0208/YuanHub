@@ -51,6 +51,8 @@ data class ReviewCoins(
     val monthsIn: List<Long>,
     val monthsOut: List<Long>,
     val spentParts: List<ReviewSpending>,
+    val adjustedIn: Long,
+    val adjustedOut: Long,
 )
 data class ReviewSpending(val key: String, val value: Long, val tickets: Long? = null)
 data class ReviewInventory(val snapshotDate: LocalDate, val baijinbi: Long, val tickets: Long)

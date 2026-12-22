@@ -140,6 +140,7 @@ SPRING_PROFILES_ACTIVE=local SERVER_ADDRESS=127.0.0.1 \
 
 - 本人可通过 GET、PUT /v1/stronghold?account_id=… 读取和按修订号替换据点记录。提交后发送 stronghold 事件。
 - GET /v1/year-review?account_id=…&year=… 需使用站内 JWT 并通过内测检查，仅查询本人账号。每年上海时间 12 月 24 日至 31 日（含首尾），所有已登录玩家可查询当年回顾。平台管理员和超级管理员全年可查询任何已开始的年份。按上海自然年统计，支持旅程、记录志、密探、白金币、盘点余额、心纸、出金和抽数。常驻池按批次创建日或单条获得日归年，单条未填日期按创建日归年。限时池按开池日归年。
+- 年度回顾白金币收进（`reward_acquired`）含奖励、茱萸兑换和盘点增加，消耗（`recorded_spent`）含养成、星石、兑换、使用和盘点减少。只回放当年流水，首次列出白金币的盘点建立余额，同刻先算流水，再将盘点与推算余额的差额计入盘点所在月。收支统计忽略未列出白金币的盘点，明确列为零的盘点仍参与计算。推算余额为负或已撤销升级缺少到期返还流水时，下次盘点只重建余额。已撤销升级和重置仅影响余额。盘点增减分别汇总到 `adjusted_in` 和 `adjusted_out`，盘点减少大于零时列在 `spent_parts` 末项 `unspecified`。最近盘点余额独立统计。
 - 仅 local 且非 prod 注册匿名 GET、POST /demo 和 GET /demo/{id}，读写 MaaBackend.demo。示例创建和据点提交的 JSON 上限为 1 MiB。
 
 ### 招募档案

@@ -584,6 +584,12 @@
   font-variant-numeric: tabular-nums;
 }
 
+.yp-coin-parts {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 14px;
+}
+
 /* ================ 第三层：出金 / 名册画廊（所有头像 ≤ 76px） ================ */
 .yp-showcase {
   padding: 16px 16px 15px;
