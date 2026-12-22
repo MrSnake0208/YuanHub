@@ -1,6 +1,5 @@
 <template>
   <div class="page-stronghold">
-    <IslandSidebar />
     <main id="main-content">
       <CompactToolHeader mobile-context title="据点速查">
         <template v-if="auth.isLoggedIn && (account || accountsLoading || accountError)" #account>
@@ -469,7 +468,6 @@ import CompactToolHeader from '../../components/CompactToolHeader.vue'
 import DataAccountContextBar from '../../components/DataAccountContextBar.vue'
 import { useStrongholdRecord } from '../../composables/useStrongholdRecord.js'
 import { auth } from '../../store/auth.js'
-import IslandSidebar from '../../components/IslandSidebar.vue'
 import { fallbackItemIcon, itemIconUrl, itemIdByName, itemName } from '../../store/itemCatalog.js'
 import { buildings, buildCost, cities } from '../../data/stronghold.js'
 import {

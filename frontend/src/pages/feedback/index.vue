@@ -1,7 +1,5 @@
 <template>
   <div class="feedback-page feedback-center page-feedback">
-    <IslandSidebar />
-
     <main id="main-content">
       <header class="page-header page-header--mobile-context">
         <div class="wrap"><div class="page-header-row"><div class="page-header-identity">
@@ -239,7 +237,6 @@ import { NOTIFICATION_RECEIVED_EVENT, subscribeFeedbackNotificationRefresh } fro
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { ArrowLeft, ArrowRight, ArrowUpRight, CheckCircle2, ChevronRight, Copy, Plus, Search, Send, X } from '@lucide/vue'
-import IslandSidebar from '@/components/IslandSidebar.vue'
 import FeedbackAttachmentPicker from '@/components/feedback/FeedbackAttachmentPicker.vue'
 import FeedbackTicketDetail from '@/components/feedback/FeedbackTicketDetail.vue'
 import FeedbackTicketWorkspace from '@/components/feedback/FeedbackTicketWorkspace.vue'

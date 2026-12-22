@@ -1,7 +1,6 @@
 <template>
   <Reference v-if="route.hash.startsWith('#doc-')" document-id="home" />
   <div v-else class="page-developers developer-product">
-    <IslandSidebar />
     <main id="main-content">
       <header class="page-header page-header--mobile-context page-header--keep-title"><div class="wrap">
         <h1 class="page-header-title">将 YuanHub 数据接入你的应用</h1>
@@ -51,7 +50,6 @@ import '@/styles/page-header.css'
 import { defineAsyncComponent } from 'vue'
 import { useRoute } from 'vue-router'
 import { ArrowRight, BookUser, CalendarDays, ListChecks, PackageOpen } from '@lucide/vue'
-import IslandSidebar from '../../components/IslandSidebar.vue'
 import { developerReferences, developerUseCases } from '../../data/developerUseCases.js'
 
 const route = useRoute()

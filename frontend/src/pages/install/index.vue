@@ -1,6 +1,5 @@
 <template>
   <div class="page-install">
-    <IslandSidebar />
     <main id="main-content" class="install-main">
       <header class="page-header page-header--mobile-context">
         <div class="wrap install-wrap">
@@ -140,7 +139,6 @@
 <script setup>
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { ArrowRight, ChevronRight, CircleCheck, Clock3, Download, Laptop, RefreshCw, Smartphone, X } from '@lucide/vue'
-import IslandSidebar from '@/components/IslandSidebar.vue'
 import SiteFooter from '@/components/SiteFooter.vue'
 import { useBodyScrollLock } from '@/composables/useBodyScrollLock.js'
 import { useModalFocus } from '@/composables/useModalFocus.js'

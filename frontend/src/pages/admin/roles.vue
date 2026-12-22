@@ -1,6 +1,5 @@
 <template>
   <div>
-    <IslandSidebar />
     <main id="main-content" class="adm-main">
       <div class="adm-wrap">
         <AdminPageHeader title="角色管理">
@@ -147,7 +146,6 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Copy, LoaderCircle, Pencil, Plus, RefreshCw, Search, SearchX, TriangleAlert, X } from '@lucide/vue'
 import { useRouter } from 'vue-router'
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue'
-import IslandSidebar from '../../components/IslandSidebar.vue'
 import { listAdminRoleUsers, replaceAdminRoles } from '../../api/admin.js'
 import { searchFeedbackAccessUsers } from '../../api/user.js'
 import { useBodyScrollLock } from '@/composables/useBodyScrollLock.js'

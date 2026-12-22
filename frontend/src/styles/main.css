@@ -205,9 +205,10 @@ section{padding:0px 0 8px}
 .rv.in{opacity:1;transform:none}
 
 /* ---------------- 路由过渡 ---------------- */
-.fade-enter-active{transition:opacity .28s cubic-bezier(.22,1,.36,1)}
-.fade-leave-active{transition:opacity .14s ease-out}
-.fade-enter-from,.fade-leave-to{opacity:0}
+@media (prefers-reduced-motion: no-preference){
+  .fade-enter-active{transition:opacity .16s ease-out}
+  .fade-enter-from{opacity:.6}
+}
 .route-loading{
   position:fixed;top:env(safe-area-inset-top,0);right:0;left:0;z-index:var(--z-progress);height:4px;overflow:hidden;
   background:var(--theme-surface, rgba(255,248,236,.78));box-shadow:0 4px 14px rgba(var(--theme-shadow-rgb, 73, 59, 44), 0.12);pointer-events:none;

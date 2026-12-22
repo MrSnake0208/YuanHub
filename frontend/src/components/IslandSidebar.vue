@@ -421,10 +421,15 @@ const menuToggle = ref(null);
 const menuPanel = ref(null);
 const navEl = ref(null);
 const navHasMore = ref(false);
-useModalFocus(menuOpen, menuPanel, { initialFocus: () => menuPanel.value, onEscape: closeMenu });
+let menuRoute;
+useModalFocus(menuOpen, menuPanel, {
+  initialFocus: () => menuPanel.value, onEscape: closeMenu,
+  shouldRestoreFocus: () => route.fullPath === menuRoute,
+  preventRestoreScroll: true,
+});
 const mobileTitle = computed(() => contributionActive.value ? '面板共建' : ({ '/star': '星石背包', '/cart': '礼包计算器', '/feedback': '我的反馈' }[route.path] || route.meta?.title?.split(" — ")[0]?.split(" · ").at(-1) || "YuanHub"));
 
-watch(() => route.fullPath, () => {
+watch([() => route.fullPath, identity], () => {
   cancelSwipe();
   menuOpen.value = false;
   void nextTick(() => {
@@ -479,6 +484,7 @@ function toggleMenu() {
     menuOpen.value = false;
     return;
   }
+  menuRoute = route.fullPath;
   menuOpen.value = true;
   void nextTick(() => menuPanel.value?.focus());
 }
@@ -486,7 +492,7 @@ function toggleMenu() {
 function closeMenu() {
   if (!menuOpen.value) return;
   menuOpen.value = false;
-  void nextTick(() => menuToggle.value?.focus());
+  void nextTick(() => menuToggle.value?.focus({ preventScroll: true }));
 }
 
 let swipeStart = null;

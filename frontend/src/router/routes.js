@@ -56,7 +56,7 @@ export const routes = [
     {
         path: '/beta', name: 'beta', text: '参与内测', display: false, module: 'user', icon: 'ticket',
         component: () => import('/src/pages/beta/index.vue'),
-        meta: { title: '参与内测 — 鸢鸢相抱 · YuanHub' }
+        meta: { sidebar: false, title: '参与内测 — 鸢鸢相抱 · YuanHub' }
     },
     {
         path: '/admin/beta', name: 'beta-admin', text: '内测管理', display: false, module: 'admin', icon: 'shield',
@@ -86,6 +86,7 @@ export const routes = [
         icon: 'book-open',
         component: () => import('/src/pages/year-review/index.vue'),
         meta: {
+            sidebar: false,
             feature: FEATURE_KEYS.YEAR_REVIEW,
             featureFallback: '/',
             requiresAuth: true,

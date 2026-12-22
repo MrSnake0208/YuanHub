@@ -1,6 +1,5 @@
 <template>
   <div>
-    <IslandSidebar />
     <DraftGuard v-if="guardReady" ref="draftGuard" :dirty="dirty" />
     <main id="main-content" class="adm-catalog adm-main adm-main-workspace help-admin" :class="{ 'adm-show-detail': mobileDetail && !historyOpen }">
       <div class="adm-wrap">
@@ -342,7 +341,6 @@ import {
   Italic, Link2, List, ListOrdered, LoaderCircle, MessageSquare, Minus, Plus, Quote, RefreshCw, RotateCcw, Search, SearchX, Strikethrough, Trash2, TriangleAlert
 } from '@lucide/vue'
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue'
-import IslandSidebar from '@/components/IslandSidebar.vue'
 import ImageLightbox from '@/components/ImageLightbox.vue'
 import HelpArticleBody from '@/components/help/HelpArticleBody.vue'
 import HelpCategoryManager from './HelpCategoryManager.vue'

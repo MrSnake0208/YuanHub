@@ -20,7 +20,7 @@ function decode(value, mode) {
   return value
 }
 
-// 侧边栏随页面重挂，账号与两端设置跨页面复用。
+// 切换身份时同步替换两端设置，避免沿用上个账号的导航。
 watch(owner, user => {
   reads.clear()
   for (const mode of modes) {

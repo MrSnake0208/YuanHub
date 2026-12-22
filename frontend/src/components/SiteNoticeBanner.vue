@@ -26,14 +26,13 @@
 import { onBeforeUnmount, onMounted, shallowRef } from 'vue'
 import { useRouter } from 'vue-router'
 import { Info, TriangleAlert } from '@lucide/vue'
-import { createTimeoutSignal } from '@/utils/requestTimeout.js'
-import { parseSiteNotice } from '@/utils/siteNotice.js'
+import { loadSiteNotice, readCachedSiteNotice } from '@/utils/siteNotice.js'
 
 const router = useRouter()
 const notice = shallowRef(null)
 const storageKey = 'yuanhub:site-notice:dismissed'
 let dismissedId
-let cached = null
+let cached = readCachedSiteNotice()
 let checkedAt = -Infinity
 let checking = false
 let disposed = false
@@ -42,6 +41,7 @@ let removeHook
 let resizeObserver
 
 try { dismissedId = localStorage.getItem(storageKey) } catch { /* 存储不可用时只在当前页面记忆。 */ }
+syncNotice()
 
 function dismiss() {
   dismissedId = notice.value.id
@@ -69,22 +69,12 @@ async function checkNotice() {
   syncNotice()
   if (checking || Date.now() - checkedAt < 60000) return
   checking = true
-  const timeout = createTimeoutSignal(5000)
-  let next = null
-  try {
-    const response = await fetch('/site-notice.json', {
-      cache: 'no-store', credentials: 'omit', signal: timeout.signal
-    })
-    if (response.ok) next = parseSiteNotice(await response.json())
-  } catch {
-    // 未配置、超时或内容无效时静默隐藏。
-  } finally {
-    timeout.cancel()
-    checking = false
-  }
+  const next = await loadSiteNotice()
+  checking = false
   if (disposed) return
   checkedAt = Date.now()
-  if (JSON.stringify(cached) !== JSON.stringify(next)) cached = next
+  if (next === undefined || JSON.stringify(cached) === JSON.stringify(next)) return
+  cached = next
   syncNotice()
 }
 

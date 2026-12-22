@@ -52,7 +52,7 @@
 
 <script setup>
 import { computed, inject, onBeforeUnmount, reactive, ref, watch } from 'vue'
-import { matchedRouteKey, onBeforeRouteLeave } from 'vue-router'
+import { routerKey } from 'vue-router'
 import { X } from '@lucide/vue'
 import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { useBodyScrollLock } from '@/composables/useBodyScrollLock.js'
@@ -87,7 +87,12 @@ for (const mode of modes) {
   }, { immediate: true })
 }
 watch(selected, mode => { void load(mode, { ifStale: true }) }, { immediate: true })
-onBeforeUnmount(() => { mounted = false })
+// 常驻导航位于 RouterView 外，只有面板打开时才拦截离开。
+const removeGuard = inject(routerKey, null)?.beforeEach(close)
+onBeforeUnmount(() => {
+  mounted = false
+  removeGuard?.()
+})
 
 useModalFocus(() => true, panel, {
   initialFocus: () => panel.value?.querySelector('[aria-pressed="true"]'),
@@ -95,7 +100,6 @@ useModalFocus(() => true, panel, {
   preventRestoreScroll: true
 })
 useBodyScrollLock(() => true)
-if (inject(matchedRouteKey, null)) onBeforeRouteLeave(close)
 const backdropClose = useBackdropClose(close, { busy: () => cannotClose.value })
 
 function updateDraft(hidden) {

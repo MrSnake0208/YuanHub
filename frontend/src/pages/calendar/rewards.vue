@@ -1,6 +1,5 @@
 <template>
   <div>
-  <IslandSidebar />
   <main id="main-content" class="re-page">
     <div class="wrap re-shell">
       <div class="re-top">
@@ -258,7 +257,6 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { AlertCircle, AlertTriangle, ArrowLeft, Copy, FileText } from '@lucide/vue'
-import IslandSidebar from '@/components/IslandSidebar.vue'
 import CalendarRewardChecklist from '@/components/calendar/CalendarRewardChecklist.vue'
 import { getCalendarRewardCopyText, getCalendarRewardEditor, previewCalendarRewards, saveCalendarRewards } from '@/api/activityCalendarRewards.js'
 import { calendarDateLabel, calendarRangeLabel } from '@/data/activityCalendar.js'

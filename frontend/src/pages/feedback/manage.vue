@@ -1,7 +1,5 @@
 <template>
   <div class="feedback-page feedback-center manage-feedback">
-    <IslandSidebar />
-
     <main id="main-content" class="adm-main">
       <div class="adm-wrap">
         <AdminPageHeader title="反馈工作台">
@@ -282,7 +280,6 @@ import {
   GitMerge, RotateCcw, Search, ShieldAlert, SlidersHorizontal, Undo2, User, X
 } from '@lucide/vue'
 import { instanceAllows } from '@/config/instanceFeatures.js'
-import IslandSidebar from '@/components/IslandSidebar.vue'
 import AdminFeedbackMergeDialog from '@/components/feedback/AdminFeedbackMergeDialog.vue'
 import FeedbackWorkbenchComposer from '@/components/feedback/FeedbackWorkbenchComposer.vue'
 import FeedbackTicketDetail from '@/components/feedback/FeedbackTicketDetail.vue'

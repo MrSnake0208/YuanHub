@@ -1,6 +1,5 @@
 <template>
   <div class="today-page">
-    <IslandSidebar />
     <main id="main-content" class="today-main" :class="{ 'with-filing': site }">
       <slot name="lobby" />
       <section class="today-content">
@@ -30,7 +29,6 @@
 </template>
 
 <script setup>
-import IslandSidebar from '../IslandSidebar.vue'
 import DocumentLinks from '../account/DocumentLinks.vue'
 import SiteFiling from '../SiteFiling.vue'
 import { site } from '../../config/site.js'

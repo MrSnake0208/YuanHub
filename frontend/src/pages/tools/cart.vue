@@ -1,7 +1,5 @@
 <template>
   <div class="page-cart">
-    <IslandSidebar />
-
     <main id="main-content" class="cart-main">
       <CompactToolHeader class="cart-header" mobile-context mobile-description title="礼包计算器" description="作者：binary · 独立创作">
         <template #account>
@@ -557,7 +555,6 @@ import {
   Gift, ArrowUpDown, ChevronRight, Copy, X,
 } from "@lucide/vue";
 import CompactToolHeader from "../../components/CompactToolHeader.vue";
-import IslandSidebar from "../../components/IslandSidebar.vue";
 import SiteFooter from "../../components/SiteFooter.vue";
 import CatalogRow from "../../components/cart/CatalogRow.vue";
 import PlanStartStrip from "../../components/cart/PlanStartStrip.vue";

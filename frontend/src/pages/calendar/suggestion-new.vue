@@ -1,5 +1,5 @@
 <template>
-  <div class="calendar-page calendar-community"><IslandSidebar /><main id="main-content">
+  <div class="calendar-page calendar-community"><main id="main-content">
     <header class="calendar-header wrap page-header--mobile-context page-header--keep-description">
       <router-link class="calendar-source-link" to="/calendar"><ArrowLeft :size="16" aria-hidden="true" /> 返回活动日历</router-link>
       <h1>建议补充活动</h1>
@@ -25,7 +25,6 @@ import { createUuid } from '../../utils/createUuid.js'
 import { ArrowLeft } from '@lucide/vue'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import IslandSidebar from '@/components/IslandSidebar.vue'
 import SiteFooter from '@/components/SiteFooter.vue'
 import CalendarSuggestionFields from '@/components/calendar/CalendarSuggestionFields.vue'
 import CalendarSuggestionDuplicates from '@/components/calendar/CalendarSuggestionDuplicates.vue'

@@ -20,7 +20,6 @@ vi.mock('../src/store/auth.js', async () => {
   const { reactive } = await import('vue')
   return { auth: reactive({ isLoggedIn: false, accessToken: '', userInfo: null }) }
 })
-vi.mock('../src/components/IslandSidebar.vue', () => ({ default: { name: 'IslandSidebar', template: '<nav />' } }))
 vi.mock('../src/components/SiteFooter.vue', () => ({ default: { template: '<footer />' } }))
 // This suite owns calendar refresh timers; Lobby clock behavior has its own suite.
 vi.mock('../src/components/today/TodayLobby.vue', () => ({ default: { template: '<header><h1>今日一览</h1><slot /></header>' } }))
@@ -117,7 +116,7 @@ beforeEach(() => {
 })
 afterEach(() => { vi.restoreAllMocks(); delete document.visibilityState })
 
-it('无子账号管理员读全部游戏当日摘要，保留导航与建档', async () => {
+it('无子账号管理员读全部游戏当日摘要，保留建档', async () => {
   // Even a persisted selection is not a valid current account for these users.
   activeAccount.set('acc-a')
   activeAccount.setGame('代号鸢', 'acc-a')
@@ -130,8 +129,6 @@ it('无子账号管理员读全部游戏当日摘要，保留导航与建档', a
   expect(card(wrapper).text()).toContain('今日公开活动')
   expect(link(wrapper).props('to')).toEqual({ path: '/calendar', query: {} })
   expect(wrapper.find('.today-alert').exists()).toBe(false)
-  // The lobby redesign leaves tool navigation in IslandSidebar, outside this calendar suite.
-  expect(wrapper.findComponent({ name: 'IslandSidebar' }).exists()).toBe(true)
   expect(wrapper.get('.today-content').exists()).toBe(true)
   expect(wrapper.get('.gs-card .gs-create-account').exists()).toBe(true)
   const sections = wrapper.findAll('.today-content section')
@@ -309,7 +306,7 @@ it.each(['public', 'private'])('%s失败不吞掉另一类活动内容；数据�
   expect(listTodayActivities).toHaveBeenCalledTimes(calls)
 })
 
-it('flag=false不显示卡片、不请求API、不注册刷新，Today既有数据和导航继续可用', async () => {
+it('flag=false不显示卡片、不请求API、不注册刷新，Today既有数据继续可用', async () => {
   isFeatureEnabled.mockReturnValue(false)
   signIn()
   const activityTimers = trackActivityTimers()
@@ -318,7 +315,6 @@ it('flag=false不显示卡片、不请求API、不注册刷新，Today既有数�
   expect(wrapper.find('.today-activity-summary').exists()).toBe(false)
   expect(listTodayActivities).not.toHaveBeenCalled()
   expect(getOperatorCurrent).toHaveBeenCalled()
-  expect(wrapper.findComponent({ name: 'IslandSidebar' }).exists()).toBe(true)
   expect(wrapper.vm.realSummary.operatorCount).toBe(1)
   expect(wrapper.find('.account-data-summary').exists()).toBe(false)
   expect(wrapper.get('.data-account-context-bar').text()).toContain('大号')
@@ -424,11 +420,10 @@ it('卸载时尚未返回的请求不再处理，不遗留计时器', async () =
 })
 
 
-it('访客不请求活动摘要，保留首页导航与登录提示', async () => {
+it('访客首次进入与页面恢复时均不请求活动摘要', async () => {
   const wrapper = render(); await flushPromises()
   expect(wrapper.find('.today-activity-summary').exists()).toBe(false)
   expect(listTodayActivities).not.toHaveBeenCalled()
-  expect(wrapper.findComponent({ name: 'IslandSidebar' }).exists()).toBe(true)
   window.dispatchEvent(new Event('pageshow')); await flushPromises()
   expect(listTodayActivities).not.toHaveBeenCalled()
   wrapper.unmount()
@@ -529,7 +524,7 @@ it('截止显示按北京时间换算，不用来源时区日期制造今日结�
 })
 
 
-it('偏好默认开启不能绕过日历与养成全局开关，建档与导航保留', async () => {
+it('偏好默认开启不能绕过日历与养成全局开关，保留建档', async () => {
   signIn([])
   isFeatureEnabled.mockReturnValue(false)
   const wrapper = render(); await flushPromises()
@@ -537,7 +532,6 @@ it('偏好默认开启不能绕过日历与养成全局开关，建档与导航�
   expect(wrapper.find('.today-training').exists()).toBe(false)
   expect(wrapper.find('.today-subscriptions').exists()).toBe(false)
   expect(wrapper.find('.today-private-items').exists()).toBe(false)
-  expect(wrapper.findComponent({ name: 'IslandSidebar' }).exists()).toBe(true)
   expect(wrapper.find('.gs-card').exists()).toBe(true)
   expect(listTodayActivities).not.toHaveBeenCalled()
   expect(calendarSubscriptionSummary).not.toHaveBeenCalled()

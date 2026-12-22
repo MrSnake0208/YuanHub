@@ -8,3 +8,10 @@ export function isFeatureAccessible(key, session) {
   return !!session.adminAccess?.roles?.some(role =>
     role === 'SUPER_ADMIN' || (key === FEATURE_KEYS.BATTLE_IMAGES && role === 'PLATFORM_ADMIN'))
 }
+
+export function canAccessBattleImages(session, beta) {
+  if (!isFeatureAccessible(FEATURE_KEYS.BATTLE_IMAGES, session)) return false
+  return session.accessToken && session.userInfo?.id
+    ? beta.userId === String(session.userInfo.id) && beta.canUseBetaFeatures
+    : beta.campaign?.accessMode === 'OPEN' && !beta.publicError
+}

@@ -1,6 +1,5 @@
 <template>
   <div>
-    <IslandSidebar />
     <main id="main-content" class="adm-catalog adm-main adm-main-workspace operator-admin" :class="{ 'adm-show-detail': editing }">
       <div class="adm-wrap">
         <AdminPageHeader title="公共密探图鉴">
@@ -81,7 +80,6 @@
 import { ref, computed, nextTick, watch, onBeforeUnmount, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { MousePointerClick, Plus, RefreshCw, Search, SearchX, TriangleAlert } from '@lucide/vue'
-import IslandSidebar from '../../components/IslandSidebar.vue'
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue'
 import GrowthInference from '@/components/operator/growth/GrowthInference.vue'
 import { auth } from '@/store/auth.js'

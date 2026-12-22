@@ -1,7 +1,5 @@
 <template>
   <div class="page-profile">
-    <IslandSidebar />
-
     <main id="main-content" class="profile-main">
       <header class="page-header page-header--mobile-context">
         <div class="wrap profile-wrap">
@@ -249,7 +247,6 @@ import { toolEntries } from "../../config/toolEntries.js";
 import AccountSwitcher from "../../components/AccountSwitcher.vue";
 import GameAccountManager from "../../components/GameAccountManager.vue";
 import IntegrationReaderConnection from "../../components/IntegrationReaderConnection.vue";
-import IslandSidebar from "../../components/IslandSidebar.vue";
 import OperatorMatchConnection from "../../components/OperatorMatchConnection.vue";
 import ProfileConnectionDialog from "../../components/ProfileConnectionDialog.vue";
 import SiteFooter from "../../components/SiteFooter.vue";

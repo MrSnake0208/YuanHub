@@ -1,6 +1,5 @@
 <template>
   <div class="bonds-page bonds-codex">
-    <IslandSidebar />
     <main v-if="canAccessArchive" id="main-content" class="bonds-main">
       <CompactToolHeader mobile-context mobile-description title="羁绊图鉴">
         <template #description>作者：线线&amp;<a href="https://yoyo-yuan.github.io/yuan-bonds/" target="_blank" rel="noopener noreferrer">悠扬</a> · 独立创作</template>
@@ -173,7 +172,6 @@
 import BondsSkeleton from '@/components/skeleton/BondsSkeleton.vue'
 import { computed, ref, watch } from 'vue'
 import { Archive, Search, Settings, ChevronDown, RefreshCw, Check, Plus, Square, SquareCheck, LoaderCircle } from '@lucide/vue'
-import IslandSidebar from '../../components/IslandSidebar.vue'
 import SiteFooter from '../../components/SiteFooter.vue'
 import CompactToolHeader from '../../components/CompactToolHeader.vue'
 import DataAccountContextBar from '../../components/DataAccountContextBar.vue'

@@ -1,6 +1,5 @@
 <template>
   <div class="page-taishan" @click="closeMenuOnOutside">
-    <IslandSidebar />
     <main id="main-content" class="tsf-content">
       <!-- 极简顶栏：只留标题 + 出战 + 更多 -->
       <header class="wrap v4-header">
@@ -498,7 +497,6 @@ import { listAccounts } from '../../api/accounts.js'
 import { getCurrentOperatorPanels, getOperatorCatalog, getOperatorCurrent } from '../../api/operator.js'
 import { avatarUrl } from '../../api/images.js'
 import DataAccountContextBar from '../../components/DataAccountContextBar.vue'
-import IslandSidebar from '../../components/IslandSidebar.vue'
 import MoreInfoSheet from '../../components/taishan/MoreInfoSheet.vue'
 import PanelEditSheet from '../../components/taishan/PanelEditSheet.vue'
 import ReserveSheet from '../../components/taishan/ReserveSheet.vue'

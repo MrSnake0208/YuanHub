@@ -1,6 +1,5 @@
 <template>
   <div>
-    <IslandSidebar />
     <main id="main-content" class="adm-catalog adm-main adm-main-workspace" :class="{ 'adm-show-detail': mobileDetail }">
       <div class="adm-wrap">
         <AdminPageHeader title="关卡管理">
@@ -198,7 +197,6 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } 
 import { Archive, ArchiveRestore, ArrowLeft, Ellipsis, FileDown, FileUp, ListTree, LoaderCircle, MousePointerClick, Plus, RefreshCw, Search, SearchX, TriangleAlert, X } from '@lucide/vue'
 import { useRoute, useRouter } from 'vue-router'
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue'
-import IslandSidebar from '../../components/IslandSidebar.vue'
 import LevelEditor from './LevelEditor.vue'
 import { useBodyScrollLock } from '@/composables/useBodyScrollLock.js'
 import { useModalFocus } from '@/composables/useModalFocus.js'

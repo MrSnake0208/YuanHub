@@ -1,6 +1,5 @@
 <template>
   <div>
-    <IslandSidebar />
     <main id="main-content" class="adm-main">
       <div class="adm-wrap">
         <AdminPageHeader :title="memberMode ? '成员授权' : '反馈授权'">
@@ -278,7 +277,6 @@ import AdminPageHeader from '@/components/admin/AdminPageHeader.vue'
 import { copyText } from '@/utils/copyText.js'
 import { useRouter } from 'vue-router'
 import { usePersistedTab } from '@/utils/persistedTab.js'
-import IslandSidebar from '@/components/IslandSidebar.vue'
 import { feedbackCategoryLabel } from '@/utils/feedbackCategories.js'
 import {
   createFeedbackCategory,

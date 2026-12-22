@@ -1,6 +1,5 @@
 <template>
   <div class="page-star">
-    <IslandSidebar />
     <main id="main-content" class="star-main">
       <CompactToolHeader help-page-key="star" help-in-actions mobile-context mobile-description title="星石背包" description="作者：Drifty Yan · 独立创作">
         <template #account>
@@ -198,7 +197,6 @@ import SoftSelect from "../../components/ui/SoftSelect.vue";
 import DataExchangeDialog from "../../components/DataExchangeDialog.vue";
 import OperatorShareManager from "../../components/operator/OperatorShareManager.vue";
 import StarBagImageShare from "../../components/star/StarBagImageShare.vue";
-import IslandSidebar from "../../components/IslandSidebar.vue";
 import SiteFooter from "../../components/SiteFooter.vue";
 import { listAccounts } from "../../api/accounts.js";
 import { getCurrent as getCurrentInventory, importInventory } from "../../api/inventory.js";

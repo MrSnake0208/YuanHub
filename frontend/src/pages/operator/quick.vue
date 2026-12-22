@@ -1,7 +1,5 @@
 <template>
   <div class="page-quick">
-    <IslandSidebar />
-
     <main id="main-content" class="quick-main">
       <header class="page-header page-header--mobile-context quick-header">
         <div class="wrap quick-header-wrap">
@@ -315,7 +313,6 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, CircleCheck, ListFilter, Search, TriangleAlert, X } from '@lucide/vue'
-import IslandSidebar from '../../components/IslandSidebar.vue'
 import SiteFooter from '../../components/SiteFooter.vue'
 import DataAccountContextBar from '../../components/DataAccountContextBar.vue'
 import QuickEntrySkeleton from '@/components/skeleton/QuickEntrySkeleton.vue'

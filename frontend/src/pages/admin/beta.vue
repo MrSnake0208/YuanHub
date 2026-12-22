@@ -1,6 +1,5 @@
 <template>
   <div>
-    <IslandSidebar />
     <main id="main-content" class="adm-main">
       <div class="adm-wrap">
         <AdminPageHeader title="内测管理">
@@ -128,7 +127,6 @@
 <script setup>
 import { RefreshCw } from '@lucide/vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
-import IslandSidebar from '../../components/IslandSidebar.vue'
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue'
 import { dialog } from '@/utils/dialog.js'
 import '@/styles/skeleton.css'

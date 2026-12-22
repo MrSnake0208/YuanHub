@@ -1,6 +1,5 @@
 <template>
   <div class="help-page">
-    <IslandSidebar />
     <main id="main-content">
       <header class="page-header page-header--mobile-context page-header--keep-title">
         <div class="wrap">
@@ -131,7 +130,6 @@
 <script setup>
 import { computed, h, onMounted, reactive, ref } from 'vue'
 import { ArrowRight, ChevronRight, Search, X } from '@lucide/vue'
-import IslandSidebar from '@/components/IslandSidebar.vue'
 import { listHelpArticles } from '@/api/helpArticles.js'
 import { HELP_FEATURES, featureGroups, featureName, helpFeature } from '@/components/help/helpFeatures.js'
 import '@/styles/page-header.css'

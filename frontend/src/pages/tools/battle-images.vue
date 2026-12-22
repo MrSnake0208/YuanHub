@@ -1,6 +1,5 @@
 <template>
   <div v-if="canUseBattleImages" class="page-battle-images">
-    <IslandSidebar />
     <main id="main-content" class="battle-tool" :class="{ 'is-recording': kind === 'actions' && recording }" :style="stickyStyle">
       <div v-if="!isPhone" ref="stickyAnchor" class="battle-sticky-anchor">
         <div v-if="showStickyBar" class="battle-sticky-bar">
@@ -205,10 +204,8 @@ import { usePersistedTab } from '../../utils/persistedTab.js'
 import { auth } from '../../store/auth.js'
 import { beta } from '../../store/beta.js'
 import { betaLandingFor } from '../../utils/betaAccess.js'
-import { FEATURE_KEYS } from '../../config/features.js'
-import { isFeatureAccessible } from '../../utils/featureAccess.js'
+import { canAccessBattleImages } from '../../utils/featureAccess.js'
 import { ArrowUp, ChevronDown, ChevronUp, Download, Eraser, Info, ListOrdered, UsersRound, X } from '@lucide/vue'
-import IslandSidebar from '../../components/IslandSidebar.vue'
 import CompactToolHeader from '../../components/CompactToolHeader.vue'
 import BattleDraftMenu from '../../components/work/BattleDraftMenu.vue'
 import BattleTeamEditor from '../../components/work/BattleTeamEditor.vue'
@@ -228,11 +225,7 @@ import { dialog } from '../../utils/dialog.js'
 
 const router = useRouter()
 const { isPhone, isTablet } = useViewportTier()
-const canUseBattleImages = computed(() => isFeatureAccessible(FEATURE_KEYS.BATTLE_IMAGES, auth) && (
-  auth.accessToken && auth.userInfo?.id
-    ? beta.userId === String(auth.userInfo.id) && beta.canUseBetaFeatures
-    : beta.campaign?.accessMode === 'OPEN' && !beta.publicError
-))
+const canUseBattleImages = computed(() => canAccessBattleImages(auth, beta))
 watch(canUseBattleImages, allowed => {
   if (!allowed) void router.replace(betaLandingFor(router.currentRoute.value.fullPath))
 })
@@ -305,7 +298,7 @@ const currentTab = () => document.getElementById(`battle-tab-${kind.value}`)
 
 watch([stickyAnchor, isTablet], ([anchor, tablet], _, onCleanup) => {
   stickyOffset.value = anchor ? 0 : null
-  const shell = tablet && anchor?.closest('.page-battle-images')?.querySelector(':scope > .mobile-shell')
+  const shell = tablet && anchor && document.querySelector('#app > .mobile-shell')
   if (!shell) return
 
   let frame

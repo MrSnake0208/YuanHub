@@ -1,6 +1,5 @@
 <template>
   <div class="page-recruitment">
-    <IslandSidebar />
     <main id="main-content" class="recruitment-main">
       <CompactToolHeader mobile-context title="招募档案" help-page-key="recruitment">
         <template v-if="enabled" #account>
@@ -68,7 +67,6 @@ import RecruitmentSkeleton from '@/components/skeleton/RecruitmentSkeleton.vue'
 import { computed, nextTick, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { Archive, CircleCheck, Layers3 } from '@lucide/vue'
 import { modalFocusState } from '../../composables/useModalFocus.js'
-import IslandSidebar from '../../components/IslandSidebar.vue'
 import SiteFooter from '../../components/SiteFooter.vue'
 import CompactToolHeader from '../../components/CompactToolHeader.vue'
 import DataAccountContextBar from '../../components/DataAccountContextBar.vue'

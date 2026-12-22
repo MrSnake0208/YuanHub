@@ -9,7 +9,9 @@ import { rememberPreloadError } from '@/utils/assetLoadError.js'
 import './styles/main.css'
 import { initTheme } from '@/store/theme.js'
 import { refreshInstanceFeatures } from '@/config/instanceFeatures.js'
+import { preloadSiteNotice } from '@/utils/siteNotice.js'
 
+if (import.meta.env.MODE !== 'android') preloadSiteNotice()
 const stopTheme = initTheme()
 if (import.meta.hot) import.meta.hot.dispose(stopTheme)
 

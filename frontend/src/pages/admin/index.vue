@@ -1,6 +1,5 @@
 <template>
   <div>
-    <IslandSidebar />
     <main id="main-content" class="adm-main adm-workbench">
       <div class="adm-wrap">
         <AdminPageHeader title="管理工作台" workbench>
@@ -61,7 +60,6 @@
 import { computed } from 'vue'
 import { Pin, ShieldAlert, TriangleAlert } from '@lucide/vue'
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue'
-import IslandSidebar from '../../components/IslandSidebar.vue'
 import { useAdminNavPins } from '../../composables/useAdminNavPins.js'
 import { auth } from '../../store/auth.js'
 import { getVisibleAdminToolGroups, hasManagementCapability } from '../../utils/adminTools.js'

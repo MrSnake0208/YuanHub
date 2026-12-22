@@ -1,6 +1,5 @@
 <template>
   <div class="page-star-share">
-    <IslandSidebar />
     <main id="main-content" class="star-main share-main">
       <header class="page-header page-header--mobile-context page-header--keep-description"><div class="wrap">
         <router-link class="page-header-back" to="/star">← 星石背包</router-link>
@@ -52,7 +51,6 @@
 import '@/styles/page-header.css'
 import { ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import IslandSidebar from '../../components/IslandSidebar.vue'
 import SiteFooter from '../../components/SiteFooter.vue'
 import StarSharedBag from '../../components/star/StarSharedBag.vue'
 import { viewStarShare } from '../../api/shareView.js'

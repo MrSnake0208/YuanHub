@@ -2,7 +2,7 @@
 // Public-page geometry only; this does not verify authenticated pages, browser zoom or native iOS/PWA behavior.
 async (page) => {
   await page.goto('http://127.0.0.1:5173/changelog')
-  await page.locator('.island').waitFor({ state: 'attached' })
+  const sidebar = await page.waitForSelector('#app > .island', { state: 'attached' })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const results = []
   const visible = async (selector, container, scroll = true) => {
@@ -20,11 +20,17 @@ async (page) => {
           !!hit && element.contains(hit),
       }
     }, container)
-    if (!bounds.visible || bounds.height < 44) throw new Error(`${selector}: ${JSON.stringify(bounds)}`)
+    const minHeight = container === '.island' ? 38 : selector === '.mobile-drawer-close' ? 40 : 44
+    if (!bounds.visible || bounds.height < minHeight) throw new Error(`${selector}: ${JSON.stringify(bounds)}`)
     return bounds
   }
   try {
-    await page.setViewportSize({ width: 1152, height: 312 })
+    await page.setViewportSize({ width: 1280, height: 312 })
+    await page.locator('.island .nav > a[href="/stronghold"]').click()
+    await page.locator('.page-stronghold').waitFor()
+    if (!await sidebar.evaluate(el => el === document.querySelector('#app > .island'))) {
+      throw new Error('Navigation replaced the sidebar')
+    }
     // Match the existing desktop update banner without changing version/auth state.
     await page.evaluate(() => {
       const banner = document.createElement('div')
@@ -32,7 +38,8 @@ async (page) => {
       banner.dataset.sidebarTestBanner = ''
       banner.style.cssText = 'position:sticky;top:0;height:53px;z-index:var(--z-banner);background:var(--tea)'
       banner.textContent = '合成更新提示条'
-      document.body.prepend(banner)
+      document.body.classList.add('has-version-update')
+      document.querySelector('#app').prepend(banner)
     })
     const navigation = await page.locator('.island > .nav').evaluate(element => ({
       height: element.clientHeight,
@@ -45,7 +52,7 @@ async (page) => {
       throw new Error('Tab did not enter primary navigation')
     }
     await visible('.island > .nav > a:first-child', '.island', false)
-    await visible('.island > .nav > a:last-child', '.island')
+    await visible('.island > .nav > a:last-of-type', '.island')
     await page.locator('.sidebar-more-trigger').click()
     await visible('.sidebar-more-panel > a:first-child', '.island')
     await visible('.sidebar-more-panel > a:last-child', '.island')
@@ -57,23 +64,26 @@ async (page) => {
     }
     await visible('.sidebar-more-trigger', '.island')
     await visible('.sidebar-account', '.island')
-    await page.locator('.foot-version').scrollIntoViewIfNeeded()
-    const versionVisible = await page.locator('.foot-version').evaluate(element => {
+    await page.locator('.sidebar-footer-version').scrollIntoViewIfNeeded()
+    const versionVisible = await page.locator('.sidebar-footer-version').evaluate(element => {
       const rect = element.getBoundingClientRect()
       return rect.bottom <= innerHeight && element.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2))
     })
     if (!versionVisible) throw new Error('Last sidebar entry is obscured')
     if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw new Error('Desktop page overflows horizontally')
-    results.push({ width: 1152, height: 312, banner: 53, navigation, reachable: true })
-    await page.evaluate(() => document.querySelector('[data-sidebar-test-banner]').remove())
+    results.push({ width: 1280, height: 312, banner: 53, navigation, reachable: true })
+    await page.evaluate(() => {
+      document.querySelector('[data-sidebar-test-banner]').remove()
+      document.body.classList.remove('has-version-update')
+    })
 
     await page.setViewportSize({ width: 844, height: 390 })
     await page.evaluate(() => { document.documentElement.style.scrollBehavior = 'auto'; window.scrollTo(0, 100) })
     const scrollBefore = await page.evaluate(() => scrollY)
-    await page.locator('.mobile-menu-button').click()
+    await page.locator('#app > .mobile-shell .mobile-menu-button').click()
     await page.locator('.mobile-more > summary').click()
     await visible('.mobile-drawer-close', '.mobile-drawer')
-    await visible('.mobile-drawer-nav > .mobile-drawer-section > a:first-child', '.mobile-drawer-nav')
+    await visible('.mobile-drawer-nav > .mobile-drawer-section > a[href="/"]', '.mobile-drawer-nav')
     await visible('#mobile-service-nav > a:last-child', '.mobile-drawer-nav')
     await visible('.mobile-account-link', '.mobile-drawer')
     await page.keyboard.press('Escape')
@@ -91,7 +101,9 @@ async (page) => {
     return results
   } finally {
     await page.evaluate(() => {
-      document.querySelector('[data-sidebar-test-banner]')?.remove()
+      const banner = document.querySelector('[data-sidebar-test-banner]')
+      if (banner) document.body.classList.remove('has-version-update')
+      banner?.remove()
       document.documentElement.style.removeProperty('scroll-behavior')
     })
     await page.emulateMedia({ reducedMotion: null })

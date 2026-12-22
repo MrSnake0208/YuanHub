@@ -1,6 +1,5 @@
 <template>
   <div class="diagnostic-page">
-    <IslandSidebar />
     <main id="main-content" class="adm-main">
       <section class="adm-wrap diagnostic-content" aria-label="诊断问题与详情">
         <AdminPageHeader title="MaaYuan 诊断">
@@ -61,7 +60,6 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { Search } from '@lucide/vue'
 import { useViewportTier } from '@/composables/useViewportTier.js'
-import IslandSidebar from '@/components/IslandSidebar.vue'
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue'
 import MaayuanDiagnosticDetail from '@/components/diagnostics/MaayuanDiagnosticDetail.vue'
 import { listDiagnosticIssues } from '@/api/maayuanDiagnostics.js'

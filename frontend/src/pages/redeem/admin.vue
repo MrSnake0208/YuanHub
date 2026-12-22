@@ -1,6 +1,5 @@
 <template>
   <div>
-    <IslandSidebar />
     <DraftGuard v-if="guardReady" ref="draftGuard" :dirty="dirty || batchDirty || busyWrite" :busy="busyWrite" />
     <main id="main-content" class="adm-catalog adm-main adm-main-workspace" :class="{ 'adm-show-detail': mobileDetail }">
       <div class="adm-wrap">
@@ -188,7 +187,6 @@ import { useBodyScrollLock } from '@/composables/useBodyScrollLock.js'
 import { useModalFocus } from '@/composables/useModalFocus.js'
 import { useModalViewport } from '@/composables/useModalViewport.js'
 import { useViewportTier } from '@/composables/useViewportTier.js'
-import IslandSidebar from '@/components/IslandSidebar.vue'
 import { listAdminActivityCalendar } from '@/api/activityCalendar.js'
 import { createRedeemCode, createRedeemCodeBatch, listAdminRedeemCodes, previewRedeemCodeBatch, setRedeemCodeEnabled, updateRedeemCode } from '@/api/redeemCodes.js'
 import { FEATURE_KEYS, isFeatureEnabled } from '@/config/features.js'

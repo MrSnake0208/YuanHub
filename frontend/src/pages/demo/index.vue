@@ -1,7 +1,5 @@
 <template>
   <div class="demo-page">
-    <IslandSidebar />
-
     <main id="main-content" class="demo-main">
       <header class="demo-hero">
         <div class="wrap demo-wrap">
@@ -103,7 +101,6 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowRight, BookOpen, ChevronRight, CircleCheck, Clock3, Heart as HeartIcon, Info, PackageOpen, RotateCcw, Sparkles, Target, TrendingUp, UserRound, Zap } from '@lucide/vue'
-import IslandSidebar from '../../components/IslandSidebar.vue'
 import { itemIconUrl as itemIcon, hideFailedItemIcon, showItemIcon } from '../../store/itemCatalog.js'
 import { DEMO_SCENARIO, calculateDemoPriorityEstimate, calculateDemoSummary, calculateEtaDays, calculateMaterialPlans, calculateOperatorProgress, createDemoState, normalizeDemoView, updateDemoTarget } from '../../data/demoScenario.js'
 import { operatorShareStarLabel } from '../../utils/operatorShare.js'

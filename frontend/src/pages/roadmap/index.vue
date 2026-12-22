@@ -1,6 +1,5 @@
 <template>
   <div class="roadmap-page">
-    <IslandSidebar />
     <main id="main-content" class="roadmap-main">
       <TodayLobby title="发展规划" status="" :owner-id="auth.isLoggedIn ? String(auth.userInfo?.id || '') : ''">
         <router-link class="roadmap-home" to="/today">返回今日一览 <ArrowUpRight :size="15" aria-hidden="true" /></router-link>
@@ -83,7 +82,6 @@
 
 <script setup>
 import { ArrowRight, ArrowUpRight, ChartNoAxesColumnIncreasing, Info, Smartphone, Sprout } from '@lucide/vue'
-import IslandSidebar from '@/components/IslandSidebar.vue'
 import TodayLobby from '@/components/today/TodayLobby.vue'
 import { auth } from '@/store/auth.js'
 </script>

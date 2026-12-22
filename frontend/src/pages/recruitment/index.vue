@@ -3,7 +3,6 @@
     <!-- 与全站 RouterView 的 out-in 过渡保持兼容：路由页面必须只有一个元素根节点。 -->
     <RecruitmentWorkspace v-if="enabled && hasAccess" />
     <div v-else class="page-recruitment">
-      <IslandSidebar />
       <main id="main-content" class="recruitment-main">
         <CompactToolHeader mobile-context title="招募档案" />
         <div class="wrap">
@@ -22,7 +21,6 @@
 </template>
 <script setup>
 import { computed } from 'vue'
-import IslandSidebar from '../../components/IslandSidebar.vue'
 import SiteFooter from '../../components/SiteFooter.vue'
 import CompactToolHeader from '../../components/CompactToolHeader.vue'
 import RecruitmentWorkspace from './RecruitmentWorkspace.vue'

@@ -1,6 +1,5 @@
 <template>
   <div>
-    <IslandSidebar />
     <main id="main-content" class="adm-catalog adm-main" :class="{ 'adm-main-workspace': workspace === 'directory', 'adm-show-detail': mobileDetail }">
       <div class="adm-wrap">
         <AdminPageHeader title="活动日历管理">
@@ -255,7 +254,6 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useViewportTier } from '@/composables/useViewportTier.js'
 import { ArrowLeft, Ellipsis, ExternalLink, FileDown, FileUp, ListTree, LoaderCircle, Plus, RefreshCw, Search, SearchX, SlidersHorizontal, TriangleAlert } from '@lucide/vue'
-import IslandSidebar from '@/components/IslandSidebar.vue'
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue'
 import CalendarSuggestionsReview from '@/components/calendar/CalendarSuggestionsReview.vue'
 import CalendarClassificationFields from '@/components/calendar/CalendarClassificationFields.vue'

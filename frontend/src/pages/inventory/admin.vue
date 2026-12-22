@@ -1,6 +1,5 @@
 <template>
   <div>
-    <IslandSidebar />
     <main id="main-content" class="adm-main adm-catalog adm-main-workspace item-admin" :class="{ 'adm-show-detail': draft }">
       <div class="adm-wrap">
         <AdminPageHeader title="道具目录">
@@ -111,7 +110,6 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { onBeforeRouteLeave, useRouter } from 'vue-router'
 import { LoaderCircle, Plus, RefreshCw, Search } from '@lucide/vue'
-import IslandSidebar from '@/components/IslandSidebar.vue'
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue'
 import SoftSelect from '@/components/ui/SoftSelect.vue'
 import CatalogImageLinkField from '@/components/CatalogImageLinkField.vue'

@@ -1,6 +1,5 @@
 <template>
   <div class="battle-panel-page" :inert="pickerOpen">
-    <IslandSidebar />
     <main id="main-content">
       <CompactToolHeader title="入战面板计算器" mobile-context>
         <template #description>代号鸢港服 · 普通关卡 · 第一回合首次操作前</template>
@@ -191,7 +190,6 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Check, ChevronDown, CircleAlert, Cloud, Copy, Download, FilePlus2, Info, LoaderCircle, Minus, Plus, Shield, Trash2, Upload, X } from '@lucide/vue'
 import CompactToolHeader from '../../components/CompactToolHeader.vue'
 import DataAccountContextBar from '../../components/DataAccountContextBar.vue'
-import IslandSidebar from '../../components/IslandSidebar.vue'
 import BattleMemberPicker from '../../components/work/BattleMemberPicker.vue'
 import BattlePanelMember from './BattlePanelMember.vue'
 import BattlePanelTeamRow from './BattlePanelTeamRow.vue'
@@ -235,6 +233,12 @@ const pickerBackdrop = useBackdropClose(closePicker)
 const { viewportStyle: pickerViewportStyle, shortViewport: pickerShortViewport, revealFocusedControl: revealPickerFocus } =
   useModalViewport(pickerOpen, pickerPanel, pickerPanel)
 useBodyScrollLock(pickerOpen)
+watch(pickerOpen, (open, _, onCleanup) => {
+  if (!open) return
+  const navigation = document.querySelectorAll('#app > :is(.island, .mobile-shell):not([inert])')
+  navigation.forEach(el => { el.inert = true })
+  onCleanup(() => navigation.forEach(el => { el.inert = false }))
+})
 useModalFocus(pickerOpen, pickerPanel, {
   initialFocus: () => pickerHeading.value,
   onEscape: closePicker,

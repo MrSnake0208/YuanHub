@@ -1,6 +1,5 @@
 <template>
   <div>
-    <IslandSidebar />
     <DraftGuard v-if="guardReady" ref="draftGuard" :dirty="dirty || saving" :busy="saving" />
     <main id="main-content" class="adm-catalog adm-main ledger-admin" :class="{ 'adm-main-workspace': isCatalog, 'adm-show-detail': isCatalog && mobileDetail }">
       <div class="adm-wrap">
@@ -224,7 +223,6 @@ import AdminPageHeader from '@/components/admin/AdminPageHeader.vue'
 import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, reactive, ref, toRef, watch } from 'vue'
 import { useViewportTier } from '@/composables/useViewportTier.js'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
-import IslandSidebar from '@/components/IslandSidebar.vue'
 import { auth } from '@/store/auth.js'
 import { ADMIN_PERMISSIONS, hasPermission } from '@/utils/authPermissions.js'
 import { useUnsavedChanges } from '@/utils/useUnsavedChanges.js'

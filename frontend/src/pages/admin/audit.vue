@@ -1,6 +1,5 @@
 <template>
   <div>
-    <IslandSidebar />
     <main id="main-content" class="adm-main adm-main-workspace" :class="{ 'adm-show-detail': mobileDetail }">
       <div class="adm-wrap">
         <AdminPageHeader title="审计记录">
@@ -87,7 +86,6 @@ import { betaAuditSnapshotParts } from '../../utils/betaAccess.js'
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { ArrowLeft, ChevronLeft, ChevronRight, History, RefreshCw, TriangleAlert } from '@lucide/vue'
 import { useRouter } from 'vue-router'
-import IslandSidebar from '../../components/IslandSidebar.vue'
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue'
 import '@/styles/skeleton.css'
 import { listAdminAuditLogs } from '../../api/admin.js'

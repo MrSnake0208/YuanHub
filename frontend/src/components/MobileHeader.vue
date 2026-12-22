@@ -134,7 +134,10 @@ function syncViewport() {
   }
 }
 
-watch(() => route.fullPath, reset)
+watch(() => route.fullPath, () => {
+  touchY = null
+  reset()
+})
 watch([isCompactNav, () => pinned], syncViewport)
 watch(hidden, syncFollowTop, { flush: 'sync' })
 

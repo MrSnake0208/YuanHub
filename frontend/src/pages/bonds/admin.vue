@@ -1,6 +1,5 @@
 <template>
   <div>
-    <IslandSidebar />
     <main id="main-content" class="adm-catalog adm-main adm-main-workspace" :class="{ 'adm-show-detail': mobileDetail }">
       <div class="adm-wrap">
         <AdminPageHeader title="羁绊目录管理">
@@ -211,7 +210,6 @@ import { useBodyScrollLock } from '@/composables/useBodyScrollLock.js'
 import { useModalFocus } from '@/composables/useModalFocus.js'
 import { useModalViewport } from '@/composables/useModalViewport.js'
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue'
-import IslandSidebar from '../../components/IslandSidebar.vue'
 import { auth } from '../../store/auth.js'
 import { ADMIN_PERMISSIONS, hasPermission } from '../../utils/authPermissions.js'
 import { BUSINESS_TIMEZONE } from '../../utils/businessDay.js'

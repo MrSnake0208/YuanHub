@@ -1,6 +1,5 @@
 <template>
   <div class="calendar-page calendar-public" :class="{ 'calendar-mine-mobile': mobileMine, 'calendar-public-mobile': mobilePublic }">
-    <IslandSidebar />
     <main id="main-content">
       <header class="calendar-header wrap">
         <div class="calendar-header-copy">
@@ -126,7 +125,6 @@ import AccountSwitcher from '@/components/AccountSwitcher.vue'
 import ToolTaskPrompt from '@/components/ToolTaskPrompt.vue'
 import { isNavigationFailure, NavigationFailureType, useRoute, useRouter } from 'vue-router'
 import { X, LocateFixed, SlidersHorizontal, Plus } from '@lucide/vue'
-import IslandSidebar from '@/components/IslandSidebar.vue'
 import SiteFooter from '@/components/SiteFooter.vue'
 import CalendarViewSwitcher from '@/components/calendar/CalendarViewSwitcher.vue'
 import CalendarTodaySummary from '@/components/calendar/CalendarTodaySummary.vue'

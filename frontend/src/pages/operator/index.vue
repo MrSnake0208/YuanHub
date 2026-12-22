@@ -1,7 +1,5 @@
 <template>
   <div ref="operatorPage" class="page-operator">
-    <IslandSidebar />
-
     <main v-if="showContribution && !PanelContribution" id="main-content" class="operator-main">
       <div class="wrap">
         <p v-if="contributionLoadFailed" class="action-feedback" role="alert">
@@ -1563,7 +1561,6 @@ import {
   Sparkles,
   X,
 } from "@lucide/vue";
-import IslandSidebar from "../../components/IslandSidebar.vue";
 import SiteFooter from "../../components/SiteFooter.vue";
 import DataExchangeDialog from "../../components/DataExchangeDialog.vue";
 import ImportMoreOptions from "../../components/ImportMoreOptions.vue";

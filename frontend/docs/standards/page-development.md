@@ -38,6 +38,7 @@
 
 ### 页面容器宽度
 
+- `App.vue` 在 `RouterView` 外统一渲染 `IslandSidebar`（含手机页头）。页面和布局组件不要自行引入，保留单元素根节点供内容区过渡。独立页面需要隐藏导航时，在路由上设置 `meta.sidebar: false`。
 - 带 `IslandSidebar` 的玩家页和管理页在桌面（≥1200px）从侧栏右缘 `244px` 起布局。页头、正文和页脚共用 `.wrap` / `.adm-wrap`：`max-width: 1344px`、`padding-inline: 32px`、`margin-inline: auto`、`box-sizing: border-box`，正文最宽 `1280px`。
 - 平板（768–1199px）不偏移，左右留 `32px`；手机（≤767px）保留各页现有排布和留白。无侧栏的独立落地页沿用自身布局。
 - 复用 `main.css` 的页面变量，不另设页面宽度档。帮助文章和目录可在桌面将阅读区限为约 `832px`，并左对齐到正文起点。

@@ -1,6 +1,5 @@
 <template>
   <div class="page-recruitment-access">
-    <IslandSidebar />
     <main id="main-content">
       <header class="page-header page-header--mobile-context">
         <div class="wrap">
@@ -71,7 +70,6 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Globe2, LockKeyhole, Search, Trash2, UserRoundCheck, ArrowLeft } from '@lucide/vue'
-import IslandSidebar from '../../components/IslandSidebar.vue'
 import '@/styles/page-header.css'
 import { getAdminRecruitmentAccess, grantRecruitmentAccess, revokeRecruitmentAccess, searchRecruitmentAccessUsers, updateRecruitmentAccessMode } from '../../api/recruitmentAccess.js'
 import { recruitmentAccess } from '../../store/recruitmentAccess.js'

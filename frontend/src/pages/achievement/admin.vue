@@ -1,6 +1,5 @@
 <template>
   <div class="page-achievement-admin">
-    <IslandSidebar />
     <main id="main-content" class="adm-catalog adm-main adm-main-workspace" :class="{ 'adm-show-detail': mobileDetail }">
       <div class="adm-wrap">
         <AdminPageHeader title="成就目录管理">
@@ -299,7 +298,6 @@ import { useViewportTier } from '@/composables/useViewportTier.js'
 import { dialog } from '@/utils/dialog.js'
 import { PAGE_SIZE, rewardValidationError } from './rules.js'
 import AchievementBasicFields from '../../components/achievement/AchievementBasicFields.vue'
-import IslandSidebar from '../../components/IslandSidebar.vue'
 import { auth } from '../../store/auth.js'
 import { ADMIN_PERMISSIONS, hasPermission } from '../../utils/authPermissions.js'
 import { achievementCatalogCommand, exportAchievementCatalog, getAchievementCatalogAdmin } from '../../api/achievementCatalogAdmin.js'

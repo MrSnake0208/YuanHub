@@ -1,6 +1,5 @@
 <template>
   <div class="achievement-suggestions" :class="{ 'adm-suggestions-review': review }">
-    <IslandSidebar />
     <main v-if="review" id="main-content" class="adm-catalog adm-main adm-main-workspace" :class="{ 'adm-show-detail': reviewMobileDetail }">
       <div class="adm-wrap">
         <AdminPageHeader title="审核成就投稿">
@@ -165,7 +164,6 @@ import { ArrowLeft, FileText, Inbox, ListChecks, RefreshCw, TriangleAlert } from
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue'
 import { useViewportTier } from '@/composables/useViewportTier.js'
 import { dialog } from '@/utils/dialog.js'
-import IslandSidebar from '../../components/IslandSidebar.vue'
 import AchievementCandidateFields from '../../components/achievement/AchievementCandidateFields.vue'
 import AchievementSuggestionDetail from '../../components/achievement/AchievementSuggestionDetail.vue'
 import { auth } from '../../store/auth.js'

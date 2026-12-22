@@ -1,6 +1,5 @@
 <template>
   <div>
-    <IslandSidebar />
     <DraftGuard v-if="guardReady" ref="draftGuard" :dirty="dirty" />
     <main id="main-content" class="adm-catalog adm-main adm-main-workspace recruitment-admin" :class="{ 'adm-show-detail': mobileDetail && form }">
       <div class="adm-wrap">
@@ -307,7 +306,6 @@ import { useModalFocus } from '@/composables/useModalFocus.js'
 import { useModalViewport } from '@/composables/useModalViewport.js'
 import { useViewportTier } from '@/composables/useViewportTier.js'
 import { useRouter } from 'vue-router'
-import IslandSidebar from '../../components/IslandSidebar.vue'
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue'
 import OperatorAvatar from '../../components/operator/OperatorAvatar.vue'
 import { resolveOperatorPortrait } from '../../utils/operatorPortrait.js'

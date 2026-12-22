@@ -1,7 +1,5 @@
 <template>
   <div class="page-auth">
-    <IslandSidebar />
-
     <main id="main-content">
       <div class="wrap auth-wrap">
         <!-- 极简页头：小品牌标 + 标题 + 一句副题（去掉 hero 渐变/胶囊/水印） -->
@@ -35,7 +33,6 @@
 <script setup>
 import DocumentLinks from './account/DocumentLinks.vue'
 import SiteFiling from './SiteFiling.vue'
-import IslandSidebar from "./IslandSidebar.vue";
 
 defineProps({
   title: { type: String, required: true },

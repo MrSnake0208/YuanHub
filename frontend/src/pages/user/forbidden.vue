@@ -1,6 +1,5 @@
 <template>
   <div class="page-forbidden">
-    <IslandSidebar />
     <main id="main-content">
       <section class="forbidden-band">
         <div class="forbidden-panel">
@@ -24,7 +23,6 @@
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ShieldCheck } from '@lucide/vue'
-import IslandSidebar from '../../components/IslandSidebar.vue'
 import { safeBetaRedirect } from '../../utils/betaAccess.js'
 import { needsAdminAccess } from '../../utils/routeAccess.js'
 

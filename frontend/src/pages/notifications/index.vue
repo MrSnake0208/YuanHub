@@ -1,7 +1,5 @@
 <template>
   <div class="page-notifications">
-    <IslandSidebar />
-
     <main id="main-content" class="ntf-main">
       <!-- 页头：沿用全站 page-header 规范，手机端折叠重复 H1、保留描述里的「我的反馈」链接 -->
       <header class="page-header page-header--mobile-context page-header--keep-description">
@@ -363,7 +361,6 @@ import {
   AlertCircle, Bell, CheckCheck, CheckCircle2, ChevronRight, Inbox,
   LoaderCircle, MessageSquareText, Volume2, VolumeX
 } from '@lucide/vue'
-import IslandSidebar from '@/components/IslandSidebar.vue'
 import SiteFooter from '@/components/SiteFooter.vue'
 import { auth } from '@/store/auth.js'
 import { canManageAnyFeedback } from '@/utils/authPermissions.js'

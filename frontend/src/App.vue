@@ -19,8 +19,9 @@
     <button type="button" :disabled="routeLoadingState.retrying" @click="retryRouteLoad">重试</button>
     <button type="button" @click="dismissRouteError">关闭</button>
   </div>
+  <IslandSidebar v-if="showSidebar" />
   <RouterView v-slot="{ Component }">
-    <Transition name="fade" mode="out-in">
+    <Transition name="fade" mode="out-in" @leave="(_, done) => nextTick(done)">
       <component :is="Component" />
     </Transition>
   </RouterView>
@@ -39,11 +40,12 @@
 </template>
 
 <script setup>
-import { onBeforeUnmount, onMounted, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, watch } from 'vue'
 import { accountChoices, clearChoices, refreshChoices } from '@/store/accountChoices.js'
 import { clearAllReadCache } from '@/api/readCache.js'
 import { useRoute, useRouter } from 'vue-router'
 import AppDialog from '@/components/AppDialog.vue'
+import IslandSidebar from '@/components/IslandSidebar.vue'
 import BackToTop from '@/components/BackToTop.vue'
 import ServiceSlowNotice from '@/components/ServiceSlowNotice.vue'
 import VersionUpdateBanner from '@/components/VersionUpdateBanner.vue'
@@ -58,6 +60,7 @@ import { beta } from '@/store/beta.js'
 import { betaCommunity } from '@/store/betaCommunity.js'
 import { startNotificationRealtime } from '@/store/notificationRealtime.js'
 import { betaLandingFor } from '@/utils/betaAccess.js'
+import { canAccessBattleImages } from '@/utils/featureAccess.js'
 import { activeAccount } from '@/store/activeAccount.js'
 import { modalFocusState } from '@/composables/useModalFocus.js'
 import { dialog } from '@/utils/dialog.js'
@@ -89,6 +92,8 @@ const MONITOR_DISMISSED_KEY = 'yuanhub:operator-monitor-prompt-dismissed:v1'
 const BETA_ACCESS_PROMPT_COOLDOWN_MS = 3_000
 const router = useRouter()
 const route = useRoute()
+const showSidebar = computed(() => route.matched.length && route.meta.sidebar !== false &&
+  (route.name !== 'battle-images' || canAccessBattleImages(auth, beta)))
 
 function skipShareHeader(event) {
   if (!['operator-share', 'star-share'].includes(route.name)) return

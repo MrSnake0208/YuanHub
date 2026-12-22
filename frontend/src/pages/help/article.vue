@@ -1,6 +1,5 @@
 <template>
   <div class="help-page">
-    <IslandSidebar />
     <main id="main-content">
       <header class="page-header page-header--mobile-context page-header--keep-title">
         <div class="wrap">
@@ -93,7 +92,6 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ArrowLeft, ArrowRight } from '@lucide/vue'
-import IslandSidebar from '@/components/IslandSidebar.vue'
 import ImageLightbox from '@/components/ImageLightbox.vue'
 import HelpArticleBody from '@/components/help/HelpArticleBody.vue'
 import { featureName, helpFeature, sameFeatureArticles } from '@/components/help/helpFeatures.js'

@@ -31,7 +31,6 @@ vi.mock('../src/store/auth.js', async () => {
   const { reactive } = await import('vue')
   return { auth: reactive({ accessToken: '', userInfo: null, isLoggedIn: false }), logout: vi.fn() }
 })
-vi.mock('../src/components/IslandSidebar.vue', () => ({ default: { name: 'IslandSidebar', template: '<nav />' } }))
 // Monthly-card reads belong to rewardEntryWorkspace.spec.js; keep this suite's calendar/training sources real.
 vi.mock('../src/components/inventory/RewardEntryWorkspace.vue', () => ({ default: {
   name: 'RewardEntryWorkspace', template: '<div />', methods: { hasDraft: () => false }
@@ -655,13 +654,12 @@ it.each([
 })
 
 
-it('偏好隐藏全部仍保留导航、账号、自定义与建档；恢复默认即时展示', async () => {
+it('偏好隐藏全部仍保留账号、自定义与建档；恢复默认即时展示', async () => {
   const viewport = installViewport(1440)
   signIn(); auth.userInfo = { id: 'owner' }
   listAccounts.mockResolvedValue([{ id: 'a', name: '新账号', game: '如鸢' }])
   getTodayPreferences.mockImplementation(async mode => ({ layout_mode: mode, schema_version: 1, version: 2, hidden_modules: mode === 'desktop' ? ['daily_rewards', 'highlights', 'key_resources', 'checklist', 'activities', 'training', 'private_items', 'redeem_codes'] : [] }))
   const wrapper = render(); await flushPromises()
-  expect(wrapper.find('nav').exists()).toBe(true)
   expect(wrapper.find('.lobby-context').exists()).toBe(true)
   expect(wrapper.find('.today-customize').exists()).toBe(true)
   expect(wrapper.find('.gs-card').exists()).toBe(true)

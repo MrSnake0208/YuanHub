@@ -1,6 +1,5 @@
 <template>
   <div>
-    <IslandSidebar />
     <DraftGuard v-if="guardReady" ref="draftGuard" :dirty="dirty || busy || uploading" />
     <main id="main-content" class="adm-catalog adm-main adm-main-workspace adm-changelog" :class="{ 'adm-show-detail': mobileDetail }">
       <div class="adm-wrap">
@@ -181,7 +180,6 @@
 import { Archive, ArrowLeft, Ellipsis, FilePenLine, FileText, List, ListOrdered, LoaderCircle, Plus, Redo2, RefreshCw, TriangleAlert, Undo2 } from '@lucide/vue'
 import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, toRef, watch } from 'vue'
 import { EditorContent, useEditor } from '@tiptap/vue-3'
-import IslandSidebar from '../../components/IslandSidebar.vue'
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue'
 import '@/styles/skeleton.css'
 import ChangelogContent from '../../components/changelog/ChangelogContent.vue'

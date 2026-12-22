@@ -1,6 +1,5 @@
 <template>
   <div class="page-operator-share">
-    <IslandSidebar />
     <main id="main-content" class="share-main">
       <header class="page-header page-header--mobile-context page-header--keep-description">
         <div class="wrap">
@@ -30,7 +29,6 @@ import '@/styles/page-header.css'
 import { ref } from 'vue'
 import { ArrowLeft } from '@lucide/vue'
 import { useRouter } from 'vue-router'
-import IslandSidebar from '../../components/IslandSidebar.vue'
 import SiteFooter from '../../components/SiteFooter.vue'
 import OperatorShareContent from '../../components/operator/OperatorShareContent.vue'
 import { useShareEntry } from '../../composables/useShareEntry.js'

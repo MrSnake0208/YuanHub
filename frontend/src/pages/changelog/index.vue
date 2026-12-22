@@ -1,6 +1,5 @@
 <template>
   <div class="page-changelog">
-    <IslandSidebar />
     <main id="main-content">
       <header class="page-header page-header--mobile-context"><div class="wrap">
         <h1 class="page-header-title">更新日志</h1>
@@ -40,7 +39,6 @@ import { listChangelog } from '../../api/changelog.js'
 import { productVersionLabel } from '../../config/buildInfo.js'
 import { changelogHighlights } from '../../utils/changelogHighlights.js'
 import { markChangelogSeen } from '../../utils/changelogSeen.js'
-import IslandSidebar from '../../components/IslandSidebar.vue'
 import SiteFooter from '../../components/SiteFooter.vue'
 import ChangelogContent from '../../components/changelog/ChangelogContent.vue'
 

@@ -1,6 +1,5 @@
 <template>
   <div class="page-developers">
-    <IslandSidebar />
     <main id="main-content">
       <header class="page-header page-header--mobile-context page-header--keep-title page-header--keep-description"><div class="wrap">
         <router-link v-if="documentId !== 'home'" class="page-header-back" to="/developers">开发者中心</router-link>
@@ -68,7 +67,6 @@ import { useViewportTier } from '@/composables/useViewportTier.js'
 import { useRoute } from 'vue-router'
 import { siteTitle } from '../../config/site.js'
 import { Download } from '@lucide/vue'
-import IslandSidebar from '../../components/IslandSidebar.vue'
 import DocumentBody from '../../components/developers/DocumentBody.js'
 import { developerDocuments } from '../../data/developerManifest.js'
 import { developerAssetUrl } from '../../data/developerAssets.js'

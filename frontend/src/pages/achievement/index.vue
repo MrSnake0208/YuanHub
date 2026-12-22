@@ -1,6 +1,5 @@
 <template>
   <div class="achievement-page">
-    <IslandSidebar />
     <main v-if="canAccessArchive" id="main-content" class="achievement-main">
       <CompactToolHeader mobile-context title="成就档案">
         <template #account><DataAccountContextBar compact :accounts="state.accounts" :account-id="accountId" :game="game" :is-logged-in="!!identity" :loading="state.accountsLoading" :before-switch="beforeContextChange" :switch-disabled="state.busy" switch-disabled-reason="正在处理成就档案，请完成后再切换账号。" /></template>
@@ -147,7 +146,6 @@ import AchievementSkeleton from '@/components/skeleton/AchievementSkeleton.vue'
 import { computed, nextTick, onMounted, onScopeDispose, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute } from 'vue-router'
 import { Archive, ChevronDown, CircleCheck, NotebookPen, Search, SlidersHorizontal, X } from '@lucide/vue'
-import IslandSidebar from '../../components/IslandSidebar.vue'
 import SiteFooter from '../../components/SiteFooter.vue'
 import CompactToolHeader from '../../components/CompactToolHeader.vue'
 import DataAccountContextBar from '../../components/DataAccountContextBar.vue'

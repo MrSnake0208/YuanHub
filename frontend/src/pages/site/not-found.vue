@@ -1,6 +1,5 @@
 <template>
   <div class="page-not-found">
-    <IslandSidebar />
     <main id="main-content">
       <section class="not-found-panel" aria-labelledby="not-found-title">
         <span class="eyebrow">404 · PAGE NOT FOUND</span>
@@ -13,7 +12,6 @@
 </template>
 
 <script setup>
-import IslandSidebar from '../../components/IslandSidebar.vue'
 </script>
 
 <style scoped>
