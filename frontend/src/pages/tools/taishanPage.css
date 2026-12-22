@@ -1329,10 +1329,11 @@
 }
 
 .tsf-seat-current {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
-  margin: 0 16px 10px;
+  margin: 10px 16px;
   padding: 10px;
   border: 1px solid var(--tsf-line);
   border-radius: 12px;
@@ -1383,13 +1384,6 @@
 
 .tsf-seat-state.is-unmet {
   color: var(--tsf-gap-text);
-}
-
-.tsf-seat-current-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: end;
-  gap: 6px;
 }
 
 .tsf-icon-btn {
@@ -1629,12 +1623,6 @@
 
 .tsf-seat-pick-body .tsf-pick-av {
   border-radius: 50%;
-}
-
-.tsf-pick-foot {
-  margin-top: 4px;
-  color: var(--ink-35);
-  font: 500 11.5px/1.5 var(--font-b);
 }
 
 .tsf-attr-tag {

@@ -886,6 +886,10 @@
 }
 
 /* ===================== 选人弹层：星石分组与浮层 ===================== */
+.tsf-sheet:has(.tsf-seat-pick-body) {
+  height: var(--modal-viewport-height, 100dvh);
+}
+
 .tsf-seat-picker {
   position: relative;
 }
@@ -903,14 +907,159 @@
   flex-shrink: 0;
 }
 
-.tsf-mask.is-short .tsf-seat-pick-content,
-.tsf-mask.is-short .tsf-seat-picker {
-  overflow: visible;
+/* 键盘或长调人说明占满视口时，头部也能滚走。 */
+.tsf-seat-picker .tsf-seat-pick-content {
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
-/* 当前位置条与星石提示行：与头部留出清晰呼吸 */
-.tsf-seat-picker.has-stars .tsf-seat-current {
-  margin: 10px 16px 10px;
+.tsf-seat-picker .tsf-seat-pick-body {
+  min-height: min(180px, 40dvh);
+}
+
+.tsf-mask.is-short .tsf-seat-picker .tsf-seat-pick-body {
+  flex: none;
+}
+
+.sa-current .is-suggest { border-style: dashed; border-color: var(--tsf-gap-line); }
+
+.sa-empty-av {
+  display: grid;
+  place-items: center;
+  border-style: dashed;
+  color: var(--ink-35);
+  font: 700 14px var(--font-b);
+}
+
+.sa-vacant-tag { color: var(--tsf-gap-text); font: 700 12px var(--font-b); }
+.sa-current .sa-gap { font-family: var(--font-b); line-height: 1.45; overflow-wrap: anywhere; }
+
+.sa-links { display: flex; align-self: start; gap: 12px; }
+
+.sa-link {
+  min-height: 24px;
+  color: var(--ink-60);
+  font: 600 12px/1 var(--font-b);
+  text-decoration: underline;
+  text-decoration-color: var(--tsf-line);
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+
+.sa-actions { display: flex; grid-column: 1 / -1; gap: 8px; min-height: 36px; }
+
+.sa-act {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  gap: 5px;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--tsf-strong);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--tsf-strong);
+  font: 700 13px/1 var(--font-b);
+  white-space: nowrap;
+}
+
+/* 列表行：点人是换过来；右侧按钮是留着出战 / 恢复，文案与上方按钮一致 */
+.tsf-pick-grid > .sa-row { flex-wrap: wrap; gap: 0; padding: 0; }
+.sa-row.is-star-card { border-color: var(--tsf-info-line); }
+.sa-row.is-star-card.is-picked { border-color: var(--tsf-strong); }
+.sa-row.is-inspecting { border-color: var(--tsf-info-text); }
+
+.sa-row-main {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: 8px;
+  min-width: 0;
+  min-height: 56px;
+  padding: 8px;
+  color: inherit;
+  text-align: start;
+}
+
+.sa-row-main:disabled { cursor: default; opacity: 1; }
+.sa-row.is-off { border-style: dashed; background: transparent; }
+.sa-row.is-off .sa-row-main > * { opacity: .5; }
+
+.sa-row-act {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  gap: 3px;
+  min-width: 52px;
+  min-height: 28px;
+  margin-inline-end: 8px;
+  padding: 0 8px;
+  border: 1px solid var(--tsf-line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--tsf-strong);
+  font: 700 12px/1 var(--font-b);
+  white-space: nowrap;
+}
+
+.sa-row-act.is-keep { padding: 0 6px; border-color: var(--tsf-info-line); color: var(--tsf-info-text); }
+
+/* 结果条盖在弹层底部，出现和消失都不挤动列表 */
+.sa-snack {
+  position: absolute;
+  inset-inline: 12px;
+  inset-block-end: calc(12px + env(safe-area-inset-bottom));
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 11px;
+  background: var(--tea);
+  color: var(--on-strong);
+  font: 600 13px/1.45 var(--font-b);
+}
+
+.sa-snack > span {
+  max-height: min(20dvh, 100px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.sa-snack button {
+  cursor: pointer;
+  min-width: 32px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: 800 13px/1 var(--font-b);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.tsf-seat-pick-body.has-snack {
+  padding-bottom: calc(136px + env(safe-area-inset-bottom));
+  scroll-padding-bottom: 136px;
+}
+.sa-page-snack { position: fixed; max-width: 460px; margin-inline: auto; z-index: var(--z-toast); inset-block-end: calc(76px + env(safe-area-inset-bottom)); }
+
+@media (min-width: 768px) {
+  .tsf-seat-picker .sa-current { grid-template-columns: auto minmax(0, 1fr) auto auto; }
+  .sa-links { order: 1; align-self: center; }
+  .sa-actions { grid-column: auto; order: 2; }
+  .sa-act { flex: none; }
+  .sa-page-snack { inset-block-end: 24px; }
+}
+
+@media (hover: hover) {
+  .sa-act:hover { background: var(--tsf-warm); }
+  .sa-row:not(.is-picked, .is-off):hover { border-color: var(--tsf-strong); }
+  .sa-row-act:hover { background: var(--tsf-warm); }
 }
 
 .tsf-seat-picker .tsf-search:has(input:focus-visible) {
@@ -970,62 +1119,6 @@
   color: var(--ink-35);
 }
 
-/* 候选网格：同行卡片等高对齐 */
-:where(.tsf-seat-picker) .tsf-seat-pick-body .tsf-pick-grid > li {
-  min-width: 0;
-}
-
-:where(.tsf-seat-picker) .tsf-seat-pick-body li > .tsf-pick-card {
-  height: 100%;
-}
-
-/* ===================== 换星石复合卡（达标态与加载态同高） ===================== */
-:where(.tsf-seat-picker) .tsf-pick-card--star {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 0;
-  padding: 0;
-  border-color: var(--tsf-info-line);
-  background: var(--cream);
-  transition: border-color 0.14s ease;
-}
-
-:where(.tsf-seat-picker) .tsf-pick-card--star.is-loading {
-  border-color: var(--tsf-line);
-}
-
-:where(.tsf-seat-picker) .tsf-pick-card--star.is-picked {
-  border-color: var(--tsf-strong);
-  background: var(--tsf-warm);
-}
-
-:where(.tsf-seat-picker) .tsf-pick-card--star.is-inspecting {
-  border-color: var(--tsf-info-text);
-}
-
-/* 上半区：点选指定密探 */
-:where(.tsf-seat-picker) .tsf-pick-main {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  flex: 1;
-  min-width: 0;
-  min-height: 60px;
-  padding: 8px 8px 7px;
-  border-radius: 10px 10px 0 0;
-  text-align: start;
-}
-
-:where(.tsf-seat-picker) .tsf-pick-main[aria-disabled="true"] {
-  cursor: default;
-}
-
-:where(.tsf-seat-picker) .tsf-pick-card--star:not(.is-loading):not(.is-picked) .tsf-pick-av {
-  border: 1.5px solid var(--tsf-info-line);
-}
-
 :where(.tsf-seat-picker) .tsf-pick-swap-res {
   display: inline-flex;
   align-items: baseline;
@@ -1063,7 +1156,7 @@
   transition: color 0.14s ease;
 }
 
-:where(.tsf-seat-picker) .tsf-pick-card--star.is-picked .tsf-pick-stone-bar {
+:where(.tsf-seat-picker) .sa-row.is-picked .tsf-pick-stone-bar {
   background: color-mix(in srgb, var(--surface) 42%, var(--tsf-warm));
 }
 
@@ -1259,18 +1352,6 @@
 
 /* ===================== 仅悬停设备 ===================== */
 @media (hover: hover) {
-  :where(.tsf-seat-picker) .tsf-pick-card--star:hover {
-    border-color: var(--tsf-info-text);
-  }
-
-  :where(.tsf-seat-picker) .tsf-pick-card--star.is-loading:hover {
-    border-color: var(--ink-35);
-  }
-
-  :where(.tsf-seat-picker) .tsf-pick-card--star.is-picked:hover {
-    border-color: var(--tsf-strong);
-  }
-
   :where(.tsf-seat-picker) .tsf-pick-stone-bar:not(.is-placeholder):hover {
     background: var(--tsf-info-bg);
     color: var(--tsf-info-text);
@@ -1288,7 +1369,7 @@
 
 /* ===================== 触控热区外扩（透明伪元素） ===================== */
 @media (max-width: 767px) and (hover: none), (max-width: 767px) and (pointer: coarse) {
-  :where(.tsf-seat-picker) .tsf-pick-grid:has(.tsf-pick-card--star) {
+  :where(.tsf-seat-picker) .tsf-pick-grid:has(.tsf-pick-stone-bar) {
     row-gap: 12px;
   }
 
@@ -1303,16 +1384,12 @@
 /* ===================== 移动端（≤767px） ===================== */
 @media (max-width: 767px) {
   .tsf-seat-picker.has-stars .tsf-seat-current {
-    margin: 8px 12px 8px;
+    margin-block: 8px;
   }
 
   .tsf-seat-picker .tsf-seat-star-line {
     margin: 0 12px 8px;
     min-height: 34px;
-  }
-
-  :where(.tsf-seat-picker) .tsf-pick-main {
-    min-height: 53px;
   }
 
   :where(.tsf-seat-picker) .tsf-pick-stone-bar {

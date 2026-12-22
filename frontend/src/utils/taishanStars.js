@@ -42,14 +42,14 @@ export async function readTaishanStars(accountId) {
   return { versions, equipped, mainStones, hasBorrowableStones: mainStones.some(knownStone) }
 }
 
-export function borrowingTargets(box, plan, unavailableCharacters) {
+export function borrowingTargets(box, plan) {
   const pinnedCharacters = new Set([...plan.assignedMap.values()]
     .filter(seat => seat.pinned).map(seat => characterIdOf(seat.agent)))
   const groups = new Map()
   const targets = new Map()
   for (const stage of plan.stages) {
     if (stage.locked || stage.done) continue
-    for (const { seats } of stage.conditions) {
+    for (const { seats, unavailable } of stage.conditions) {
       const requirement = seats[0]?.requirement
       const stat = requirement && statField(requirement)
       if (!stat) continue
@@ -60,7 +60,7 @@ export function borrowingTargets(box, plan, unavailableCharacters) {
       const group = groups.get(groupKey)
       for (const agent of box) {
         const character = characterIdOf(agent)
-        if (manualPanel(agent) || unavailableCharacters.has(character) ||
+        if (manualPanel(agent) || unavailable.has(character) ||
             (pinnedCharacters.has(character) && !pinIds.has(agent.id))) continue
         const deficits = getDeficits(agent, requirement)
         if (deficits?.length !== 1 || deficits[0].field !== stat) continue

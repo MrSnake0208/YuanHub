@@ -1,18 +1,18 @@
 <template>
   <TaishanSheet v-slot="{ requestClose, setScrollBody }" labelledby="seat-pick-title" @close="emit('close')">
     <div ref="sheetRoot" class="tsf-seat-picker" :class="{ 'has-stars': field }">
-      <div class="tsf-seat-pick-content" :inert="Boolean(inspecting)">
+      <div class="tsf-seat-pick-content" :inert="Boolean(inspecting)" @scroll="closePopover">
         <header class="tsf-sheet-head">
           <div>
             <h2 id="seat-pick-title">{{ title }}</h2>
-            <p class="tsf-sheet-sub">{{ thresholds }}。{{ stageDone ? '撤回完成标记后可以换人。' : '指定这格的人选，其余位置自动补齐。' }}</p>
+            <p class="tsf-sheet-sub">{{ thresholds }}。{{ stageDone ? '撤回完成标记后可以换人。' : '点下面的人换过来。' }}</p>
           </div>
           <button class="tsf-icon-btn touch-target" type="button" aria-label="关闭" @click="requestClose()">
             <X :size="18" aria-hidden="true" />
           </button>
         </header>
 
-        <div class="tsf-seat-current">
+        <div class="tsf-seat-current sa-current">
           <template v-if="seat.agent">
             <TaishanAvatar class="tsf-seat-current-av" :agent="seat.agent" :size="44" />
             <div class="tsf-seat-current-info">
@@ -24,20 +24,50 @@
               </span>
               <small>{{ seat.primaryStat }}</small>
             </div>
-            <div class="tsf-seat-current-actions">
-              <button v-if="seat.pinned && !stageDone" type="button" class="tsf-mini-btn touch-target" @click="emit('auto')">交给自动排</button>
-              <button v-if="canEditPanel" type="button" class="tsf-mini-btn touch-target" @click="emit('edit-panel')">面板校准</button>
+            <div v-if="!stageDone" class="sa-links">
+              <button v-if="seat.pinned" type="button" class="sa-link touch-target" @click="emit('auto')">交给自动排</button>
+              <button type="button" class="sa-link touch-target" @click="emit('edit-panel', seat.agent)">面板校准</button>
+            </div>
+            <div v-if="!stageDone" class="sa-actions">
+              <button v-if="currentCanBattle" type="button" class="sa-act touch-target" @click="emit('keep', seat.agent)">
+                <Shield :size="14" aria-hidden="true" />{{ keepLabel }}
+              </button>
+              <button type="button" class="sa-act touch-target" @click="emit('exclude', seat.agent)">
+                <UserX :size="14" aria-hidden="true" />不放这里
+              </button>
             </div>
           </template>
-          <template v-else>
+
+          <template v-else-if="suggestion?.agent">
+            <TaishanAvatar class="tsf-seat-current-av is-suggest" :agent="suggestion.agent" :size="44" />
             <div class="tsf-seat-current-info">
-              <span class="tsf-seat-current-name"><strong>空缺</strong></span>
-              <small>{{ vacancyHint(seat.suggestion) }}</small>
-              <small v-if="seat.suggestion?.direct === false">{{ seat.suggestion.gapDetail }}</small>
+              <span class="tsf-seat-current-name">
+                <span class="sa-vacant-tag">空缺，建议培养</span>
+                <strong>{{ suggestion.agent.name }}</strong>
+              </span>
+              <small class="sa-gap">{{ [suggestion.actionText, suggestion.gapDetail].filter(Boolean).join(' · ') }}</small>
             </div>
-            <button v-if="seat.suggestion" type="button" class="tsf-mini-btn touch-target" @click="emit('show-suggestion')">
-              {{ seat.suggestion.kind === 'missing-panel' ? '填数值' : '查看建议' }}
-            </button>
+            <div class="sa-links"><button type="button" class="sa-link touch-target" @click="emit('advice')">全部建议</button></div>
+            <div class="sa-actions">
+              <button v-if="suggestion.kind === 'missing-panel'" type="button" class="sa-act touch-target" @click="emit('edit-panel', suggestion.agent)">填数值</button>
+              <button type="button" class="sa-act touch-target" @click="emit('skip', suggestion.agent)">
+                <RefreshCw :size="14" aria-hidden="true" />暂不培养，换一位
+              </button>
+            </div>
+          </template>
+
+          <template v-else>
+            <span class="tsf-seat-current-av sa-empty-av" aria-hidden="true">空</span>
+            <div class="tsf-seat-current-info">
+              <span class="tsf-seat-current-name"><strong>没有其他人可以培养了</strong></span>
+              <small class="sa-gap">{{ skippedHere.length ? `已跳过 ${skippedHere.map(a => a.name).join('、')}` : '需要招募符合条件的密探' }}</small>
+            </div>
+            <div class="sa-links"><button type="button" class="sa-link touch-target" @click="emit('advice')">全部建议</button></div>
+            <div v-if="skippedHere.length" class="sa-actions">
+              <button type="button" class="sa-act touch-target" @click="emit('restore-skip', skippedHere.map(a => a.id))">
+                <Undo2 :size="14" aria-hidden="true" />恢复这几位
+              </button>
+            </div>
           </template>
         </div>
 
@@ -60,7 +90,7 @@
           </div>
         </div>
 
-        <div v-if="!stageDone" :ref="setScrollBody" class="tsf-sheet-body tsf-seat-pick-body" @scroll="closePopover">
+        <div v-if="!stageDone" :ref="setScrollBody" class="tsf-sheet-body tsf-seat-pick-body" :class="{ 'has-snack': snack }" @scroll="closePopover">
           <section v-for="section in sections" :key="section.key" class="tsf-pick-section">
             <h3 class="tsf-pick-heading" :class="section.headingClass">
               <span class="tsf-pick-heading-label">
@@ -73,17 +103,18 @@
               <li
                 v-for="candidate in section.items"
                 :key="candidate.agent.id"
-                :class="section.key === 'stars' && [
-                  'tsf-pick-card tsf-pick-card--star',
-                  { 'is-picked': candidate.here, 'is-loading': starState === 'loading', 'is-inspecting': inspecting?.agent.id === candidate.agent.id },
-                ]"
+                class="tsf-pick-card sa-row"
+                :class="{
+                  'is-picked': candidate.here, 'is-off': candidate.off, 'is-star-card': passesWithStars(candidate),
+                  'is-inspecting': inspecting?.agent.id === candidate.agent.id,
+                }"
               >
                 <button
                   type="button"
-                  :class="section.key === 'stars' ? 'tsf-pick-main' : ['tsf-pick-card', { 'is-picked': candidate.here }]"
+                  class="sa-row-main"
                   :aria-current="candidate.here || undefined"
-                  :aria-disabled="candidate.here || undefined"
-                  @click="!candidate.here && emit('pick', candidate.agent)"
+                  :disabled="candidate.here || candidate.off === 'keep'"
+                  @click="emit('pick', candidate.agent)"
                 >
                   <TaishanAvatar class="tsf-pick-av" :agent="candidate.agent" :size="38" lazy />
                   <span class="tsf-pick-info">
@@ -92,14 +123,14 @@
                       <span class="tsf-pick-lv">{{ candidate.stat }}</span>
                     </span>
                     <span class="tsf-pick-meta">
-                      <span v-if="candidate.agent.prof.length" class="tsf-attr-tag" :class="{ 'is-final': candidate.final }">
+                      <span v-if="candidate.agent.prof.length" class="tsf-attr-tag" :class="{ 'is-final': candidate.canBattle }">
                         {{ candidate.agent.prof.join('/') }}
                       </span>
-                      <span v-if="section.key === 'stars' && starState === 'ready'" class="tsf-pick-swap-res">
+                      <span v-if="passesWithStars(candidate)" class="tsf-pick-swap-res">
                         <span class="v4-swap-badge">要换</span>→ {{ candidate.star.estimated ? '≈' : '' }}{{ formatNum(candidate.star.value) }}
                       </span>
                       <span v-else-if="candidate.deficits.length" class="tsf-pick-unmet">{{ deficitText(candidate.deficits) }}</span>
-                      <span v-if="section.key === 'unmet' && unmetReason(candidate)" class="tsf-pick-reason">{{ unmetReason(candidate) }}</span>
+                      <span v-if="!passesWithStars(candidate) && unmetReason(candidate)" class="tsf-pick-reason">{{ unmetReason(candidate) }}</span>
                       <span
                         v-if="candidate.where"
                         class="tsf-pick-where"
@@ -108,9 +139,17 @@
                     </span>
                   </span>
                 </button>
-                <template v-if="section.key === 'stars'">
+                <button
+                  v-if="candidate.off || (candidate.canBattle && (!candidate.deficits.length || passesWithStars(candidate)))"
+                  type="button"
+                  class="sa-row-act touch-target"
+                  :class="{ 'is-keep': !candidate.off }"
+                  :aria-label="candidate.off ? `恢复${candidate.agent.name}（${candidate.where}）` : `${candidate.agent.name}${keepLabel}`"
+                  @click="candidate.off ? emit('restore', candidate) : emit('keep', candidate.agent)"
+                >{{ candidate.off ? '恢复' : keepLabel }}</button>
+                <template v-if="passesWithStars(candidate) || (candidate.starEligible && starState === 'loading')">
                   <button
-                    v-if="starState === 'ready'"
+                    v-if="passesWithStars(candidate)"
                     type="button"
                     class="tsf-pick-stone-bar"
                     :aria-expanded="inspecting?.agent.id === candidate.agent.id"
@@ -133,8 +172,12 @@
             <SearchX :size="20" aria-hidden="true" />
             <p>{{ query ? `没有找到符合「${query}」的密探` : '暂无可指定的密探' }}</p>
           </div>
-          <p class="tsf-pick-foot">出战和已完成镇守的人不在这里。选中其他关的人后，原位置会重新排。</p>
         </div>
+      </div>
+
+      <div v-if="snack" class="sa-snack" role="status" :inert="Boolean(inspecting)">
+        <span>{{ snack }}</span>
+        <button type="button" class="touch-target" @click="emit('undo')">撤销</button>
       </div>
 
       <template v-if="inspecting">
@@ -181,12 +224,12 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onMounted, onScopeDispose, ref, watch } from 'vue'
-import { ChevronRight, Search, SearchX, Sparkles, X } from '@lucide/vue'
+import { computed, nextTick, onMounted, onScopeDispose, ref, shallowRef, watch } from 'vue'
+import { ChevronRight, RefreshCw, Search, SearchX, Shield, Sparkles, Undo2, UserX, X } from '@lucide/vue'
 import { useModalFocus } from '../../composables/useModalFocus.js'
 import { STAR_QUALITY_LABELS } from '../../data/starDiscs.js'
 import { matchesOperatorSearch } from '../../utils/operatorFilters.js'
-import { formatNum, vacancyHint } from '../../utils/taishanPlanner.js'
+import { formatNum } from '../../utils/taishanPlanner.js'
 import { manualPanel, statField } from '../../utils/taishanStars.js'
 import TaishanAvatar from './TaishanAvatar.vue'
 import TaishanSheet from './TaishanSheet.vue'
@@ -198,9 +241,13 @@ const props = defineProps({
   starHint: { type: Object, default: null },
   starState: { type: String, required: true },
   stageDone: Boolean,
-  canEditPanel: { type: Boolean, default: true },
+  keepLabel: { type: String, required: true },
+  currentCanBattle: Boolean,
+  snack: String,
 })
-const emit = defineEmits(['close', 'pick', 'auto', 'edit-panel', 'show-suggestion'])
+const emit = defineEmits(['close', 'pick', 'auto', 'keep', 'exclude', 'skip', 'restore', 'restore-skip', 'undo', 'edit-panel', 'advice'])
+const suggestion = computed(() => props.seat.suggestion)
+const skippedHere = computed(() => suggestion.value?.skippedAgents ?? [])
 const query = ref('')
 const searchInput = ref(null)
 const field = computed(() => props.stageDone ? null : statField(props.seat.requirement))
@@ -210,25 +257,41 @@ const thresholds = computed(() => {
   return [level && `等级≥${level}`, attack && `攻击≥${formatNum(attack)}`, hp && `生命≥${formatNum(hp)}`]
     .filter(Boolean).join(' · ') || '无等级和数值门槛'
 })
-const sections = computed(() => {
-  const direct = []
-  const stars = []
-  const unmet = []
-  for (const candidate of props.candidates) {
-    if (!matchesOperatorSearch(candidate.agent, query.value)) continue
-    if (!candidate.deficits.length) direct.push(candidate)
-    else if (field.value && (props.starState === 'loading' ? candidate.starEligible :
-      props.starState === 'ready' && candidate.star?.status === 'pass')) stars.push(candidate)
-    else unmet.push(candidate)
-  }
+const passesWithStars = candidate => candidate.star?.status === 'pass'
+const layout = shallowRef()
+function groupCandidates() {
+  const groups = { direct: [], stars: [], unmet: [], off: [] }
+  const stat = field.value ?? 'level'
   const loading = props.starState === 'loading'
-  if (!loading) stars.sort((a, b) => Number(b.here) - Number(a.here) ||
+  const sorted = [...props.candidates].sort((a, b) =>
+    Number(b.here) - Number(a.here) || Number(a.assigned) - Number(b.assigned) ||
+    (b.agent[stat] ?? -1) - (a.agent[stat] ?? -1))
+  for (const candidate of sorted) {
+    if (candidate.off) groups.off.push(candidate)
+    else if (!candidate.deficits.length) groups.direct.push(candidate)
+    else if (loading ? candidate.starEligible : passesWithStars(candidate)) groups.stars.push(candidate)
+    else groups.unmet.push(candidate)
+  }
+  if (!loading) groups.stars.sort((a, b) => Number(b.here) - Number(a.here) ||
     a.star.changes - b.star.changes || b.star.value - a.star.value)
+  layout.value = Object.fromEntries(Object.entries(groups).map(([key, items]) => [key, items.map(item => item.agent.id)]))
+}
+
+// 开弹层时固定顺序，只等首次星石测算结束再分一次组。
+groupCandidates()
+if (props.starState === 'loading') watch(() => props.starState, groupCandidates, { once: true })
+const sections = computed(() => {
+  const byId = new Map(props.candidates.map(candidate => [candidate.agent.id, candidate]))
+  const loading = props.starState === 'loading'
   return [
-    { key: 'direct', title: field.value ? '直接达标' : '满足条件', items: direct },
-    { key: 'stars', title: loading ? '换星石测算中' : '换星石达标', headingClass: loading ? 'is-loading' : 'is-star', items: stars },
-    { key: 'unmet', title: '未达标（仍可指定）', items: unmet },
-  ].filter(section => section.items.length)
+    { key: 'direct', title: field.value ? '直接达标' : '满足条件' },
+    { key: 'stars', title: loading ? '换星石测算中' : '换星石达标', headingClass: loading ? 'is-loading' : 'is-star' },
+    { key: 'unmet', title: '未达标（仍可指定）' },
+    { key: 'off', title: '你设过不用的人' },
+  ].map(section => ({
+    ...section,
+    items: layout.value[section.key].map(id => byId.get(id)).filter(item => item && matchesOperatorSearch(item.agent, query.value)),
+  })).filter(section => section.items.length)
 })
 
 function deficitText(deficits) {
@@ -262,8 +325,7 @@ const popoverClose = ref(null)
 const inspectingId = ref(null)
 const inspecting = computed(() => {
   if (!inspectingId.value || props.starState !== 'ready') return null
-  return sections.value.find(section => section.key === 'stars')?.items
-    .find(candidate => candidate.agent.id === inspectingId.value) ?? null
+  return props.candidates.find(candidate => candidate.agent.id === inspectingId.value && passesWithStars(candidate)) ?? null
 })
 const popoverStyle = ref({})
 let scrollingPanel
@@ -309,6 +371,16 @@ async function openPopover(candidate, event) {
   })
 }
 
+watch(() => props.snack, async () => {
+  const active = document.activeElement
+  if (!sheetRoot.value?.contains(active)) return
+  await nextTick()
+  if (!active.isConnected || active.disabled) {
+    const root = sheetRoot.value
+    const target = root?.querySelector('.sa-snack button') ?? root?.querySelector('.sa-actions button') ?? root?.querySelector('.tsf-icon-btn')
+    target?.focus({ preventScroll: true })
+  }
+})
 watch(query, closePopover)
 watch(inspecting, candidate => {
   if (!candidate && inspectingId.value) closePopover()

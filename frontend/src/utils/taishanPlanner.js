@@ -5,7 +5,7 @@ const profIcons = { 地: 'earth', 水: 'water', 火: 'fire', 风: 'wind', 阳: '
 export const formatNum = value => value == null ? '—' : numberFormat.format(value)
 export const panelValue = value => Number.isSafeInteger(value) && value >= 0 ? value : null
 export const levelLabel = value => value == null ? '等级待补录' : `Lv${value}`
-export const canJoinBattle = (rule, agent) => rule.battleAllow?.some(attr => agent.prof.includes(attr)) ?? false
+export const canJoinBattle = (rule, agent) => !rule.battleAllow?.length || rule.battleAllow.some(attr => agent.prof.includes(attr))
 
 export function conditionChips(slot) {
   const chips = []
@@ -40,11 +40,6 @@ export function applyPanelOverrides(box, overrides) {
 }
 
 export const characterIdOf = agent => agent.characterId ?? agent.id
-
-export function lineupCharacterIds(box, lineupIds) {
-  const lineup = new Set(lineupIds)
-  return new Set(box.filter(agent => lineup.has(agent.id)).map(characterIdOf))
-}
 
 // 同角色共用容量为 1 的出口，每张卡保留独立的候选边和费用。
 function minCostMatch(candidates, available) {
@@ -251,13 +246,10 @@ function buildSuggestions(seats, candidates, current, available, skipTraining) {
   return result.sort((a, b) => priority[a.kind] - priority[b.kind] || a.cost - b.cost)
 }
 
-export function solveGarrison(rule, box, lineupIds, {
+export function solveGarrison(rule, box, {
   clearedStages = rule.stages.length, actualGarrison = {}, includeSuggestions = true, pins = {},
-  completed = {}, recordedAgent, borrowOptions, skipTraining = new Set(),
+  completed = {}, recordedAgent, borrowOptions, skipTraining = new Set(), unavailable = {}, previous,
 } = {}) {
-  const lineupCharacters = lineupCharacterIds(box, lineupIds)
-  const available = box.filter(agent => !lineupCharacters.has(characterIdOf(agent)))
-  const availableById = new Map(available.map(agent => [agent.id, agent]))
   const boxById = new Map(box.map(agent => [agent.id, agent]))
   const fixed = new Map()
   for (const [key, ids] of Object.entries(actualGarrison)) {
@@ -298,8 +290,9 @@ export function solveGarrison(rule, box, lineupIds, {
           }
           return
         }
-        const agent = availableById.get(pins?.[key]?.[copy])
-        if (!agent || completedCharacters.has(characterIdOf(agent)) || pinnedCharacters.has(characterIdOf(agent))) return
+        const agent = boxById.get(pins[key]?.[copy])
+        if (!agent || unavailable[key]?.has(characterIdOf(agent)) || completedCharacters.has(characterIdOf(agent)) ||
+            pinnedCharacters.has(characterIdOf(agent))) return
         const deficits = getDeficits(agent, requirement)
         if (deficits == null) return
         Object.assign(seat, { pinned: true, unmet: deficits.length > 0, deficits })
@@ -307,15 +300,16 @@ export function solveGarrison(rule, box, lineupIds, {
         pinnedCharacters.add(characterIdOf(agent))
       })
       seats.push(...positions)
-      return { key, title, chips, seats: positions, total: rule.perCondition }
+      return { key, title, chips, seats: positions, unavailable: unavailable[key] ?? completedCharacters, total: rule.perCondition }
     })
     return { ...stage, idx: stageIdx, conditions, locked, done: !!doneSource, doneSource, total: stage.slots.length * rule.perCondition }
   })
 
   const autoSeats = seats.filter(seat => !seat.pinned && !seat.completed)
-  const autoAgents = available.filter(agent => !pinnedCharacters.has(characterIdOf(agent)) && !completedCharacters.has(characterIdOf(agent)))
-  const candidates = autoSeats.map(({ requirement }) => autoAgents.flatMap(agent => {
-    const deficits = getDeficits(agent, requirement)
+  const autoAgents = box.filter(agent => !pinnedCharacters.has(characterIdOf(agent)) && !completedCharacters.has(characterIdOf(agent)))
+  const candidates = autoSeats.map(seat => autoAgents.flatMap(agent => {
+    if (unavailable[seat.conditionKey]?.has(characterIdOf(agent))) return []
+    const deficits = getDeficits(agent, seat.requirement)
     return deficits ? [{ agent, deficits, training: trainingCost(deficits, agent) }] : []
   }))
   const exact = candidates.map((options, index) => options.flatMap(option => {
@@ -351,8 +345,8 @@ export function solveGarrison(rule, box, lineupIds, {
   for (const [index, seat] of autoSeats.entries()) {
     if (seat.filled) continue
     for (const id of actualGarrison[seat.conditionKey] ?? []) {
-      const agent = availableById.get(id)
-      if (!agent || usedCharacters.has(characterIdOf(agent)) || completedCharacters.has(characterIdOf(agent))) continue
+      const agent = boxById.get(id)
+      if (!agent || unavailable[seat.conditionKey]?.has(characterIdOf(agent)) || usedCharacters.has(characterIdOf(agent))) continue
       const deficits = getDeficits(agent, seat.requirement)
       if (!deficits) continue
       assign(seat, agent)
@@ -360,6 +354,22 @@ export function solveGarrison(rule, box, lineupIds, {
       assignment[index] = { agent, deficits }
       usedCharacters.add(characterIdOf(agent))
       break
+    }
+  }
+  // 同列两格条件相同。匹配结束后让留任者回到原格，再用稳定的格子 key 生成培养建议。
+  if (previous && rule.perCondition === 2) {
+    for (const stage of stages) {
+      if (stage.locked || stage.done) continue
+      for (const condition of stage.conditions) {
+        const [a, b] = condition.seats
+        if (a.pinned || b.pinned) continue
+        if (previous.get(a.agent?.id)?.key === b.key || previous.get(b.agent?.id)?.key === a.key) {
+          const key = a.key
+          a.key = b.key
+          b.key = key
+          condition.seats.reverse()
+        }
+      }
     }
   }
   const missingTotal = seats.length - filledTotal

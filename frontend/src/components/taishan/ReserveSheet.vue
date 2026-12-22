@@ -161,8 +161,8 @@
 import { computed, ref } from 'vue'
 import { Check, Search, SearchX, X } from '@lucide/vue'
 import { matchesOperatorSearch } from '../../utils/operatorFilters.js'
-import { canJoinBattle, characterIdOf, levelLabel, solveGarrison } from '../../utils/taishanPlanner.js'
-import { allocateStageStars, starChoices } from '../../utils/taishanStars.js'
+import { canJoinBattle, characterIdOf, levelLabel } from '../../utils/taishanPlanner.js'
+import { allocateStageStars } from '../../utils/taishanStars.js'
 import TaishanAvatar from './TaishanAvatar.vue'
 import TaishanSheet from './TaishanSheet.vue'
 
@@ -170,14 +170,10 @@ const props = defineProps({
   rule: { type: Object, required: true },
   box: { type: Array, required: true },
   battleName: { type: String, required: true },
-  clearedStages: { type: Number, required: true },
-  actualGarrison: { type: Object, required: true },
-  completed: { type: Object, default: () => ({}) },
+  preview: { type: Function, required: true },
   completedCharacters: { type: Set, default: () => new Set() },
-  recordedAgent: Function,
   starData: { type: Object, default: null },
   finalPreview: { type: Object, default: null },
-  pins: { type: Object, default: () => ({}) },
   lineupIds: { type: Array, required: true },
 })
 const emit = defineEmits(['close', 'apply'])
@@ -194,11 +190,7 @@ const draftAgents = computed(() => draftIds.value.map(id => byId.value.get(id)).
 const battleAllow = computed(() => props.rule.battleAllow ?? [])
 const isBattleAllowed = agent => canJoinBattle(props.rule, agent)
 const priorityCount = computed(() => props.box.filter(isBattleAllowed).length)
-const previewPlan = computed(() => solveGarrison(props.rule, props.box, draftIds.value, {
-  clearedStages: props.clearedStages, actualGarrison: props.actualGarrison, pins: props.pins, includeSuggestions: false,
-  completed: props.completed, recordedAgent: props.recordedAgent,
-  borrowOptions: (agent, requirement) => starChoices(props.starData, agent, requirement),
-}))
+const previewPlan = computed(() => props.preview(draftIds.value))
 const previewGaps = computed(() => previewPlan.value.missingTotal + previewPlan.value.stages.reduce((count, stage) => {
   const allocation = allocateStageStars(stage, props.starData)
   return count + stage.conditions.flatMap(condition => condition.seats)

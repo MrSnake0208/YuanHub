@@ -412,6 +412,11 @@
       </footer>
     </main>
 
+    <div v-if="seatMessage && !pickedContext" class="sa-snack sa-page-snack" role="status">
+      <span>{{ seatMessage }}</span>
+      <button type="button" class="touch-target" @click="undoSeatAction">撤销</button>
+    </div>
+
     <!-- 复用生产弹层：出战名单 -->
     <ReserveSheet
       v-if="lineupSheetOpen && viewState === 'ready'"
@@ -419,14 +424,10 @@
       :rule="currentRule"
       :box="effectiveBox"
       :battle-name="battleName"
-      :cleared-stages="clearedStages"
-      :actual-garrison="actualGarrison"
-      :completed="completed"
-      :recorded-agent="recordedAgent"
+      :preview="previewLineup"
       :completed-characters="completedCharacters"
       :star-data="borrowData"
       :final-preview="finalPreview"
-      :pins="pins"
       :lineup-ids="activeLineupIds"
       @close="lineupSheetOpen = false"
       @apply="applyLineup"
@@ -438,15 +439,23 @@
       :seat="pickedContext.seat"
       :title="seatTitle(pickedContext.seat)"
       :candidates="seatCandidates"
-      :can-edit-panel="agentsById.has(pickedContext.seat.agent?.id)"
+      :keep-label="battleAfter(pickedContext.stage.idx) === 'final' ? '留着打最终战' : '留着打下一关'"
+      :current-can-battle="!!pickedContext.seat.agent && canJoinBattle(currentRule, pickedContext.seat.agent)"
+      :snack="seatMessage"
       :star-hint="seatStarHint(pickedContext.seat)"
       :star-state="pickerStarState"
       :stage-done="pickedContext.stage.done"
       @close="closePicker()"
       @pick="pinSeat"
       @auto="unpinSeat"
+      @keep="keepForBattle"
+      @exclude="excludeHere"
+      @skip="skipSuggestion"
+      @restore="restoreCandidate"
+      @restore-skip="restoreTraining"
+      @undo="undoSeatAction"
       @edit-panel="editPickedPanel"
-      @show-suggestion="showPickedSuggestion"
+      @advice="showPickedSuggestion"
     />
 
     <!-- 复用生产弹层：面板校准 -->
@@ -481,7 +490,7 @@
       @close="closeMoreSheet()"
       @open-panel="onMoreOpenPanel"
       @locate-seat="onMoreLocateSeat"
-      @update:skipped-ids="setSkippedTraining"
+      @update:skipped-ids="saveSkippedTraining"
     />
 
   </div>
@@ -518,7 +527,7 @@ import { operatorPanelHint } from '../../utils/operatorPanelRequest.js'
 import { resolveOperatorPortrait } from '../../utils/operatorPortrait.js'
 import {
   applyPanelOverrides, canJoinBattle, characterIdOf, conditionChips, formatNum, getDeficits,
-  lineupCharacterIds, panelValue, primaryStat, solveGarrison, vacancyHint,
+  panelValue, primaryStat, solveGarrison, vacancyHint,
 } from '../../utils/taishanPlanner.js'
 import {
   allocateStageStars, borrowingTargets, cachedTaishanStars, equippedStoneText, fetchTaishanStars, manualPanel, readTaishanStars,
@@ -541,6 +550,7 @@ const battleLineups = shallowRef({})
 const recordedGarrisons = shallowRef({})
 const completedGarrisons = shallowRef({})
 const pinnedGarrisons = shallowRef({})
+const excludedGarrisons = shallowRef({})
 const skipTraining = shallowRef({})
 const panelOverrides = shallowRef({})
 const boxState = ref('loading')
@@ -572,8 +582,10 @@ const currentRule = shallowRef(ruleList[0])
 const otherRules = computed(() => ruleList.filter(rule => rule !== currentRule.value))
 const clearedStages = computed(() => Math.min(savedProgress.value ?? currentRule.value.stages.length, currentRule.value.stages.length))
 const isFinalBattle = computed(() => clearedStages.value === currentRule.value.stages.length)
-const battleKey = computed(() => isFinalBattle.value ? 'final' : String(clearedStages.value + 1))
-const battleName = computed(() => isFinalBattle.value ? '最终战' : `第${battleKey.value}关`)
+const battleAfter = idx => idx === currentRule.value.stages.length - 1 ? 'final' : String(idx + 2)
+const battleLabel = key => key === 'final' ? '最终战' : `第${key}关`
+const battleKey = computed(() => battleAfter(clearedStages.value - 1))
+const battleName = computed(() => battleLabel(battleKey.value))
 const battleSummary = computed(() => {
   const allowed = currentRule.value.battleAllow
   return allowed?.length ? `${battleName.value}限${allowed.join('、')}属性` : currentRule.value.note
@@ -581,6 +593,7 @@ const battleSummary = computed(() => {
 const actualGarrison = computed(() => recordedGarrisons.value[currentRule.value.id] ?? {})
 const completed = computed(() => completedGarrisons.value[currentRule.value.id] ?? {})
 const pins = computed(() => pinnedGarrisons.value[currentRule.value.id] ?? {})
+const excluded = computed(() => excludedGarrisons.value[currentRule.value.id] ?? {})
 const skippedTrainingIds = computed(() => skipTraining.value[currentRule.value.id] ?? [])
 const skippedTrainingSet = computed(() => new Set(skippedTrainingIds.value))
 const pinCount = computed(() => Object.values(pins.value).flat().filter(Boolean).length)
@@ -620,31 +633,65 @@ const activeLineupIds = computed(() => {
 })
 const lineupAgents = computed(() => viewState.value === 'ready'
   ? activeLineupIds.value.map(id => agentsById.value.get(id)) : [])
-const lineupCharacters = computed(() => lineupCharacterIds(rawBox.value, activeLineupIds.value))
-const planSettings = () => ({
-  clearedStages: clearedStages.value, actualGarrison: actualGarrison.value, completed: completed.value, pins: pins.value, recordedAgent,
-})
+// 只看已解锁关卡之后的场次，同一角色按最晚的一场留人。
+function reservedUntil(lineups, count) {
+  const until = new Map()
+  for (let idx = 0; idx < count; idx += 1) {
+    for (const id of lineups[battleAfter(idx)] ?? []) {
+      if (agentsById.value.has(id)) until.set(characterFor(id), idx)
+    }
+  }
+  return until
+}
+const keptUntil = computed(() => reservedUntil(battleLineups.value, clearedStages.value))
+function unavailableByColumn(until, exclusions) {
+  const result = {}
+  currentRule.value.stages.forEach((stage, idx) => {
+    const blocked = new Set(completedCharacters.value)
+    for (const [character, last] of until) {
+      if (last >= idx) blocked.add(character)
+    }
+    stage.slots.forEach((_, column) => {
+      const key = `${idx}-${column}`
+      result[key] = new Set([...blocked, ...(exclusions[key] ?? []).map(characterFor)])
+    })
+  })
+  return result
+}
+const unavailable = computed(() => unavailableByColumn(keptUntil.value, excluded.value))
+function solve(options) {
+  return solveGarrison(currentRule.value, effectiveBox.value, {
+    clearedStages: clearedStages.value, actualGarrison: actualGarrison.value, completed: completed.value,
+    pins: pins.value, recordedAgent, unavailable: unavailable.value, includeSuggestions: false, ...options,
+  })
+}
 const starSnapshot = shallowRef()
 const borrowData = shallowRef(null)
 const borrowState = ref('idle')
 const snapshotCache = new Map()
 const borrowOptions = (agent, requirement) => starChoices(borrowData.value, agent, requirement)
-const basePlan = computed(() => solveGarrison(currentRule.value, effectiveBox.value, activeLineupIds.value, {
-  ...planSettings(), includeSuggestions: false,
+const basePlan = computed(() => solve())
+let previousSeats
+const plan = computed(() => solve({
+  borrowOptions, includeSuggestions: true, skipTraining: skippedTrainingSet.value, previous: previousSeats,
 }))
-const plan = computed(() => solveGarrison(currentRule.value, effectiveBox.value, activeLineupIds.value, {
-  ...planSettings(), borrowOptions, skipTraining: skippedTrainingSet.value,
-}))
+watch(plan, layout => { previousSeats = layout.assignedMap }, { flush: 'post' })
+watch([storageKey, game, currentRule], () => { previousSeats = null }, { flush: 'sync' })
+function previewLineup(ids) {
+  const lineups = { ...battleLineups.value, [battleKey.value]: ids }
+  return solve({
+    borrowOptions, previous: plan.value.assignedMap,
+    unavailable: unavailableByColumn(reservedUntil(lineups, clearedStages.value), excluded.value),
+  })
+}
 const finalPreview = computed(() => {
   const finalIds = battleLineups.value.final
   if (isFinalBattle.value || !finalIds?.some(id => agentsById.value.has(id))) return null
-  return solveGarrison(currentRule.value, effectiveBox.value, finalIds, {
-    ...planSettings(), clearedStages: currentRule.value.stages.length, includeSuggestions: false,
-  })
+  const count = currentRule.value.stages.length
+  return solve({ clearedStages: count, unavailable: unavailableByColumn(reservedUntil(battleLineups.value, count), excluded.value) })
 })
 const starTargetsEnabled = computed(() => viewState.value === 'ready' && currentRule.value.id === 'jiaozhi')
-const reservedCharacters = computed(() => new Set([...lineupCharacters.value, ...completedCharacters.value]))
-const starTargetsFor = layout => borrowingTargets(effectiveBox.value, layout, reservedCharacters.value)
+const starTargetsFor = layout => borrowingTargets(effectiveBox.value, layout)
 const starTargets = computed(() => starTargetsEnabled.value ? starTargetsFor(basePlan.value) : [])
 
 function starCacheFor(snapshot) {
@@ -813,6 +860,8 @@ const pickingSeatKey = ref(null)
 const panelSheetOpen = ref(false)
 const panelEditAgentId = ref(null)
 const highlightedSeatKey = ref('')
+const seatAction = shallowRef(null)
+let seatTimer
 const notice = ref('')
 let accountsRead = 0
 let boxRead = 0
@@ -823,6 +872,7 @@ onScopeDispose(() => {
   boxRead += 1
   clearTimeout(noticeTimer)
   clearTimeout(flashTimer)
+  clearTimeout(seatTimer)
   clearTimeout(copyTimer)
 })
 
@@ -843,11 +893,16 @@ const pickerSeat = computed(() => {
 })
 const candidatePanels = computed(() => {
   if (!pickerSeat.value) return []
-  const { requirement } = pickerSeat.value
+  const { requirement, conditionKey, stageIdx } = pickerSeat.value
   return effectiveBox.value.flatMap(agent => {
-    if (reservedCharacters.value.has(characterIdOf(agent))) return []
+    const character = characterIdOf(agent)
+    if (completedCharacters.value.has(character)) return []
     const deficits = getDeficits(agent, requirement)
-    return deficits == null ? [] : [{ agent, deficits, target: seatStarTarget(agent, requirement, deficits) }]
+    if (!deficits) return []
+    const until = keptUntil.value.get(character)
+    const off = until >= stageIdx ? 'keep' : unavailable.value[conditionKey].has(character) ? 'exclude' :
+      deficits.length && skippedTrainingSet.value.has(agent.id) ? 'skip' : ''
+    return [{ agent, deficits, off, until, target: off === 'keep' ? null : seatStarTarget(agent, requirement, deficits) }]
   })
 })
 const pickerTargets = computed(() => starTargetsEnabled.value
@@ -897,8 +952,9 @@ const pickerStarState = computed(() => {
 })
 
 const previewLayoutKey = computed(() => JSON.stringify([
-  currentRule.value.id, clearedStages.value, activeLineupIds.value, pins.value, completed.value, actualGarrison.value,
-  [...reservedCharacters.value],
+  currentRule.value.id, clearedStages.value, pins.value, completed.value, actualGarrison.value,
+  Object.entries(unavailable.value).map(([key, characters]) => [key, [...characters]]),
+  [...plan.value.assignedMap].map(([id, seat]) => [id, seat.key]),
   [...Object.values(pins.value).flat().filter(Boolean), ...Object.values(actualGarrison.value).flat()].map(characterFor),
   effectiveBox.value.map(agent => [
     agent.id, characterIdOf(agent), agent.level, agent.attack, agent.hp, agent.prof, agent.subProf, Boolean(manualPanel(agent)),
@@ -931,16 +987,18 @@ function previewSeatStars(agent, target, here, seat, { cache, results }) {
   if (previous?.here === here) return previous.star
 
   // 模拟实际指定：同角色的旧指定也会被移除，其余位置按正式逻辑重排。
-  const settings = { ...planSettings(), pins: here ? pins.value : pinsForSeat(seat, agent), includeSuggestions: false }
-  const solve = options => solveGarrison(currentRule.value, effectiveBox.value, activeLineupIds.value, {
-    ...settings, borrowOptions: options,
-  })
-  const targets = here ? starTargets.value : starTargetsFor(solve())
+  const exclusions = withoutExclusion(seat.conditionKey, agent)
+  const settings = {
+    pins: pinsForSeat(seat, agent), previous: plan.value.assignedMap,
+    unavailable: exclusions === excluded.value ? unavailable.value : unavailableByColumn(keptUntil.value, exclusions),
+  }
+  const simulate = options => solve({ ...settings, borrowOptions: options })
+  const targets = here ? starTargets.value : starTargetsFor(simulate())
   if (here && !targets.some(item => item.key === target.key)) return null
   const cached = targets.filter(item => cache.results.has(item.key))
   const data = cachedTaishanStars(cache, snapshot, cached)
   const stage = here ? plan.value.stages[seat.stageIdx] :
-    solve((member, requirement) => starChoices(data, member, requirement)).stages[seat.stageIdx]
+    simulate((member, requirement) => starChoices(data, member, requirement)).stages[seat.stageIdx]
   const option = allocateStageStars(stage, data).get(seat.key)
   let star = null
   if (option?.changes) {
@@ -959,22 +1017,27 @@ const seatCandidates = computed(() => {
   const seat = pickerSeat.value
   if (!seat) return []
   const { requirement } = seat
-  const field = statField(requirement) ?? 'level'
   const previews = pickerTargets.value.length && pickerStarState.value === 'ready' ? seatPreviews(seat) : null
-  return candidatePanels.value.map(({ agent, deficits, target }) => {
-    const assigned = plan.value.assignedMap.get(agent.id)
-    const here = assigned?.key === seat.key
+  const assignedByCharacter = new Map([...plan.value.assignedMap.values()].map(item => [characterIdOf(item.agent), item]))
+  return candidatePanels.value.map(({ agent, deficits, target, off, until }) => {
+    const assigned = assignedByCharacter.get(characterIdOf(agent))
+    const here = assigned?.key === seat.key && assigned.agent.id === agent.id
+    const star = target && previews ? previewSeatStars(agent, target, here, seat, previews) : null
     let where = ''
-    if (here) where = '在这个位置'
-    else if (assigned?.conditionKey === seat.conditionKey) where = '本列另一个位置'
-    else if (assigned) where = `${seatTitle(assigned)} ${assigned.pinned ? '已指定' : '镇守中'}`
+    if (off === 'keep') where = `留着打${battleLabel(battleAfter(until))}`
+    else if (off === 'exclude') where = '不放这里'
+    else if (off === 'skip') where = '暂不培养'
+    else if (here) where = '在这个位置'
+    else if (assigned?.key === seat.key) where = `${assigned.agent.name}在这个位置`
+    else if (assigned?.conditionKey === seat.conditionKey) where = '本列另一格'
+    else if (assigned) where = `${seatTitle(assigned)}${assigned.pinned ? ' · 已指定' : ''}`
+    else if (!deficits.length || star?.status === 'pass') where = '空闲'
     return {
-      agent, deficits, here, where, pinned: assigned?.pinned,
-      stat: primaryStat(agent, requirement), final: canJoinBattle(currentRule.value, agent),
-      starEligible: Boolean(target),
-      star: target && previews ? previewSeatStars(agent, target, here, seat, previews) : null,
+      agent, deficits, here, where, off, assigned: !!assigned, pinned: assigned?.pinned,
+      stat: primaryStat(agent, requirement), canBattle: canJoinBattle(currentRule.value, agent),
+      starEligible: Boolean(target), star,
     }
-  }).sort((a, b) => Number(b.here) - Number(a.here) || (b.agent[field] ?? -1) - (a.agent[field] ?? -1))
+  })
 })
 
 function conditionName({ attr, job, attack, hp }) {
@@ -1028,11 +1091,12 @@ function seatAriaLabel(stage, seat) {
 }
 
 function seatStarHint(seat) {
+  if (!seat.agent) return { text: '补上人后显示要换的主星', tone: 'muted' }
   if (seat.starHint) return seat.starHint
   if (seat.unmet && seat.starRow && ['options', 'not_found', 'current_pass'].includes(seat.starRow.status) && !seat.starRow.currentUnknown) {
     return { text: '现有星石凑不够', tone: 'gap' }
   }
-  if (seat.agent && !seat.completed && !seat.unmet && statField(seat.requirement)) {
+  if (!seat.completed && !seat.unmet && statField(seat.requirement)) {
     const text = equippedStoneText(starSnapshot.value, seat.agent)
     return { text: manualPanel(seat.agent) ? text : `现戴主星：${text}`, tone: 'muted' }
   }
@@ -1089,6 +1153,7 @@ function readPreferences(key) {
   recordedGarrisons.value = {}
   completedGarrisons.value = {}
   pinnedGarrisons.value = {}
+  excludedGarrisons.value = {}
   skipTraining.value = {}
   panelOverrides.value = {}
   if (!key) return
@@ -1101,9 +1166,11 @@ function readPreferences(key) {
     if (!Object.hasOwn(battleLineups.value, 'final') && Array.isArray(saved?.reservedIds)) {
       battleLineups.value.final = uniqueIds(saved.reservedIds)
     }
-    recordedGarrisons.value = Object.fromEntries(Object.keys(TAISHAN_RULES).map(id => [
-      id, readIdLists(saved?.actualGarrison?.[id], condition => /^\d+-\d+$/.test(condition)),
+    const readColumns = lists => Object.fromEntries(Object.keys(TAISHAN_RULES).map(id => [
+      id, readIdLists(lists?.[id], condition => /^\d+-\d+$/.test(condition)),
     ]))
+    recordedGarrisons.value = readColumns(saved?.actualGarrison)
+    excludedGarrisons.value = readColumns(saved?.excludedGarrison)
     pinnedGarrisons.value = Object.fromEntries(Object.entries(TAISHAN_RULES).map(([id, rule]) => [
       id, Object.fromEntries(Object.entries(saved?.pinnedGarrison?.[id] ?? {})
         .filter(([key, ids]) => /^\d+-\d+$/.test(key) && Array.isArray(ids))
@@ -1151,6 +1218,7 @@ function savePreferences() {
       actualGarrison: recordedGarrisons.value,
       completedGarrison: completedGarrisons.value,
       pinnedGarrison: pinnedGarrisons.value,
+      excludedGarrison: excludedGarrisons.value,
       skipTraining: skipTraining.value,
       panelOverrides: panelOverrides.value,
     }))
@@ -1161,6 +1229,10 @@ function savePreferences() {
 
 function setSkippedTraining(ids) {
   skipTraining.value = { ...skipTraining.value, [currentRule.value.id]: ids }
+}
+
+function saveSkippedTraining(ids) {
+  setSkippedTraining(ids)
   savePreferences()
 }
 
@@ -1456,18 +1528,19 @@ async function startNewPeriod() {
   const rule = currentRule.value
   const ok = await dialog.confirm({
     title: '开始新一期泰山府？',
-    message: '只清掉各关的完成标记，保留镇守名单和手动指定。',
+    message: '清掉各关的完成标记和「不放这里」记录，保留镇守名单、手动指定、出战名单和暂不培养名单。',
     confirmText: '开始新一期',
   })
   if (!ok || scope !== storageKey.value || rule !== currentRule.value) return
   setCompleted({})
+  setExcluded({})
   savePreferences()
   showNotice('新一期开始了，名单已保留')
 }
 
 function filterPins(keep) {
   return Object.fromEntries(Object.entries(pins.value)
-    .map(([key, ids]) => [key, ids.map(id => id && keep(id) ? id : null)])
+    .map(([key, ids]) => [key, ids.map(id => id && keep(id, key) ? id : null)])
     .filter(([, ids]) => ids.some(Boolean)))
 }
 
@@ -1475,24 +1548,103 @@ function setPins(next) {
   pinnedGarrisons.value = { ...pinnedGarrisons.value, [currentRule.value.id]: next }
 }
 
+function setExcluded(next) {
+  excludedGarrisons.value = { ...excludedGarrisons.value, [currentRule.value.id]: next }
+}
+
+function clearSeatAction() {
+  clearTimeout(seatTimer)
+  seatAction.value = null
+}
+
+watch([
+  storageKey, game, currentRule, savedProgress, completedGarrisons, recordedGarrisons, panelOverrides, rawBox,
+  battleLineups, pinnedGarrisons, excludedGarrisons, skipTraining, lineupSheetOpen, panelSheetOpen, moreSheetMode,
+], clearSeatAction, { flush: 'sync' })
+
 function openSeatPicker(seat) {
+  clearSeatAction()
   pickingSeatKey.value = seat.key
 }
-async function closePicker() {
+async function closePicker(keepMessage = false) {
+  if (!keepMessage) clearSeatAction()
   const key = pickingSeatKey.value
   pickingSeatKey.value = null
   await nextTick()
   if (key) document.getElementById(`seat-${key}`)?.focus({ preventScroll: true })
 }
 
-function pinSeat(agent) {
-  const { stage, seat } = pickedContext.value ?? {}
-  if (!seat || stage.done || seat.agent?.id === agent.id ||
-      lineupCharacters.value.has(characterIdOf(agent)) || completedCharacters.value.has(characterIdOf(agent))) return
-  setPins(pinsForSeat(seat, agent))
-  void closePicker()
+function changeSeat(text, update, { mover, pick, skip } = {}) {
+  const context = pickedContext.value
+  if (!context || context.stage.done) return
+  const before = plan.value
+  const action = {
+    text, pick, skip, seat: context.seat, before,
+    from: mover && [...before.assignedMap.values()].find(item => characterIdOf(item.agent) === characterIdOf(mover)),
+    lineups: battleLineups.value, pins: pinnedGarrisons.value, excluded: excludedGarrisons.value, skipped: skipTraining.value,
+  }
+  previousSeats = before.assignedMap
+  update()
+  seatAction.value = action
   savePreferences()
-  showNotice(`已指定 ${agent.name}`)
+  if (pick) {
+    void closePicker(true)
+    seatTimer = setTimeout(clearSeatAction, 6000)
+  }
+}
+
+// 星石结果可能稍后才到，提示始终对照操作前和当前实际排布。
+const seatMessage = computed(() => {
+  if (!seatAction.value) return ''
+  const { text, before, seat, from, pick, skip } = seatAction.value
+  const parts = [text]
+  const current = plan.value.stages[seat.stageIdx].conditions.flatMap(condition => condition.seats).find(item => item.key === seat.key)
+  if (skip) parts.push(current.suggestion?.agent ? `改推${current.suggestion.agent.name}` : '没有其他候选了')
+  if (!pick && seat.agent?.id !== current.agent?.id) parts.push(current.agent ? `这格换成${current.agent.name}` : '这格空出来了')
+  const incoming = current.agent && before.assignedMap.get(current.agent.id)
+  for (const stage of plan.value.stages) {
+    for (const [i, condition] of stage.conditions.entries()) {
+      const old = before.stages[stage.idx].conditions[i]
+      condition.seats.forEach((now, index) => {
+        const was = old.seats[index]
+        if (now.key === seat.key || was.agent?.id === now.agent?.id) return
+        const place = now.conditionKey === seat.conditionKey ? '本列另一格' : seatTitle(now)
+        if (!now.agent) parts.push(`${place}空出一格`)
+        else if (!was.agent) parts.push(`${place}补上了${now.agent.name}`)
+        else if (from?.key === now.key || incoming?.key === now.key) parts.push(`${place}改由${now.agent.name}`)
+      })
+    }
+  }
+  return parts.join('，')
+})
+
+function undoSeatAction() {
+  const action = seatAction.value
+  if (!action) return
+  previousSeats = action.before.assignedMap
+  battleLineups.value = action.lineups
+  pinnedGarrisons.value = action.pins
+  excludedGarrisons.value = action.excluded
+  skipTraining.value = action.skipped
+  savePreferences()
+}
+
+function withoutExclusion(key, agent) {
+  if (!excluded.value[key]) return excluded.value
+  const next = { ...excluded.value }
+  next[key] = next[key].filter(id => characterFor(id) !== characterIdOf(agent))
+  if (!next[key].length) delete next[key]
+  return next
+}
+
+function pinSeat(agent) {
+  const seat = pickedContext.value?.seat
+  if (!seat || seat.agent?.id === agent.id ||
+      keptUntil.value.get(characterIdOf(agent)) >= seat.stageIdx || completedCharacters.value.has(characterIdOf(agent))) return
+  changeSeat(`已换成${agent.name}`, () => {
+    setPins(pinsForSeat(seat, agent))
+    setExcluded(withoutExclusion(seat.conditionKey, agent))
+  }, { mover: agent, pick: true })
 }
 
 function pinsForSeat(seat, agent) {
@@ -1503,17 +1655,60 @@ function pinsForSeat(seat, agent) {
 }
 
 function unpinSeat() {
-  const { stage, seat } = pickedContext.value ?? {}
-  if (!seat?.pinned || stage.done) return
-  const next = { ...pins.value }
-  const ids = [...next[seat.conditionKey]]
-  ids[Number(seat.key.split('-').at(-1))] = null
-  if (ids.some(Boolean)) next[seat.conditionKey] = ids
-  else delete next[seat.conditionKey]
-  setPins(next)
-  void closePicker()
-  savePreferences()
-  showNotice('已交给自动排')
+  const seat = pickedContext.value.seat
+  changeSeat(`${seat.agent.name}已交给自动排`, () => {
+    setPins(filterPins((id, key) => key !== seat.conditionKey || id !== seat.agent.id))
+  })
+}
+
+function keepForBattle(agent) {
+  const { stageIdx } = pickedContext.value.seat
+  const key = battleAfter(stageIdx)
+  if (!canJoinBattle(currentRule.value, agent) || completedCharacters.value.has(characterIdOf(agent))) return
+  changeSeat(`${agent.name}留着打${battleLabel(key)}`, () => {
+    const ids = (battleLineups.value[key] ?? []).filter(id => characterFor(id) !== characterIdOf(agent))
+    battleLineups.value = { ...battleLineups.value, [key]: [...ids, agent.id] }
+    setPins(filterPins((id, column) => {
+      const idx = Number(column.split('-')[0])
+      return idx > stageIdx || completed.value[idx] || characterFor(id) !== characterIdOf(agent)
+    }))
+  }, { mover: agent })
+}
+
+function excludeHere(agent) {
+  const key = pickedContext.value.seat.conditionKey
+  changeSeat(`${agent.name}不放这里`, () => {
+    setExcluded({ ...excluded.value, [key]: [...(excluded.value[key] ?? []), agent.id] })
+    setPins(filterPins((id, column) => column !== key || characterFor(id) !== characterIdOf(agent)))
+  })
+}
+
+function skipSuggestion(agent) {
+  changeSeat(`已跳过${agent.name}`, () => {
+    setSkippedTraining([...skippedTrainingIds.value, agent.id])
+  }, { skip: true })
+}
+
+function restoreTraining(ids) {
+  changeSeat(`已恢复${changeNames(ids)}`, () => {
+    setSkippedTraining(skippedTrainingIds.value.filter(id => !ids.includes(id)))
+  })
+}
+
+function restoreCandidate({ agent, off }) {
+  const { stageIdx, conditionKey } = pickedContext.value.seat
+  if (off === 'keep') {
+    changeSeat(`${agent.name}又可以守这关了`, () => {
+      const next = { ...battleLineups.value }
+      for (let idx = stageIdx; idx < clearedStages.value; idx += 1) {
+        const key = battleAfter(idx)
+        if (next[key]) next[key] = next[key].filter(id => characterFor(id) !== characterIdOf(agent))
+      }
+      battleLineups.value = next
+    })
+  } else if (off === 'exclude') {
+    changeSeat(`${agent.name}又可以放这里了`, () => setExcluded(withoutExclusion(conditionKey, agent)))
+  } else restoreTraining([agent.id])
 }
 
 async function clearPins() {
@@ -1530,18 +1725,15 @@ async function clearPins() {
   showNotice('已清除手动指定')
 }
 
-async function editPickedPanel() {
-  const agent = pickedContext.value?.seat.agent
+async function editPickedPanel(agent) {
   if (!agent || !agentsById.value.has(agent.id)) return
   await closePicker()
   openPanelSheet(agent.id)
 }
 
 async function showPickedSuggestion() {
-  const suggestion = pickedContext.value?.seat.suggestion
   await closePicker()
-  if (suggestion?.kind === 'missing-panel' && suggestion.agent) openPanelSheet(suggestion.agent.id)
-  else moreSheetMode.value = 'advice'
+  moreSheetMode.value = 'advice'
 }
 
 function closeMoreSheet() {
