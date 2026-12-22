@@ -111,6 +111,7 @@ export async function authGuard(to, from, next) {
 
   beta.setIdentity(authed ? auth.userInfo.id : '')
   if (to.meta?.requiresBeta) {
+    if (!authed && to.name === 'today') return next()
     const confirmed = authed
       ? beta.personalLoaded && beta.canUseBetaFeatures
       : beta.campaign?.accessMode === 'OPEN' && !beta.publicError

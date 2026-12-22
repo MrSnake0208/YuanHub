@@ -108,7 +108,7 @@
         </section>
       </div>
       <CalendarPrivateItemEditor v-if="subscriptions.account.value" :account="subscriptions.account.value" />
-      <SiteFooter v-if="!phone" />
+      <SiteFooter />
     </main>
   </div>
 </template>

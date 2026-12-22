@@ -7,11 +7,13 @@
         <p>链接可能写错了，也可能已经失效。</p>
         <router-link class="home-link" to="/">返回首页</router-link>
       </section>
+      <SiteFooter />
     </main>
   </div>
 </template>
 
 <script setup>
+import SiteFooter from '@/components/SiteFooter.vue'
 </script>
 
 <style scoped>

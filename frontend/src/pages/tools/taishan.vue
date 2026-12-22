@@ -411,6 +411,7 @@
         </button>
       </footer>
     </main>
+    <SiteFooter />
 
     <div v-if="seatMessage && !pickedContext" class="sa-snack sa-page-snack" role="status">
       <span>{{ seatMessage }}</span>
@@ -497,6 +498,7 @@
 </template>
 
 <script setup>
+import SiteFooter from '@/components/SiteFooter.vue'
 import { computed, nextTick, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import {
   AlertTriangle, ArrowLeftRight, ArrowRight, BookUser, Check, Copy, Lock, MoreHorizontal, Pin, PinOff,

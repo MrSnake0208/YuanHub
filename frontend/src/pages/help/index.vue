@@ -74,7 +74,7 @@
               <button type="button" class="help-button help-ask-btn" @click="clearAll">清空搜索，看全部问题</button>
             </div>
             <div v-if="popular.length" class="help-noresult-more">
-              <h2>也可以看看大家最常问的</h2>
+              <h2>也可以看看常见问题</h2>
               <ul>
                 <li v-for="item in popular" :key="item.id">
                   <router-link :to="articleLink(item)">{{ item.title }}</router-link>
@@ -84,10 +84,10 @@
           </div>
         </div>
 
-        <!-- 默认：第二层「大家最常问」+ 第三层「全部问题」 -->
+        <!-- 默认：第二层「常见问题」+ 第三层「全部问题」 -->
         <div v-else class="help-home-body">
           <section v-if="popular.length" class="help-featured" aria-labelledby="help-featured-title">
-            <h2 id="help-featured-title">大家最常问</h2>
+            <h2 id="help-featured-title">常见问题</h2>
             <ol>
               <li v-for="(item, index) in popular" :key="item.id">
                 <router-link :to="articleLink(item)">
@@ -123,11 +123,13 @@
           </section>
         </div>
       </section>
+      <SiteFooter />
     </main>
   </div>
 </template>
 
 <script setup>
+import SiteFooter from '@/components/SiteFooter.vue'
 import { computed, h, onMounted, reactive, ref } from 'vue'
 import { ArrowRight, ChevronRight, Search, X } from '@lucide/vue'
 import { listHelpArticles } from '@/api/helpArticles.js'
@@ -153,7 +155,7 @@ const term = computed(() => query.value.trim().toLowerCase())
 const searching = computed(() => ready.value && (!!term.value || !!pageFilter.value))
 const filterName = computed(() => helpFeature(pageFilter.value)?.name || '')
 
-// 「大家最常问」：sort_order 最小的 5 篇（同 sort_order 按接口返回顺序）；
+// 「常见问题」：sort_order 最小的 5 篇（同 sort_order 按接口返回顺序）；
 // 文章总数不足 6 篇时不显示，避免与「全部问题」重复。
 const popular = computed(() => {
   if (articles.value.length < POPULAR_LIMIT + 1) return []

@@ -21,37 +21,37 @@ export const routes = [
     {
         path: '/tools/battle-images', name: 'battle-images', text: '配队与操作图', display: true, module: 'tools', icon: 'images',
         component: () => import('/src/pages/tools/battle-images.vue'),
-        meta: { title: '配队与操作图 — YuanHub', feature: FEATURE_KEYS.BATTLE_IMAGES, requiresBeta: true }
+        meta: { requiresAuth: true, title: '配队与操作图 — YuanHub', feature: FEATURE_KEYS.BATTLE_IMAGES, requiresBeta: true }
     },
     {
         path: '/developers', name: 'developers', text: '开发者中心', display: false, module: 'developers', icon: 'book-open',
         component: () => import('/src/pages/developers/index.vue'),
-        meta: { title: '开发者中心 — YuanHub' }
+        meta: { requiresAuth: true, title: '开发者中心 — YuanHub' }
     },
     {
         path: '/developers/use-cases/operator-read', name: 'developers-operator-read', display: false, module: 'developers',
         component: () => import('/src/pages/developers/use-case.vue'),
-        meta: { title: '读取我的密探 — YuanHub' }
+        meta: { requiresAuth: true, title: '读取我的密探 — YuanHub' }
     },
     ...['guide', 'api', 'protocols', 'changelog', 'gaps'].map(section => ({
         path: `/developers/${section}`, name: `developers-${section}`, display: false, module: 'developers',
         component: () => import('/src/pages/developers/reference.vue'), props: { documentId: section },
-        meta: { title: '开发者文档 — YuanHub' }
+        meta: { requiresAuth: true, title: '开发者文档 — YuanHub' }
     })),
     {
         path: '/developers/api/:slug', name: 'developers-api-detail', display: false, module: 'developers',
         component: () => import('/src/pages/developers/reference.vue'), props: route => ({ documentId: `api-${route.params.slug}` }),
-        meta: { title: 'API 参考 — YuanHub' }
+        meta: { requiresAuth: true, title: 'API 参考 — YuanHub' }
     },
     {
         path: '/developers/protocols/:slug', name: 'developers-protocol-detail', display: false, module: 'developers',
         component: () => import('/src/pages/developers/reference.vue'), props: route => ({ documentId: route.params.slug }),
-        meta: { title: '数据交换协议 — YuanHub' }
+        meta: { requiresAuth: true, title: '数据交换协议 — YuanHub' }
     },
     {
         path: '/developers/:pathMatch(.*)*', name: 'developers-not-found', display: false, module: 'developers',
         component: () => import('/src/pages/developers/reference.vue'), props: { documentId: 'missing' },
-        meta: { title: '文档不存在 — YuanHub' }
+        meta: { requiresAuth: true, title: '文档不存在 — YuanHub' }
     },
     {
         path: '/beta', name: 'beta', text: '参与内测', display: false, module: 'user', icon: 'ticket',
@@ -359,6 +359,7 @@ export const routes = [
         icon: 'target',
         component: () => import('/src/pages/demo/index.vue'),
         meta: {
+            requiresAuth: true,
             title: '养成规划演示 — 鸢鸢相抱 · YuanHub'
         }
     },
@@ -477,7 +478,7 @@ export const routes = [
         module: 'user',
         icon: 'map',
         component: () => import('/src/pages/roadmap/index.vue'),
-        meta: { title: '发展规划 — 鸢鸢相抱 · YuanHub' }
+        meta: { requiresAuth: true, title: '发展规划 — 鸢鸢相抱 · YuanHub' }
     },
     {
         path: '/co-creation/admin',
@@ -575,6 +576,7 @@ export const routes = [
         icon: 'scroll-text',
         component: () => import('/src/pages/changelog/index.vue'),
         meta: {
+            requiresAuth: true,
             title: '更新日志 — 鸢鸢相抱 · YuanHub'
         }
     },
@@ -595,12 +597,12 @@ export const routes = [
     {
         path: '/help', name: 'help', text: '帮助中心', display: false, module: 'site',
         component: () => import('/src/pages/help/index.vue'),
-        meta: { title: '帮助中心 — YuanHub' }
+        meta: { requiresAuth: true, title: '帮助中心 — YuanHub' }
     },
     {
         path: '/help/:id', name: 'help-article', display: false, module: 'site',
         component: () => import('/src/pages/help/article.vue'),
-        meta: { title: '帮助文章 — YuanHub' }
+        meta: { requiresAuth: true, title: '帮助文章 — YuanHub' }
     },
     {
         path: '/admin/help', name: 'admin-help', text: '帮助中心管理', display: false, module: 'admin',

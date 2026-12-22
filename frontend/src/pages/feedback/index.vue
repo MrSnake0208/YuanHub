@@ -179,6 +179,7 @@
           <button type="button" aria-label="关闭提示" title="关闭" @click="publicNotice = ''"><X :size="16" aria-hidden="true" /></button>
         </div>
       </section>
+      <SiteFooter />
     </main>
 
     <Teleport to="body">
@@ -229,6 +230,7 @@
 </template>
 
 <script setup>
+import SiteFooter from '@/components/SiteFooter.vue'
 import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { useBodyScrollLock } from '@/composables/useBodyScrollLock.js'
 import { toolEntries } from '../../config/toolEntries.js'

@@ -4,7 +4,7 @@
       <div class="beta-page">
         <div class="beta-topbar-wrap">
           <nav class="beta-topbar wrap" aria-label="内测页导航">
-            <router-link class="beta-brand-link" to="/help" aria-label="了解 YuanHub">
+            <router-link class="beta-brand-link" to="/" aria-label="返回 YuanHub 首页">
               <img class="beta-brand-mark" src="/brand/yuanhub-logo.webp" alt="" aria-hidden="true">
               <span class="beta-brand-name">YuanHub</span>
             </router-link>
@@ -25,7 +25,7 @@
                   {{ resetting ? '重置中…' : '重置' }}
                 </button>
               </div>
-              <router-link class="beta-home-link" to="/help">了解 YuanHub</router-link>
+              <router-link class="beta-home-link" to="/" aria-label="返回 YuanHub 首页">返回首页</router-link>
             </div>
           </nav>
         </div>
@@ -37,11 +37,10 @@
                 <p class="beta-kicker">WELCOME TO YUANHUB</p>
                 <h1 class="beta-title">
                   先来坐坐吧
-                  <span class="beta-title-tag">一起把它变得更好</span>
+                  <span class="beta-title-tag">逐步打磨体验</span>
                 </h1>
                 <p class="beta-intro-copy">
-                  我们正在邀请第一批殿下提前体验 YuanHub。不用写申请，也不用懂技术；
-                  正常用一用、告诉我们哪里顺手或哪里别扭，就是最有帮助的反馈。
+                  目前正在开放首批试用。不用写申请，也不用懂技术；按平时习惯使用，哪里顺手或哪里别扭都可以直接反馈。
                 </p>
                 <p v-if="requestedPage" class="beta-redirect-note" role="status">
                   你刚才想打开「{{ requestedPage }}」，因此来到了内测资格页。
@@ -110,7 +109,7 @@
                         <UsersRound :size="17" aria-hidden="true" />
                         查看内测交流群
                       </button>
-                      <p class="action-note">{{ adminBypass ? '管理员账号不参与内测名额分配，可直接进入 YuanHub。' : campaign?.accessMode === 'OPEN' ? 'YuanHub 已正式开放，现在无需内测资格。' : '资格已经开通，不需要重新登录。第一次来可以从「今日一览」开始。' }}</p>
+                      <p class="action-note">{{ adminBypass ? '维护账号不参与名额分配，可直接进入 YuanHub。' : campaign?.accessMode === 'OPEN' ? 'YuanHub 已正式开放，现在无需内测资格。' : '资格已经开通，不需要重新登录。第一次来可以从「今日一览」开始。' }}</p>
                     </template>
 
                     <template v-else-if="waiting">
@@ -144,7 +143,7 @@
                       <p class="action-note">确认规则后即可报名。</p>
 
                       <details class="preference-details">
-                        <summary>顺便告诉我们，你最想体验什么？<span>选填</span></summary>
+                        <summary>顺便勾选一下，你最常用哪些功能？<span>选填</span></summary>
                         <div class="beta-interests">
                           <label v-for="intent in BETA_INTENTS" :key="intent.key" class="beta-interest">
                             <input v-model="intentTags" type="checkbox" :value="intent.key">
@@ -189,7 +188,7 @@
           <div class="section-heading">
             <p class="section-kicker">这次可以体验</p>
             <h2 id="experience-title">先从你真正会用到的地方开始</h2>
-            <p>不用刻意“找 Bug”。按平时的习惯使用，哪里顺、哪里卡、哪里看不懂，都值得告诉我们。</p>
+            <p>不用刻意“找 Bug”。按平时的习惯使用，哪里顺、哪里卡、哪里看不懂，都可以直接反馈。</p>
           </div>
 
           <div class="experience-grid">
@@ -205,7 +204,7 @@
               <div class="experience-icon"><PackageOpen :size="22" aria-hidden="true" /></div>
               <div>
                 <h3>背包与奖励统计</h3>
-                <p>整理道具、派遣与据点奖励，配合 MaaYuan 可自动同步数据。</p>
+                <p>整理道具、派遣与据点奖励，方便随时核对养成缺口。</p>
               </div>
             </article>
 
@@ -278,7 +277,7 @@
               </div>
             </details>
 
-            <details>
+            <details v-if="auth.isLoggedIn">
               <summary>
                 <span>MaaYuan Share 用户的预留名额是什么？</span>
                 <small>查看说明</small>
@@ -296,7 +295,7 @@
               </summary>
               <div class="faq-body">
                 <p>报名不会失败，而是自动进入候补。有释放或新增名额时会按报名先后自动开通，不需要一直盯着页面刷新。</p>
-                <p v-if="inBeta">Share 预留从开放起保留 72 小时，未使用的部分会转给候补；本轮预留结束时间是 {{ time(campaign.reservedUntil) }}。</p>
+                <p v-if="auth.isLoggedIn && inBeta">Share 预留从开放起保留 72 小时，未使用的部分会转给候补；本轮预留结束时间是 {{ time(campaign.reservedUntil) }}。</p>
               </div>
             </details>
 
@@ -313,11 +312,11 @@
           </div>
         </section>
 
-        <section class="feedback-callout" aria-label="反馈入口">
+        <section v-if="auth.isLoggedIn" class="feedback-callout" aria-label="反馈入口">
           <div>
             <p class="section-kicker">不需要成为测试专家</p>
             <h2>“这里有点难懂”，就是很有价值的反馈</h2>
-            <p>遇到显示异常、同步失败，或者只是觉得某一步不够自然，都可以直接告诉我们。</p>
+            <p>遇到显示异常、数据偏差，或者觉得某一步不够顺手，都可以直接提交反馈。</p>
           </div>
           <router-link class="beta-button secondary" to="/feedback">
             去反馈
@@ -327,7 +326,8 @@
 
         <div class="beta-links">
           <router-link to="/cart">使用本地账房</router-link>
-          <router-link to="/feedback">反馈问题</router-link>
+          <router-link to="/stronghold">据点速查</router-link>
+          <router-link v-if="auth.isLoggedIn" to="/feedback">反馈问题</router-link>
         </div>
 
         <p v-if="resetMessage" class="beta-feedback local-feedback" :class="{ 'is-error': resetFailed }" :role="resetFailed ? 'alert' : 'status'">
@@ -336,7 +336,7 @@
       </section>
 
       <SiteFooter>
-        <template #big>从这里，一起完善<br><span>YuanHub · 邀请测试</span></template>
+        <template #big>个人资料与数值记录<br><span>YuanHub · 邀请测试</span></template>
       </SiteFooter>
       </div>
     </main>
@@ -400,8 +400,8 @@ const adminBypass = computed(() => !error.value && auth.isAdmin && mine.value?.c
 const copy = computed(() => adminBypass.value
   ? {
       tone: 'granted',
-      title: '管理员账号可直接进入',
-      description: '管理员不受邀请测试资格、名额和开放状态限制，也不会占用体验名额。'
+      title: '维护账号可直接进入',
+      description: '维护账号不受测试资格、名额和开放状态限制，也不会占用体验名额。'
     }
   : betaStatusCopy(campaign.value, mine.value, error.value))
 const refreshing = computed(() => beta.publicLoading || beta.personalLoading)
@@ -413,7 +413,7 @@ const requestedPage = computed(() => {
   return target.meta.title?.split(' — ')[0] || ''
 })
 const entryButtonLabel = computed(() => requestedPage.value ? `返回${requestedPage.value}` : '进入 YuanHub')
-const statusLabel = computed(() => adminBypass.value ? '管理员直通' : STATUS_LABELS[copy.value.tone] || '邀请测试')
+const statusLabel = computed(() => adminBypass.value ? '维护账号直通' : STATUS_LABELS[copy.value.tone] || '邀请测试')
 const canJoin = computed(() => !error.value && mine.value?.nextAction === 'JOIN' && campaign.value?.accessMode === 'BETA')
 const waiting = computed(() => mine.value?.enrollmentStatus === 'WAITING')
 const granted = computed(() => !error.value && !!mine.value?.canUseBetaFeatures)
@@ -435,7 +435,7 @@ function openBetaCommunity() {
 
 const invitationEyebrow = computed(() => {
   if (!auth.isLoggedIn) return '先登录，再参加'
-  if (adminBypass.value) return '管理员账号'
+  if (adminBypass.value) return '维护账号'
   if (granted.value) return '欢迎进来'
   if (waiting.value) return '已经为你登记'
   if (canJoin.value) return '现在就可以参加'

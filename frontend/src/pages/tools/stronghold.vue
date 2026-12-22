@@ -458,11 +458,13 @@
           </div>
         </section>
       </div>
+      <SiteFooter />
     </main>
   </div>
 </template>
 
 <script setup>
+import SiteFooter from '@/components/SiteFooter.vue'
 import { computed, nextTick, onUnmounted, ref, shallowRef, watch } from 'vue'
 import CompactToolHeader from '../../components/CompactToolHeader.vue'
 import DataAccountContextBar from '../../components/DataAccountContextBar.vue'

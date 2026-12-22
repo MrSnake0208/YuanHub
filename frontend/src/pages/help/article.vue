@@ -84,11 +84,13 @@
         </aside>
       </div>
       <ImageLightbox v-if="imagePreview" v-model:index="imagePreview.index" :images="imagePreview.images" />
+      <SiteFooter />
     </main>
   </div>
 </template>
 
 <script setup>
+import SiteFooter from '@/components/SiteFooter.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ArrowLeft, ArrowRight } from '@lucide/vue'

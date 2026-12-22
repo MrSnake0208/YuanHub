@@ -10,7 +10,7 @@
         <div v-if="$slots.actions" class="lobby-actions"><slot name="actions" /></div>
         <div v-if="$slots.utilities" class="lobby-utilities"><slot name="utilities" /></div>
       </div>
-      <div class="lobby-scene">
+      <div class="lobby-scene" :class="{ 'is-guest': !showDutyCompanion }">
         <div class="lobby-copy">
           <p class="lobby-greeting">{{ greeting }}，殿下</p>
           <p v-if="reserveStatusRow || status" class="lobby-status-row" role="status">
@@ -20,7 +20,7 @@
             </span>
             <span v-else-if="status" class="lobby-status">{{ status }}</span>
           </p>
-          <div class="lobby-duty">
+          <div v-if="showDutyCompanion" class="lobby-duty">
             <span v-if="companion"><strong>{{ companion.name }}</strong> · 值守中</span>
             <template v-else>
               <span class="skeleton-fill duty-placeholder" aria-hidden="true"></span>
@@ -28,9 +28,9 @@
             </template>
             <button type="button" aria-haspopup="dialog" @click="openPicker">更换值守</button>
           </div>
-          <p v-if="saveNotice" class="lobby-save-notice today-card-feedback" role="status">{{ saveNotice }}</p>
+          <p v-if="showDutyCompanion && saveNotice" class="lobby-save-notice today-card-feedback" role="status">{{ saveNotice }}</p>
         </div>
-        <div v-if="companion" class="lobby-portrait">
+        <div v-if="showDutyCompanion && companion" class="lobby-portrait">
           <OperatorImage v-if="!imageFailed" :key="companion.id" portrait contain :position-y="0" :operator-id="companion.id" :src="resolveOperatorPortrait(companion.id, companion)" :alt="companion.name + '的值守立绘'" width="480" height="350" @error="imageFailed = true" />
           <p v-else class="lobby-art-error">立绘暂未加载<br />可以更换值守</p>
         </div>
@@ -38,7 +38,7 @@
     </div>
   </header>
 
-  <Teleport to="body">
+  <Teleport v-if="showDutyCompanion" to="body">
     <div v-if="pickerOpen" class="modal-mask" v-on="backdropClose">
       <section ref="panel" class="duty-picker" role="dialog" aria-modal="true" aria-labelledby="duty-picker-title" aria-describedby="duty-picker-note" :aria-busy="catalogLoading" tabindex="-1">
         <header class="duty-picker-heading">
@@ -96,6 +96,7 @@ const catalog = ref(null), catalogLoading = ref(false), catalogError = ref('')
 const roster = computed(() => (catalog.value || (props.game ? [] : localRoster.value))
   .filter(entry => (entry.portraitLink || resolveOperatorPortrait(entry.id, entry)) && agentMatchesGame(entry, props.game)))
 const defaultCompanion = computed(() => localRoster.value.find(entry => entry.id === 'char_014_achan') || { id: 'char_014_achan', name: '阿蝉' })
+const showDutyCompanion = computed(() => !!props.ownerId)
 const owner = computed(() => props.ownerId ? 'user:' + props.ownerId : 'guest')
 const storageKey = computed(() => 'yh_today_companion:' + owner.value)
 const rotationKey = computed(() => 'yh_today_companion_rotation:' + owner.value)

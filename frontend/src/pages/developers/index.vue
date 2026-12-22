@@ -41,11 +41,13 @@
           </nav>
         </section>
       </div>
+      <SiteFooter />
     </main>
   </div>
 </template>
 
 <script setup>
+import SiteFooter from '@/components/SiteFooter.vue'
 import '@/styles/page-header.css'
 import { defineAsyncComponent } from 'vue'
 import { useRoute } from 'vue-router'

@@ -11,6 +11,8 @@
   .lobby-utilities { grid-area: utilities; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px; }
   .lobby-scene { position: relative; display: flex; align-items: center; min-height: 120px; }
   .lobby-copy { position: relative; z-index: 2; width: calc(100% - 152px); min-width: 0; padding: 8px 0; }
+  .lobby-scene.is-guest { min-height: 0; }
+  .lobby-scene.is-guest .lobby-copy { width: 100%; }
   .lobby-greeting { font-size: 22px; letter-spacing: .03em; }
   .lobby-duty { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; margin-top: 1px; font-size: 12px; }
   .lobby-duty button { min-height: 28px; padding: 3px 2px; }

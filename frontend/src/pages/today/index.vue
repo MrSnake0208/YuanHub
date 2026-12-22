@@ -13,7 +13,7 @@
           </div>
         </template>
         <template #utilities>
-          <button type="button" class="today-customize" aria-label="自定义首页" title="自定义首页" aria-haspopup="dialog"
+          <button v-if="auth.isLoggedIn" type="button" class="today-customize" aria-label="自定义首页" title="自定义首页" aria-haspopup="dialog"
             :disabled="opening === 'record'" :aria-busy="opening === 'preferences'" @click="openPreferences" @keydown.esc="cancelOpening">
             <Loader2 v-if="opening === 'preferences'" class="btn-spinner" :size="16" aria-hidden="true" /><SlidersHorizontal v-else :size="16" aria-hidden="true" />
             <span class="customize-desktop-label">自定义首页</span><span class="customize-mobile-label" aria-hidden="true">自定义</span></button>
@@ -34,7 +34,7 @@
       </TodayLobby>
     </template>
     <template #recent-update>
-      <TodayChangelogNotice :pending="showTodaySkeleton" @settled="changelogSettled = true" />
+      <TodayChangelogNotice v-if="auth.isLoggedIn" :pending="showTodaySkeleton" @settled="changelogSettled = true" />
     </template>
     <template #year-review>
       <RouterLink v-if="reviewYear && isFeatureAccessible(FEATURE_KEYS.YEAR_REVIEW, auth) &&
@@ -134,6 +134,17 @@
         @retry="retrySummary"
         @create-account="accountContext?.openManager('create', $event)"
       />
+      <nav v-if="!auth.isLoggedIn" class="guest-tools" aria-labelledby="guest-tools-title">
+        <h2 id="guest-tools-title">免登录工具</h2>
+        <RouterLink to="/cart">
+          <strong>广陵账房 · 礼包计算器 <ChevronRight :size="16" aria-hidden="true" /></strong>
+          <span>免登录即可计算礼包性价比与记录个人规划</span>
+        </RouterLink>
+        <RouterLink to="/stronghold">
+          <strong>据点速查 <ChevronRight :size="16" aria-hidden="true" /></strong>
+          <span>查询各据点建筑产出、满仓时间与升级性价比</span>
+        </RouterLink>
+      </nav>
     </template>
   </TodayLayout>
 </template>
@@ -444,6 +455,7 @@ watch([showHighlights, highlightsPending, highlightSources, highlights], ([shown
   } catch { /* 本机存储不可用。 */ }
 })
 const overviewReady = computed(() => {
+  if (!auth.isLoggedIn) return true
   if (accountLoading.value || !preferenceActive.value.snapshot || !changelogSettled.value) return false
   if (gettingStartedShown.value && validAccountId.value && !summarySettled.value) return false
   if (showHighlights.value && highlightsPending.value) return false
@@ -507,7 +519,7 @@ const summaryError = computed(() => {
 })
 const lobbyStatusLoading = computed(() => auth.isLoggedIn && (accountLoading.value || summaryLoading.value && !summarySettled.value))
 const lobbyStatus = computed(() => {
-  if (!auth.isLoggedIn) return '登录后，一起看看你的今日事项。'
+  if (!auth.isLoggedIn) return '登录后可查看并同步你的个人记录。'
   if (lobbyStatusLoading.value) return ''
   if (accountLoadFailed.value) return '账号暂时无法读取，请稍后重试。'
   if (!accounts.value.length) return '先建一个游戏账号，从这里开始。'
@@ -738,6 +750,15 @@ useStartupReady(() => !showTodaySkeleton.value && (!needsDailyWorkspace.value ||
 </script>
 
 <style scoped>
+.guest-tools { display: grid; gap: 12px; margin-top: 20px; }
+.guest-tools h2 { grid-column: 1 / -1; margin: 0; color: var(--ink); font: 700 18px/1.4 var(--font-s); }
+.guest-tools a { display: grid; align-content: start; gap: 6px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink-60); font-size: 14px; line-height: 1.5; text-decoration: none; }
+.guest-tools strong { display: flex; align-items: center; justify-content: space-between; color: var(--tea); font-size: 16px; }
+.guest-tools a:hover { border-color: var(--tea); }
+.guest-tools a:focus-visible { outline: 2px solid var(--tea); outline-offset: 2px; }
+@media (min-width: 768px) {
+  .guest-tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .data-account-context-bar.is-loading :deep(.selector-arrow) { visibility: hidden; }
 .yr-entry { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 16px; color: var(--accent-strong); background: linear-gradient(120deg, var(--surface), var(--cream)); text-decoration: none; }
 .yr-entry strong { flex: 1; color: var(--ink); font: 900 17px/1.3 var(--font-s); }

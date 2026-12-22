@@ -78,11 +78,13 @@
           <router-link to="/developers">返回选择其他数据</router-link>
         </footer>
       </div>
+      <SiteFooter />
     </main>
   </div>
 </template>
 
 <script setup>
+import SiteFooter from '@/components/SiteFooter.vue'
 import { instanceAllows } from '../../config/instanceFeatures.js'
 import { copyText } from '../../utils/copyText.js'
 import '@/styles/page-header.css'

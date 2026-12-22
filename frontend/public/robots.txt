@@ -1,0 +1,11 @@
+User-agent: *
+Disallow: /operator/share
+Disallow: /star/share
+Disallow: /developers
+Disallow: /admin
+Disallow: /manage
+Disallow: /feedback
+Disallow: /beta
+Disallow: /demo
+Disallow: /help
+Disallow: /changelog

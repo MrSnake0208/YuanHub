@@ -232,7 +232,7 @@ async function checkRegistration() {
   loading.value = true
   try {
     if (await notice.checkResult()) registered()
-    else serverMsg.value = '尚未确认注册完成，请稍后核对或联系站务。'
+    else serverMsg.value = '尚未确认注册完成，请稍后核对或通过页面底部联系方式咨询。'
   } catch { serverMsg.value = '暂时查不到结果，请稍后再试。' }
   finally { loading.value = false }
 }

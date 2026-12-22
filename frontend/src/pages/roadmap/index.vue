@@ -10,7 +10,7 @@
           <header class="roadmap-intro">
             <div>
               <h2 id="roadmap-title"><Sprout aria-hidden="true" />未来发展规划</h2>
-              <p>和大家一起，把 YuanHub 慢慢变得更好。</p>
+              <p>记录后续计划逐步补充的个人工具功能。</p>
             </div>
             <p class="roadmap-timing"><Info :size="14" aria-hidden="true" />规划方向 · 上线时间待定</p>
           </header>
@@ -62,11 +62,13 @@
           </footer>
         </article>
       </div>
+      <SiteFooter />
     </main>
   </div>
 </template>
 
 <script setup>
+import SiteFooter from '@/components/SiteFooter.vue'
 import { ArrowRight, ArrowUpRight, ChartNoAxesColumnIncreasing, Info, Sprout } from '@lucide/vue'
 import TodayLobby from '@/components/today/TodayLobby.vue'
 import { auth } from '@/store/auth.js'

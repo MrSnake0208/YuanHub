@@ -289,6 +289,7 @@ onMounted(function () {
       betaCommunity.visible
     ],
     () => {
+      if (!auth.isLoggedIn && route.name === 'today') return
       if (!route.meta.requiresBeta || !beta.personalLoaded || beta.personalLoading || beta.canUseBetaFeatures) return
       if (!needsAdminAccess(route.meta) && beta.canDisplayRemembered()) return
       void router.replace(betaLandingFor(route.fullPath))

@@ -14,7 +14,8 @@
 }
 
 .page-taishan > .tsf-content {
-  flex: 1 1 0;
+  /* 保留一屏镇守操作区，备案页脚随页面向下滚动查看。 */
+  flex: 0 0 100%;
   min-height: 0;
   min-width: 0;
   max-width: none;
@@ -22,6 +23,15 @@
   display: flex;
   flex-direction: column;
   gap: 0;
+}
+
+.page-taishan > .footer {
+  flex: none;
+  margin-left: var(--page-offset);
+}
+
+@media (max-width: 1199px) {
+  .page-taishan > .footer { margin-left: 0; }
 }
 
 .page-taishan .v4-states {

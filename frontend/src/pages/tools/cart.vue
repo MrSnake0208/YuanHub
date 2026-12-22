@@ -1126,7 +1126,7 @@ async function loadPublicCatalog() {
     props.reportCatalogWarning?.(null);
     catalogHasLive = true;
     catalogError.value = false;
-    catalogMessage.value = next.packages.daihao.length || next.packages.ru.length ? "" : "管理员尚未发布可售礼包；已选礼包和私人方案仍保留。";
+    catalogMessage.value = next.packages.daihao.length || next.packages.ru.length ? "" : "暂未收录可售礼包；已选礼包和私人方案仍保留。";
     try { localStorage.setItem(LEDGER_CACHE_KEY, JSON.stringify({ savedAt: new Date().toISOString(), data: raw })); } catch { /* Catalog remains usable when browser storage is full. */ }
   } catch (error) {
     if (!alive || sequence !== catalogSequence) return;

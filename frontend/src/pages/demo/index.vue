@@ -93,11 +93,13 @@
       </section>
 
       <footer class="demo-footer"><div class="wrap demo-wrap"><span>YuanHub · 养成规划演示</span><span>数据来自示例存档，仅用于产品预览</span></div></footer>
+      <SiteFooter />
     </main>
   </div>
 </template>
 
 <script setup>
+import SiteFooter from '@/components/SiteFooter.vue'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowRight, BookOpen, ChevronRight, CircleCheck, Clock3, Heart as HeartIcon, Info, PackageOpen, RotateCcw, Sparkles, Target, TrendingUp, UserRound, Zap } from '@lucide/vue'

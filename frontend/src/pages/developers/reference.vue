@@ -56,11 +56,13 @@
           </template>
         </article>
       </div>
+      <SiteFooter />
     </main>
   </div>
 </template>
 
 <script setup>
+import SiteFooter from '@/components/SiteFooter.vue'
 import '@/styles/page-header.css'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useViewportTier } from '@/composables/useViewportTier.js'

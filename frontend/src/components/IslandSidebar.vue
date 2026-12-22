@@ -104,13 +104,13 @@
                 <ChevronDown :size="16" class="more-chevron" aria-hidden="true" />
               </summary>
               <div id="mobile-service-nav" class="mobile-drawer-section" aria-label="YuanHub 服务">
-                <router-link to="/help" :class="{ active: helpActive }" :aria-current="helpActive ? 'page' : undefined">
+                <router-link v-if="isLoggedIn" to="/help" :class="{ active: helpActive }" :aria-current="helpActive ? 'page' : undefined">
                   <CircleHelp :size="20" aria-hidden="true" /><span>帮助中心</span>
                 </router-link>
-                <router-link to="/developers" :class="{ active: $route.path.startsWith('/developers') }" :aria-current="($route.path.startsWith('/developers')) ? 'page' : undefined">
+                <router-link v-if="isLoggedIn" to="/developers" :class="{ active: $route.path.startsWith('/developers') }" :aria-current="($route.path.startsWith('/developers')) ? 'page' : undefined">
                   <BookOpen :size="20" aria-hidden="true" /><span>开发者中心</span>
                 </router-link>
-                <router-link to="/changelog" :class="{ active: $route.path === '/changelog' }" :aria-current="($route.path === '/changelog') ? 'page' : undefined">
+                <router-link v-if="isLoggedIn" to="/changelog" :class="{ active: $route.path === '/changelog' }" :aria-current="($route.path === '/changelog') ? 'page' : undefined">
                   <ScrollText :size="20" aria-hidden="true" /><span>更新日志</span>
                 </router-link>
                 <router-link to="/install" :class="{ active: $route.path === '/install' }" :aria-current="($route.path === '/install') ? 'page' : undefined">
@@ -210,13 +210,13 @@
             <ChevronDown :size="16" class="more-chevron" aria-hidden="true" />
           </summary>
           <div id="desktop-service-nav" class="sidebar-more-panel" role="group" aria-label="YuanHub 服务">
-            <router-link to="/help" :class="{ active: helpActive }" :aria-current="helpActive ? 'page' : undefined">
+            <router-link v-if="isLoggedIn" to="/help" :class="{ active: helpActive }" :aria-current="helpActive ? 'page' : undefined">
               <CircleHelp :size="20" aria-hidden="true" /><span>帮助中心</span>
             </router-link>
-            <router-link to="/developers" :class="{ active: $route.path.startsWith('/developers') }" :aria-current="($route.path.startsWith('/developers')) ? 'page' : undefined">
+            <router-link v-if="isLoggedIn" to="/developers" :class="{ active: $route.path.startsWith('/developers') }" :aria-current="($route.path.startsWith('/developers')) ? 'page' : undefined">
               <BookOpen :size="20" aria-hidden="true" /><span>开发者中心</span>
             </router-link>
-            <router-link to="/changelog" :class="{ active: $route.path === '/changelog' }" :aria-current="($route.path === '/changelog') ? 'page' : undefined">
+            <router-link v-if="isLoggedIn" to="/changelog" :class="{ active: $route.path === '/changelog' }" :aria-current="($route.path === '/changelog') ? 'page' : undefined">
               <ScrollText :size="20" aria-hidden="true" /><span>更新日志</span>
             </router-link>
             <router-link to="/install" :class="{ active: $route.path === '/install' }" :aria-current="($route.path === '/install') ? 'page' : undefined">
@@ -403,7 +403,10 @@ const navGroups = computed(() => {
   }));
 });
 const shownNavGroups = computed(() => navGroups.value.map(group => ({
-  ...group, items: group.items.filter(item => !item.id || item.active || navPreferences.shown(item.id)),
+  ...group,
+  items: group.items.filter(item => isLoggedIn.value
+    ? !item.id || item.active || navPreferences.shown(item.id)
+    : item.id === 'cart' || item.id === 'stronghold'),
 })).filter(group => group.items.length));
 const linkIntent = useSidebarPrefetch(useRouter(), route, shownNavGroups);
 const editableNavGroups = computed(() => navGroups.value.map(group => ({

@@ -190,11 +190,13 @@
           <button ref="undoButton" type="button" class="touch-target" :disabled="cloudLoading || cloudMutating" @click="undoDraftChange">撤销</button>
         </div>
       </div>
+      <SiteFooter />
     </main>
   </div>
 </template>
 
 <script setup>
+import SiteFooter from '@/components/SiteFooter.vue'
 import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { downloadBlob } from '../../utils/downloadFile.js'
 import './battleImages.css'
