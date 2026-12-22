@@ -1,4 +1,5 @@
 import { nextTick, onScopeDispose, ref, shallowRef } from 'vue'
+import { ignoreShareImageNode, withShareFonts } from '../utils/shareImageFonts.js'
 
 export function useReceiptExport(receiptProps, showResult) {
   const exportBusy = ref(false)
@@ -17,20 +18,30 @@ export function useReceiptExport(receiptProps, showResult) {
     try {
       const [{ default: html2canvas }] = await Promise.all([
         import('html2canvas'),
-        nextTick().then(() => document.fonts?.ready)
+        nextTick()
       ])
       if (disposed) return
       const element = exportPanel.value?.receiptElement
       if (!element) throw new Error('Receipt export view is unavailable')
-      const canvas = await html2canvas(element, { scale: 3, backgroundColor: '#FFFDF6', useCORS: true })
+      const canvas = await withShareFonts(element, ready => html2canvas(element, {
+        scale: 3, backgroundColor: '#FFFDF6', useCORS: true,
+        ignoreElements: node => ignoreShareImageNode(element, node),
+        onclone: async (doc, cloned) => {
+          try { await ready(cloned) }
+          catch (error) {
+            doc.defaultView.frameElement?.remove()
+            throw error
+          }
+        },
+      }))
       if (disposed) return
       const link = document.createElement('a')
       link.href = canvas.toDataURL('image/png')
       link.download = `shopping-receipt-${exportSnapshot.value.version}.png`
       link.click()
       showResult('账单图片已生成，浏览器将开始下载。')
-    } catch (_error) {
-      if (!disposed) showResult('导出图片失败，请重试。', true)
+    } catch (error) {
+      if (!disposed) showResult(error?.code === 'SHARE_FONT' ? error.message : '导出图片失败，请重试。', true)
     } finally {
       exportSnapshot.value = null
       exportBusy.value = false

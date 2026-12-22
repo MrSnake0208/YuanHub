@@ -1,5 +1,6 @@
 import { ref, shallowRef } from 'vue'
 import { tryNextItemIcon } from '../store/itemCatalog.js'
+import { ignoreShareImageNode, withShareFonts } from './shareImageFonts.js'
 
 export const sharePatternUrl = import.meta.env.BASE_URL + 'maayuan/maayuan-pattern.webp'
 const outputWidth = 1080
@@ -25,8 +26,6 @@ async function decodeImage(img, signal) {
 
 async function prepareSheet(root, signal) {
   checkActive(signal)
-  const fonts = root.ownerDocument.fonts
-  const text = [...new Set(root.textContent)].join('')
   // 平铺背景不在 img 列表内，和页脚标志一起等到解码完成。
   const pattern = new Image()
   pattern.src = sharePatternUrl
@@ -44,11 +43,10 @@ async function prepareSheet(root, signal) {
       img.replaceWith(Array.from(img.alt || '?')[0])
     }
   })
-  const faces = ['700 16px "Noto Serif SC"', '900 16px "Noto Serif SC"', '700 16px "Archivo"', '800 16px "Archivo"']
   let timer, cancel
   try {
     await Promise.race([
-      Promise.all([...images, ...faces.map(face => fonts?.load(face, text)), fonts?.ready]),
+      Promise.all(images),
       new Promise((_, reject) => {
         cancel = () => reject(signal.reason)
         signal.addEventListener('abort', cancel, { once: true })
@@ -71,7 +69,12 @@ function fitsCanvas(width, height) {
 }
 
 export async function renderShareImage(root, signal, { layoutWidth = 540, fit, tooLong = '图片尺寸过大，请重试' } = {}) {
-  const [{ default: html2canvas }] = await Promise.all([import('html2canvas'), prepareSheet(root, signal)])
+  await prepareSheet(root, signal)
+  return withShareFonts(root, ready => captureSheet(root, signal, layoutWidth, fit, tooLong, ready), signal)
+}
+
+async function captureSheet(root, signal, layoutWidth, fit, tooLong, ready) {
+  const { default: html2canvas } = await import('html2canvas')
   checkActive(signal)
   const pixelHeight = (height, width) => Math.ceil(height * width / layoutWidth)
   if (fit) await fit(() => fitsCanvas(outputWidth, pixelHeight(sheetHeight(root), outputWidth)))
@@ -92,10 +95,11 @@ export async function renderShareImage(root, signal, { layoutWidth = 540, fit, t
     await html2canvas(root, {
       canvas, width: layoutWidth, scale: width / layoutWidth, useCORS: true, logging: false,
       windowWidth: outputWidth, scrollX: 0, scrollY: 0, backgroundColor: '#F6EDD0',
-      ignoreElements: node => !root.ownerDocument.head.contains(node) && !node.contains(root) && !root.contains(node),
+      ignoreElements: node => ignoreShareImageNode(root, node),
       onclone: async (doc, cloned) => {
         frame = doc.defaultView.frameElement
         await prepareSheet(cloned, signal)
+        await ready(cloned)
         const pixels = pixelHeight(sheetHeight(cloned), width)
         if (!fitsCanvas(width, pixels)) throw new Error(tooLong)
         canvas.width = width

@@ -19,6 +19,9 @@
     "test:all": "npm run test:static && npm run test:repo && npm run test:behavior && npm run build"
   },
   "dependencies": {
+    "@fontsource-variable/archivo": "5.3.1",
+    "@fontsource-variable/noto-sans-sc": "5.3.2",
+    "@fontsource-variable/noto-serif-sc": "5.3.2",
     "@lucide/vue": "^1.31.0",
     "@tiptap/extension-image": "^3.31.3",
     "@tiptap/extension-link": "^3.31.3",

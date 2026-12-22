@@ -22,6 +22,7 @@ vi.mock('../src/store/auth.js', async () => {
 })
 vi.mock('../src/api/ledger.js', () => ({ listLedgerPurchases: vi.fn(), createPlan: vi.fn(), updatePlan: vi.fn(), getPlan: vi.fn(), listPlans: vi.fn(), deletePlan: vi.fn() }))
 vi.mock('html2canvas', () => ({ default: vi.fn() }))
+vi.mock('../src/utils/shareImageFonts.js', () => ({ withShareFonts: (_, draw) => draw(async () => {}) }))
 
 const render = () => mount(CartPage, { attachTo: document.body, global: {
   stubs: { IslandSidebar: true, SiteFooter: true }, directives: { reveal: () => {} },

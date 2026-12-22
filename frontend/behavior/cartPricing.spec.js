@@ -19,6 +19,7 @@ vi.mock('../src/store/auth.js', async () => ({ auth: (await import('vue')).react
 vi.mock('../src/utils/dialog.js', () => ({ dialog: { confirm: vi.fn() } }))
 vi.mock('../src/api/ledger.js', () => ({ createPlan: vi.fn(), updatePlan: vi.fn(), getPlan: vi.fn(), listPlans: vi.fn(), deletePlan: vi.fn(), listLedgerPurchases: vi.fn(async () => []) }))
 vi.mock('html2canvas', () => ({ default: vi.fn() }))
+vi.mock('../src/utils/shareImageFonts.js', () => ({ withShareFonts: (_, draw) => draw(async () => {}) }))
 
 const customCard = w => w.findAll('.crow').find(card => card.text().includes('当地充值'))
 async function newBlank(w) {

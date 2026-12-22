@@ -91,7 +91,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, ref } from 'vue'
 import ExportCardFrame from '../ExportCardFrame.vue'
 import ExportStar from '../ExportStar.vue'
 import { BATTLE_ACTIONS, BATTLE_INTERACTION, BATTLE_STARTER_SLOTS, TARGET_ACCENTS, TARGET_COLORS, battleColumnEntries, battleDisplayColumns, battleTargetShortName, battleTargetUsage } from '../../utils/battleImages.js'
@@ -184,13 +184,6 @@ const profIcon = prof => profFiles[prof] ? import.meta.env.BASE_URL + 'assets/pr
 const discClass = { 金: 'rarity-gold', 紫: 'rarity-purple', 蓝: 'rarity-blue' }
 const nameClass = name => { const length = Array.from(name || '未指定').length; return { 'is-three-char-name': length === 3, 'is-long-name': length > 4 } }
 const sheet = ref(null)
-// 数据区用思源宋体 500（不加粗）。全站字体链接只有 600/700/900，这一档只在出图组件挂载时按需加载，不改全站链接。
-const BODY_FONT_URL = 'https://fonts.loli.net/css2?family=Noto+Serif+SC:wght@500&display=swap'
-onMounted(() => {
-  const document = sheet.value?.ownerDocument
-  if (!document || document.querySelector(`link[href="${BODY_FONT_URL}"]`)) return
-  document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: BODY_FONT_URL }))
-})
 defineExpose({ sheet })
 </script>
 

@@ -5,7 +5,10 @@ import { BOX_IMAGE_LAYOUT_WIDTH, BOX_IMAGE_WIDTH, renderOperatorBoxImage, render
 
 vi.mock('../src/utils/operatorBoxImageCapture.js', () => ({ prepareOperatorBoxImage: vi.fn() }))
 vi.mock('html2canvas', () => ({ default: vi.fn() }))
-beforeEach(() => { html2canvas.mockReset() })
+beforeEach(() => {
+  html2canvas.mockReset()
+  Object.defineProperty(document, 'fonts', { configurable: true, value: { load: async () => [{}], ready: Promise.resolve() } })
+})
 const element = () => document.createElement('section')
 const canvas = () => ({ width: 1440, height: 2500, toBlob: fn => fn(new Blob(['png'], { type: 'image/png' })) })
 
@@ -123,15 +126,18 @@ it('waits for all export font weights before capturing', async () => {
   try {
     html2canvas.mockResolvedValue(canvas())
     const root = element()
-    root.textContent = "孙权 士燮 47,908"
+    root.innerHTML = `
+      <span style="font-family:'Noto Serif SC Variable';font-weight:900">徐稺</span>
+      <span style="font-family:'Noto Sans SC Variable';font-weight:600">攻击</span>
+      <span style="font-family:'Archivo Variable';font-weight:700">47,908</span>`
+    document.body.append(root)
     const output = renderOperatorBoxImage(root)
-    await Promise.resolve()
-    expect(load.mock.calls.map(([font]) => font)).toEqual([
-      '600 16px "Noto Serif SC"', '900 16px "Noto Serif SC"',
-      '700 16px "Archivo"', '800 16px "Archivo"', '900 16px "Archivo"',
-    ])
+    await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(4))
+    expect(load).toHaveBeenCalledWith('900 16px "Noto Serif SC Variable"', '徐')
+    expect(load).toHaveBeenCalledWith('900 16px "YuanHub Serif Ext"', '稺')
+    expect(load).toHaveBeenCalledWith('600 16px "Noto Sans SC Variable"', '攻击')
+    expect(load).toHaveBeenCalledWith('700 16px "Archivo Variable", "Noto Sans SC Variable"', '47,908')
     expect(html2canvas).not.toHaveBeenCalled()
-    expect(load.mock.calls.every(([, text]) => text === root.textContent)).toBe(true)
     finish([{}])
     await output
     expect(html2canvas).toHaveBeenCalledOnce()
@@ -146,7 +152,10 @@ it.each(['missing', 'failed'])('does not export fallback text when the export fo
   const load = state === 'missing' ? vi.fn().mockResolvedValue([]) : vi.fn().mockRejectedValue(new Error('network'))
   Object.defineProperty(document, 'fonts', { configurable: true, value: { load, ready: Promise.resolve() } })
   try {
-    await expect(renderOperatorBoxImage(element())).rejects.toThrow('分享图字体加载失败')
+    const root = element()
+    root.textContent = '密探'
+    await expect(renderOperatorBoxImage(root)).rejects.toThrow('分享图字体加载失败')
+    expect(load).toHaveBeenCalledTimes(3)
     expect(html2canvas).not.toHaveBeenCalled()
   } finally {
     if (original) Object.defineProperty(document, 'fonts', original)
@@ -155,20 +164,38 @@ it.each(['missing', 'failed'])('does not export fallback text when the export fo
 })
 
 it('waits for the clone fonts before measuring and preparing glyphs', async () => {
-  const cloneDocument = document.implementation.createHTMLDocument('export')
+  const frame = document.createElement('iframe')
+  document.body.append(frame)
+  const cloneDocument = frame.contentDocument
   const cloned = cloneDocument.createElement('section')
+  cloneDocument.body.append(cloned)
+  cloned.style.fontFamily = '"Noto Serif SC Variable"'
+  cloned.style.fontWeight = '900'
   cloned.textContent = '士燮'
+  const scrollHeight = vi.spyOn(cloned, 'scrollHeight', 'get')
+  const bounds = vi.spyOn(cloned, 'getBoundingClientRect')
   let finish
   const loaded = new Promise(resolve => { finish = resolve })
   const load = vi.fn(() => loaded)
   Object.defineProperty(cloneDocument, 'fonts', { value: { load, ready: Promise.resolve() } })
   prepareOperatorBoxImage.mockClear()
-  html2canvas.mockResolvedValue(canvas())
-  await renderOperatorBoxImage(element())
-  const pending = html2canvas.mock.calls[0][1].onclone(cloneDocument, cloned)
-  expect(load).toHaveBeenCalledWith('900 16px "Noto Serif SC"', '士燮')
+  html2canvas.mockImplementationOnce(async (_, options) => {
+    await options.onclone(cloneDocument, cloned)
+    return canvas()
+  })
+  const pending = renderOperatorBoxImage(element())
+  await vi.waitFor(() => expect(load).toHaveBeenCalledWith('900 16px "Noto Serif SC Variable"', '士燮'))
+  expect(scrollHeight).not.toHaveBeenCalled()
+  expect(bounds).not.toHaveBeenCalled()
   expect(prepareOperatorBoxImage).not.toHaveBeenCalled()
   finish([{}])
   await pending
-  expect(prepareOperatorBoxImage).toHaveBeenCalledWith(cloneDocument, cloned)
+  expect(scrollHeight).toHaveBeenCalled()
+  expect(bounds).toHaveBeenCalled()
+  expect(prepareOperatorBoxImage).toHaveBeenCalledOnce()
+  // 避免 Chai 在格式化整组参数时递归展开 iframe 文档。
+  const args = prepareOperatorBoxImage.mock.calls[0]
+  expect(args).toHaveLength(2)
+  expect(args[0]).toBe(cloneDocument)
+  expect(args[1]).toBe(cloned)
 })

@@ -148,6 +148,7 @@ function onInitialInput(e) {
 .receipt-metrics>div+div{border-left:1px solid var(--line)}
 .receipt-pricing-details{border-top:1px solid var(--line)}
 .receipt-pricing-details summary{cursor:pointer;color:var(--ink)}
+.share-image-fonts .receipt-pricing-details summary{display:block;list-style:none}
 .receipt-pricing-details summary:focus-visible{outline:2px solid var(--theme-focus, var(--accent));outline-offset:2px}
 .cart-actions .receipt-save{background:var(--accent-strong);border:1px solid var(--accent-strong);color:var(--on-surface)}
 .cart-actions .receipt-export,.cart-actions .receipt-clear{background:var(--surface);border:1px solid var(--line);color:var(--theme-strong-text, var(--tea))}

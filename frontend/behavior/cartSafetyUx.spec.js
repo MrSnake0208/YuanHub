@@ -13,6 +13,7 @@ vi.mock('../src/api/ledgerCatalog.js', () => ({ getLedgerCatalog: vi.fn(async ()
 vi.mock('../src/store/auth.js', () => ({ auth: { isLoggedIn: false } }))
 vi.mock('../src/utils/dialog.js', () => ({ dialog: { confirm: vi.fn() } }))
 vi.mock('html2canvas', () => ({ default: vi.fn() }))
+vi.mock('../src/utils/shareImageFonts.js', () => ({ withShareFonts: (_, draw) => draw(async () => {}) }))
 
 beforeEach(() => {
   resetCartDraft()

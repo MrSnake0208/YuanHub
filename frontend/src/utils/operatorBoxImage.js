@@ -1,4 +1,5 @@
 import { prepareOperatorBoxImage } from './operatorBoxImageCapture.js'
+import { ignoreShareImageNode, withShareFonts } from './shareImageFonts.js'
 import { normalizeDiscNames, discNameOf } from './operatorDiscLoadouts.js'
 import { operatorHuaji, operatorHuajiDisplayLabel } from './operatorHuaji.js'
 import { operatorAnnotationStatus, operatorAnnotationStatusLabel } from './operatorAnnotations.js'
@@ -65,7 +66,6 @@ export function operatorBoxImagePages(entries, full = false) {
 }
 
 async function waitForAssets(element, imageLabel) {
-  const document = element.ownerDocument
   const cleanups = []
   let timer
   try {
@@ -77,16 +77,8 @@ async function waitForAssets(element, imageLabel) {
       img.addEventListener('error', failed)
       cleanups.push(() => { img.removeEventListener('load', loaded); img.removeEventListener('error', failed) })
     }))
-    const fonts = document.fonts
-    // Include the exported Chinese text so unicode-range font subsets load before capture.
-    const exportFonts = fonts?.load ? Promise.all([
-      '600 16px "Noto Serif SC"', '900 16px "Noto Serif SC"',
-      '700 16px "Archivo"', '800 16px "Archivo"', '900 16px "Archivo"',
-    ].map(font => fonts.load(font, element.textContent || '代号鸢 BOX 0123456789').then(faces => {
-      if (!faces.length) throw new Error('字体未注册')
-    }))).catch(() => { throw new Error('分享图字体加载失败，请检查网络后重试。') }) : Promise.resolve()
     await Promise.race([
-      Promise.all([exportFonts, fonts?.ready, ...images]),
+      Promise.all(images),
       new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('图片准备超时，请检查网络后重试。')), 20000) }),
     ])
   } finally {
@@ -101,17 +93,20 @@ export function renderOperatorBoxImage(element) {
 
 export async function renderShareImage(element, { prepare, imageLabel = '图片', fitLongImage = false } = {}) {
   await waitForAssets(element, imageLabel)
+  return withShareFonts(element, ready => captureImage(element, prepare, imageLabel, fitLongImage, ready))
+}
+
+async function captureImage(element, prepare, imageLabel, fitLongImage, ready) {
   const { default: html2canvas } = await import('html2canvas')
   const options = {
     width: BOX_IMAGE_LAYOUT_WIDTH, scale: BOX_IMAGE_WIDTH / BOX_IMAGE_LAYOUT_WIDTH,
     backgroundColor: '#f6f0e2', useCORS: true,
-    // Prune unrelated app subtrees before html2canvas clones and measures them.
-    ignoreElements: node => !element.ownerDocument.head.contains(node)
-      && !node.contains(element) && !element.contains(node),
+    ignoreElements: node => ignoreShareImageNode(element, node),
     windowWidth: BOX_IMAGE_WIDTH, scrollX: 0, scrollY: 0, logging: false,
     onclone: async (document, cloned) => {
       try {
         await waitForAssets(cloned, imageLabel)
+        await ready(cloned)
         const layoutHeight = Math.max(cloned.scrollHeight, Math.ceil(cloned.getBoundingClientRect().height))
         if (fitLongImage && layoutHeight > 0) {
           // html2canvas reads scale after onclone. Reserve room for the rounded pixel height.

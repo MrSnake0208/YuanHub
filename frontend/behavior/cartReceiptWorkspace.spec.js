@@ -13,6 +13,7 @@ import html2canvas from 'html2canvas'
 vi.mock('../src/api/ledgerCatalog.js', () => ({ getLedgerCatalog: vi.fn(async () => legacyLedgerFixture()) }))
 vi.mock('../src/store/auth.js', () => ({ auth: { isLoggedIn: false } }))
 vi.mock('html2canvas', () => ({ default: vi.fn() }))
+vi.mock('../src/utils/shareImageFonts.js', () => ({ withShareFonts: (_, draw) => draw(async () => {}) }))
 
 let phone, desktop, change
 beforeEach(() => {
