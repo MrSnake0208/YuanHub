@@ -64,6 +64,7 @@ async function render() {
 }
 const cardNames = () => wrapper.findAll('.agent-ledger-card').map(node => node.get('h3').text())
 const card = id => wrapper.findAll('.agent-ledger-card').find(node => node.get('h3').text() === id)
+const catalogSortGroup = () => wrapper.get('#operator-panel-catalog [role="group"][aria-label="图鉴排序"]')
 const noGrowthWrites = () => {
   expect(api.putOperatorAnnotation).not.toHaveBeenCalled(); expect(api.patchOperatorCurrent).not.toHaveBeenCalled()
   expect(api.importOperator).not.toHaveBeenCalled(); expect(inventory.addAgentFavorite).not.toHaveBeenCalled(); expect(inventory.removeAgentFavorite).not.toHaveBeenCalled()
@@ -83,6 +84,8 @@ it('排序控件保存本机偏好，重新进入可恢复，切回默认保留�
   expect(select().element.value).toBe('default')
   expect(cardNames()).toEqual(['c', 'a', 'b'])
   expect(wrapper.find('.current-sort-direction').exists()).toBe(false)
+  await select().setValue('rarity')
+  expect(cardNames()).toEqual(['b', 'c', 'a'])
   await select().setValue('level')
   expect(cardNames()).toEqual(['b', 'c', 'a'])
   expect(wrapper.get('.current-sort-direction').text()).toBe('从高到低')
@@ -143,7 +146,44 @@ it.each([
   expect(organization).toEqual(saved)
   expect(api.putOperatorOrganization).not.toHaveBeenCalled(); noGrowthWrites()
   await wrapper.get('#operator-tab-catalog').trigger('click'); await flushPromises()
-  expect(wrapper.get('#operator-panel-catalog select[aria-label=图鉴排序]').element.value).toBe('rarity')
+  expect(catalogSortGroup().get('button[aria-pressed="true"]').text()).toBe('默认')
+})
+
+it('图鉴默认混排，等级升降序都优先已招募，重新进入后与养成总览分别恢复', async () => {
+  api.getOperatorCatalog.mockResolvedValue({ operators: catalog.map((entry, i) => ({ ...entry, rarity: [3, 5, 4][i] })) })
+  api.getOperatorCurrent.mockResolvedValue([{ entries: {
+    a: { level: 90, star_level: 7, revision: 1 },
+    b: { level: 47, star_level: 13, revision: 1 },
+  } }])
+  organization.pinned_ids = ['a']
+  const overview = () => wrapper.get('#operator-panel-current .current-sort-field select')
+  const sortButtons = () => catalogSortGroup().findAll('button')
+  const select = label => sortButtons().find(button => button.text() === label).trigger('click')
+  const direction = () => wrapper.get('#operator-panel-catalog .current-sort-direction')
+  const names = () => wrapper.findAll('#operator-panel-catalog .slot-name').map(node => node.text())
+  await render()
+  await overview().setValue('star')
+  await wrapper.get('#operator-tab-catalog').trigger('click'); await flushPromises()
+  expect(sortButtons().map(button => button.text())).toEqual(['默认', '品质', '等级', '阶级', '星级'])
+  expect(names()).toEqual(['b', 'c', 'a'])
+  await select('品质')
+  expect(names()).toEqual(['b', 'a', 'c'])
+  await select('等级')
+  expect(direction().text()).toBe('从高到低')
+  expect(names()).toEqual(['a', 'b', 'c'])
+  await direction().trigger('click')
+  expect(names()).toEqual(['b', 'a', 'c'])
+  expect(JSON.parse(localStorage.getItem('yuanhub:operator-workbench:catalog-sort:acc:如鸢'))).toEqual({ mode: 'level', direction: 'asc' })
+  wrapper.unmount(); await render()
+  expect(overview().element.value).toBe('star')
+  expect(wrapper.get('#operator-panel-current .current-sort-direction').text()).toBe('从高到低')
+  await wrapper.get('#operator-tab-catalog').trigger('click'); await flushPromises()
+  expect(catalogSortGroup().get('button[aria-pressed="true"]').text()).toBe('等级')
+  expect(direction().text()).toBe('从低到高')
+  expect(names()).toEqual(['b', 'a', 'c'])
+  await select('默认')
+  expect(names()).toEqual(['b', 'c', 'a'])
+  noGrowthWrites()
 })
 
 it.each(['level', 'elite'])('%s 经过页面归一化后仍区分缺失值和有效零值', async mode => {
@@ -184,7 +224,9 @@ it('切账号独立读取排序偏好，加载中可操作，迟到资料不重�
 
 it.each(['{broken', 'null', '[]', '{"mode":"name","direction":"desc"}', '{"mode":"star","direction":"up"}', '{"mode":"level"}'])('非法排序偏好 %s 回退默认', async raw => {
   localStorage.setItem('yuanhub:operator-workbench:sort:acc:如鸢', raw)
+  localStorage.setItem('yuanhub:operator-workbench:catalog-sort:acc:如鸢', raw)
   await render()
+  expect(catalogSortGroup().get('button[aria-pressed="true"]').text()).toBe('默认')
   const sort = wrapper.get('#operator-panel-current .current-sort-field select')
   expect(sort.element.value).toBe('default')
   expect(wrapper.find('.current-sort-direction').exists()).toBe(false)

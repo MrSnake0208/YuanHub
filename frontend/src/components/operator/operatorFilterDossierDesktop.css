@@ -92,7 +92,8 @@
   gap: 10px;
   flex-wrap: wrap;
 }
-.pf-label {
+.pf-label,
+.status-tool :deep(.pf-label) {
   display: inline-flex;
   min-width: 34px;
   min-height: 28px;
@@ -102,7 +103,8 @@
   padding: 2px 0;
   font: 800 11px var(--font-b);
 }
-.mf-filter {
+.mf-filter,
+.status-tool :deep(.mf-filter) {
   display: inline-flex;
   min-width: 0;
   flex: 1;
@@ -110,7 +112,8 @@
   gap: 4px;
   padding: 4px;
 }
-.mf-filter button {
+.mf-filter button,
+.status-tool :deep(.mf-filter button) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -129,6 +132,13 @@
   margin-left: 2px;
   font: 800 9px var(--font-d);
 }
+.pf-status-row:has(> .status-tool) > .current-status-filter {
+  flex: 0 1 auto;
+  margin-inline-end: 12px;
+}
+.status-tool { min-width: 0; }
+.pf-status-row:has(> .status-tool) > .current-status-filter button,
+.status-tool :deep(.mf-filter button) { min-height: 28px; }
 .sr-only {
   position: absolute;
   width: 1px;
@@ -151,4 +161,9 @@
   line-height: 1.5;
   white-space: nowrap;
 }
+}
+
+@media (min-width: 768px) and (max-width: 900px) {
+  .pf-status-row:has(> .status-tool) > .current-status-filter button,
+  .status-tool :deep(.mf-filter button) { padding-inline: 6px; }
 }

@@ -421,7 +421,7 @@
             <div class="catalog-tools" :inert="catalogCountsPending">
               <OperatorFilterDossier
                 ref="catalogFilters"
-                class="operator-mobile-toolbar is-simple-toolbar is-catalog-toolbar"
+                class="operator-mobile-toolbar is-simple-toolbar"
                 :class="{ 'is-empty-catalog': rosterEmpty }"
                 compact
                 searchable
@@ -456,15 +456,29 @@
                     :prof-options="profOptions" :sub-prof-options="subProfOptions" :rarity-options="rarityOptions"
                     :count-results="countCatalogResults" />
                 </template>
-                <template v-if="!rosterEmpty" #secondary-tool>
-                  <div class="current-sort-controls catalog-sort-controls">
-                    <div class="current-sort-field">
-                      <ArrowUpDown v-if="isPhone" :size="15" aria-hidden="true" />
-                      <span v-if="isPhone" aria-hidden="true">{{ catalogSort === 'level' ? '等级' : '品质' }}</span>
-                      <select v-model="catalogSort" aria-label="图鉴排序">
-                        <option value="rarity">按品质</option>
-                        <option value="level">按等级</option>
-                      </select>
+                <template v-if="isPhone && !rosterEmpty" #secondary-tool>
+                  <label class="current-sort-field" :class="{ active: catalogSort.mode !== 'default' }">
+                    <ArrowUpDown :size="15" aria-hidden="true" />
+                    <select :value="mobileCatalogSort" aria-label="图鉴排序" @change="setCatalogSort($event.target.value)">
+                      <option v-for="option in mobileSortOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
+                    </select>
+                  </label>
+                </template>
+                <template v-if="!isPhone && !rosterEmpty" #status-tool>
+                  <div class="catalog-sort-controls">
+                    <span class="pf-label">排序</span>
+                    <div class="mf-filter" role="group" aria-label="图鉴排序">
+                      <button v-for="option in sortOptions" :key="option.value" type="button"
+                        :aria-pressed="catalogSort.mode === option.value" :class="{ on: catalogSort.mode === option.value }"
+                        @click="setCatalogSort(option.value)">{{ option.label }}</button>
+                    </div>
+                    <div class="catalog-sort-direction">
+                      <button v-if="catalogSort.mode !== 'default'" type="button" class="current-sort-direction"
+                        :aria-label="catalogSort.direction === 'asc' ? '当前从低到高，切换为从高到低' : '当前从高到低，切换为从低到高'"
+                        @click="setCatalogSort(catalogSort.mode, catalogSort.direction === 'asc' ? 'desc' : 'asc')">
+                        <component :is="catalogSort.direction === 'asc' ? ArrowUp : ArrowDown" :size="13" aria-hidden="true" />
+                        {{ catalogSort.direction === 'asc' ? '从低到高' : '从高到低' }}
+                      </button>
                     </div>
                   </div>
                 </template>
@@ -848,7 +862,7 @@
               v-model:disc-status-filter="discStatusFilter"
               show-disc-filter
               show-growth-filters
-              :description="currentSort.mode === 'default' ? '置顶优先，其余按分组与养成排序' : '按所选字段排序，同值按稳定 ID 排列'"
+              :description="currentSort.mode === 'default' ? '置顶优先，其余按分组与养成排序' : '升降序只影响所选字段，并列顺序不变'"
               @update:status-filter="setWorkbenchStatusFilter"
               @reset="resetCurrentFilters"
             >
@@ -862,17 +876,17 @@
                   :total-count="ownedCurrentEntries.length" :count-results="countCurrentResults" :reset-filters="emptyCurrentFilterState" />
               </template>
               <template #secondary-tool>
-                <label v-if="isPhone" class="current-sort-field">
+                <label v-if="isPhone" class="current-sort-field" :class="{ active: currentSort.mode !== 'default' }">
                   <ArrowUpDown :size="15" aria-hidden="true" />
-                  <select :value="mobileCurrentSort" aria-label="养成总览排序" @change="setMobileCurrentSort($event.target.value)">
-                    <option v-for="option in mobileCurrentSortOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
+                  <select :value="mobileCurrentSort" aria-label="养成总览排序" @change="setCurrentSort($event.target.value)">
+                    <option v-for="option in mobileSortOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
                   </select>
                 </label>
                 <div v-else class="current-sort-controls" role="group" aria-label="当前名册排序">
                   <label class="current-sort-field">
                     <span>排序</span>
                     <select :value="currentSort.mode" @change="setCurrentSort($event.target.value)">
-                      <option v-for="option in currentSortOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
+                      <option v-for="option in sortOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
                     </select>
                   </label>
                   <button v-if="currentSort.mode !== 'default'" type="button" class="current-sort-direction"
@@ -1516,6 +1530,7 @@ import BackupImportPanel from '../../components/BackupImportPanel.vue';
 import BackupImportSummary from '../../components/BackupImportSummary.vue';
 import BackupImportDetails from '../../components/BackupImportDetails.vue';
 import { operatorHuaji, operatorHuajiMax, operatorHuajiAction, operatorAwakeningSupported, operatorAwakeningUpgradeSupported, operatorHuajiDraft } from '../../utils/operatorHuaji.js';
+import { mobileSortOptions, sortOptions, useSortPreference } from '../../composables/useOperatorSort.js';
 import { compareOperatorEntries } from '../../utils/operatorSort.js';
 import OperatorMilestoneDialog from '../../components/operator/OperatorMilestoneDialog.vue';
 import OperatorUpgradeUndo from '../../components/operator/OperatorUpgradeUndo.vue';
@@ -1543,6 +1558,8 @@ import { useUnsavedChanges } from "../../utils/useUnsavedChanges.js";
 import { buildOperatorV2BrowserPreview } from "../../utils/operatorV2ImportPreview.js";
 import {
   Archive,
+  ArrowDown,
+  ArrowUp,
   ArrowUpDown,
   BookOpen,
   Calculator,
@@ -1785,7 +1802,6 @@ const manifestStatusOptions = [
 const rarityFilter = ref([]);
 const profFilter = ref([]);
 const subProfFilter = ref([]);
-const catalogSort = ref("rarity");
 const defaultStatusFilter = "all";
 const workbenchStatusFilter = ref(defaultStatusFilter);
 const emptyGrowthFilters = () => ({
@@ -1797,18 +1813,10 @@ const growthFilters = ref(emptyGrowthFilters());
 const manifestGrowthFilters = ref(emptyGrowthFilters());
 const upgradeReadyFilter = ref("");
 const favoriteFirst = ref(false);
-const currentSort = ref({ mode: 'default', direction: 'desc' });
-const currentSortOptions = [
-  { value: 'default', label: '默认' },
-  { value: 'rarity', label: '品质' },
-  { value: 'level', label: '等级' },
-  { value: 'elite', label: '阶级' },
-  { value: 'star', label: '星级' },
-];
-const mobileCurrentSortOptions = currentSortOptions.flatMap(({ value, label }) => value === 'default'
-  ? [{ value, label }]
-  : [{ value: `${value}:desc`, label: `${label} · 从高到低` }, { value: `${value}:asc`, label: `${label} · 从低到高` }]);
-const mobileCurrentSort = computed(() => currentSort.value.mode === 'default' ? 'default' : `${currentSort.value.mode}:${currentSort.value.direction}`);
+const { sort: currentSort, mobileValue: mobileCurrentSort, setSort: setCurrentSort, restore: restoreCurrentSort } =
+  useSortPreference(() => workbenchStorageKey('sort'));
+const { sort: catalogSort, mobileValue: mobileCatalogSort, setSort: setCatalogSort, restore: restoreCatalogSort } =
+  useSortPreference(() => workbenchStorageKey('catalog-sort'));
 const rarityOptions = OPERATOR_RARITY_OPTIONS;
 const rarityFilterLabels = computed(() => rarityOptions
   .filter(option => rarityFilter.value.includes(option.value))
@@ -2263,7 +2271,8 @@ watch(
     cardCombatModes.value = readWorkbenchMap("combat-modes");
     cardCombatEditedFields.value = Object.create(null);
     favoriteFirst.value = readFavoriteFirstPreference();
-    currentSort.value = readCurrentSortPreference();
+    restoreCurrentSort();
+    restoreCatalogSort();
     cardLevelBreakthroughs.value = {};
     upgradeReadyFilter.value = "";
     batchSelectMode.value = false;
@@ -3691,18 +3700,11 @@ function catalogFiltersForCurrentData(filters) {
 }
 const manifestEntries = computed(() => {
   const filters = catalogFiltersForCurrentData(catalogFilterState.value);
-  const sortByLevel = !rosterEmpty.value && catalogSort.value === "level" &&
-    currentLoadedKey.value === accountId.value + ":" + gameFilter.value;
-  return manifestCandidates.value
-    .filter(entry => matchesManifestFilters(entry, filters))
-    .sort((a, b) => (sortByLevel ? catalogLevel(b) - catalogLevel(a) : 0)
-      || compareCatalogOrder(a, b));
+  const entries = manifestCandidates.value.filter(entry => matchesManifestFilters(entry, filters));
+  const { mode, direction } = catalogSort.value;
+  if (mode === 'default' || rosterEmpty.value || !manifestOwnershipKnown.value) return entries.sort(compareCatalogOrder);
+  return entries.sort((a, b) => Number(b.owned) - Number(a.owned) || compareOperatorEntries(a, b, mode, direction));
 });
-
-function catalogLevel(entry) {
-  const level = Number(entry.level);
-  return entry.owned && Number.isFinite(level) && level > 0 ? level : 0;
-}
 
 function operatorReleaseOrder(id) {
   const match = String(id || "").match(/char_(\d+)/);
@@ -4457,28 +4459,6 @@ async function saveOperatorAnnotation(entry, fields) {
       }
     }
   }
-}
-
-function readCurrentSortPreference() {
-  try {
-    const value = JSON.parse(localStorage.getItem(workbenchStorageKey('sort')));
-    if (value && currentSortOptions.some(option => option.value === value.mode) && ['asc', 'desc'].includes(value.direction)) {
-      return { mode: value.mode, direction: value.direction };
-    }
-  } catch (_) {}
-  return { mode: 'default', direction: 'desc' };
-}
-
-function setCurrentSort(mode, direction = currentSort.value.direction) {
-  currentSort.value = { mode, direction };
-  try {
-    localStorage.setItem(workbenchStorageKey('sort'), JSON.stringify(currentSort.value));
-  } catch (_) {}
-}
-
-function setMobileCurrentSort(value) {
-  const [mode, direction] = value.split(':');
-  setCurrentSort(mode, direction);
 }
 
 function readFavoriteFirstPreference() {
@@ -9663,12 +9643,16 @@ p.editor-open-toast {
 .current-filter-result b {
   color: var(--theme-accent-text, var(--accent-strong));
 }
+.current-sort-field select {
+  --field-select-end: 24px;
+  --field-chevron-offset: 8px;
+}
 .current-sort-field select,
 .current-sort-direction,
 .current-favorite-sort {
   border: 1px solid var(--line);
   border-radius: 7px;
-  background: var(--surface);
+  background-color: var(--surface);
   color: var(--ink-60);
   cursor: pointer;
   transition:
@@ -10123,7 +10107,6 @@ p.editor-open-toast {
 @media (min-width: 768px) {
   .relationship-filters :deep(.current-filter-secondary) { flex-basis: auto; }
   .relationship-filters:not(:has(.pf-tag-row, .dossier-more[aria-expanded="true"])) :deep(.current-filter-rows) { display: none; }
-  .is-catalog-toolbar :deep(.current-filter-secondary) { flex-basis: auto; }
   .is-empty-catalog :deep(.current-filter-head) {
     padding: 12px 14px 0;
     border-bottom: 0;

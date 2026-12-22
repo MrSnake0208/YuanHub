@@ -77,17 +77,22 @@
       </div>
 
       <div class="pf-row pf-status-row">
-        <span class="pf-label">{{ statusLabel }}</span>
-        <div class="mf-filter current-status-filter" role="group" :aria-label="`按${statusLabel === '状态' ? '养成状态' : statusLabel}筛选${contextLabel}`">
-          <button
-            v-for="option in statusOptions" :key="option.value"
-            type="button"
-            :aria-pressed="statusFilter === option.value"
-            :class="['status-' + option.value, { on: statusFilter === option.value }]"
-            @click="$emit('update:statusFilter', option.value)"
-          >
-            {{ option.label }}<small>{{ statusCount(option.value) }}</small>
-          </button>
+        <template v-if="statusOptions.length || !$slots['status-tool']">
+          <span class="pf-label">{{ statusLabel }}</span>
+          <div class="mf-filter current-status-filter" role="group" :aria-label="`按${statusLabel === '状态' ? '养成状态' : statusLabel}筛选${contextLabel}`">
+            <button
+              v-for="option in statusOptions" :key="option.value"
+              type="button"
+              :aria-pressed="statusFilter === option.value"
+              :class="['status-' + option.value, { on: statusFilter === option.value }]"
+              @click="$emit('update:statusFilter', option.value)"
+            >
+              {{ option.label }}<small>{{ statusCount(option.value) }}</small>
+            </button>
+          </div>
+        </template>
+        <div v-if="$slots['status-tool']" class="status-tool">
+          <slot name="status-tool" />
         </div>
       </div>
 
@@ -273,17 +278,20 @@ function statusCount(value) {
   outline: 2px solid var(--theme-focus, var(--brand-blue));
   outline-offset: 2px;
 }
-.pf-label {
+.pf-label,
+.status-tool :deep(.pf-label) {
   border: 0;
   background: transparent;
   color: var(--theme-strong-text, var(--tea));
 }
 .pf-label.pf-multiple-label { display: grid; align-content: center; justify-items: center; }
-.mf-filter {
+.mf-filter,
+.status-tool :deep(.mf-filter) {
   border-radius: 10px;
   background: var(--theme-wash, rgba(73, 59, 44, 0.06));
 }
-.mf-filter button {
+.mf-filter button,
+.status-tool :deep(.mf-filter button) {
   border: 0;
   border-radius: 7px;
   background: transparent;
@@ -291,8 +299,10 @@ function statusCount(value) {
   cursor: pointer;
   transition: background-color 0.2s var(--ease), color 0.2s var(--ease), box-shadow 0.2s var(--ease);
 }
-.mf-filter button:hover:not(.on) { color: var(--ink); }
-.mf-filter button.on {
+.mf-filter button:hover:not(.on),
+.status-tool :deep(.mf-filter button:hover:not(.on)) { color: var(--ink); }
+.mf-filter button.on,
+.status-tool :deep(.mf-filter button.on) {
   background: var(--surface);
   color: var(--theme-accent-text, var(--accent-strong));
   box-shadow: 0 1px 4px rgba(var(--theme-shadow-rgb, 73, 59, 44), 0.16);
@@ -300,7 +310,8 @@ function statusCount(value) {
 .rarity-filter button.rarity-r3.on { background: color-mix(in srgb, var(--theme-info-bg, #99b5cf) 34%, var(--surface)); color: var(--theme-info-text, #47647d); }
 .rarity-filter button.rarity-r4.on { background: color-mix(in srgb, var(--theme-purple-bg, #8672b2) 25%, var(--surface)); color: var(--theme-purple-text, #62508b); }
 .rarity-filter button.rarity-r5.on { background: color-mix(in srgb, var(--yellow) 62%, var(--surface)); color: var(--theme-accent-text, var(--accent-strong)); }
-.mf-filter button:focus-visible {
+.mf-filter button:focus-visible,
+.status-tool :deep(.mf-filter button:focus-visible) {
   outline: 2px solid var(--theme-focus, var(--brand-blue));
   outline-offset: 1px;
 }

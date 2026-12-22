@@ -102,6 +102,45 @@
     display: none;
   }
 
+  .search-row {
+    gap: 4px;
+  }
+
+  .search-box {
+    padding: 0 6px;
+    gap: 4px;
+  }
+
+  .filter-toggle-btn {
+    padding: 0 7px;
+    gap: 3px;
+  }
+
+  .filter-toggle-btn svg {
+    display: none;
+  }
+
+  .quick-sort {
+    position: relative;
+    justify-content: center;
+    width: var(--control-h);
+    padding: 0;
+  }
+
+  .quick-sort.active {
+    background: var(--yellow);
+    border-color: var(--yellow-deep);
+  }
+
+  .quick-sort select {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    font-size: 16px;
+  }
+
   .path-switch .lbl-long {
     display: none;
   }
@@ -111,7 +150,7 @@
   }
 
   .path-tab {
-    padding: 0 10px;
+    padding: 0 6px;
   }
 
   .filter-bar {

@@ -110,6 +110,31 @@
                     <span v-if="activeAttrFilterCount > 0" class="filter-count-dot">{{ activeAttrFilterCount }}</span>
                   </button>
 
+                  <label class="quick-sort" :class="{ active: sort.mode !== 'default' }">
+                    <ArrowUpDown v-if="isPhone" :size="16" aria-hidden="true" />
+                    <span v-else>排序</span>
+                    <select
+                      aria-label="快捷录入排序"
+                      :value="isPhone ? mobileValue : sort.mode"
+                      :disabled="saving"
+                      @change="setSort($event.target.value)"
+                    >
+                      <option v-for="option in isPhone ? mobileSortOptions : sortOptions" :key="option.value" :value="option.value">
+                        {{ option.label }}
+                      </option>
+                    </select>
+                  </label>
+                  <button
+                    v-if="!isPhone && sort.mode !== 'default'"
+                    type="button"
+                    class="quick-sort-direction"
+                    :disabled="saving"
+                    :aria-label="sort.direction === 'asc' ? '当前从低到高，切换为从高到低' : '当前从高到低，切换为从低到高'"
+                    @click="setSort(sort.mode, sort.direction === 'asc' ? 'desc' : 'asc')"
+                  >
+                    {{ sort.direction === 'asc' ? '从低到高' : '从高到低' }}
+                  </button>
+
                   <div class="path-switch" role="tablist" aria-label="录入方式">
                     <button
                       type="button"
@@ -310,9 +335,9 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowLeft, CircleCheck, ListFilter, Search, TriangleAlert, X } from '@lucide/vue'
+import { ArrowLeft, ArrowUpDown, CircleCheck, ListFilter, Search, TriangleAlert, X } from '@lucide/vue'
 import SiteFooter from '../../components/SiteFooter.vue'
 import DataAccountContextBar from '../../components/DataAccountContextBar.vue'
 import QuickEntrySkeleton from '@/components/skeleton/QuickEntrySkeleton.vue'
@@ -346,10 +371,13 @@ import { useUnsavedChanges } from '../../utils/useUnsavedChanges.js'
 import { AGENT_PROFS } from '../../data/inventory/catalog.js'
 import { operatorAgents } from '../../store/operatorCatalog.js'
 import {
+  compareCatalogOrder,
   OPERATOR_RARITY_OPTIONS,
   subProfOptions as deriveSubProfOptions,
 } from '../../utils/operatorFilters.js'
-import { compareOperatorIdDesc } from '../../utils/operatorAdmin.js'
+import { compareOperatorEntries } from '../../utils/operatorSort.js'
+import { mobileSortOptions, sortOptions, useSortPreference } from '../../composables/useOperatorSort.js'
+import { useViewportTier } from '../../composables/useViewportTier.js'
 import '../../styles/page-header.css'
 
 const router = useRouter()
@@ -506,8 +534,7 @@ const catalogOperators = computed(() => {
 const gameOperators = computed(() =>
   catalogOperators.value
     .filter((op) => matchesGame(op, gameFilter.value))
-    .slice()
-    .sort(compareOperatorIdDesc)
+    .sort(compareCatalogOrder)
 )
 
 const catalogMap = computed(() => {
@@ -635,9 +662,38 @@ const linkedPairsNotice = computed(() => {
 
 const dirtyIdSet = computed(() => new Set(diffList.value.map((d) => d.id)))
 
+const { isPhone } = useViewportTier()
+const { sort, mobileValue, setSort, restore } = useSortPreference(
+  () => `yuanhub:operator-workbench:quick-sort:${accountId.value || 'guest'}:${gameFilter.value}`
+)
+watch(contextKey, restore, { immediate: true })
+
+// 只在目录、账号就绪状态或排序选择变化时取快照，保存时静默刷新练度不移动行。
+const orderedOperators = shallowRef([])
+watch([gameOperators, currentReady, sort], ([operators, ready, { mode, direction }]) => {
+  if (!ready || mode === 'default') {
+    orderedOperators.value = ready ? operators : []
+    return
+  }
+  const entries = operators.map(op => {
+    const saved = savedMap.value[op.id]
+    const raw = currentMap.value[op.id]
+    return {
+      ...op,
+      owned: Boolean(saved?.owned),
+      level: saved?.level ?? 0,
+      elite: saved?.elite ?? 0,
+      starLevel: raw?.starLevel ?? 0,
+      huaji: raw?.huaji,
+    }
+  })
+  entries.sort((a, b) => Number(b.owned) - Number(a.owned) || compareOperatorEntries(a, b, mode, direction))
+  orderedOperators.value = entries.map(entry => catalogMap.value[entry.id])
+})
+
 const filteredOperators = computed(() => {
   const dirtyIds = dirtyIdSet.value
-  return gameOperators.value.filter((op) => {
+  return orderedOperators.value.filter((op) => {
     if (
       !matchesFilters(op, {
         search: search.value,
@@ -1516,6 +1572,8 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 
+.quick-sort,
+.quick-sort-direction,
 .filter-toggle-btn {
   flex: none;
   min-height: var(--control-h);
@@ -1530,6 +1588,33 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 5px;
   cursor: pointer;
+}
+
+.quick-sort,
+.quick-sort-direction {
+  padding: 0 8px;
+  white-space: nowrap;
+}
+
+.quick-sort select {
+  --field-select-end: 24px;
+  --field-chevron-offset: 8px;
+  min-height: calc(var(--control-h) - 2px);
+  padding: 0 var(--field-select-end) 0 0;
+  border: none;
+  background-color: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.quick-sort:focus-within {
+  outline: 2px solid var(--theme-focus, var(--accent));
+}
+
+.quick-sort:has(:disabled),
+.quick-sort-direction:disabled {
+  opacity: 0.5;
 }
 
 .filter-toggle-btn.open {

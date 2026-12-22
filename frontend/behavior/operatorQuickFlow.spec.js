@@ -19,7 +19,7 @@ vi.mock('vue-router', () => ({
 vi.mock('../src/api/operator.js', () => ({
   getOperatorCatalog: vi.fn(), listOperatorAccounts: vi.fn(), getOperatorCurrent: vi.fn(), importOperator: vi.fn(),
 }))
-vi.mock('../src/api/images.js', () => ({ avatarUrl: value => value || '' }))
+vi.mock('../src/api/images.js', () => ({ avatarUrl: value => value || '', catalogAvatar: op => op.avatar }))
 vi.mock('../src/store/auth.js', async () => {
   const { reactive } = await import('vue')
   return { auth: reactive({ isLoggedIn: true, userInfo: { id: 'synthetic-user' } }) }
@@ -76,6 +76,75 @@ async function stageRemoval() {
   expect(wrapper.find('.staging-tag.removed').exists()).toBe(true)
   return wrapper
 }
+
+it('逐行和批量默认混排，按等级切换方向始终已有在前，填写和保存不移动行', async () => {
+  installViewport(1440)
+  getOperatorCatalog.mockResolvedValue({ operators: [
+    { id: 'char_001', name: '甲', rarity: 5 },
+    { id: 'char_003', name: '乙', rarity: 5 },
+    { id: 'char_004', name: '丙', rarity: 3 },
+  ] })
+  const records = level => [{ entries: {
+    char_001: { level, elite: 1, star_level: 1 },
+    char_004: { level: 50, elite: 1, star_level: 7 },
+  } }]
+  getOperatorCurrent.mockResolvedValueOnce(records(20)).mockResolvedValueOnce(records(20)).mockResolvedValue(records(80))
+  const wrapper = render()
+  await flushPromises()
+  const names = () => wrapper.findAll('.row-name, .op-tile-name').map(node => node.text())
+  const direction = () => wrapper.get('.quick-sort-direction').trigger('click')
+  expect(names()).toEqual(['乙', '甲', '丙'])
+  await wrapper.get('[aria-label="快捷录入排序"]').setValue('level')
+  expect(names()).toEqual(['丙', '甲', '乙'])
+  await direction()
+  expect(names()).toEqual(['甲', '丙', '乙'])
+  await wrapper.get('[aria-label="甲 等级"]').setValue('80')
+  expect(names()).toEqual(['甲', '丙', '乙'])
+  await direction()
+  expect(names()).toEqual(['丙', '甲', '乙'])
+  await direction()
+  expect(names()).toEqual(['甲', '丙', '乙'])
+  await saveButton(wrapper).trigger('click')
+  await flushPromises()
+  expect(importOperator).toHaveBeenCalledTimes(1)
+  expect(wrapper.get('[aria-label="甲 等级"]').element.value).toBe('80')
+  expect(names()).toEqual(['甲', '丙', '乙'])
+  await wrapper.findAll('.path-tab')[1].trigger('click')
+  expect(names()).toEqual(['甲', '丙', '乙'])
+  await direction()
+  expect(names()).toEqual(['甲', '丙', '乙'])
+  await direction()
+  expect(names()).toEqual(['丙', '甲', '乙'])
+})
+
+it('手机快捷录入按账号和游戏独立记住排序，非法偏好回退默认', async () => {
+  installViewport(390)
+  const key = kind => `yuanhub:operator-workbench:${kind}:acc:如鸢`
+  const otherSort = JSON.stringify({ mode: 'rarity', direction: 'desc' })
+  localStorage.setItem(key('sort'), otherSort)
+  localStorage.setItem(key('catalog-sort'), otherSort)
+  localStorage.setItem(key('quick-sort'), JSON.stringify({ mode: 'level', direction: 'invalid' }))
+  const wrapper = render()
+  await flushPromises()
+  const select = () => wrapper.get('[aria-label="快捷录入排序"]')
+  expect(select().element.value).toBe('default')
+  await select().setValue('star:asc')
+  expect(JSON.parse(localStorage.getItem(key('quick-sort')))).toEqual({ mode: 'star', direction: 'asc' })
+  expect(localStorage.getItem(key('sort'))).toBe(otherSort)
+  expect(localStorage.getItem(key('catalog-sort'))).toBe(otherSort)
+  activeAccount.set('other')
+  await flushPromises()
+  expect(select().element.value).toBe('default')
+  activeAccount.set('acc')
+  await flushPromises()
+  expect(select().element.value).toBe('star:asc')
+  activeAccount.games.acc = '代号鸢'
+  await flushPromises()
+  expect(select().element.value).toBe('default')
+  activeAccount.games.acc = '如鸢'
+  await flushPromises()
+  expect(select().element.value).toBe('star:asc')
+})
 
 it.each([390, 1440])('快捷录入勾选及批量输入跨布局保留，resize 不保存：%ipx', async width => {
   const viewport = installViewport(width)
@@ -530,7 +599,7 @@ it('其他账号仍有草稿时离开也需确认，保存后不残留旧脏标�
 it.each([
   ['蓝卡全选', ['金卡', '蓝卡']],
   ['紫卡全选', ['金卡', '紫卡']],
-  ['全选当前', ['金卡', '蓝卡', '紫卡']],
+  ['全选当前', ['金卡', '紫卡', '蓝卡']],
 ])('%s 跨星阶追加勾选，按最终星阶加入待保存清单', async (button, expected) => {
   route.query = { mode: 'batch' }
   getOperatorCatalog.mockResolvedValue({ operators: ['蓝卡', '紫卡', '金卡'].map((name, index) => ({
@@ -543,7 +612,7 @@ it.each([
   await wrapper.findAll('.star-pill')[2].trigger('click')
   expect(wrapper.get('[aria-label="选择金卡"]').element.checked).toBe(true)
   await wrapper.findAll('.shortcut-btn').find(item => item.text() === button).trigger('click')
-  expect(wrapper.findAll('.op-tile.checked .op-tile-name').map(node => node.text()).sort()).toEqual([...expected].sort())
+  expect(wrapper.findAll('.op-tile.checked .op-tile-name').map(node => node.text())).toEqual(expected)
   expect(dialog.choose).not.toHaveBeenCalled()
   expect(dialog.confirm).not.toHaveBeenCalled()
   await wrapper.get('.stamp-btn').trigger('click')
@@ -552,7 +621,7 @@ it.each([
   await saveButton(wrapper).trigger('click')
   await flushPromises()
   const entries = importOperator.mock.calls[0][0].records[0].entries
-  expect(entries.map(entry => entry.id).sort()).toEqual([...expected].sort())
+  expect(entries.map(entry => entry.id)).toEqual(expected)
   // 普通密探三星零节点在导入协议中编码为 13。
   for (const entry of entries) expect(entry.starLevel).toBe(13)
 })

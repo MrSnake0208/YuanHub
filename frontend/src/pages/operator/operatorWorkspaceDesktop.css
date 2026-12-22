@@ -1,4 +1,22 @@
 /* 本端持有实际布局、密度与空间；原内容断点保持。 */
+@media (min-width: 768px) {
+  .catalog-sort-controls { display: flex; align-items: center; gap: 8px; }
+  .catalog-sort-controls .mf-filter button { white-space: nowrap; }
+  .catalog-sort-direction { flex: 0 0 88px; min-height: 36px; }
+  .catalog-sort-direction .current-sort-direction {
+    display: inline-flex;
+    width: 100%;
+    min-height: inherit;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 0 6px;
+    color: var(--ink);
+    font: 700 12px var(--font-b);
+    white-space: nowrap;
+  }
+}
+
 @media (min-width: 1200px) {.operator-main{min-width:0}
 .page-operator .operator-tabs.tool-workspace-tabs {
   position: static;
