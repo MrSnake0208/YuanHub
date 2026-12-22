@@ -13,7 +13,8 @@
 #   ./dev.sh frontend # 只启动前端
 #
 # 说明:
-#   - 后端是 Gradle/Spring Boot 项目，用 java -jar "$ROOT_DIR/.dev/backend-running.jar" 启动（注意：不是 npm run）
+#   - 默认 Rust（Rust 2024 工具链和 Cargo），YUANHUB_DEV_BACKEND=kotlin ./dev.sh 切换到 Kotlin（JDK 21 和 Gradle Wrapper）
+#   - agent-test 自动使用 Kotlin。两种后端均在 backend/ 中运行
 #   - 后端源码变化后会等待 2 秒，编译成功才自动重启；编译失败时保留当前后端
 #   - 前端是 Vue3 + Vite 项目，用 npm run dev 启动
 #   - 后端固定 local profile 与共享本机 Mongo/Redis；忽略继承的生产连接配置
@@ -23,6 +24,15 @@ set -euo pipefail
 ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 BACKEND_DIR="$ROOT_DIR/backend"
 FRONTEND_DIR="$ROOT_DIR/frontend"
+RUST_DIR="$ROOT_DIR/backend-rs"
+BACKEND_KIND="${YUANHUB_DEV_BACKEND-rust}"
+case "$BACKEND_KIND" in
+    rust|kotlin) ;;
+    *) echo "错误: YUANHUB_DEV_BACKEND 只能为 rust 或 kotlin" >&2; exit 1 ;;
+esac
+if [[ "${YUANHUB_AGENT_TEST:-}" == true ]]; then
+    BACKEND_KIND=kotlin
+fi
 if [[ "${1:-}" == preview ]]; then
     exec python3 "$ROOT_DIR/scripts/dev_preview.py"
 fi
@@ -152,6 +162,7 @@ COLOR_FRONTEND='\033[1;32m'  # 绿
 COLOR_RESET='\033[0m'
 
 pids=()
+backend_supervisor=""
 BACKEND_DEBOUNCE_SECONDS=2
 
 log() {
@@ -163,13 +174,24 @@ log() {
 
 backend_source_state() {
     # macOS stat: 用 mtime/ctime/大小/inode 生成轻量状态，避免持续读取源码内容。
-    find "$BACKEND_DIR/src/main" -type f -exec stat -f '%m:%c:%z:%i:%N' {} + 2>/dev/null \
+    local paths=("$BACKEND_DIR/src/main")
+    if [[ "$BACKEND_KIND" == rust ]]; then
+        paths=("$RUST_DIR" "$BACKEND_DIR/src/main/resources"
+               \( -path "$RUST_DIR/target" -o -path "$rust_target" \) -prune -o
+               \( -name '*.rs' -o -name Cargo.toml -o -name Cargo.lock -o -path '*/resources/*' \) )
+    fi
+    find "${paths[@]}" -type f -exec stat -f '%m:%c:%z:%i:%N' {} + 2>/dev/null \
         | LC_ALL=C sort \
         | cksum
 }
 
 start_backend() {
-    if [[ ! -f "$BACKEND_DIR/gradlew" ]]; then
+    if [[ "$BACKEND_KIND" == rust ]]; then
+        if ! command -v cargo >/dev/null 2>&1; then
+            echo "错误: 未找到 cargo，请安装支持 Rust 2024 的 Rust 工具链，或设置 YUANHUB_DEV_BACKEND=kotlin。" >&2
+            return 1
+        fi
+    elif [[ ! -f "$BACKEND_DIR/gradlew" ]]; then
         echo -e "${COLOR_BACKEND}错误: 未找到 $BACKEND_DIR/gradlew, 跳过后端${COLOR_RESET}" >&2
         return 1
     fi
@@ -178,7 +200,7 @@ start_backend() {
         return 1
     fi
 
-    log "$COLOR_BACKEND" "后端" "启动中: bootJar + java -jar (profile: ${SPRING_PROFILES_ACTIVE:-local}, 目录: $BACKEND_DIR)"
+    log "$COLOR_BACKEND" "后端" "启动中: $BACKEND_KIND (profile: ${SPRING_PROFILES_ACTIVE:-local}, 目录: $BACKEND_DIR)"
     if (( BETA_LOCAL_TEST == 1 )); then
         log "$COLOR_BACKEND" "后端" "本地内测模式：使用隔离活动 yuanhub-beta-local，不读写正式内测报名资格"
     fi
@@ -189,10 +211,37 @@ start_backend() {
         export SPRING_PROFILES_ACTIVE="${SPRING_PROFILES_ACTIVE:-local}"
 
         backend_pid=""
+        cargo_pid=""
+        running="$ROOT_DIR/.dev/backend-running"
+        if [[ "$BACKEND_KIND" == rust ]]; then
+            rust_target="${CARGO_TARGET_DIR:-target}"
+            [[ "$rust_target" == /* ]] || rust_target="$RUST_DIR/$rust_target"
+            backend_cmd=("$running")
+        else
+            backend_cmd=(java -jar "$running.jar")
+        fi
+
+        build_rust() {
+            local status=0 tmp
+            # 用 wait 让监听进程在编译期间也能及时处理 TERM。
+            (cd "$RUST_DIR" && exec cargo build --locked -p yuanhub-server --bin yuanhub-server) &
+            cargo_pid=$!
+            wait "$cargo_pid" || status=$?
+            cargo_pid=""
+            (( status == 0 )) || return "$status"
+            # macOS 上不能原地改写仍在执行的二进制。
+            tmp="$(mktemp "$running.XXXXXX")" || return 1
+            cp -p "$rust_target/debug/yuanhub-server" "$tmp" && mv -f "$tmp" "$running"
+        }
+
         # Kotlin 2.2's daemon argument-file path escaping breaks Chinese worktree names.
         gradle=(./gradlew -Pkotlin.compiler.execution.strategy=in-process)
 
         build_backend() {
+            if [[ "$BACKEND_KIND" == rust ]]; then
+                build_rust
+                return $?
+            fi
             "${gradle[@]}" bootJar --console=plain || return $?
             jars=()
             for candidate in build/libs/*.jar; do
@@ -202,14 +251,16 @@ start_backend() {
         }
 
         launch_backend() {
-            cp "${jars[0]}" "$ROOT_DIR/.dev/backend-running.jar" || return $?
+            if [[ "$BACKEND_KIND" == kotlin ]]; then
+                cp "${jars[0]}" "$running.jar" || return $?
+            fi
 
             if (( BETA_LOCAL_TEST == 1 )); then
                 YUANHUB_BETA_LOCAL_TEST=true \
                 YUANHUB_BETA_CAMPAIGN_ID=yuanhub-beta-local \
-                    java -jar "$ROOT_DIR/.dev/backend-running.jar" &
+                    "${backend_cmd[@]}" &
             else
-                java -jar "$ROOT_DIR/.dev/backend-running.jar" &
+                "${backend_cmd[@]}" &
             fi
             backend_pid=$!
         }
@@ -222,7 +273,14 @@ start_backend() {
         }
 
         shutdown_backend_supervisor() {
+            trap '' INT TERM
+            if [[ -n "$cargo_pid" ]]; then
+                kill -TERM "$cargo_pid" 2>/dev/null || true
+            fi
             stop_backend
+            if [[ -n "$cargo_pid" ]]; then
+                wait "$cargo_pid" 2>/dev/null || true
+            fi
             exit 0
         }
 
@@ -250,7 +308,7 @@ start_backend() {
                 log "$COLOR_BACKEND" "后端" "检测到源码变化，正在编译..."
 
                 if build_backend; then
-                    log "$COLOR_BACKEND" "后端" "编译成功，正在重启 Spring Boot..."
+                    log "$COLOR_BACKEND" "后端" "编译成功，正在重启 $BACKEND_KIND..."
                     stop_backend
                     launch_backend
                     log "$COLOR_BACKEND" "后端" "重启完成 (pid: $backend_pid)"
@@ -262,7 +320,8 @@ start_backend() {
 
         wait "$backend_pid" 2>/dev/null || true
     ) &
-    pids+=($!)
+    backend_supervisor=$!
+    pids+=("$backend_supervisor")
 }
 
 start_frontend() {
@@ -306,17 +365,21 @@ start_tunnel() {
 
 cleanup() {
     local status=$?
-    trap - EXIT INT TERM
+    trap - EXIT
+    trap '' INT TERM
     echo ""
     echo "正在关闭所有开发进程..."
-    for pid in "${pids[@]}"; do
+    for pid in ${pids[@]+"${pids[@]}"}; do
         if kill -0 "$pid" 2>/dev/null; then
-            # 杀掉整个进程组，确保子进程（gradle java / vite node）也退出
-            kill -TERM -"$pid" 2>/dev/null || kill -TERM "$pid" 2>/dev/null
+            kill -TERM -"$pid" 2>/dev/null || kill -TERM "$pid" 2>/dev/null || true
         fi
     done
+    if [[ "$BACKEND_KIND" == rust && -n "$backend_supervisor" ]]; then
+        # Rust 自行限制排空时间为 30 秒，等监听进程回收服务。
+        wait "$backend_supervisor" 2>/dev/null || true
+    fi
     sleep 1
-    for pid in "${pids[@]}"; do
+    for pid in ${pids[@]+"${pids[@]}"}; do
         if kill -0 "$pid" 2>/dev/null; then
             kill -KILL -"$pid" 2>/dev/null || kill -KILL "$pid" 2>/dev/null
         fi
@@ -330,7 +393,7 @@ if (( TUNNEL_ENABLED == 1 )); then
     exit 1
 fi
 
-# Vite/Boot must not silently use another task's port or kill its process.
+# Vite/backend must not silently use another task's port or kill its process.
 python3 - "$SERVICE_MODE" "$ROOT_DIR/scripts" <<'CHECK_PORTS'
 import os, sys
 sys.path.insert(0, sys.argv[2])
@@ -374,5 +437,5 @@ echo ""
 echo "开发环境已启动，Ctrl+C 停止全部进程。"
 echo "后端 pid(s): ${pids[*]}"
 
-# 前台等待：任一子进程退出则整体结束
+# 等待全部子进程结束，某一端先退出时另一端继续运行。
 wait "${pids[@]}"

@@ -39,6 +39,8 @@ def main():
             return
         check_ports([front, back])
         children = []
+        backend = None
+        kotlin = os.getenv('YUANHUB_DEV_BACKEND') == 'kotlin' or os.getenv('YUANHUB_AGENT_TEST') == 'true'
 
         def start(command, **kwargs):
             child = subprocess.Popen(command, cwd=ROOT, start_new_session=True, **kwargs)
@@ -64,7 +66,7 @@ def main():
                     raise RuntimeError('前端未就绪，请查看上方日志。')
                 time.sleep(1)
             print(f'\n前端已就绪（后端准备中）：http://<本机 Tailscale IPv4>:{front}/inventory\n', flush=True)
-            backend_env = dict(os.environ, GRADLE_USER_HOME=str(ROOT / '.gradle-user-home'))
+            backend_env = dict(os.environ, GRADLE_USER_HOME=str(ROOT / '.gradle-user-home')) if kotlin else None
             backend = start(['bash', './dev.sh', 'backend'], env=backend_env)
             backend_ready = False
             backend_failed = False
@@ -88,7 +90,8 @@ def main():
                     pass
             for child in running:
                 try:
-                    child.wait(timeout=5)
+                    # Rust 最多排空 30 秒，另留时间让 dev.sh 回收子进程。
+                    child.wait(timeout=35 if child is backend and not kotlin else 5)
                 except subprocess.TimeoutExpired:
                     try:
                         os.killpg(child.pid, signal.SIGKILL)

@@ -109,7 +109,8 @@ class WorktreeEnvironmentTest(unittest.TestCase):
             java = root/'bin/java'
             java.write_text('#!/bin/sh\n[ "$1" = -jar ] && [ -f "$2" ] || exit 91\necho launched > java-called\n')
             java.chmod(0o700)
-            values = dict(os.environ, PATH=str(root/'bin')+os.pathsep+os.environ['PATH'])
+            values = dict(os.environ, PATH=str(root/'bin')+os.pathsep+os.environ['PATH'],
+                          YUANHUB_DEV_BACKEND='kotlin')
             result = subprocess.run(['bash', 'dev.sh', 'backend'], cwd=root, env=values,
                                     capture_output=True, text=True, timeout=10)
             self.assertEqual(0, result.returncode, result.stderr)
@@ -121,6 +122,43 @@ class WorktreeEnvironmentTest(unittest.TestCase):
                                     capture_output=True, text=True, timeout=10)
             self.assertEqual(23, result.returncode, result.stderr)
             self.assertFalse((root/'backend/java-called').exists())
+
+    def test_backend_defaults_to_rust_and_does_not_launch_after_build_failure(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            subprocess.run(['git', 'init', '-q', directory], check=True)
+            for sub in ('scripts', 'backend/src/main/resources', 'backend-rs', 'bin'):
+                (root/sub).mkdir(parents=True)
+            shutil.copy(MODULE, root/'scripts/worktree_env.py')
+            shutil.copy(MODULE.parents[1]/'dev.sh', root/'dev.sh')
+            (root/'scripts/check_local_services.py').write_text('')
+            cargo = root/'bin/cargo'
+            cargo.write_text("""#!/bin/sh
+set -e
+[ "${PWD##*/}" = backend-rs ] || exit 90
+[ "$*" = "build --locked -p yuanhub-server --bin yuanhub-server" ] || exit 91
+mkdir -p "$CARGO_TARGET_DIR/debug"
+server="$CARGO_TARGET_DIR/debug/yuanhub-server"
+cat > "$server" <<'SERVER'
+#!/bin/sh
+echo "$0" > rust-called
+SERVER
+chmod +x "$server"
+""")
+            cargo.chmod(0o700)
+            values = dict(os.environ, PATH=str(root/'bin')+os.pathsep+os.environ['PATH'],
+                          CARGO_TARGET_DIR='custom target')
+            values.pop('YUANHUB_DEV_BACKEND', None)
+            command = ['bash', 'dev.sh', 'backend']
+            called = root/'backend/rust-called'
+            result = subprocess.run(command, cwd=root, env=values, capture_output=True, text=True, timeout=10)
+            self.assertEqual(0, result.returncode, result.stderr)
+            self.assertEqual((root/'.dev/backend-running').resolve(), Path(called.read_text().strip()).resolve())
+            called.unlink()
+            cargo.write_text('#!/bin/sh\nexit 23\n')
+            result = subprocess.run(command, cwd=root, env=values, capture_output=True, text=True, timeout=10)
+            self.assertEqual(23, result.returncode, result.stderr)
+            self.assertFalse(called.exists())
 
     def test_concurrent_first_launch_uses_one_identity(self):
         with tempfile.TemporaryDirectory() as directory:

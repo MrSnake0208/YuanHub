@@ -5,7 +5,7 @@ Claude Code 和 Codex 共用本文件及所涉及目录的 `AGENTS.md`。个人�
 ## 工作树与边界
 
 - 编辑前执行 `git rev-parse --show-toplevel`、`git branch --show-current`、`git status --short`；只编辑当前 Worktree，不切换写死的分支，不跳到旧工作区。保护已有修改，不 reset、stash、clean 或覆盖他人成果。
-- 这是一个 Monorepo：`frontend/` 和 `backend/` 共享根 Git 与分支，不创建子仓、第二套分支或跨工作区符号链接。前端负责 Vue/Vite 页面、API 调用与公开开发者文档；后端负责 Kotlin/Spring API、权限与持久化。保留两端 AGENTS.md 的领域约束。
+- 这是一个 Monorepo：`frontend/`、`backend-rs/` 和 `backend/` 共享根 Git 与分支，不创建子仓、第二套分支或跨工作区符号链接。前端负责 Vue/Vite 页面、API 调用与公开开发者文档；后端由 Rust 提供 API、权限与持久化，Kotlin/Spring 保留迁移与备用能力。保留两端 AGENTS.md 的领域约束。
 - 两端分别安装依赖、测试、构建与部署；API/DTO/协议变更同时检查调用方、两端契约及兼容发布顺序。操作见 [Monorepo 手册](docs/monorepo-operations.md)，旧多仓发布脚本仅作历史资产。
 - 未经当前会话明确授权，不 commit、push、创建 PR、merge、远端写入或部署。所有者可在 main 直接开发及 Push，不强制 PR；外部贡献者须 PR 并经所有者审核。
 
@@ -33,7 +33,7 @@ Claude Code 和 Codex 共用本文件及所涉及目录的 `AGENTS.md`。个人�
 - 起草玩家反馈回复时，第一句先答玩家问的事。整体写成两三句口语短句，像真人随手回：不写成说明文，不展开内部原因，不用客服腔，写完删掉能删的解释。问了几件事就逐项答，每项一句；需要操作时，用一两句说清从哪进去、怎么做、会看到什么，不写实现细节。没核实的就说明具体哪一点还没确认，不用「已实现」或「有所改善」笼统带过。
   - 已实现的改动要说清已上线还是待更新，版本号放在顺口的位置，不固定开头。已发布的前端改动用包含该改动的实际站内版本；待发布默认取最新 `frontend/v*` tag 的下一个补丁号，另选版本时以实际版本为准。纯后端改动不报前端版本，尚未发布时说明在下次更新里生效。
   - 只起草，发送回复仍须用户确认。
-- 统一使用当前树 `./dev.sh`，优先复用现有服务；只有确实需要且尚未运行时才按需执行 `./dev.sh frontend`、`./dev.sh backend` 或 `./dev.sh preview`。不得自行运行 bootRun、npm run dev、vite 等重复启动命令。
+- 统一使用当前树 `./dev.sh`，默认使用 Rust（Rust 2024 工具链和 Cargo）。设置 `YUANHUB_DEV_BACKEND=kotlin` 可切换到 Kotlin（JDK 21 和 Gradle Wrapper），agent-test 自动使用 Kotlin。优先复用现有服务；只有确实需要且尚未运行时才按需执行 `./dev.sh frontend`、`./dev.sh backend` 或 `./dev.sh preview`。不得自行运行 bootRun、npm run dev、vite 等重复启动命令。
 - 不擅自重启、停止已有服务；确需操作先说明原因并获确认。端口占用时停止并报告，不终止他人进程。临时数据、日志、依赖与构建输出只放本树忽略目录。
 - 默认共用本机 MongoDB 的 MaaBackend/HubBackend 与 Redis DB 0 开发数据，仅隔离应用端口和本地配置；保存、删除会影响共享数据，不自动清库或迁移。`./dev.sh --print-env` 查看地址；`preview` 监听 `0.0.0.0`，局域网可访问；`containers` 才显式使用原私有容器。不操作 Tailscale Serve/Funnel。
 - 本地开发与调试可使用上述开发数据；写入限于当前任务已授权范围，破坏性操作仍须确认。此许可不适用于自动测试：自动测试继续使用下述隔离测试库与键命名空间，不把开发数据作为测试夹具或清理对象。

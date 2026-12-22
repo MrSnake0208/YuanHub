@@ -16,7 +16,7 @@
    python3 scripts/agent-test/agent.py setup
    ```
 
-3. 在一个终端保持服务运行。入口内部只调用根 `./dev.sh`，固定绑定 loopback，不使用 tunnel：
+3. 在一个终端保持服务运行。入口内部只调用根 `./dev.sh`，`YUANHUB_AGENT_TEST=true` 自动使用 Kotlin（JDK 21 和 Gradle Wrapper），覆盖默认的 Rust 选择，固定绑定 loopback，不使用 tunnel：
 
    ```bash
    python3 scripts/agent-test/agent.py start
