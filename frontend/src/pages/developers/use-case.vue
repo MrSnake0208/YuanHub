@@ -125,4 +125,6 @@ async function copyPrompt() {
 @import './developerProduct.css';
 @import './developerProductMobile.css';
 @import './developerProductDesktop.css';
+
+.developer-tutorial .document-code pre { overflow-x: auto; }
 </style>
