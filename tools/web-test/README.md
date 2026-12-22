@@ -1,6 +1,6 @@
 # YuanHub 网页体验测试
 
-独立 Node ESM 工具。覆盖 14 个页面的桌面（1440×900）、平板（1024×768）、手机（390×844）首屏。玩家通过照常的业务入口使用 YuanHub，测试命令和报告入口位于本目录。
+独立 Node ESM 工具。覆盖 14 个页面的桌面（1440×900）、平板（1024×768）、手机（390×700）首屏。玩家通过照常的业务入口使用 YuanHub，测试命令和报告入口位于本目录。
 
 - `config/pages.mjs` 维护巡检页面、登录场景、视口和可选的 `maskSelectors`。
 - `scripts/` 提供登录态保存和只读巡检，`tests/` 提供原生截图 Diff 与 Midscene 体验脚本。
@@ -59,7 +59,7 @@ FULL_PAGE=1 SWEEP_SCOPE=auth npm run sweep
 
 每组页面和视口生成首屏 PNG、`summary.json` 记录及单文件 `gallery.html`，完成后打开终端给出的路径。`.test-artifacts/web-test/sweeps/latest-gallery-path.txt` 保存最近一次完成的报告路径。点击「仅看异常」查看溢出、裂图、重定向、白屏风险、Console、未捕获异常和 HTTP 问题，点击截图放大，按 Esc 关闭。巡检完成后在报告中判断页面结果。无登录态的受保护场景显示「未登录跳过」，登录页始终用访客会话。
 
-`SWEEP_SCOPE` 支持 `public`、`auth`、`all`，默认 `all`，与 `PAGES` 取交集。设置 `FULL_PAGE=1` 才保存整页，嵌入式 HTML 体积会随截图增加。白屏风险根据主体可见文本长度提示，需结合截图判读。应用的 Beta 或功能开关触发跳转时，详情会记录最终路由。
+`SWEEP_SCOPE` 支持 `public`、`auth`、`all`，默认 `all`，与 `PAGES` 取交集。设置 `FULL_PAGE=1` 才保存整页，嵌入式 HTML 体积会随截图增加；手机默认看首屏，仅在明确需要整页时使用此选项。白屏风险根据主体可见文本长度提示，需结合截图判读。应用的 Beta 或功能开关触发跳转时，详情会记录最终路由。
 
 ## Playwright 视觉 Diff
 

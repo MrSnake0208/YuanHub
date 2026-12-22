@@ -4,7 +4,7 @@ import '../lib/env.mjs'
 export const VIEWPORTS = {
   desktop: { name: 'desktop', label: '桌面 (1440×900)', width: 1440, height: 900 },
   tablet: { name: 'tablet', label: '平板 (1024×768)', width: 1024, height: 768 },
-  mobile: { name: 'mobile', label: '手机 (390×844)', width: 390, height: 844 },
+  mobile: { name: 'mobile', label: '手机 (390×700)', width: 390, height: 700 },
 }
 
 // requiresAuth 表示此套件要覆盖的场景，今日一览和配队图按登录后体验收录。
