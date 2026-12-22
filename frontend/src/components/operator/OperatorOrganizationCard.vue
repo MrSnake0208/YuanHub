@@ -40,4 +40,7 @@ summary { cursor: pointer; padding: 4px; }
 label { display: flex; gap: 7px; align-items: start; overflow-wrap: anywhere; }
 button:disabled { opacity: .5; cursor: default; }
 button:focus-visible, summary:focus-visible { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 2px; }
+@media (max-width: 640px) {
+  .organization-pin, .operator-organization-card:not(:has(.organization-tag-menu)) { display: none; }
+}
 </style>

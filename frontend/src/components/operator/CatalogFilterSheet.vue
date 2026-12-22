@@ -58,6 +58,7 @@ const props = defineProps({
   contextKey: { type: String, default: '' },
   contextLabel: { type: String, default: '密探图鉴' },
   showDiscFilter: Boolean,
+  hideUpgradeChip: Boolean,
   showGrowthPresets: { type: Boolean, default: true },
   tagOptions: { type: Array, default: () => [] },
   totalCount: { type: Number, default: 0 },
@@ -89,7 +90,7 @@ const chips = computed(() => {
   }
   if (props.showDiscFilter && value.discStatusFilter !== 'all') result.push({ key: 'discStatusFilter', label: DISC_FILTER_OPTIONS.find(o => o.value === value.discStatusFilter)?.label || '命盘' })
   if (value.tagFilter) result.push({ key: 'tagFilter', label: props.tagOptions.find(o => o.value === value.tagFilter)?.label || '标签' })
-  if (value.upgradeReadyFilter) result.push({ key: 'upgradeReadyFilter', label: value.upgradeReadyFilter === 'huaji' ? '可提升化极' : '等级/修为可提升' })
+  if (value.upgradeReadyFilter && !props.hideUpgradeChip) result.push({ key: 'upgradeReadyFilter', label: value.upgradeReadyFilter === 'huaji' ? '可提升化极' : '等级/修为可提升' })
   const awakened = value.growthFilters.awakened
   if (awakened) result.push({ key: 'awakened', growth: true, label: { true: '已觉醒', false: '未觉醒', unknown: '觉醒待确认' }[awakened] })
   return result

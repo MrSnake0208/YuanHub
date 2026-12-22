@@ -86,4 +86,8 @@ const ledgerRows = [
     border-radius: 12px;
   }
 }
+@media (max-width: 640px) {
+  .skeleton-card { min-height: 196px; }
+  .skeleton-row:nth-child(n+5) { transform: translateY(-36px); }
+}
 </style>

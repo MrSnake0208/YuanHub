@@ -1020,7 +1020,8 @@
         <template v-if="stone"
           ><strong>{{ stone.name || "星石" }}</strong
           ><small>{{ stone.level || 0 }}</small></template
-        ><span v-else>{{ starStateSnapshot ? '+' : '—' }}</span>
+        ><Plus v-else-if="starStateSnapshot" :size="14" aria-hidden="true" />
+        <span v-else>—</span>
       </button>
     </div>
 
@@ -1038,6 +1039,12 @@
         "
         @input="setOperatorRemarkDraft(e, $event.target.value)"
       ></textarea>
+      <button v-if="auth.isLoggedIn && !dirty" type="button" class="ledger-mobile-pin touch-target"
+        :aria-pressed="identity.pinned" :disabled="!identity.organizationReady"
+        :aria-label="(identity.pinned ? '取消置顶' : '置顶') + (e.name || e.id)"
+        :title="identity.pinned ? '取消置顶' : '置顶'" @click="emit('pin', e.id)">
+        <Pin :size="14" :fill="identity.pinned ? 'currentColor' : 'none'" aria-hidden="true" />
+      </button>
       <div class="ledger-card-actions" :class="{ 'is-editing': dirty }">
         <template v-if="dirty">
           <button
@@ -1147,7 +1154,7 @@
 <script setup>
 import '../../styles/operator-ledger-card.visibility.css';
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
-import { Calculator, Check, ChevronDown, ChevronRight, ChevronUp, CircleAlert, Heart, Hourglass, Pencil, RotateCcw, Save, ScanLine, Sparkles, Star, Swords, X } from "@lucide/vue";
+import { Calculator, Check, ChevronDown, ChevronRight, ChevronUp, CircleAlert, Heart, Hourglass, Pencil, Pin, Plus, RotateCcw, Save, ScanLine, Sparkles, Star, Swords, X } from "@lucide/vue";
 import OperatorAvatar from "./OperatorAvatar.vue";
 import OperatorOrganizationCard from "./OperatorOrganizationCard.vue";
 import OperatorUpgradeUndo from "./OperatorUpgradeUndo.vue";
@@ -2101,7 +2108,28 @@ label.ledger-disc-option.c-blue.is-checked {
 @media (min-width: 641px) {
   .ledger-card-actions.is-editing button { padding: 0 4px; }
 }
+.ledger-mobile-pin { display: none; }
+@media (max-width: 767px) {
+  .ledger-card-footer textarea { resize: none; }
+}
 @media (max-width: 640px) {
+  .agent-ledger-card--editable.agent-ledger-card--v2 .ledger-card-footer:has(.ledger-mobile-pin) { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .ledger-mobile-pin {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--theme-strong-text, var(--tea));
+    cursor: pointer;
+  }
+  /* 上方星石与图钉只隔 2px，热区向下扩展。 */
+  .ledger-mobile-pin::after { top: calc(50% + 6px); }
+  .ledger-mobile-pin[aria-pressed="true"] { background: var(--cream); color: var(--ink); }
+  .ledger-mobile-pin:disabled { opacity: .5; cursor: default; }
   .ledger-card-actions.is-editing button { position: relative; min-inline-size: 44px; }
   /* Keep the hit width of the original seven-character stock action. */
   .ledger-card-actions.is-editing .ledger-popover-trigger { min-inline-size: calc(7em + 14px); }

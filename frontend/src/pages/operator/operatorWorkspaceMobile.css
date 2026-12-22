@@ -2683,10 +2683,11 @@
   .roster-header :deep(.data-account-context-bar .context-selector:not([aria-disabled="true"])) { color: var(--ink); }
   .roster-header :deep(.data-account-context-bar .context-selector:has(.account-name):not([aria-disabled="true"])) {
     display: grid;
-    grid-template-columns: max-content .5em minmax(0, 7em) 14px;
+    grid-template-columns: max-content .5em fit-content(7em) 14px;
   }
   .roster-header :deep(.selector-game + span) { text-align: center; }
   .roster-header :deep(.account-name) {
+    text-align: start;
     flex: 1 1 auto;
     min-width: 0;
     max-width: 7em;
@@ -2831,51 +2832,31 @@
 
   #operator-panel-catalog, #operator-panel-current, #operator-panel-relationships { margin-top: 12px; }
   .current-workbench-summary { display: none; }
-  .current-upgrade-reminders { margin-top: 0; }
-  .current-upgrade-reminder,
-  .current-upgrade-reminder.is-huaji,
-  .current-upgrade-reminder.is-filtering {
-    display: flex;
-    flex-wrap: nowrap;
+  .current-upgrade-reminders {
+    flex-direction: row;
     align-items: center;
     height: var(--control-h-sm);
-    gap: 8px;
-    padding: 0;
-    border: 0;
-    border-radius: 8px;
-    background: transparent;
-    box-shadow: none;
+    margin-top: 0;
+    color: var(--ink-60);
+    font: 500 13px var(--font-b);
   }
-  .current-upgrade-reminder .current-upgrade-reminder-icon {
-    width: 15px;
-    height: 15px;
-    flex: none;
-    border: 0;
-    background: transparent;
-    color: var(--theme-accent-text, var(--accent-strong));
-  }
-  .current-upgrade-reminder .current-upgrade-reminder-copy { min-width: 0; }
-  .current-upgrade-reminder-copy strong {
-    overflow: hidden;
-    color: var(--ink);
-    font: 600 13px var(--font-b);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .current-upgrade-reminder-copy small { display: none; }
-  .current-upgrade-reminder button,
-  .current-upgrade-reminder.is-huaji button,
-  .current-upgrade-reminder button.on {
+  .current-upgrade-reminders[inert] { visibility: hidden; }
+  .current-upgrade-reminder { display: contents; }
+  .current-upgrade-reminder-icon { display: none; }
+  .current-upgrade-reminders .current-upgrade-reminder button {
     height: 28px;
     min-height: 28px;
-    flex: none;
-    margin-left: auto;
-    padding: 0;
-    border: 0;
-    background: transparent;
+    padding: 0 10px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--surface);
     color: var(--theme-accent-text, var(--accent-strong));
     font: 600 13px var(--font-b);
-    white-space: nowrap;
+  }
+  .current-upgrade-reminders .current-upgrade-reminder button.on {
+    border-color: var(--tea);
+    background: var(--tea);
+    color: var(--on-strong);
   }
 
   .operator-mobile-toolbar {
@@ -2890,7 +2871,8 @@
     background: transparent;
     overflow: visible;
   }
-  .current-upgrade-reminders ~ .growth-overview-filters { margin-top: 12px; }
+  .operator-mobile-toolbar.growth-overview-filters { gap: 8px; }
+  .current-upgrade-reminders ~ .growth-overview-filters { margin-top: 8px; }
   .operator-mobile-toolbar :deep(.current-filter-head),
   .operator-mobile-toolbar :deep(.current-filter-tools),
   .operator-mobile-toolbar :deep(.current-filter-secondary),
@@ -2961,6 +2943,7 @@
 
   .operator-mobile-toolbar :deep(.pf-status-row) { display: block; grid-area: 2 / 1 / 3 / -1; min-width: 0; }
   .operator-mobile-toolbar.growth-overview-filters :deep(.pf-status-row) { grid-column-end: 3; }
+  .operator-mobile-toolbar.growth-overview-filters :deep(.pf-status-row .current-status-filter),
   .operator-mobile-toolbar :deep(.current-status-filter) {
     display: flex;
     flex-wrap: nowrap;
@@ -2986,6 +2969,14 @@
     color: var(--ink-60);
     font: 500 13px var(--font-b);
     white-space: nowrap;
+  }
+  .operator-mobile-toolbar.growth-overview-filters :deep(.pf-status-row .current-status-filter button) {
+    flex: none;
+    gap: 3px;
+    padding-inline: 8px;
+  }
+  #operator-panel-current .growth-overview-filters :deep(.current-status-filter small) {
+    min-width: 0;
   }
   .operator-mobile-toolbar :deep(.pf-status-row .current-status-filter button.on) {
     background: color-mix(in srgb, var(--yellow) 55%, var(--surface));

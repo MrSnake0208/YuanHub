@@ -726,6 +726,7 @@
               aria-live="polite"
               aria-atomic="true"
             >
+              <span v-if="isPhone" aria-hidden="true">可提升</span>
               <div
                 v-if="loadingCurrent || growthReadyCount > 0 || upgradeReadyFilter === 'growth'"
                 class="current-upgrade-reminder"
@@ -734,7 +735,7 @@
                 <span class="current-upgrade-reminder-icon" aria-hidden="true"
                   ><ChevronUp :size="isPhone ? 15 : 18" stroke-width="2.4"
                 /></span>
-                <span class="current-upgrade-reminder-copy">
+                <span class="current-upgrade-reminder-copy" :class="{ 'sr-only': isPhone }">
                   <strong v-if="growthReadyCount > 0"
                     >有
                     {{ growthReadyCount }} 位养成中密探可提升等级或修为</strong
@@ -748,14 +749,14 @@
                 </span>
                 <button
                   type="button"
-                  :class="{ on: upgradeReadyFilter === 'growth' }"
+                  :class="{ 'touch-target': isPhone, on: upgradeReadyFilter === 'growth' }"
                   :aria-pressed="upgradeReadyFilter === 'growth'"
                   :aria-label="upgradeReadyFilter === 'growth' ? '显示全部' : isPhone ? '查看可提升等级或修为的密探' : '只看可提升等级/修为'"
                   :title="upgradeReadyFilter === 'growth' ? '显示全部' : '只看可提升等级/修为'"
                   :aria-describedby="isPhone ? 'operator-growth-reminder-detail' : undefined"
                   @click="toggleUpgradeReadyFilter('growth')"
                 >
-                  <span v-if="isPhone">{{ upgradeReadyFilter === 'growth' ? '显示全部' : '查看' }} ›</span>
+                  <span v-if="isPhone">等级修为 {{ growthReadyCount }}</span>
                   <span v-else>{{
                     upgradeReadyFilter === "growth"
                       ? "显示全部"
@@ -771,7 +772,7 @@
                 <span class="current-upgrade-reminder-icon" aria-hidden="true"
                   ><Target :size="isPhone ? 15 : 18" stroke-width="2.2"
                 /></span>
-                <span class="current-upgrade-reminder-copy">
+                <span class="current-upgrade-reminder-copy" :class="{ 'sr-only': isPhone }">
                   <strong v-if="huajiReadyCount > 0"
                     >{{ isPhone ? '' : '有 ' }}{{ huajiReadyCount }} 位密探可提升化极</strong
                   >
@@ -792,14 +793,14 @@
                 </span>
                 <button
                   type="button"
-                  :class="{ on: upgradeReadyFilter === 'huaji' }"
+                  :class="{ 'touch-target': isPhone, on: upgradeReadyFilter === 'huaji' }"
                   :aria-pressed="upgradeReadyFilter === 'huaji'"
                   :aria-label="upgradeReadyFilter === 'huaji' ? '显示全部' : isPhone ? '查看可提升化极的密探' : '只看可化极'"
                   :title="upgradeReadyFilter === 'huaji' ? '显示全部' : '只看可化极'"
                   :aria-describedby="isPhone ? 'operator-huaji-reminder-detail' : undefined"
                   @click="toggleUpgradeReadyFilter('huaji')"
                 >
-                  <span v-if="isPhone">{{ upgradeReadyFilter === 'huaji' ? '显示全部' : '查看' }} ›</span>
+                  <span v-if="isPhone">化极 {{ huajiReadyCount }}</span>
                   <span v-else>{{
                     upgradeReadyFilter === "huaji" ? "显示全部" : "只看可化极"
                   }}</span>
@@ -855,7 +856,7 @@
                 <router-link v-if="!isPhone" class="btn primary" :to="quickSupplementHref" @click="hideBackupImport"><Plus :size="16" aria-hidden="true" /> 录入密探</router-link>
               </template>
               <template #mobile-filters>
-                <CatalogFilterSheet v-model="currentFilterState" context-label="养成总览" show-disc-filter
+                <CatalogFilterSheet v-model="currentFilterState" context-label="养成总览" show-disc-filter :hide-upgrade-chip="isPhone"
                   :context-key="`${accountId}:${gameFilter}:${activeTab}`" :prof-options="profOptions"
                   :sub-prof-options="subProfOptions" :rarity-options="rarityOptions" :tag-options="organizationTagOptions"
                   :total-count="ownedCurrentEntries.length" :count-results="countCurrentResults" :reset-filters="emptyCurrentFilterState" />
@@ -4151,21 +4152,20 @@ const hasGrowthDrafts = computed(function () {
   return Object.values(growthFilters.value).some(Boolean);
 });
 
-const hasCurrentFilters = computed(function () {
-  return (
-    discStatusFilter.value !== "all" ||
-    hasRelationshipFilters.value
-  );
-});
-const hasRelationshipFilters = computed(() => hasRelationshipToolbarFilters.value || workbenchStatusFilter.value !== defaultStatusFilter);
-const hasRelationshipToolbarFilters = computed(() =>
+const hasSharedToolbarFilters = computed(() =>
   Boolean(currentSearch.value.trim()) ||
   Boolean(organizationTagFilter.value) ||
   rarityFilter.value.length > 0 ||
   profFilter.value.length > 0 ||
   subProfFilter.value.length > 0 ||
-  hasGrowthDrafts.value ||
-  Boolean(upgradeReadyFilter.value)
+  hasGrowthDrafts.value
+);
+const hasRelationshipToolbarFilters = computed(() => hasSharedToolbarFilters.value || Boolean(upgradeReadyFilter.value));
+const hasCurrentFilters = computed(() =>
+  discStatusFilter.value !== "all" ||
+  workbenchStatusFilter.value !== defaultStatusFilter ||
+  hasSharedToolbarFilters.value ||
+  (!isPhone.value && Boolean(upgradeReadyFilter.value))
 );
 
 function resetCurrentFilters() {

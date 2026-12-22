@@ -3,6 +3,18 @@
   row-gap: 8px;
 }
 
+.agent-ledger-card--editable.agent-ledger-card--v3 .ledger-growth :is(.ledger-step-actions button.is-complete, .ledger-smart-action:not(.ledger-sync-growth)):disabled {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+:is(.agent-ledger-card--editable, .agent-ledger-card--share).agent-ledger-card--v3 .ledger-stones > .stone-slot.is-empty:nth-of-type(n) {
+  background: var(--surface);
+  border: 1px dashed var(--line);
+  color: var(--theme-strong-text, var(--tea));
+}
+
 .agent-ledger-card--v3 .ledger-portrait {
   display: none;
 }
