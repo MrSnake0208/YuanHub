@@ -112,12 +112,14 @@ test('反馈引用辅助函数忽略已读通知并去重重复通知 ID', async
 test('通知页只消费规范字段，并保护接收权限用户不进入管理页', () => {
   const source = readFileSync(new URL('../src/pages/notifications/index.vue', import.meta.url), 'utf8')
   assert.match(source, /item\.readAt/)
-  assert.match(source, /item\.refType/)
-  assert.match(source, /item\.refId/)
-  assert.match(source, /function isManagementNotification\(kind\)/)
-  assert.match(source, /\['FEEDBACK_ASSIGNED', 'FEEDBACK_MESSAGE_FROM_REPORTER', 'FEEDBACK_DEV_HANDOFF', 'FEEDBACK_DEV_RETURN'\]\.includes\(kind\)/)
-  assert.match(source, /function isMessageNotification\(kind\)/)
-  assert.match(source, /kind === 'FEEDBACK_REPLY' \|\| kind === 'FEEDBACK_MESSAGE_FROM_REPORTER'/)
-  assert.match(source, /target === '\/feedback\/manage' && !canManageFeedback\.value/)
-  assert.doesNotMatch(source, /item\.(read_at|ref_type|ref_id|created_at)/)
+  const card = readFileSync(new URL('../src/pages/notifications/NotificationCard.vue', import.meta.url), 'utf8')
+  assert.match(source, /:can-manage="canManageFeedback"/)
+  assert.match(card, /props\.item\.refType !== 'FEEDBACK' \|\| !props\.item\.refId \|\| props\.item\.canViewTicket === false/)
+  assert.match(card, /if \(props\.item\.side === 'manage' && !props\.canManage\) return ''/)
+  assert.match(card, /props\.item\.side === 'manage' \? '\/feedback\/manage' : '\/feedback'/)
+  for (const kind of ['FEEDBACK_ASSIGNED', 'FEEDBACK_MESSAGE_FROM_REPORTER', 'FEEDBACK_DEV_HANDOFF', 'FEEDBACK_DEV_RETURN']) {
+    assert.equal(normalizeNotification({ kind }).side, 'manage')
+  }
+  assert.equal(normalizeNotification({ kind: 'FEEDBACK_REPLY' }).side, 'personal')
+  assert.doesNotMatch(source + card, /item\.(read_at|ref_type|ref_id|created_at)/)
 })

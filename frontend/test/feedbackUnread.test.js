@@ -305,9 +305,9 @@ test('用户反馈按通知 refId 显示逐工单未读标识并只清理当前�
   const workspace = readFileSync(new URL('../src/components/feedback/FeedbackTicketWorkspace.vue', import.meta.url), 'utf8')
 
   assert.match(feedbackPage, /notificationUnreadState\.feedbackRefIds/)
-  assert.match(feedbackPage, /subscribeNotificationUnread\(\{ details: true \}\)/)
+  assert.match(feedbackPage, /unread\.filter\(item => item\.refId === id\)/)
   assert.match(feedbackPage, /refreshNotificationUnreadDetails\(\)/)
-  assert.match(feedbackPage, /markFeedbackNotificationsRead\(reportId, unreadNotifications\)/)
+  assert.match(feedbackPage, /markFeedbackNotificationsRead\(id, unread\)/)
   assert.match(feedbackPage, /removeNotificationUnreadItems\(marked\.map/)
   assert.doesNotMatch(feedbackPage, /listUnreadNotifications|getUnreadFeedbackNotificationRefs/)
   assert.match(feedbackPage, /:unread-feedback-ids="unreadFeedbackIds"/)

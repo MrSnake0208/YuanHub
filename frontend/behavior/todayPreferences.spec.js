@@ -49,7 +49,7 @@ it('全新用户采用模块默认设置，首次切换读取另一端且不重�
     viewport.resize(width)
     expect(p.layoutMode.value).toBe(width < 768 ? 'mobile' : 'desktop')
   }
-  expect(getTodayPreferences.mock.calls).toEqual([['desktop', 'a', false], ['mobile', 'a', false]])
+  expect(getTodayPreferences.mock.calls).toEqual([['desktop', 'a', false, expect.any(Function)], ['mobile', 'a', false, expect.any(Function)]])
 })
 
 it('双端独立保存，同类型另一设备读取服务器记录，游戏子账号不参与偏好', async () => {

@@ -7,7 +7,7 @@ import { beta } from '../src/store/beta.js'
 import { isFeatureEnabled } from '../src/config/features.js'
 
 vi.mock('../src/store/auth.js', () => ({ init: vi.fn(), auth: { accessToken: '', userInfo: null, adminAccess: null, refreshAdminAccess: vi.fn() } }))
-vi.mock('../src/store/beta.js', () => ({ beta: { setIdentity: vi.fn(), refresh: vi.fn(), campaign: { accessMode: 'BETA' }, canUseBetaFeatures: false, publicError: '' } }))
+vi.mock('../src/store/beta.js', () => ({ beta: { canDisplayRemembered: () => false, setIdentity: vi.fn(), refresh: vi.fn(), campaign: { accessMode: 'BETA' }, canUseBetaFeatures: false, publicError: '' } }))
 vi.mock('../src/store/recruitmentAccess.js', () => ({ recruitmentAccess: { setIdentity: vi.fn(), refresh: vi.fn() } }))
 vi.mock('../src/config/features.js', async importOriginal => ({ ...(await importOriginal()), isFeatureEnabled: vi.fn(() => true) }))
 const page = { template: '<div />' }

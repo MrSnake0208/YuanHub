@@ -327,7 +327,7 @@ manifest 字段与 `schema_version=1` 保持不变。新反馈截图使用本地
 
 管理端和 open-api 均通过鉴权媒体接口取图，事件详情不返回 COS 直链。网页打开事件时会请求所有未过期的 ready 图片。后端每次读取 COS 图片时有界下载并完整校验 JPEG、ROI 尺寸、像素限制和解码完整性。校验失败不返回图片，不改写上传状态，预算在到期清理时释放。
 
-COS 配置沿用 `share.media.cos.*`，区域由部署方指定。签名有效期配置为  `put-url-ttl-seconds=600`、`get-url-ttl-seconds=300`。桶私有读写，无需 CORS（客户端非浏览器，网页经后端取图）；CAM 仅授予目标桶诊断前缀的 PutObject/GetObject/DeleteObject/HeadObject。管理员须核对 `diagnostics/images/` 和 `diagnostics/logs/` 的生命周期，确保不会提前删除 30 天内仍有效的材料。孤件、历史版本和未完成分片另行核销。后端需要访问对象存储，用于 complete 的 HEAD、按需读取图片和日志、旧 multipart 转存及删除。配置项、环境变量与部署边界见[私有材料留存与盘点](../../../backend/private-retention.md)。
+COS 配置沿用 `share.media.cos.*`，区域由部署方指定。签名有效期配置为  `put-url-ttl-seconds=600`、`get-url-ttl-seconds=300`。桶私有读写，无需 CORS（客户端非浏览器，网页经后端取图）；CAM 仅授予目标桶诊断前缀的 PutObject/GetObject/DeleteObject/HeadObject。管理员须核对 `diagnostics/images/` 和 `diagnostics/logs/` 的生命周期，确保不会提前删除 30 天内仍有效的材料。孤件、历史版本和未完成分片另行核销。后端需要访问对象存储，用于 complete 的 HEAD、按需读取图片和日志、旧 multipart 转存及删除。配置项、环境变量与部署边界见[私有材料留存与盘点](https://github.com/MrSnake0208/YuanHub/blob/main/backend/private-retention.md)。
 
 #### 可选运行日志
 

@@ -113,7 +113,7 @@ test('fallback generator retains SP relations from canonical and legacy input wi
   const directory = mkdtempSync(join(tmpdir(), 'sp-catalog-'))
   try {
     writeFileSync(join(directory, 'package.json'), '{"type":"module"}')
-    for (const file of ['scripts/build-inventory-catalog.mjs', 'src/utils/operatorFilters.js', 'src/utils/operatorForms.js', 'src/utils/operatorStarDisplay.js', 'src/utils/operatorHuaji.js']) {
+    for (const file of ['scripts/build-inventory-catalog.mjs', 'src/data/inventory/manualItems.js', 'src/utils/operatorFilters.js', 'src/utils/operatorForms.js', 'src/utils/operatorStarDisplay.js', 'src/utils/operatorHuaji.js']) {
       const target = join(directory, file)
       mkdirSync(target.slice(0, target.lastIndexOf('/')), { recursive: true })
       copyFileSync(new URL('../' + file, import.meta.url), target)

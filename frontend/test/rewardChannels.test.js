@@ -51,8 +51,8 @@ test('寿春和据点情报仅提供心纸，并补齐品质以支持筛选', ()
     assert.equal(options.some(entry => /sp$/i.test(entry.id)), false)
   }
 })
-test('历练仅提供三种兵书与修为进阶材料', () => {
-  const expected = ITEM_CATALOG.filter(entry => entry.category === '修为进阶材料' || ['liutaobingshu', 'bingshuquanjuan', 'bingshucanjuan'].includes(entry.id))
+test('历练仅提供两种兵书与修为进阶材料', () => {
+  const expected = ITEM_CATALOG.filter(entry => entry.category === '修为进阶材料' || ['bingshuquanjuan', 'bingshucanjuan'].includes(entry.id))
   assert.deepEqual(new Set(rewardOptionsForChannel('历练', entities).map(entry => entry.id)), new Set(expected.map(entry => entry.id)))
 })
 test('其他奖励仍可选择道具或心纸，渠道预设保持完整', () => {
@@ -65,7 +65,8 @@ test('其他奖励仍可选择道具或心纸，渠道预设保持完整', () =>
 test('提交前再次阻止不属于对应渠道的条目，不影响历史报告导入协议', () => {
   assert.throws(() => validateManualRewardChannel({ acquisition_channel: '派遣-洛阳', entity_type: 'item', entries: [{ id: 'liutaobingshu' }] }, entities), /奖励范围/)
   assert.throws(() => validateManualRewardChannel({ acquisition_channel: '派遣-寿春', entity_type: 'item', entries: [{ id: 'jizhi' }] }, entities), /奖励范围/)
-  assert.doesNotThrow(() => validateManualRewardChannel({ acquisition_channel: '历练', entity_type: 'item', entries: [{ id: 'liutaobingshu' }] }, entities))
+  assert.throws(() => validateManualRewardChannel({ acquisition_channel: '历练', entity_type: 'item', entries: [{ id: 'liutaobingshu' }] }, entities), /奖励范围/)
+  assert.doesNotThrow(() => validateManualRewardChannel({ acquisition_channel: '历练', entity_type: 'item', entries: [{ id: 'bingshuquanjuan' }] }, entities))
   assert.throws(() => rewardOptionsForChannel('未知渠道', entities), /获取渠道/)
 })
 test('白金币允许普通正整数和星光65，仍拒绝零、小数与越界', () => {

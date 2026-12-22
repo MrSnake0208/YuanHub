@@ -78,6 +78,8 @@ it.each(['PLATFORM_ADMIN', 'SUPER_ADMIN', 'CHANGELOG_EDITOR', 'ACTIVITY_CALENDAR
   expect(count()).toBe(2)
   Object.assign(auth, { adminAccessError: '', accessToken: '' })
   await flushPromises()
+  expect(wrapper.find('.mobile-drawer').exists()).toBe(false)
+  await wrapper.get('.mobile-menu-button').trigger('click')
   expect(count()).toBe(2)
   wrapper.unmount()
 })
@@ -351,6 +353,8 @@ it('日历双端入口公开，普通用户不需要管理权限；访问资格�
   expect(routes(wrapper).filter(path => path === '/calendar')).toHaveLength(2)
   auth.accessToken = 'test-only'; auth.userInfo = { id: 'user-a' }; auth.isAdmin = false
   await flushPromises()
+  expect(wrapper.find('.mobile-drawer').exists()).toBe(false)
+  await wrapper.get('.mobile-menu-button').trigger('click')
   expect(routes(wrapper).filter(path => path === '/calendar')).toHaveLength(2)
 })
 

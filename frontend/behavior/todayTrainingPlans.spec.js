@@ -91,6 +91,8 @@ it.each(['unavailable', 'invalid', 'invalid entries'])('keeps plans and local na
   expect(wrapper.findAll('.training-member-name').map(name => name.text())).toEqual(['杨修', unknown])
   const avatars = wrapper.findAll('.operator-avatar')
   expect(avatars[0].get('img').attributes('src')).toContain(yangxiu)
+  expect(avatars[1].get('img').attributes('src')).toContain(unknown)
+  await avatars[1].get('img').trigger('error')
   expect(avatars[1].get('span').text()).toBe('c')
   expect(wrapper.text()).toContain('优先练主队')
   expect(wrapper.find('[role=alert]').exists()).toBe(false)

@@ -46,7 +46,7 @@ curl --fail-with-body -H "Authorization: Bearer $OPENAPI_TOKEN" \
 - `avatarCrop.mask` 可为 `228x366` 或 `192x192`。若 `custom` 为 `true` 且有匹配的专属遮罩，则用它替代共享遮罩。
 - 展示时依次使用链接图、上传文件、可用的静态图和原占位。分享、截图导出与画布合成继续读取本地 `portrait`、`avatar` 等资源。
 
-管理编辑器用 `POST /v1/admin/operator-catalog/portrait/preview` 生成透明 PNG，再通过 `PUT /v1/admin/operator-catalog/{operatorId}/portrait` 保存确认过的文件。两个接口均需 JWT 和 `operator_catalog:write`，multipart 字段为 `file`。预览响应为 `image/png`，错误和运行环境见[后端 README 的密探立绘说明](../../../backend/README.md)。
+管理编辑器用 `POST /v1/admin/operator-catalog/portrait/preview` 生成透明 PNG，再通过 `PUT /v1/admin/operator-catalog/{operatorId}/portrait` 保存确认过的文件。两个接口均需 JWT 和 `operator_catalog:write`，multipart 字段为 `file`。预览响应为 `image/png`，错误和运行环境见[后端 README 的密探立绘说明](https://github.com/MrSnake0208/YuanHub/blob/main/backend/README.md)。
 
 ## Token 自动采集
 
@@ -70,7 +70,7 @@ curl --fail-with-body -H "Authorization: Bearer $OPENAPI_TOKEN" \
 
 为便于排查，YuanHub 会在 V3/V4/V5 导入审计中记录提交通道、OpenAPI 连接 ID、`User-Agent` 和客户端名称及版本；请如实填写 `producer.platform` 和 `producer.version`。
 
-采集导入（含浏览器导入 `source_kind=scan` 文件）在缺少命盘标记或目标时，按图鉴归一后的实际词条匹配旧命盘，保留旧顺序及未覆盖的旧盘。无法可靠匹配时，仅跳过命盘分区并返回 `review`，`warnings` 包含 `disc_alignment_requires_review`（`field=disc_loadouts`）和具体原因；其他可靠分区仍可保存。此保护不受 `confirm_review=true` 绕过。非采集备份恢复和手动 PATCH 保持原有数组顺序语义。详细规则见后端 [命盘目标与采集对齐说明](../../../backend/docs/operator-disc-targets.md)。
+采集导入（含浏览器导入 `source_kind=scan` 文件）在缺少命盘标记或目标时，按图鉴归一后的实际词条匹配旧命盘，保留旧顺序及未覆盖的旧盘。无法可靠匹配时，仅跳过命盘分区并返回 `review`，`warnings` 包含 `disc_alignment_requires_review`（`field=disc_loadouts`）和具体原因；其他可靠分区仍可保存。此保护不受 `confirm_review=true` 绕过。非采集备份恢复和手动 PATCH 保持原有数组顺序语义。详细规则见后端 [命盘目标与采集对齐说明](https://github.com/MrSnake0208/YuanHub/blob/main/backend/docs/operator-disc-targets.md)。
 
 ## JWT 完整备份与恢复
 
@@ -106,7 +106,7 @@ curl --fail-with-body -H 'Authorization: Bearer REPLACE_WITH_USER_JWT' \
 
 `/operator?contribute=1` 打开面板共建，`contribute=<密探 ID>&contribute_game=<游戏>&item=<目标 ID>` 可定位目标。指定的密探已移出名单时，页面提示并回到未选中密探的总览。提交前校对 URL 中的游戏、密探和目标。窗口在切换路由或浏览器窗口重新获得焦点时刷新。倒计时和收集日期按北京时间显示，最后收集日取截止时刻前 1 毫秒所在的日期。推荐项和投稿的养成快照读取「我的密探」当前游戏账号的记录。
 
-面板共建使用 `/v1/operator/panel-contribution` 下的站内 JWT 接口，沿用密探名册的 Beta 准入。总览的 `upload_mode` 为 `cos` 时，浏览器经 `/submissions/uploads` 获取签名，用不带站内凭据的 PUT 直传 COS，再用 `/submissions/direct` 提交 `uploaded_assets`。`server` 模式走 multipart。同一批失败重试时保留图片、目标及请求 ID，PUT 失败后重试会申请新签名。增删或替换草稿图片后，下一次提交生成新的请求 ID。站务以 `panel_contribution:manage` 管理征集名单、手动进度和核对队列。接口、字段和权限见[后端面板共建契约](../../../backend/docs/operator-panel-rules.md#面板共建-api)。
+面板共建使用 `/v1/operator/panel-contribution` 下的站内 JWT 接口，沿用密探名册的 Beta 准入。总览的 `upload_mode` 为 `cos` 时，浏览器经 `/submissions/uploads` 获取签名，用不带站内凭据的 PUT 直传 COS，再用 `/submissions/direct` 提交 `uploaded_assets`。`server` 模式走 multipart。同一批失败重试时保留图片、目标及请求 ID，PUT 失败后重试会申请新签名。增删或替换草稿图片后，下一次提交生成新的请求 ID。站务以 `panel_contribution:manage` 管理征集名单、手动进度和核对队列。接口、字段和权限见[后端面板共建契约](https://github.com/MrSnake0208/YuanHub/blob/main/backend/docs/operator-panel-rules.md#面板共建-api)。
 
 投稿人和站务看图时先请求 `/submissions/{id}/images/{index}/url`。有签名 URL 时直接交给 `<img>`，图片加载失败会重新取一次签名。URL 为空时通过授权接口读取本地图片。回执在活动结束后仍可从直达链接打开。
 
@@ -147,7 +147,7 @@ curl --fail-with-body -H 'Authorization: Bearer REPLACE_WITH_USER_JWT' \
 | 接口 | JSON 请求 | 成功 `data` | 每个连接码的限额 |
 |---|---|---|---|
 | `POST /open-api/operator/panel/current` | `{"operator_ids":["char_001_yangxiu"]}`，1–100 个不同密探 ID | 密探 ID 到面板结果的映射 | 20 次 / 60 秒 |
-| `POST /open-api/operator/panel/preview` | 与[站内预览请求](../../../backend/docs/operator-panel-rules.md#登录计算-api)相同，移除 `account_id` | 单个面板结果 | 60 次 / 60 秒 |
+| `POST /open-api/operator/panel/preview` | 与[站内预览请求](https://github.com/MrSnake0208/YuanHub/blob/main/backend/docs/operator-panel-rules.md#登录计算-api)相同，移除 `account_id` | 单个面板结果 | 60 次 / 60 秒 |
 
 两者只计算、不保存；结果与站内接口一致，成功响应带 `Cache-Control: no-store`。无效凭据返回 401，缺少权限返回 403；面板字段不符合既有计算规则时返回 422。超限返回 429 及 `Retry-After`。泰山府镇守搜索仅在站内开放。
 

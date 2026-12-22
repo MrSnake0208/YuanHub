@@ -190,7 +190,7 @@ v2/v3 `star_level`保留旧标量编码：普通0未拥有、1..30旧星级节�
 
 服务端通过统一适配器写入独立huaji：普通1..24对应stage，25..30全部五星stage25（包括26..29，30永久接收）；缺失觉醒字段保留已确认true/false。31只确认觉醒，保留已知stage，否则stage=null并保raw/source，不推25或26。隐密rarity3的25..31为异常候选，保原值复核，不映射合法进度；同批合法项继续处理。SP仅映射0/1..5到0/1/7/13/19/25，觉醒/材料仍未开放。
 
-V3 的单一数值无法无损表达化极和觉醒，导出时请检查 warnings。阶段上限与兼容处理见[化极兼容规则](../../backend/docs/operator-huaji-compatibility.md)，完整备份使用 [V5](./operator-growth-data-exchange-protocol-v5.md)。
+V3 的单一数值无法无损表达化极和觉醒，导出时请检查 warnings。阶段上限与兼容处理见[化极兼容规则](https://github.com/MrSnake0208/YuanHub/blob/main/backend/docs/operator-huaji-compatibility.md)，完整备份使用 [V5](./operator-growth-data-exchange-protocol-v5.md)。
 
 ### 4.5 奇闻和攻生
 

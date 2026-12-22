@@ -91,7 +91,7 @@ function trackActivityTimers() {
       callback === refresh && !cleared.mock.calls.some(([timer]) => timer === scheduled.mock.results[index].value))
   }
 }
-const card = wrapper => wrapper.get('.today-activity-summary')
+const card = wrapper => wrapper.get('.today-overview .today-activity-summary')
 const link = wrapper => card(wrapper).getComponent(RouterLinkStub)
 
 beforeEach(() => {

@@ -54,7 +54,7 @@
           <p class="developer-security">禁止将用户 Token 写入前端公开包、应用内置常量、公开仓库、URL、日志、截图或错误上报。不要向 AI 提供真实 Token、登录密码、JWT 或刷新令牌。API 后端地址使用受控配置，不转发凭据到用户任意指定的地址。</p>
           <h3>当前 Beta 与规模限制</h3>
           <p>每个游戏子账号最多 5 个 Token（不是开发者整个应用只能连接 5 人），长期有效至用户撤销。创建、修改 Scope 和 API 调用均受 Token 所有者的当前 Beta 资格限制；文档公开不代表所有玩家都能创建或使用 Token。</p>
-          <p>为 500 名玩家上线小程序前，需要确认每位玩家的访问资格、手动连接体验和部署环境约束。当前没有正式 OAuth 应用授权流程，也没有统一 API 速率与大规模接入服务承诺。<router-link to="/developers/gaps#doc-后续任务建议正式第三方应用授权">查看独立后续任务建议</router-link>。</p>
+          <p>为 500 名玩家上线小程序前，需要确认每位玩家的访问资格、手动连接体验和部署环境约束。当前没有正式 OAuth 应用授权流程，也没有统一 API 速率与大规模接入服务承诺。<router-link to="/developers/gaps">查看第三方接入限制</router-link>。</p>
         </section>
         <section aria-labelledby="read-ai">
           <h2 id="read-ai">将完整集成需求交给 AI</h2>

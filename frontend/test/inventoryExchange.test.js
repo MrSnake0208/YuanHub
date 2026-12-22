@@ -24,7 +24,8 @@ test('库存类型切换复用单一入口，两端遵循模式到工具动线�
 })
 
 test('库存类型切换不依赖手机导航的 sticky 偏移，导航保留共享偏移变量', function () {
-  assert.doesNotMatch(inventoryMobile, /--mobile-shell-follow-top/)
+  assert.doesNotMatch(inventoryMobile, /\.type-switch[^{]*\{[^}]*--mobile-shell-follow-top/)
+  assert.match(inventoryMobile, /\.agent-controls\s*\{[^}]*--mobile-shell-follow-top/)
   assert.doesNotMatch(inventoryPage, /page-inventory:has\(\.mobile-shell--hidden\)/)
   assert.match(mobileHeader, /--mobile-shell-follow-top/)
   assert.match(mobileHeader, /hidden\.value[\s\S]*8px[\s\S]*72px/)

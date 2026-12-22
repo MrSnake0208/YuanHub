@@ -153,7 +153,9 @@ it('今日历练待办与养成预览各保留一份状态，隐藏模块不删�
   expect(wrapper.text()).toContain('首页待办已隐藏')
   // 两个入口同时隐藏时组件已卸载，重新挂载后仅重新读取一次同一档案。
   expect(getOperatorDailyTasks).toHaveBeenCalledTimes(2)
-  expect(getOperatorDailyTasks.mock.calls[1]).toEqual(getOperatorDailyTasks.mock.calls[0])
+  const [first, second] = getOperatorDailyTasks.mock.calls
+  expect(first[4]).toEqual(expect.any(Function))
+  expect(second).toEqual([...first.slice(0, 4), expect.any(Function)])
   wrapper.unmount()
 })
 
@@ -434,7 +436,7 @@ it('尚未录入游戏数据也展示私人备注，私人事项慢请求不阻�
   const pending = deferred()
   listCalendarPrivateItems.mockReturnValueOnce(pending.promise)
   const wrapper = render(); await flushPromises()
-  expect(wrapper.find('.today-primary > .today-subscriptions').exists()).toBe(false)
+  expect(wrapper.find('.today-overview .today-primary > .today-subscriptions').exists()).toBe(false)
   expect(listCalendarSubscriptions).toHaveBeenCalledTimes(1)
   expect(wrapper.find('section.gs-card').exists()).toBe(false)
   pending.resolve({ items: [{ id: 'pci_00000000-0000-0000-0000-000000000001', account_id: 'a', game: '如鸢', title: '我的计划', date: serverToday(), time: null, note: '先整理备注', version: 0 }] })
@@ -449,7 +451,7 @@ it('尚未录入游戏数据也展示养成清单，慢请求不阻塞其他个�
   const pending = deferred()
   getTrainingWorkspace.mockReturnValueOnce(pending.promise)
   const wrapper = render(); await flushPromises()
-  expect(wrapper.find('.today-primary > .today-subscriptions').exists()).toBe(false)
+  expect(wrapper.find('.today-overview .today-primary > .today-subscriptions').exists()).toBe(false)
   expect(wrapper.find('.today-secondary > .today-private-items').exists()).toBe(false)
   expect(listCalendarSubscriptions).toHaveBeenCalledTimes(1)
   expect(listCalendarPrivateItems).toHaveBeenCalledTimes(1)

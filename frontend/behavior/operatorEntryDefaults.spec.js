@@ -1551,7 +1551,7 @@ it.each([
   expect(stock.text()).toBe(count >= 100 ? '觉醒' : '缺' + (100 - count))
   expect(stock.attributes('aria-label')).toContain(`${count}/100`)
   expect(stock.attributes('aria-label')).toContain('心纸库存/觉醒参考需求')
-  expect(getInventoryCurrent).toHaveBeenCalledWith({ accountId: 'acc', entityType: 'agent' })
+  expect(getInventoryCurrent).toHaveBeenCalledWith({ accountId: 'acc', entityType: 'agent' }, { onRevalidated: expect.any(Function) })
   await wrapper.get('.ledger-huaji-value').trigger('click')
   expect(stock.attributes('aria-expanded')).toBe('false')
   await stock.trigger('click')

@@ -59,7 +59,7 @@ test('every published Schema uses self-contained references', async () => {
 test('scenario and reference links target approved documents and existing chapter anchors', async () => {
   for (const entry of [...developerUseCases, ...developerReferences,
     { path: '/developers/guide#doc-用户操作说明' },
-    { path: '/developers/gaps#doc-后续任务建议正式第三方应用授权' }
+    { path: '/developers/gaps' }
   ]) {
     const [path, hash] = entry.path.split('#')
     assert.ok(resolveDeveloperLink(entry.path, 'developers/index.md', String), entry.path)
