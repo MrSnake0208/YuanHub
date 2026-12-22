@@ -116,9 +116,11 @@ export const HEART_PAPER_ORDER = new Map([
   'char_075_manchong', // 满宠
   'char_089_zhangxiu', // 张绣
   'char_094_yufan', // 虞翻
+  'char_138_yujin', // 于禁
   'char_129_zhoutai', // 周泰
   'char_100_zhouzhong', // 周忠
   'char_108_fazheng', // 法正
+  'char_137_liuye', // 刘晔
   'char_002_jiaxu', // 贾诩
   'char_056_zhangjiao', // 张角
   'char_047_gehong', // 葛洪
