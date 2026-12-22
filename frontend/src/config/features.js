@@ -19,8 +19,8 @@ const isViteDev = import.meta.env?.DEV === true
 
 export const FEATURE_FLAGS = Object.freeze({
   [FEATURE_KEYS.BATTLE_IMAGES]: true,
-  // 普通用户暂不开放；超级管理员可预览。
-  [FEATURE_KEYS.YEAR_REVIEW]: false,
+  // 开放日期和年份由年度回顾模块控制。
+  [FEATURE_KEYS.YEAR_REVIEW]: true,
   [FEATURE_KEYS.BATTLE_PANEL]: isViteDev,
   // Public feature available in both development and production.
   [FEATURE_KEYS.STAR_COMPLETION]: true,

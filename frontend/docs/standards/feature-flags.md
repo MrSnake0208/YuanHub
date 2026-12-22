@@ -92,6 +92,14 @@ components. Unknown keys are disabled by default.
 
 ## Integration rules
 
+`yearReview` is enabled in development and production. Signed-in players with
+Beta access can view the current year's review from December 24 through
+December 31 inclusive, in Shanghai time. Both `PLATFORM_ADMIN` and `SUPER_ADMIN`
+have year-round access and can view earlier years. The Today entry follows the same access rules
+and hides when no eligible game account is available. Players can move the
+entry to the bottom of Today. The browser remembers this choice per user and
+year. The API enforces the date, year and account restrictions independently.
+
 `recruitmentShareImage` is enabled in development and production. The pool
 editor exports one PNG per pool in either view, with only five-star agents in
 the details. Manual screenshot mode remains available in the share dialog.
@@ -160,10 +168,9 @@ deployment readiness must be confirmed separately; a frontend build does not pro
 
 - A standalone feature route declares `meta.feature` and may declare
   `meta.featureFallback`; the router redirects disabled routes to the fallback
-  or `/cart` unless the user has preview access. For `battleImages`, preview is
-  available to platform and super administrators. For `yearReview`, only
-  `SUPER_ADMIN` can preview the page and its year-round Today entry. The API
-  checks this role before looking up the subaccount.
+  or `/cart` unless the user has preview access. For both `battleImages` and
+  `yearReview`, `PLATFORM_ADMIN` and `SUPER_ADMIN` retain preview access when
+  the flag is disabled.
 - A page-level feature must guard every user entry point, the content panel,
   and the state transition that selects the feature. Guarding only a button is
   not sufficient.

@@ -7,7 +7,8 @@ import { withPrefetch } from './prefetch.js'
 import { scrollBehavior } from './scrollBehavior.js'
 import { siteTitle } from '../config/site.js'
 import { FEATURE_KEYS, isFeatureEnabled } from '@/config/features.js'
-import { isFeatureAccessible } from '@/utils/featureAccess.js'
+import { canPreviewFeature } from '@/utils/featureAccess.js'
+import { canAccessYearReview } from '@/pages/year-review/window.js'
 import { isAssetDownloadError, isAssetLoadError } from '@/utils/assetLoadError.js'
 import { auth, init as authInit } from '@/store/auth.js'
 import { isRouteAccessAllowed, needsAdminAccess } from '@/utils/routeAccess.js'
@@ -100,13 +101,14 @@ export async function authGuard(to, from, next) {
   const requiresAuth = to.meta && to.meta.requiresAuth
   const feature = to.meta && to.meta.feature
 
-  if (feature && !isFeatureEnabled(feature)) {
+  const restrictedReview = feature === FEATURE_KEYS.YEAR_REVIEW && authed && !canAccessYearReview(auth, to.query.year)
+  if (restrictedReview || (feature && !isFeatureEnabled(feature))) {
     if ((feature === FEATURE_KEYS.BATTLE_IMAGES || feature === FEATURE_KEYS.YEAR_REVIEW) && authed &&
         (!auth.adminAccessLoaded || auth.adminAccessLoading || auth.adminAccessError)) {
       await auth.refreshAdminAccess({ suppressErrors: true })
       if (isNavigationCancelled(to) || !auth.accessToken || auth.userInfo?.id !== navigationUserId) return next(false)
     }
-    if (!isFeatureAccessible(feature, auth)) return next(to.meta.featureFallback || '/cart')
+    if (!canPreviewFeature(feature, auth)) return next(to.meta.featureFallback || '/cart')
   }
 
   beta.setIdentity(authed ? auth.userInfo.id : '')

@@ -1,0 +1,955 @@
+/* 固定浅色 540px 分享图，零 html2canvas 禁令属性，渐隐终点全部使用同色 1% 过渡防导出发灰 */
+.yp-sheet {
+  position: relative;
+  isolation: isolate;
+  width: 540px;
+  padding: 18px 20px 20px;
+  overflow: hidden;
+  color: var(--ink);
+  font-family: var(--font-b);
+  background-color: var(--paper);
+  background-image: linear-gradient(168deg, var(--surface) 0%, var(--cream) 46%, var(--paper) 100%);
+  box-sizing: border-box;
+}
+
+.yp-sheet *,
+.yp-sheet *::before,
+.yp-sheet *::after {
+  box-sizing: border-box;
+}
+
+.yp-pattern {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-repeat: repeat;
+  background-size: 680px 680px;
+  background-position: 24px -36px;
+  opacity: 0.055;
+}
+
+.yp-sheet > *:not(.yp-pattern) {
+  position: relative;
+  z-index: 1;
+}
+
+/* 顶部品牌栏 */
+.yp-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.yp-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.yp-logo {
+  display: block;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  flex: none;
+}
+
+.yp-brand-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-60);
+  letter-spacing: 0.04em;
+}
+
+.yp-span {
+  flex: none;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  font-family: var(--font-d);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-60);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ================ 第一眼封面（无立绘、强 3 层主次） ================ */
+.yp-cover {
+  position: relative;
+  margin-bottom: 14px;
+  padding: 20px 20px 16px;
+  border-radius: 24px;
+  border: 1px solid color-mix(in srgb, var(--yellow-deep) 60%, var(--line));
+  background-color: var(--cream);
+  background-image: linear-gradient(
+    145deg,
+    var(--surface) 0%,
+    var(--cream) 42%,
+    color-mix(in srgb, var(--yellow) 48%, var(--cream)) 100%
+  );
+  box-shadow: 0 12px 28px -18px color-mix(in srgb, var(--ink) 28%, transparent);
+  overflow: hidden;
+}
+
+.yp-cover-glow {
+  position: absolute;
+  inset: -2px;
+  z-index: 0;
+  pointer-events: none;
+  background-image: radial-gradient(
+    circle at 86% 18%,
+    color-mix(in srgb, var(--yellow) 64%, transparent) 0%,
+    color-mix(in srgb, var(--yellow) 18%, transparent) 44%,
+    color-mix(in srgb, var(--yellow) 1%, transparent) 72%
+  );
+}
+
+.yp-cover-year-bg {
+  position: absolute;
+  top: -10px;
+  right: 12px;
+  z-index: 1;
+  font-family: var(--font-d);
+  font-weight: 900;
+  font-size: 118px;
+  line-height: 0.88;
+  letter-spacing: -0.055em;
+  color: color-mix(in srgb, var(--accent) 16%, transparent);
+  pointer-events: none;
+  user-select: none;
+}
+
+.yp-cover-top,
+.yp-anchor,
+.yp-cover-mods {
+  position: relative;
+  z-index: 2;
+}
+
+.yp-cover-kicker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.yp-year-pill {
+  display: inline-block;
+  padding: 3px 11px;
+  border-radius: 999px;
+  background: var(--tea);
+  color: var(--on-strong);
+  font-family: var(--font-d);
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+}
+
+.yp-game-tag {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--accent-strong);
+}
+
+.yp-cover-title {
+  margin: 12px 0 0;
+  font-family: var(--font-s);
+  font-weight: 900;
+  font-size: 30px;
+  line-height: 1.24;
+  letter-spacing: 0.02em;
+  color: var(--ink);
+}
+
+.yp-cover-title span {
+  display: block;
+}
+
+.yp-nowrap {
+  white-space: nowrap;
+}
+
+/* 封面深茶压轴数字台 */
+.yp-anchor {
+  margin-top: 16px;
+  padding: 15px 18px 14px;
+  border-radius: 18px;
+  background-color: var(--tea);
+  background-image: linear-gradient(135deg, var(--tea) 0%, var(--tea-deep) 100%);
+  color: var(--on-strong);
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 16px;
+  box-shadow: 0 10px 22px -14px color-mix(in srgb, var(--tea-deep) 70%, transparent);
+}
+
+.yp-anchor-main {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.yp-anchor-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--yellow);
+}
+
+.yp-anchor-num {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.yp-anchor-num strong {
+  font-family: var(--font-d);
+  font-size: 44px;
+  font-weight: 900;
+  line-height: 0.98;
+  letter-spacing: -0.025em;
+  color: var(--on-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.yp-anchor-num small {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--yellow);
+}
+
+.yp-anchor-sub {
+  margin: 7px 0 0;
+  font-size: 13px;
+  line-height: 1.38;
+  color: color-mix(in srgb, var(--on-strong) 82%, var(--yellow));
+  font-variant-numeric: tabular-nums;
+}
+
+/* 深茶底右侧迷你月度节奏柱 */
+.yp-anchor-rhythm {
+  flex: none;
+  width: 152px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding-left: 14px;
+  border-left: 1px solid color-mix(in srgb, var(--on-strong) 18%, transparent);
+}
+
+.yp-rhythm-bars {
+  height: 62px;
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.yp-rhythm-bars.is-dense {
+  gap: 3px;
+}
+
+.yp-rbar {
+  flex: 1;
+  min-width: 4px;
+  border-radius: 4px 4px 1px 1px;
+  background: color-mix(in srgb, var(--on-strong) 34%, transparent);
+}
+
+.yp-rbar.peak {
+  background: var(--yellow);
+}
+
+.yp-rhythm-foot {
+  margin-top: 7px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+  color: color-mix(in srgb, var(--on-strong) 72%, var(--yellow));
+  font-variant-numeric: tabular-nums;
+}
+
+.yp-rhythm-foot b {
+  font-weight: 800;
+  color: var(--yellow);
+}
+
+.yp-anchor-side {
+  flex: none;
+  width: 144px;
+  padding-left: 14px;
+  border-left: 1px solid color-mix(in srgb, var(--on-strong) 18%, transparent);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+}
+
+.yp-anchor-side span {
+  font-size: 12.5px;
+  color: color-mix(in srgb, var(--on-strong) 74%, var(--yellow));
+}
+
+.yp-anchor-side strong {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--on-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 封面底部模块分布细条 */
+.yp-cover-mods {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed color-mix(in srgb, var(--line) 85%, transparent);
+}
+
+.yp-mod-bar {
+  display: flex;
+  gap: 4px;
+  height: 7px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--surface) 75%, var(--paper));
+}
+
+.yp-mod-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+}
+
+.yp-mod-bar .mod-inventory,
+.yp-mod-items .mod-inventory { background: var(--accent); }
+.yp-mod-bar .mod-recruitment,
+.yp-mod-items .mod-recruitment { background: var(--slate); }
+.yp-mod-bar .mod-operators,
+.yp-mod-items .mod-operators { background: var(--yellow-deep); }
+
+.yp-mod-items {
+  margin-top: 7px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  font-size: 13px;
+  color: var(--ink-60);
+  font-variant-numeric: tabular-nums;
+}
+
+.yp-mod-items span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.yp-mod-items i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 3px;
+}
+
+.yp-mod-items b {
+  font-family: var(--font-d);
+  font-weight: 800;
+  color: var(--ink);
+}
+
+/* ================ 第二层：主角数据带 ================ */
+.yp-core {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+/* 卡池合计宽卡（暖蜜黄浅光底 + 金橙左边框，区别于下方的暖白卡） */
+.yp-pulls-band {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 15px 18px;
+  border-radius: 20px;
+  border: 1px solid color-mix(in srgb, var(--accent) 34%, var(--line));
+  border-left: 4px solid var(--accent);
+  background-color: var(--surface);
+  background-image: linear-gradient(
+    135deg,
+    var(--surface) 38%,
+    color-mix(in srgb, var(--yellow) 34%, var(--surface)) 100%
+  );
+  box-shadow: 0 8px 20px -16px color-mix(in srgb, var(--ink) 22%, transparent);
+}
+
+.yp-pulls-left {
+  flex: none;
+}
+
+.yp-band-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent-strong);
+}
+
+.yp-pulls-big {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.yp-pulls-big strong {
+  font-family: var(--font-d);
+  font-size: 38px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.025em;
+  color: var(--accent-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.yp-pulls-big small {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink-60);
+}
+
+.yp-pulls-facts {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding-left: 16px;
+  border-left: 1px solid var(--line);
+}
+
+.yp-pf-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.yp-pf-item span {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-60);
+}
+
+.yp-pf-item strong {
+  font-family: var(--font-d);
+  font-size: 22px;
+  font-weight: 900;
+  line-height: 1.05;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.yp-pf-item strong.is-accent {
+  color: var(--accent-strong);
+}
+
+.yp-pf-item strong small {
+  margin-left: 2px;
+  font-family: var(--font-b);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-60);
+}
+
+/* 白金币收支对照卡 */
+.yp-coin-card {
+  padding: 15px 18px 14px;
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: 0 8px 20px -16px color-mix(in srgb, var(--ink) 22%, transparent);
+}
+
+.yp-coin-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.yp-coin-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.yp-coin-title img {
+  display: block;
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+
+.yp-coin-title h2 {
+  margin: 0;
+  font-family: var(--font-s);
+  font-size: 16px;
+  font-weight: 900;
+  color: var(--ink);
+}
+
+.yp-balance-pill {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--yellow) 48%, var(--cream));
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.yp-coin-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.yp-coin-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.yp-coin-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-60);
+}
+
+.yp-coin-num {
+  font-family: var(--font-d);
+  font-size: 27px;
+  font-weight: 900;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.yp-coin-col.is-in .yp-coin-num { color: var(--accent-strong); }
+.yp-coin-col.is-out .yp-coin-num { color: var(--slate-deep); }
+
+.yp-coin-track {
+  height: 8px;
+  margin-top: 7px;
+  border-radius: 999px;
+  background: var(--paper);
+  overflow: hidden;
+}
+
+.yp-coin-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+}
+
+.yp-coin-col.is-in .yp-coin-fill {
+  background: linear-gradient(90deg, var(--yellow-deep), var(--accent));
+}
+
+.yp-coin-col.is-out .yp-coin-fill {
+  background: var(--slate);
+}
+
+.yp-coin-foot {
+  margin: 10px 0 0;
+  padding-top: 9px;
+  border-top: 1px dashed var(--line);
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ink-60);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ================ 第三层：出金 / 名册画廊（所有头像 ≤ 76px） ================ */
+.yp-showcase {
+  padding: 16px 16px 15px;
+  border-radius: 22px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: 0 10px 24px -18px color-mix(in srgb, var(--ink) 24%, transparent);
+}
+
+.yp-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.yp-sec-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.yp-sec-title {
+  margin: 0;
+  font-family: var(--font-s);
+  font-size: 18px;
+  font-weight: 900;
+  color: var(--ink);
+}
+
+.yp-count-badge {
+  flex: none;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--yellow) 62%, var(--surface));
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--accent-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.yp-sec-meta {
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-60);
+}
+
+/* 少量出金（1-3位）：横向排版消化空位，头像固定 66px 不放大 */
+.yp-gold-features {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.yp-gold-features.count-1 {
+  grid-template-columns: 1fr;
+}
+
+.yp-gold-feature-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--cream);
+  border: 1px solid var(--line);
+}
+
+.yp-gf-avatar {
+  flex: none;
+  width: 66px !important;
+  height: 66px !important;
+  border-radius: 14px !important;
+}
+
+.yp-gf-info {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.yp-gf-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.yp-gf-name {
+  font-family: var(--font-s);
+  font-size: 17px;
+  font-weight: 900;
+  color: var(--ink);
+}
+
+.yp-gf-tag {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--yellow) 58%, var(--surface));
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent-strong);
+}
+
+.yp-gf-meta {
+  font-size: 13px;
+  color: var(--ink-60);
+  line-height: 1.35;
+}
+
+/* 出金网格 */
+.yp-gold-grid {
+  display: grid;
+  gap: 12px 10px;
+}
+
+.yp-gold-grid.is-cols-5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.yp-gold-grid.is-cols-6 {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px 8px;
+}
+
+.yp-gold-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+
+.yp-gold-av-wrap {
+  position: relative;
+}
+
+.yp-gold-av-lg {
+  width: 76px !important;
+  height: 76px !important;
+  border-radius: 14px !important;
+}
+
+.yp-gold-av-md {
+  width: 64px !important;
+  height: 64px !important;
+  border-radius: 12px !important;
+}
+
+.yp-gold-dup {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 24px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: var(--tea);
+  color: var(--on-strong);
+  border: 2px solid var(--surface);
+  font-family: var(--font-d);
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 1.25;
+  text-align: center;
+}
+
+.yp-gold-name {
+  margin-top: 5px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-s);
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.25;
+  color: var(--ink);
+}
+
+.yp-gold-date {
+  font-family: var(--font-d);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-35);
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+
+.yp-gold-more {
+  text-align: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 12px;
+  border: 1.5px dashed var(--line);
+  background: var(--cream);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-d);
+  font-size: 16px;
+  font-weight: 900;
+  color: var(--ink-60);
+}
+
+.yp-pool-mini-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+}
+
+.yp-pool-mini-chip {
+  display: flex;
+  max-width: 100%;
+  white-space: nowrap;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: var(--cream);
+  border: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--ink-60);
+  font-variant-numeric: tabular-nums;
+}
+
+.yp-pool-mini-chip b {
+  color: var(--ink);
+  font-family: var(--font-s);
+  font-weight: 800;
+  margin-right: 4px;
+}
+
+.yp-showcase-foot {
+  margin: 12px 0 0;
+  padding-top: 9px;
+  border-top: 1px dashed var(--line);
+  font-size: 13px;
+  color: var(--ink-60);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 名册画廊（无出金时，头像固定 76px） */
+.yp-roster-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.yp-roster-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  padding: 12px 10px 10px;
+  border-radius: 16px;
+  background: var(--cream);
+  border: 1px solid var(--line);
+}
+
+.yp-roster-av {
+  width: 76px !important;
+  height: 76px !important;
+  border-radius: 14px !important;
+}
+
+.yp-roster-name {
+  font-family: var(--font-s);
+  font-size: 14px;
+  font-weight: 900;
+  color: var(--ink);
+}
+
+/* 名册轻收束条 */
+.yp-roster-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 10px 16px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--surface) 82%, var(--cream));
+  border: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.yp-strip-label {
+  font-weight: 700;
+  color: var(--ink-60);
+}
+
+.yp-strip-text {
+  font-weight: 700;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 品牌落款页脚 */
+.yp-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.yp-footer-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.yp-footer-logo {
+  display: block;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  flex: none;
+}
+
+.yp-footer-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.yp-footer-text strong {
+  font-family: var(--font-s);
+  font-size: 15px;
+  font-weight: 900;
+  line-height: 1.2;
+  color: var(--ink);
+}
+
+.yp-footer-text span {
+  font-size: 13px;
+  color: var(--ink-60);
+}
+
+.yp-footer-date {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-60);
+  font-variant-numeric: tabular-nums;
+}
+.yp-gold-features.count-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.count-3 .yp-gold-feature-card { flex-direction: column; align-items: center; gap: 8px; padding: 14px 6px 12px; text-align: center; }
+.count-3 .yp-gf-tag:not(.duplicate) { display: none; }
+.count-3 .yp-gf-head { justify-content: center; }
+.yp-roster-grid.is-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+.yp-sec-title-wrap { flex: none; }
+.yp-gf-info, .yp-roster-name { max-width: 100%; }
+.yp-sec-meta, .yp-gf-name, .yp-gf-meta, .yp-roster-name, .yp-pool-mini-chip b, .yp-anchor-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

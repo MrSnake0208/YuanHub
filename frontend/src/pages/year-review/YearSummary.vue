@@ -1,91 +1,76 @@
 <template>
-  <div class="yr-summary" role="region" aria-label="海报预览与分享">
-    <template v-if="previewUrl">
-      <div class="yr-poster-wrap yr-in" style="--i:1">
-        <img :src="previewUrl" :alt="data.year + ' 年度回顾海报'" @error="previewFailed" />
+  <div ref="host" class="pf">
+    <div class="pf-frame" :style="{ width: 540 * scale + 'px', height: height * scale + 'px' }">
+      <button v-if="url" type="button" class="pf-preview" aria-label="放大查看分享图" aria-haspopup="dialog" @click="openZoom">
+        <img :src="url" alt="年度回顾分享图" @error="$emit('failed')" />
+      </button>
+      <div v-else-if="error" class="pf-error">
+        <p role="alert">{{ error }}</p>
+        <button type="button" @click="$emit('retry')">重新生成</button>
       </div>
-      <div class="yr-actions yr-in" style="--i:2">
-        <button v-if="shareFile" type="button" class="yr-btn yr-secondary yr-mobile" @click="share"><Share2 :size="17" aria-hidden="true" />分享</button>
-        <button type="button" class="yr-btn yr-primary" @click="download"><Download :size="17" aria-hidden="true" />保存图片</button>
+      <p v-else role="status">正在生成分享图…</p>
+    </div>
+    <Teleport to="body">
+      <div v-if="zoom" ref="dialog" class="yr-zoom" role="dialog" aria-modal="true" aria-label="分享图大图"
+        tabindex="-1" v-on="backdropClose">
+        <img :src="url" alt="年度回顾分享图" />
+        <button type="button" class="touch-target" aria-label="关闭大图" @click="closeZoom"><X :size="20" aria-hidden="true" /></button>
       </div>
-    </template>
-    <template v-else-if="error">
-      <p role="alert">{{ error }}</p>
-      <button type="button" class="yr-btn yr-secondary" @click="generate">重新生成</button>
-    </template>
-    <template v-else>
-      <p role="status">正在生成海报…</p>
-      <Teleport to="body">
-        <div class="yr-render" aria-hidden="true" inert>
-          <YearPoster ref="sheet" :key="attempt" :data="snapshot" :year="data.year" :cutoff="data.cutoff" :game="data.game" />
-        </div>
-      </Teleport>
-    </template>
-    <button type="button" class="yr-replay yr-in" style="--i:3" @click="$emit('replay')"><RotateCcw :size="14" aria-hidden="true" />从头再看</button>
+    </Teleport>
   </div>
 </template>
 
 <script setup>
-import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
-import { readItemCatalog, useItemCatalog } from '@/store/itemCatalog.js'
-import { Download, RotateCcw, Share2 } from '@lucide/vue'
-import { renderShareImage, useShareImage } from '@/utils/shareImage.js'
-import { posterSnapshot, preparePosterColors } from './poster.js'
-import YearPoster from './YearPoster.vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { X } from '@lucide/vue'
+import { useBackdropClose } from '@/composables/useBackdropClose.js'
+import { useModalFocus } from '@/composables/useModalFocus.js'
 
-const props = defineProps({ data: { type: Object, required: true } })
-defineEmits(['replay'])
-const snapshot = posterSnapshot(props.data)
-const sheet = ref(null)
-const attempt = ref(0)
-const error = ref('')
-const { previewUrl, shareFile, preview, releaseImage, share, download } = useShareImage(() => 'YuanHub-' + props.data.year + '-年度回顾.png')
-let operation
-async function generate() {
-  operation?.abort()
-  releaseImage()
-  error.value = ''
-  attempt.value++
-  operation = new AbortController()
-  const { signal } = operation
-  try {
-    if (!useItemCatalog().catalogSnapshot.value) await readItemCatalog().catch(() => {})
-    await nextTick()
-    if (signal.aborted) return
-    const root = sheet.value.posterRoot
-    preparePosterColors(root)
-    const result = await renderShareImage(root, signal, { tooLong: '海报过长，暂时无法保存为一张图' })
-    if (signal.aborted) return
-    preview(result.blob)
-  } catch (reason) {
-    if (signal.aborted) return
-    console.error('[year-review] poster render failed', reason)
-    error.value = reason?.name === 'Error' && reason.message || '海报生成失败，请重试'
-  }
+const props = defineProps({ url: String, height: Number, error: String })
+defineEmits(['failed', 'retry'])
+const host = ref(null)
+const width = ref(0)
+const availableHeight = ref(0)
+const scale = computed(() => Math.min(.72, width.value / 540, availableHeight.value / props.height))
+const zoom = ref(false)
+const dialog = ref(null)
+let observer
+
+function openZoom(event) {
+  event.currentTarget.focus({ preventScroll: true })
+  zoom.value = true
 }
-function previewFailed() {
-  releaseImage()
-  error.value = '海报预览失败，请重试'
-}
-onMounted(generate)
-onBeforeUnmount(() => {
-  operation?.abort()
-  releaseImage()
+const closeZoom = () => { zoom.value = false }
+const backdropClose = useBackdropClose(closeZoom)
+useModalFocus(zoom, dialog, {
+  initialFocus: () => dialog.value,
+  onEscape: closeZoom,
+  preventRestoreScroll: true,
 })
+
+onMounted(() => {
+  observer = new ResizeObserver(([entry]) => {
+    width.value = entry.contentRect.width
+    availableHeight.value = entry.contentRect.height
+  })
+  observer.observe(host.value)
+})
+onBeforeUnmount(() => observer.disconnect())
 </script>
 
 <style scoped>
-.yr-render { position: fixed; top: 0; left: -10000px; width: 540px; pointer-events: none; }
-.yr-summary { display: flex; flex: none; width: 100%; flex-direction: column; align-items: center; min-height: 0; }
-.yr-poster-wrap { flex: none; width: 100%; max-width: 540px; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 30px color-mix(in srgb, var(--ink) 12%, transparent); }
-.yr-poster-wrap img { display: block; width: 100%; height: auto; -webkit-touch-callout: default; user-select: auto; }
-.yr-actions { position: sticky; bottom: 0; z-index: 1; display: flex; gap: 10px; width: 100%; max-width: 360px; margin-top: 18px; }
-.yr-btn { display: inline-flex; flex: 1; align-items: center; justify-content: center; gap: 6px; height: 46px; border-radius: 12px; font: 700 15px var(--font-b); cursor: pointer; }
-.yr-summary > .yr-btn { flex: none; padding-inline: 20px; }
-.yr-primary { border: 0; background: var(--tea); color: var(--on-strong); }
-.yr-secondary { border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
-.yr-replay { display: inline-flex; align-items: center; gap: 4px; margin-top: 6px; padding: 12px; border: 0; background: none; color: var(--ink-60); font: 600 13px var(--font-b); cursor: pointer; }
-@media (min-width: 768px) {
-  .yr-mobile { display: none; }
+.pf { display: grid; place-items: center; width: 100%; height: 100%; min-height: 0; overflow: hidden; }
+.pf-frame { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; overflow: hidden; border-radius: 16px; background: var(--surface); box-shadow: 0 0 0 1px var(--line), 0 16px 34px -16px rgba(var(--theme-shadow-rgb, 73, 59, 44), .4); }
+.pf-preview { display: block; min-width: 0; width: 100%; height: 100%; min-height: 0; padding: 0; border: 0; background: none; cursor: zoom-in; }
+.pf-preview img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.pf-preview:focus-visible { outline-offset: -4px; }
+.pf-error { padding: 10px; text-align: center; overflow-wrap: anywhere; }
+.pf-error button { margin-top: 10px; padding: 0 12px; min-height: 44px; border: 1px solid var(--line); border-radius: 99px; background: var(--cream); color: var(--ink); cursor: pointer; }
+.yr-zoom { position: fixed; inset: 0; z-index: var(--z-overlay-panel); overflow: auto; overscroll-behavior: contain; padding: calc(24px + env(safe-area-inset-top)) env(safe-area-inset-right) calc(24px + env(safe-area-inset-bottom)) env(safe-area-inset-left); background: var(--theme-overlay, rgba(40, 32, 24, .72)); cursor: zoom-out; }
+.yr-zoom img { display: block; width: min(540px, 100%); height: auto; margin: 0 auto; border-radius: 18px; cursor: default; }
+.yr-zoom button { position: fixed; top: calc(18px + env(safe-area-inset-top)); right: calc(22px + env(safe-area-inset-right)); display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); color: var(--ink); cursor: pointer; }
+button:focus-visible { outline: 3px solid var(--theme-focus, var(--accent)); outline-offset: 3px; }
+@media (max-width: 767px) {
+  .yr-zoom { padding: calc(12px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left)); }
 }
 </style>

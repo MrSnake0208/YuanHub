@@ -8,6 +8,10 @@ pub type Read<T> = Result<T, Unavailable>;
 pub fn date(t: DateTime<Utc>) -> NaiveDate {
     t.with_timezone(&Shanghai).date_naive()
 }
+pub fn player_window_open(year: i32, now: DateTime<Utc>) -> bool {
+    let today = date(now);
+    today.year() == year && today.month() == 12 && today.day() >= 24
+}
 pub struct Period {
     pub from: NaiveDate,
     pub through: NaiveDate,
@@ -169,5 +173,29 @@ impl Coins {
         Ok(
             json!({"reward_acquired":safe(self.income.iter().sum())?,"recorded_spent":safe(self.spent.iter().sum())?,"months_in":self.income,"months_out":self.spent,"spent_parts":parts}),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn player_window_uses_shanghai_dates_and_current_year() {
+        for (instant, year, open) in [
+            ("2026-12-23T15:59:59.999Z", 2026, false),
+            ("2026-12-23T16:00:00Z", 2026, true),
+            ("2026-12-23T16:00:00Z", 2025, false),
+            ("2026-12-23T16:00:00Z", 2027, false),
+            ("2026-12-31T15:59:59.999Z", 2026, true),
+            ("2026-12-31T16:00:00Z", 2026, false),
+            ("2026-12-31T16:00:00Z", 2027, false),
+        ] {
+            assert_eq!(
+                player_window_open(year, instant.parse().unwrap()),
+                open,
+                "{instant} year={year}"
+            );
+        }
     }
 }

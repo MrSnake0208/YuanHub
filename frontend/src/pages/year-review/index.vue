@@ -1,231 +1,231 @@
 <template>
-  <main id="main-content" class="yr-stage">
-    <button type="button" class="yr-nav" aria-label="上一页" :disabled="index === 0" @click="go(-1)"><ChevronLeft :size="22" aria-hidden="true" /></button>
-
-    <div class="yr-story" :class="{ 'yr-sharing': slide.key === 'summary' }" @click="onTap" @error.capture="onAvatarError">
-      <div class="yr-pattern" :style="{ backgroundImage: `url(${patternUrl})` }" aria-hidden="true"></div>
-      <ol class="yr-progress" aria-hidden="true">
-        <li v-for="(s, i) in slides" :key="s.key" :class="{ 'yr-done': i <= index }"><span></span></li>
+  <main id="main-content" class="year-review st" @click="onTap" @error.capture="onAvatarError"
+    @touchstart.passive="onTouchStart" @touchend.passive="onSwipe" @touchcancel.passive="cancelSwipe">
+    <div class="st-pattern" :style="{ backgroundImage: `url(${patternUrl})` }" aria-hidden="true"></div>
+    <span class="st-sr" role="status" aria-atomic="true">{{ announcement }}</span>
+    <header class="st-top">
+      <ol v-if="pages.length > 1" class="st-prog" aria-label="年度回顾页码">
+        <li v-for="(p, i) in pages" :key="p.key">
+          <button type="button" :class="{ on: i <= index }" :aria-label="`第 ${i + 1} 页：${p.name}`"
+            :aria-current="i === index ? 'page' : undefined" @click="index = i"><i></i><span>{{ p.name }}</span></button>
+        </li>
       </ol>
-      <button type="button" class="yr-close" aria-label="关闭年度回顾" @click.stop="close"><X :size="20" aria-hidden="true" /></button>
+      <div class="st-bar">
+        <DataAccountContextBar v-if="data" class="st-acc" compact is-logged-in :accounts="accounts" :account-id="activeAccount.id" :game="game" />
+        <button type="button" class="st-x" aria-label="关闭年度回顾" @click="close"><X :size="20" aria-hidden="true" /></button>
+      </div>
+    </header>
 
-      <Transition :key="data ? 'review' : 'status'" name="yr-fade" mode="out-in">
-        <section :key="slide.key" class="yr-slide" tabindex="0" :aria-label="slide.label">
-          <header class="yr-head yr-in" style="--i:0">
-            <p class="yr-kicker">{{ slide.kicker || slide.label }}</p>
-            <h1 aria-live="polite"><template v-for="(line, i) in slide.title" :key="i"><br v-if="i">{{ line }}</template></h1>
-          </header>
-
-          <template v-if="slide.key === 'status'">
-            <router-link v-if="!owner" :to="{ path: '/login', query: { redirect: route.fullPath } }">去登录</router-link>
-            <router-link v-else-if="!validYear" :to="{ name: 'year-review' }">查看最近的年度回顾</router-link>
-            <button v-else-if="accountError || failed" type="button" class="yr-retry" @click="loadAccounts">重试</button>
-            <router-link v-else-if="!loadingAccounts && !account" to="/user/profile#game-accounts">管理游戏账号</router-link>
-          </template>
-          <template v-else-if="slide.key === 'journey' || slide.key === 'empty'">
-            <div v-if="data.journey" class="yr-card yr-meet yr-in" style="--i:1">
-              <img :src="logoUrl" alt="" width="52" height="52" />
-              <div class="yr-meet-text">
-                <span>第一次记录</span>
-                <b>{{ fmtDot(data.journey.startDate) }}</b>
+    <section v-if="!data" class="st-status" aria-live="polite">
+      <h1>{{ status }}</h1>
+      <router-link v-if="!owner" class="btn" :to="{ path: '/login', query: { redirect: route.fullPath } }">去登录</router-link>
+      <router-link v-else-if="!validYear" class="btn" :to="{ name: 'year-review' }">查看最近的年度回顾</router-link>
+      <button v-else-if="accountError || failed" type="button" class="btn" @click="loadAccounts">重试</button>
+      <router-link v-else-if="!loadingAccounts && !account" class="btn" to="/user/profile#game-accounts">管理游戏账号</router-link>
+    </section>
+    <div v-else class="st-body">
+      <div class="st-viewport">
+        <Transition :name="dir > 0 ? 'go' : 'back'" mode="out-in">
+          <section v-fit-page :key="page.key" class="pg" :class="'pg-' + page.key" :aria-label="page.name">
+            <!-- 封面 -->
+            <template v-if="page.key === 'cover'">
+              <div class="pg-l">
+                <b class="cv-year" aria-hidden="true">{{ m.year }}</b>
+                <h1>这一年，<br><span class="nb">在 YuanHub 记下的事</span></h1>
+                <p class="lead">{{ m.spanLabel }}，{{ m.spanDays }} 天</p>
+                <router-link v-if="!m.pulls && !m.recruitment && !drawsMissing" class="st-note" to="/recruitment">记下今年的抽卡，绝密会出现在这里</router-link>
               </div>
-              <div class="yr-meet-days">
-                <strong>{{ count(data.journey.days) }}</strong><small>天</small>
-                <span>一起走过</span>
+              <div class="pg-r cv-board">
+                <div class="tea">
+                  <div><span class="lb">{{ anchor.label }}</span><p class="fig"><span class="st-sr">{{ num(anchor.value) }}</span><span aria-hidden="true">{{ n(anchor.value) }}</span><small>{{ anchor.unit }}</small></p><p class="sub">{{ anchor.sub }}</p></div>
+                  <div v-if="m.recMonths.length > 1" class="mini" aria-hidden="true"><i v-for="r in m.recMonths" :key="r.m" :class="{ peak: r.m === m.recBusiest.m }" :style="{ height: h(r.n, m.recPeak, 6) }"></i></div>
+                </div>
+                <div v-if="subs.length" class="subs">
+                  <div v-for="c in subs" :key="c.key" class="card" :class="'is-' + c.key">
+                    <span class="lb">{{ c.label }}</span><p class="fig"><span class="st-sr">{{ num(c.value) }}</span><span aria-hidden="true">{{ n(c.value) }}</span><small>{{ c.unit }}</small></p><p v-if="c.sub" class="sub">{{ c.sub }}</p>
+                  </div>
+                </div>
               </div>
-            </div>
-            <div v-if="slide.key === 'journey'" class="yr-card yr-toc yr-in" style="--i:2">
-              <h2 class="yr-card-title">这一年已记录</h2>
-              <ul>
-                <li v-if="data.records">
-                  <strong>{{ data.records.total.toLocaleString() }}<small>次</small></strong>
-                  <span>在 YuanHub 的记录 · {{ data.records.days }} 天</span>
-                </li>
-                <li v-if="data.pulls">
-                  <strong>{{ data.pulls.total.toLocaleString() }}<small>抽</small></strong>
-                  <span>{{ data.pulls.pools.length }} 个卡池{{ data.pulls.incomplete ? ' · 已记录抽数' : '合计' }}</span>
-                </li>
-                <li v-if="data.operators">
-                  <span class="yr-stack"><YrAvatar v-for="a in data.operators.featured.slice(0, 3)" :key="a.id" class="yr-stack-avatar" :avatar="a.avatar" :name="a.name" :rarity="a.rarity" /></span>
-                  <strong>{{ data.operators.count }}<small>位</small></strong>
-                  <span>当前已记录的密探</span>
-                </li>
-                <li v-if="data.baijinbi">
-                  <img class="yr-toc-icon" :src="itemIconUrl('baijinbi')" @load="showItemIcon" @error="hideFailedItemIcon" alt="" width="40" height="40" />
-                  <strong>{{ data.baijinbi.collected.toLocaleString() }}</strong>
-                  <span>白金币收进</span>
-                </li>
-                <li v-if="data.xinzhi">
-                  <img class="yr-toc-icon" :src="data.xinzhi.top[0].xinzhiIcon" :data-rarity="data.xinzhi.top[0].rarity" @load="onXinzhiLoad" @error="onHeartError" alt="" width="40" height="40" />
-                  <strong class="yr-name">{{ data.xinzhi.top[0].name }}</strong>
-                  <span>心纸攒得最多</span>
-                </li>
-                <li v-if="data.recruitment">
-                  <span class="yr-stack"><YrAvatar v-for="a in data.recruitment.golds.slice(0, 3)" :key="a.id" class="yr-stack-avatar" :avatar="a.avatar" :name="a.name" :rarity="5" /></span>
-                  <strong>{{ data.recruitment.goldCount }}<small>次</small></strong>
-                  <span>已记录的绝密</span>
-                </li>
-              </ul>
-            </div>
-            <div v-else class="yr-card yr-empty yr-in" style="--i:2">
-              <h2 class="yr-card-title">从这里开始记录</h2>
-              <router-link v-for="link in emptyLinks" :key="link.to" :to="link.to">
-                <img :src="link.agent ? xinzhiIconUrl(link.agent) : itemIconUrl(link.item)" :data-rarity="link.agent && xinzhiRarity(link.agent)"
-                  alt="" width="36" height="36" @load="onXinzhiLoad" @error="fallbackItemIcon($event) || onHeartError($event)" />
-                <span><b>{{ link.label }}</b><em>{{ link.hint }}</em></span>
-                <ChevronRight :size="18" aria-hidden="true" />
-              </router-link>
-            </div>
-            <div class="yr-context">
-              <DataAccountContextBar compact is-logged-in :accounts="accounts" :account-id="activeAccount.id" :game="game" />
-              <span>截至 {{ fmtDot(data.cutoff) }}</span>
-            </div>
-            <p v-if="data.missing.length" class="yr-note" role="alert">
-              {{ data.missing.join('、') }}暂不可用 <button type="button" class="yr-retry" @click="retry++">重试</button>
-            </p>
-            <router-link v-else-if="slide.key !== 'empty' && !data.recruitment && !data.pulls" class="yr-note" to="/recruitment">记下今年的抽卡，绝密会出现在这里</router-link>
-          </template>
+            </template>
 
-          <!-- 密探：头像墙 -->
-          <div v-else-if="slide.key === 'operators'" class="yr-card yr-wall yr-in" style="--i:1">
-            <h2 class="yr-card-title">{{ data.operators.recent ? '最近记录的密探' : '我的密探' }}<span>共 {{ data.operators.count }} 位</span></h2>
-            <ul>
-              <li v-for="(a, i) in wall" :key="a.id" class="yr-in" :style="{ '--i': 2 + i * 0.35 }">
-                <YrAvatar class="yr-wall-avatar" :avatar="a.avatar" :name="a.name" :rarity="a.rarity" />
-                <span>{{ a.name }}</span>
-              </li>
-              <li v-if="wallMore" class="yr-in" :style="{ '--i': 2 + wall.length * 0.35 }">
-                <span class="yr-wall-more">+{{ wallMore }}</span>
-                <span>还有</span>
-              </li>
-            </ul>
-          </div>
-
-          <!-- 白金币：收进 / 花出 / 结余 -->
-          <template v-else-if="slide.key === 'baijinbi'">
-            <div class="yr-card yr-flow yr-in" style="--i:1">
-              <p class="yr-flow-label"><ArrowDownLeft :size="16" aria-hidden="true" />收进</p>
-              <p class="yr-flow-num yr-incoming"><img :src="itemIconUrl('baijinbi')" @load="showItemIcon" @error="hideFailedItemIcon" alt="" width="40" height="40" />{{ count(data.baijinbi.collected) }}</p>
-              <span class="yr-bar"><i :style="{ width: coinBar.in * t + '%' }"></i></span>
-            </div>
-            <div class="yr-card yr-flow yr-in" style="--i:2">
-              <p class="yr-flow-label"><ArrowUpRight :size="16" aria-hidden="true" />花出</p>
-              <p class="yr-flow-num yr-outgoing"><img :src="itemIconUrl('baijinbi')" @load="showItemIcon" @error="hideFailedItemIcon" alt="" width="40" height="40" />{{ count(data.baijinbi.spent) }}</p>
-              <span class="yr-bar yr-outgoing"><i :style="{ width: coinBar.out * t + '%' }"></i></span>
-            </div>
-            <div class="yr-card yr-net yr-in" style="--i:3">
-              <span>{{ coinNet >= 0 ? '今年净攒下' : '今年多花了' }}</span>
-              <strong>{{ Math.abs(coinNet).toLocaleString() }}</strong>
-              <span>白金币</span>
-            </div>
-          </template>
-
-          <!-- 心纸：第一名大卡 + 前三 -->
-          <template v-else-if="slide.key === 'xinzhi'">
-            <div class="yr-card yr-champ yr-in" style="--i:1">
-              <span class="yr-champ-art">
-                <YrAvatar class="yr-champ-avatar" :avatar="xzTop.avatar" :name="xzTop.name" :rarity="xzTop.rarity" />
-                <b class="yr-rank">1</b>
-              </span>
-              <div class="yr-champ-info">
-                <strong class="yr-champ-name">{{ xzTop.name }}</strong>
-                <p class="yr-champ-count"><img :src="xzTop.xinzhiIcon" :data-rarity="xzTop.rarity" @load="onXinzhiLoad" @error="onHeartError" alt="" width="34" height="34" />{{ count(xzTop.count) }}<small>张</small></p>
-                <span>今年收进的心纸</span>
+            <!-- 没有记录 -->
+            <template v-else-if="page.key === 'empty'">
+              <div class="pg-l"><b class="cv-year" aria-hidden="true">{{ m.year }}</b><h1 v-if="m.missing.length">暂时没有<br>可以显示的记录</h1><h1 v-else>今年还没有<br>可以回顾的记录</h1></div>
+              <div class="pg-r card em"><h2>从这里开始记</h2>
+                <router-link v-for="link in emptyLinks" :key="link.to" :to="link.to">
+                  <img v-if="link.agent" :src="xinzhiIconUrl(link.agent)" :data-rarity="xinzhiRarity(link.agent)"
+                    alt="" width="44" height="44" @load="onXinzhiLoad" @error="onHeartError" />
+                  <img v-else :src="itemIconUrl(link.item)" data-item-icon alt="" width="44" height="44"
+                    @load="showItemIcon" @error="fallbackItemIcon($event) || onHeartError($event)" />
+                  <b>{{ link.label }}</b><ChevronRight :size="18" aria-hidden="true" />
+                </router-link>
               </div>
-            </div>
-            <div v-if="xzRest.length" class="yr-card yr-ranks yr-in" style="--i:2">
-              <h2 class="yr-card-title">紧随其后</h2>
-              <ol>
-                <li v-for="r in xzRest" :key="r.id">
-                  <b class="yr-rank yr-small">{{ r.rank }}</b>
-                  <YrAvatar class="yr-ranks-avatar" :avatar="r.avatar" :name="r.name" :rarity="r.rarity" />
-                  <span class="yr-ranks-name">{{ r.name }}</span>
-                  <span class="yr-bar yr-thin"><i :style="{ width: r.count / xzTop.count * 100 * t + '%' }"></i></span>
-                  <span class="yr-ranks-count"><img :src="r.xinzhiIcon" :data-rarity="r.rarity" @load="onXinzhiLoad" @error="onHeartError" alt="" width="20" height="20" />{{ r.count }}</span>
-                </li>
-              </ol>
-            </div>
-          </template>
+            </template>
 
-          <!-- 抽卡回忆：两个高光 + 今年的绝密 -->
-          <template v-else-if="slide.key === 'recruitment'">
-            <div v-if="data.recruitment.topGold || data.recruitment.topPool" class="yr-card yr-moments yr-in" style="--i:1">
-              <div v-if="data.recruitment.topGold">
-                <span class="yr-moment-label">抽到最多的绝密</span>
-                <span class="yr-moment-body">
-                  <YrAvatar class="yr-moment-avatar" :avatar="data.recruitment.topGold.avatar" :name="data.recruitment.topGold.name" :rarity="5" />
-                  <span><b>{{ data.recruitment.topGold.name }}</b><em>×{{ data.recruitment.topGold.count }}</em></span>
-                </span>
+            <!-- 出金 -->
+            <template v-else-if="page.key === 'gold'">
+              <div class="pg-l">
+                <h1>记下 <b><span class="st-sr">{{ num(m.recruitment.goldCount) }}</span><span aria-hidden="true">{{ n(m.recruitment.goldCount) }}</span></b> 次出金</h1>
+                <dl class="facts">
+                  <div v-if="m.perGold"><dt>平均一次</dt><dd>{{ m.perGold }}<small>抽</small></dd></div>
+                  <div v-if="m.pulls?.fourStars"><dt>另有机密</dt><dd>{{ m.pulls.fourStars }}<small>位</small></dd></div>
+                  <div v-if="m.recruitment.topGold"><dt>抽到最多</dt><dd class="zh"><span>{{ m.recruitment.topGold.name }}</span><small>{{ m.recruitment.topGold.count }} 次</small></dd></div>
+                  <div v-else-if="m.recruitment.topPool?.count > 1"><dt>出金最多的卡池</dt><dd class="zh"><span>{{ m.recruitment.topPool.name }}</span><small>{{ m.recruitment.topPool.count }} 次</small></dd></div>
+                </dl>
               </div>
-              <div v-if="data.recruitment.topPool">
-                <span class="yr-moment-label">出金最多的卡池</span>
-                <b>{{ data.recruitment.topPool.name }}</b>
-                <span class="yr-moment-body">
-                  <span class="yr-stack yr-tight"><YrAvatar v-for="a in data.recruitment.topPool.agents" :key="a.id" class="yr-stack-avatar yr-small" :avatar="a.avatar" :name="a.name" :rarity="5" /></span>
-                  <em>出金 {{ data.recruitment.topPool.count }} 次</em>
-                </span>
+              <div class="pg-r card">
+                <ul v-if="golds.length <= 3" class="few">
+                  <li v-for="(g, i) in golds" :key="i" class="in" :style="{ '--i': i }">
+                    <span class="av-w"><YrAvatar class="av" :avatar="g.avatar" :name="g.name" :rarity="5" /><em v-if="g.count > 1">×{{ g.count }}</em></span>
+                    <div><b>{{ g.name }}</b><span>{{ [poolName(g.pool), g.date && dot(g.date)].filter(Boolean).join('，') }}</span></div></li>
+                </ul>
+                <ul v-else class="wall" :class="{ many: golds.length > 12 }" :style="{ '--mc': golds.length % 5 === 0 || (golds.length % 4 && golds.length % 5 > golds.length % 4) ? 5 : 4 }">
+                  <li v-for="(g, i) in golds" :key="i" class="in" :style="{ '--i': i * .35 }"><span class="av-w"><YrAvatar class="av" :avatar="g.avatar" :name="g.name" :rarity="5" /><em v-if="g.count > 1">×{{ g.count }}</em></span><b>{{ g.name }}</b><small v-if="g.date && !m.hasRepeatGolds">{{ dot(g.date) }}</small></li>
+                </ul>
+                <p v-if="goldRest" class="rest">还有 {{ goldRest }} 位</p>
               </div>
-            </div>
-            <div class="yr-card yr-golds yr-in" style="--i:2">
-              <h2 class="yr-card-title">今年的绝密<span>按抽到次数</span></h2>
-              <ol>
-                <li v-for="g in goldGrid" :key="g.id">
-                  <span class="yr-gold-art">
-                    <YrAvatar class="yr-gold-avatar" :avatar="g.avatar" :name="g.name" :rarity="5" />
-                    <b v-if="g.count >= 2" class="yr-gold-count">×{{ g.count }}</b>
-                  </span>
-                </li>
-                <li v-if="goldMore"><span class="yr-gold-more">+{{ goldMore }}</span></li>
-              </ol>
-            </div>
-          </template>
+            </template>
 
-          <YearSummary v-else-if="slide.key === 'summary'" :data="data" @replay="index = 0" />
-        </section>
-      </Transition>
+            <!-- 卡池 -->
+            <template v-else-if="page.key === 'pools'">
+              <div class="pg-l">
+                <h1><small v-if="m.pulls.incomplete">已记录</small><b><span class="st-sr">{{ num(m.pulls.total) }}</span><span aria-hidden="true">{{ n(m.pulls.total) }}</span></b> 抽，<br class="wide"><span class="nb">给了 {{ m.pools.length }} 个卡池</span></h1>
+                <p v-if="topPool && m.pools.length > 1" class="lead"><span>{{ topPool.name }}</span>抽得最多，{{ topPool.pulls }} 抽</p>
+              </div>
+              <div class="pg-r card">
+                <ol class="pools" :class="{ two: pools.length > 8 }">
+                  <li v-for="(p, i) in pools" :key="p.id" :class="{ peak: p.pulls === m.poolPeak, 'm-hide': i >= poolCap && m.pools.length > poolCap }">
+                    <strong>{{ p.name }}</strong><span class="when">{{ poolSpan(p) }}</span>
+                    <span class="faces"><YrAvatar v-for="(g, j) in p.goldOps.slice(0, 4)" :key="j" class="av" :avatar="g.avatar" :name="g.name" :rarity="5" /></span>
+                    <b v-if="p.pulls || !p.incomplete">{{ p.pulls }}<small>抽</small></b><b v-else class="none">未记抽数</b><i class="bar"><i :style="{ width: h(p.pulls, m.poolPeak, 4) }"></i></i>
+                  </li>
+                </ol>
+                <p v-if="m.pools.length > pools.length" class="rest only-d">另外 {{ m.pools.length - pools.length }} 个卡池</p>
+                <p v-if="m.pools.length > poolCap" class="rest only-m">另外 {{ m.pools.length - poolCap }} 个卡池{{ restIncomplete ? '已记录' : '共' }} {{ num(poolRestPulls) }} 抽</p>
+              </div>
+            </template>
 
-      <p v-if="index < slides.length - 1" class="yr-hint" aria-hidden="true">轻点继续</p>
+            <!-- 白金币 -->
+            <template v-else-if="page.key === 'coin'">
+              <div class="pg-l">
+                <h1><img :src="itemIconUrl('baijinbi')" data-item-icon @load="showItemIcon" @error="hideFailedItemIcon" alt="" width="52" height="52" />白金币</h1>
+                <dl class="facts big">
+                  <div class="c-in"><dt><i></i>收进</dt><dd><span class="st-sr">{{ num(m.coin.collected) }}</span><span aria-hidden="true">{{ n(m.coin.collected) }}</span></dd></div>
+                  <div class="c-out"><dt><i></i>消耗</dt><dd><span class="st-sr">{{ num(m.coin.spent) }}</span><span aria-hidden="true">{{ n(m.coin.spent) }}</span></dd></div>
+                </dl>
+                <p v-if="m.balance" class="lead">{{ dot(m.balance.date) }} 盘点余额 {{ num(m.balance.value) }}</p>
+              </div>
+              <div class="pg-r card">
+                <ol class="cols" :class="{ dense: m.coinMonths.length > 6 }"><li v-for="r in m.coinMonths" :key="r.m" :aria-label="`${r.m} 月收进 ${r.in}，消耗 ${r.out}`"><span class="st-col"><i class="c-in" :style="{ height: h(r.in, m.coinPeak, 2) }"></i><i class="c-out" :style="{ height: h(r.out, m.coinPeak, 2) }"></i></span><em>{{ r.m }}<small>月</small></em></li></ol>
+                <ul v-if="m.coin.spentParts?.length" class="parts"><li v-for="p in m.coin.spentParts" :key="p.key"><span>{{ p.label }}</span><b>{{ num(p.value) }}</b><small v-if="p.tickets">{{ num(p.tickets) }} 张符传</small></li></ul>
+              </div>
+            </template>
+
+            <!-- 记录 -->
+            <template v-else-if="page.key === 'rec'">
+              <div class="pg-l">
+                <h1>在 YuanHub<br class="wide"> <span class="nb">记了 <b><span class="st-sr">{{ num(m.rec.total) }}</span><span aria-hidden="true">{{ n(m.rec.total) }}</span></b> 次</span></h1>
+                <dl class="facts">
+                  <div><dt>有记录</dt><dd>{{ m.rec.days }}<small>天</small></dd></div>
+                  <div v-if="m.rec.busiestDay"><dt>{{ md(m.rec.busiestDay.date) }}最多</dt><dd>{{ m.rec.busiestDay.n }}<small>次</small></dd></div>
+                </dl>
+              </div>
+              <div class="pg-r tea tall">
+                <ol class="cols one" :class="{ dense: m.recMonths.length > 6 }"><li v-for="r in m.recMonths" :key="r.m" :class="{ peak: r.m === m.recBusiest.m }"><span class="st-col"><i :style="{ height: h(r.n, m.recPeak, 2) }"><u>{{ r.n }}</u></i></span><em>{{ r.m }}<small>月</small></em></li></ol>
+                <ul class="parts"><li v-for="p in m.rec.modules" :key="p.key"><span>{{ p.label }}</span><b>{{ num(p.n) }}</b></li></ul>
+              </div>
+            </template>
+
+            <!-- 名册与心纸 -->
+            <template v-else-if="page.key === 'roster'">
+              <div class="pg-l">
+                <h1 v-if="m.roster">名册里有 <br class="wide"><b><span class="st-sr">{{ num(m.roster.owned) }}</span><span aria-hidden="true">{{ n(m.roster.owned) }}</span></b> 位密探</h1>
+                <h1 v-else-if="m.operators">记录了 {{ m.operators.count }} 位密探</h1>
+                <h1 v-else>收进最多的心纸</h1>
+                <dl v-if="m.roster" class="facts">
+                  <div v-if="m.roster.awakened"><dt>已觉醒</dt><dd>{{ m.roster.awakened }}<small>位</small></dd></div>
+                  <div v-if="m.roster.fivePlus"><dt>五星以上</dt><dd>{{ m.roster.fivePlus }}<small>位</small></dd></div>
+                </dl>
+              </div>
+              <div class="pg-r rx" :class="{ both: m.xinzhi && faces.length }">
+                <div v-if="faces.length" class="card"><h2>{{ facesTitle }}</h2><ul class="wall" :class="{ small: m.xinzhi }"><li v-for="(g, i) in faces" :key="g.id" class="in" :style="{ '--i': i * .4 }"><YrAvatar class="av" :avatar="g.avatar" :name="g.name" :rarity="g.rarity" /><b>{{ g.name }}</b></li></ul></div>
+                <div v-if="m.xinzhi" class="card"><h2>收进最多的心纸</h2>
+                  <ol class="xz"><li v-for="g in m.xinzhi.top" :key="g.id"><YrAvatar class="av" :avatar="g.avatar" :name="g.name" :rarity="g.rarity || 5" /><strong>{{ g.name }}</strong><i class="bar"><i :style="{ width: h(g.count, m.xinzhi.top[0].count, 6) }"></i></i><b>{{ num(g.count) }}<small>张</small></b></li></ol>
+                </div>
+              </div>
+            </template>
+
+            <!-- 保存 -->
+            <template v-else-if="page.key === 'share'">
+              <div class="pg-l">
+                <h1>把这一年<br class="wide">存成一张图</h1>
+                <button type="button" class="only-m st-replay" aria-label="从头再看" title="从头再看" @click="replay"><RotateCcw :size="17" aria-hidden="true" /></button>
+                <div class="acts only-d">
+                  <button type="button" class="btn" :disabled="!previewUrl" @click="download"><Download :size="18" aria-hidden="true" />保存图片</button>
+                  <button v-if="shareFile" type="button" class="btn line" @click="share">分享</button>
+                  <button type="button" class="btn line" @click="replay"><RotateCcw :size="17" aria-hidden="true" />从头再看</button>
+                </div>
+              </div>
+              <div class="pg-r fit"><YearSummary :url="previewUrl" :height="height || 1190" :error="error" @retry="generate" @failed="previewFailed" /></div>
+            </template>
+          </section>
+        </Transition>
+      </div>
+      <p v-if="(page.key === 'cover' || page.key === 'empty') && m.missing.length" class="st-note" role="alert">
+        {{ m.missing.join('、') }}暂不可用 <button type="button" @click="retry++">重试</button>
+      </p>
     </div>
 
-    <button type="button" class="yr-nav" aria-label="下一页" :disabled="index === slides.length - 1" @click="go(1)"><ChevronRight :size="22" aria-hidden="true" /></button>
+    <footer v-if="pages.length > 1" class="st-foot">
+      <button type="button" ref="prevButton" class="st-prev" aria-label="上一页" :disabled="index === 0" @click="go(-1)"><ChevronLeft :size="22" aria-hidden="true" /></button>
+      <span class="st-no">{{ index + 1 }} / {{ pages.length }}</span>
+      <button ref="nextButton" type="button" class="btn st-next" :disabled="page.key === 'share'" @click="go(1)">{{ index === 0 ? '开始翻看' : '下一页' }}<ChevronRight :size="19" aria-hidden="true" /></button>
+      <template v-if="page.key === 'share'">
+        <button v-if="shareFile" type="button" class="btn line only-m" @click="share">分享</button>
+        <button type="button" class="btn only-m" :disabled="!previewUrl" @click="download"><Download :size="18" aria-hidden="true" />保存图片</button>
+        <span class="st-ph only-d"></span>
+      </template>
+    </footer>
+    <Teleport v-if="generating && m" to="body">
+      <div class="yr-render" aria-hidden="true" inert><YearPoster ref="sheet" :data="m" /></div>
+    </Teleport>
   </main>
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowDownLeft, ArrowUpRight, ChevronLeft, ChevronRight, X } from '@lucide/vue'
+import { ChevronLeft, ChevronRight, Download, RotateCcw, X } from '@lucide/vue'
 import { listAccounts } from '@/api/accounts.js'
 import { fallbackXinzhiIcon, onXinzhiLoad } from '@/api/images.js'
-import { itemIconUrl, hideFailedItemIcon, showItemIcon, fallbackItemIcon } from '@/store/itemCatalog.js'
+import { itemIconUrl, fallbackItemIcon, hideFailedItemIcon, showItemIcon } from '@/store/itemCatalog.js'
 import DataAccountContextBar from '@/components/DataAccountContextBar.vue'
-import { FEATURE_KEYS } from '@/config/features.js'
 import { auth } from '@/store/auth.js'
 import { activeAccount, isAccountGame } from '@/store/activeAccount.js'
 import { useAccountListUpdates } from '@/store/accountList.js'
 import { subscribeAccountEvents } from '@/store/accountEvents.js'
 import { BUSINESS_TIMEZONE, dateInZone } from '@/utils/businessDay.js'
-import { isFeatureAccessible } from '@/utils/featureAccess.js'
 import { sharePatternUrl as patternUrl } from '@/utils/shareImage.js'
 import YrAvatar from '../recruitment/RecruitmentShareAvatar.vue'
 import YearSummary from './YearSummary.vue'
 import { xinzhiIconUrl } from '@/store/operatorCatalog.js'
 import { xinzhiRarity } from '@/utils/xinzhiRarity.js'
 import { getYearReview } from './api.js'
-import { reviewWindow } from './window.js'
+import { canAccessYearReview } from './window.js'
+import { buildReviewModel, dot, md, num, poolSpan } from './model.js'
+import { useYearPoster } from './poster.js'
+import YearPoster from './YearPoster.vue'
 
 const route = useRoute()
 const router = useRouter()
-const asset = path => import.meta.env.BASE_URL + path.replace(/^\//, '')
-const logoUrl = asset('brand/yuanhub-logo.webp')
-const owner = computed(() => auth.isLoggedIn && isFeatureAccessible(FEATURE_KEYS.YEAR_REVIEW, auth) ? auth.userInfo?.id : null)
+const owner = computed(() => canAccessYearReview(auth, route.query.year) ? auth.userInfo.id : null)
 watch(() => !auth.adminAccessLoading && !owner.value, denied => {
   if (denied) void router.replace({ name: 'today' })
 }, { immediate: true })
 const accounts = shallowRef([])
 const account = computed(() => accounts.value.find(row => row.id === activeAccount.id))
 const game = computed(() => activeAccount.gameFor(activeAccount.id))
-const year = computed(() => Number(route.query.year ?? reviewWindow() ?? dateInZone(BUSINESS_TIMEZONE).slice(0, 4)))
+const year = computed(() => Number(route.query.year ?? dateInZone(BUSINESS_TIMEZONE).slice(0, 4)))
 const validYear = computed(() => Number.isInteger(year.value) && year.value >= 1000 && year.value <= Number(dateInZone(BUSINESS_TIMEZONE).slice(0, 4)))
 const loadingAccounts = ref(false)
 const accountError = ref(false)
@@ -300,47 +300,78 @@ const status = computed(() => {
   if (!account.value) return '先创建或选择游戏账号'
   return failed.value ? '年度回顾读取失败' : '正在整理年度回顾…'
 })
-const slides = computed(() => {
-  const d = data.value
-  if (!d) return [{ key: 'status', label: '年度回顾', kicker: 'YuanHub 年度回顾', title: [status.value] }]
-  const kicker = d.year + ' 年度回顾'
-  const list = []
-  if (d.operators) list.push({ key: 'operators', label: '密探', title: [d.operators.count + ' 位密探的养成，', '都记在这里'] })
-  if (d.baijinbi) list.push({ key: 'baijinbi', label: '白金币', title: ['收进来的，', '花出去的'] })
-  if (d.xinzhi) list.push({ key: 'xinzhi', label: '心纸', title: ['今年心纸攒得最多的是', d.xinzhi.top[0].name] })
-  if (d.recruitment) list.push({ key: 'recruitment', label: '抽卡回忆', title: ['今年已记录', d.recruitment.goldCount + ' 次出金'] })
-  const hasPoster = d.records || d.pulls || d.baijinbi || d.roster || d.recruitment?.events.length
-  if (!list.length && !hasPoster) return [{
-    key: 'empty', label: '年度回顾', kicker,
-    title: d.missing.length ? ['暂时没有', '可以显示的记录'] : ['今年还没有', '可以回顾的记录'],
-  }]
-  list.unshift({ key: 'journey', label: '相遇', kicker, title: ['这一年，', '在 YuanHub 记下的事'] })
-  if (hasPoster) list.push({ key: 'summary', label: '年度海报', kicker, title: ['把这一年', '存成一张图'] })
-  return list
-})
-const slide = computed(() => slides.value[index.value] || slides.value[0])
 
+const m = computed(() => buildReviewModel(data.value))
+const drawsMissing = computed(() => m.value.missing.some(label => label === '出金记录' || label === '卡池抽数'))
+// 每个有数据的主题一页，没有数据的主题不出现
+const pages = computed(() => {
+  const d = m.value
+  if (!d) return []
+  if (!d.hasContent) return [{ key: 'empty', name: '年度回顾' }]
+  return [
+    { key: 'cover', name: '封面' },
+    d.recruitment && { key: 'gold', name: '出金' },
+    d.pools.length && { key: 'pools', name: '卡池' },
+    d.coin && { key: 'coin', name: '白金币' },
+    d.rec && { key: 'rec', name: '记录' },
+    (d.roster || d.operators || d.xinzhi) && { key: 'roster', name: d.roster || d.operators ? '名册' : '心纸' },
+    { key: 'share', name: '保存图片' },
+  ].filter(Boolean)
+})
+const page = computed(() => pages.value[index.value])
+const { sheet, height, error, generating, previewUrl, shareFile, generate, previewFailed, share, download } = useYearPoster(m, page)
+const dir = ref(1)
+const prevButton = ref(null)
+const nextButton = ref(null)
+const announcement = ref('')
 function go(step) {
-  index.value = Math.max(0, Math.min(slides.value.length - 1, index.value + step))
+  if (!page.value) return
+  index.value = Math.max(0, Math.min(pages.value.length - 1, index.value + step))
 }
+function replay() {
+  index.value = 0
+  nextTick(() => nextButton.value?.focus())
+}
+
+const overlays = '[aria-modal="true"], dialog[open], [role="dialog"], [role="menu"], [role="listbox"]'
+const fields = 'input, select, textarea, [contenteditable], ' + overlays
+const controls = 'button, a, ' + fields
+const hasOverlay = () => Array.from(document.querySelectorAll(overlays)).some(el => el.getClientRects().length)
+const selecting = () => window.getSelection()?.isCollapsed === false
+let touch
+let ignoreTapUntil = 0
 function onTap(event) {
-  if (event.target.closest('button, a, [role="region"]')) return
-  const rect = event.currentTarget.getBoundingClientRect()
-  go(event.clientX - rect.left < rect.width * 0.3 ? -1 : 1)
+  if (event.defaultPrevented || event.target.closest(controls) || hasOverlay() || selecting() || performance.now() < ignoreTapUntil) return
+  go(event.clientX < innerWidth * .3 ? -1 : 1)
+}
+function cancelSwipe() {
+  touch = null
+  ignoreTapUntil = performance.now() + 350
+}
+function onTouchStart(event) {
+  if (event.touches.length !== 1 || event.target.closest(controls) || hasOverlay() || selecting()) return cancelSwipe()
+  touch = event.touches[0]
+  ignoreTapUntil = 0
+}
+function onSwipe(event) {
+  if (!touch || event.touches.length || selecting() || hasOverlay()) return cancelSwipe()
+  const end = event.changedTouches[0]
+  const dx = end.clientX - touch.clientX
+  const dy = end.clientY - touch.clientY
+  touch = null
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < 10) return
+  cancelSwipe()
+  if (Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy)) go(dx < 0 ? 1 : -1)
 }
 function onKey(event) {
-  if (event.defaultPrevented || event.altKey || event.metaKey || event.ctrlKey || document.querySelector('[aria-modal="true"]')) return
-  if (event.key === 'ArrowRight') go(1)
-  if (event.key === 'ArrowLeft') go(-1)
-  if (event.key === 'Escape') close()
+  if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || hasOverlay()) return
+  if (event.key === 'Escape') return close()
+  if (event.target.closest?.(fields)) return
+  if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+    event.preventDefault()
+    go(event.key === 'ArrowRight' ? 1 : -1)
+  }
 }
-onMounted(() => window.addEventListener('keydown', onKey))
-onBeforeUnmount(() => {
-  accountRequest++
-  unsubscribe()
-  window.removeEventListener('keydown', onKey)
-  cancelAnimationFrame(raf)
-})
 
 function onAvatarError(event) {
   const image = event.target
@@ -349,256 +380,123 @@ function onAvatarError(event) {
 function onHeartError(event) {
   if (!fallbackXinzhiIcon(event)) event.currentTarget.hidden = true
 }
-// 每进一页，数字在卡片入场后从 0 滚到目标值；系统要求减少动效时直接显示
+
+// 每进一页数字从 0 滚到目标值，柱条同步长出
 const t = ref(1)
 let raf = 0
-const reduceMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
-function runCount() {
+function run() {
   cancelAnimationFrame(raf)
-  if (reduceMotion) { t.value = 1; return }
-  const start = performance.now()
+  if (document.hidden || motion.matches) { t.value = 1; return }
+  const from = performance.now()
   t.value = 0
   const tick = now => {
-    const p = Math.min(1, (now - start - 360) / 800)
-    t.value = p <= 0 ? 0 : 1 - Math.pow(1 - p, 3)
+    const p = Math.min(1, Math.max(0, now - from - 220) / 750)
+    t.value = 1 - Math.pow(1 - p, 3)
     if (p < 1) raf = requestAnimationFrame(tick)
   }
   raf = requestAnimationFrame(tick)
 }
-const count = n => Math.round(n * t.value).toLocaleString()
-
-// 头像墙一屏 12 格，超出时最后一格写剩余人数
-const wallLimit = 12
-const wall = computed(() => {
-  const o = data.value.operators
-  if (!o) return []
-  return o.featured.slice(0, o.count > wallLimit ? wallLimit - 1 : wallLimit)
+const motion = matchMedia('(prefers-reduced-motion: reduce)')
+function finishCount() {
+  cancelAnimationFrame(raf)
+  t.value = 1
+}
+watch(page, (current, previous) => {
+  if (!current) {
+    announcement.value = ''
+    return finishCount()
+  }
+  dir.value = pages.value.indexOf(current) > pages.value.indexOf(previous) ? 1 : -1
+  if (index.value === 0 && document.activeElement === prevButton.value) nextTick(() => nextButton.value?.focus())
+  if (current.key === 'share' && document.activeElement === nextButton.value) nextTick(() => prevButton.value?.focus())
+  run()
 })
-const wallMore = computed(() => Math.max(0, (data.value.operators?.count ?? 0) - wall.value.length))
-
-const coinBar = computed(() => {
-  const { collected, spent } = data.value.baijinbi ?? { collected: 0, spent: 0 }
-  const max = Math.max(collected, spent, 1)
-  return { in: collected / max * 100, out: spent / max * 100 }
+onMounted(() => {
+  window.addEventListener('keydown', onKey)
+  document.addEventListener('visibilitychange', finishCount)
+  motion.addEventListener('change', finishCount)
 })
-const coinNet = computed(() => (data.value.baijinbi ? data.value.baijinbi.collected - data.value.baijinbi.spent : 0))
-
-const xzTop = computed(() => data.value.xinzhi?.top?.[0])
-const xzRest = computed(() => data.value.xinzhi?.top?.slice(1, 3) ?? [])
-
-const goldLimit = 24
-const goldGrid = computed(() => {
-  const r = data.value.recruitment
-  if (!r) return []
-  return r.golds.slice(0, r.golds.length > goldLimit ? goldLimit - 1 : goldLimit)
+onBeforeUnmount(() => {
+  accountRequest++
+  unsubscribe()
+  window.removeEventListener('keydown', onKey)
+  document.removeEventListener('visibilitychange', finishCount)
+  motion.removeEventListener('change', finishCount)
+  cancelAnimationFrame(raf)
 })
-const goldMore = computed(() => (data.value.recruitment?.golds.length ?? 0) - goldGrid.value.length)
 
+// 只在实际可用高度不够时缩放正文，页头和翻页按钮保持原尺寸。
+const vFitPage = {
+  mounted(el) {
+    // 标题只播报一次最终数值，不把动画帧放入实时区域。
+    const title = el.querySelector('h1').cloneNode(true)
+    title.querySelectorAll('[aria-hidden]').forEach(node => node.remove())
+    announcement.value = `第 ${index.value + 1} 页，${title.textContent}`
+    if (el.classList.contains('pg-share')) return
+    const host = el.parentElement
+    const fit = () => {
+      if (!host.clientHeight || !el.offsetHeight) return
+      const scale = Math.min(1, host.clientHeight / el.offsetHeight)
+      el.style.scale = String(scale)
+      if (el.classList.contains('pg-cover')) el.style.setProperty('--tap-height', 44 / scale + 'px')
+    }
+    fit()
+    el.observer = new ResizeObserver(fit)
+    el.observer.observe(el)
+    el.observer.observe(host)
+  },
+  beforeUnmount(el) { el.observer?.disconnect() },
+}
+
+const n = v => num(Math.round(v * t.value))
+const h = (v, peak, min) => (v ? Math.max(min, v / peak * 100) * t.value : 0) + '%'
+
+const anchor = computed(() => {
+  const d = m.value
+  if (d.rec && (d.pulls || d.coin)) return { label: '在 YuanHub 记录', value: d.rec.total, unit: '次', sub: `${d.rec.days} 天有记录` }
+  if (d.roster) return { label: '名册里的密探', value: d.roster.owned, unit: '位', sub: d.roster.awakened ? `已觉醒 ${d.roster.awakened} 位` : '' }
+  if (d.pulls) return { label: d.pulls.incomplete ? '已记录抽数' : `${d.year} 年卡池`, value: d.pulls.total, unit: '抽', sub: `${d.pools.length} 个卡池` }
+  if (d.recruitment) return { label: '记下的出金', value: d.recruitment.goldCount, unit: '次', sub: '' }
+  if (d.rec) return { label: '在 YuanHub 记录', value: d.rec.total, unit: '次', sub: `${d.rec.days} 天有记录` }
+  if (d.coin) return { label: '白金币收进', value: d.coin.collected, unit: '', sub: '' }
+  if (d.operators) return { label: '记录的密探', value: d.operators.count, unit: '位', sub: '' }
+  const first = d.xinzhi.top[0]
+  return { label: '收进最多的心纸', value: first.count, unit: '张', sub: first.name }
+})
+const subs = computed(() => {
+  const d = m.value
+  return [
+    d.pulls && { key: 'pulls', label: d.pulls.incomplete ? '已记录抽数' : `${d.year} 年卡池`, value: d.pulls.total, unit: '抽', sub: d.recruitment ? `出金 ${d.recruitment.goldCount} 次` : `${d.pools.length} 个卡池` },
+    d.coin && { key: 'coin', label: '白金币收进', value: d.coin.collected, unit: '', sub: `消耗 ${num(d.coin.spent)}` },
+    d.rec && { key: 'rec', label: '在 YuanHub 记录', value: d.rec.total, unit: '次', sub: `${d.rec.days} 天有记录` },
+    d.roster && { key: 'roster', label: '名册里的密探', value: d.roster.owned, unit: '位', sub: d.roster.fivePlus ? `五星以上 ${d.roster.fivePlus} 位` : '' },
+  ].filter(c => c && c.label !== anchor.value.label).slice(0, 2)
+})
+
+const goldAll = computed(() => m.value.hasRepeatGolds || !m.value.goldEvents.length
+  ? m.value.uniqueGolds
+  : m.value.goldEvents)
+const golds = computed(() => goldAll.value.slice(0, 24))
+const goldRest = computed(() => goldAll.value.length - golds.value.length)
+const poolName = id => m.value.pools.find(p => p.id === id)?.name
+// 手机一屏放不下全部卡池时，先列抽数最多的几个
+const poolCap = 7
+const rankedPools = computed(() => [...m.value.pools].sort((a, b) => b.pulls - a.pulls))
+const pools = computed(() => rankedPools.value.slice(0, 20))
+const restIncomplete = computed(() => rankedPools.value.slice(poolCap).some(p => p.incomplete))
+const topPool = computed(() => rankedPools.value[0]?.pulls ? rankedPools.value[0] : null)
+const poolRestPulls = computed(() => rankedPools.value.slice(poolCap).reduce((sum, pool) => sum + pool.pulls, 0))
+
+// 觉醒的密探太少撑不起一页时，改列名册里的密探
+const useAwakened = computed(() => Boolean(m.value.roster?.awakened) && (Boolean(m.value.xinzhi) || m.value.roster.awakened >= 4))
+const faces = computed(() => (useAwakened.value ? m.value.roster?.faces : m.value.operators?.featured || m.value.roster?.faces || []).slice(0, m.value.xinzhi ? 6 : 12))
+const facesTitle = computed(() => useAwakened.value ? '已觉醒的密探'
+  : m.value.operators?.recent ? '最近记录的密探' : m.value.roster ? '在册的密探' : '已记录的密探')
 const emptyLinks = [
-  { to: '/operator', label: '录入密探', hint: '记下养成进度', agent: 'char_046_zhouyu' },
-  { to: '/inventory', label: '记录资源', hint: '白金币、心纸的收支', item: 'baijinbi' },
-  { to: '/recruitment', label: '记录抽卡', hint: '记下今年抽到的绝密', agent: 'char_104_zhugeliang' },
+  { to: '/operator', label: '录入密探', agent: 'char_046_zhouyu' },
+  { to: '/inventory', label: '记录资源', item: 'baijinbi' },
+  { to: '/recruitment', label: '记录抽卡', agent: 'char_104_zhugeliang' },
 ]
-
-const parts = d => d.split('-').map(Number)
-const fmtDot = d => { const [y, m, day] = parts(d); return `${y}.${m}.${day}` }
-
-watch(slide, runCount, { immediate: true })
 </script>
 
-<style scoped>
-.yr-stage { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; gap: 24px; color: var(--ink); font-family: var(--font-b); }
-.yr-stage *, .yr-stage *::before, .yr-stage *::after { box-sizing: border-box; }
-
-.yr-story {
-  position: relative;
-  isolation: isolate;
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  background-color: var(--paper);
-  background-image: linear-gradient(160deg, var(--paper) 0%, var(--cream) 55%, var(--paper) 100%);
-  cursor: pointer;
-  user-select: none;
-  -webkit-tap-highlight-color: transparent;
-}
-.yr-pattern { position: absolute; inset: 0; z-index: -1; pointer-events: none; background-repeat: repeat; background-position: 40px -60px; background-size: 820px 820px; opacity: .075; }
-
-.yr-progress { position: absolute; top: calc(10px + env(safe-area-inset-top)); left: 20px; right: 60px; z-index: 3; display: flex; gap: 5px; margin: 0; padding: 0; list-style: none; }
-.yr-progress li { flex: 1; height: 3px; overflow: hidden; border-radius: 2px; background: var(--line); }
-.yr-progress li span { display: block; width: 0; height: 100%; background: var(--accent); transition: width .4s ease; }
-.yr-progress li.yr-done span { width: 100%; }
-.yr-close { position: absolute; top: env(safe-area-inset-top); right: 8px; z-index: 4; display: grid; width: 44px; height: 44px; place-items: center; border: 0; background: none; color: var(--ink-60); cursor: pointer; }
-
-.yr-slide { display: flex; flex: 1; flex-direction: column; gap: 12px; min-height: 0; margin: calc(42px + env(safe-area-inset-top)) 0 calc(42px + env(safe-area-inset-bottom)); padding: 6px 20px 10px; overflow-y: auto; overscroll-behavior: contain; }
-
-.yr-head { padding: 0 4px 8px; }
-.yr-kicker { margin: 0 0 6px; font: 700 12px/1.4 var(--font-b); letter-spacing: .18em; color: var(--accent-strong); }
-.yr-head h1 { margin: 0; font: 900 28px/1.3 var(--font-s); letter-spacing: .02em; }
-
-.yr-card { border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
-.yr-card-title { display: flex; align-items: baseline; gap: 8px; margin: 0; padding-bottom: 10px; border-bottom: 1px solid var(--line); font: 900 16px/1.3 var(--font-s); }
-.yr-card-title span { font: 500 12px var(--font-b); color: var(--ink-35); }
-
-/* 叠放头像 */
-.yr-stack { display: flex; }
-.yr-stack-avatar { width: 40px !important; height: 40px !important; box-shadow: 0 0 0 2px var(--surface); }
-.yr-stack-avatar + .yr-stack-avatar { margin-left: -12px; }
-.yr-stack-avatar.yr-small { width: 34px !important; height: 34px !important; }
-.yr-stack.yr-tight .yr-stack-avatar + .yr-stack-avatar { margin-left: -14px; }
-
-/* 相遇 */
-.yr-meet { display: flex; align-items: center; gap: 14px; padding: 16px 18px; }
-.yr-meet img { flex: none; border-radius: 12px; }
-.yr-meet-text { display: grid; flex: 1; gap: 2px; min-width: 0; }
-.yr-meet-text span { font: 500 12px var(--font-b); color: var(--ink-60); }
-.yr-meet-text b { font: 700 22px/1.2 var(--font-d); font-variant-numeric: tabular-nums; }
-.yr-meet-days { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: baseline; column-gap: 2px; padding-left: 14px; border-left: 1px solid var(--line); text-align: right; }
-.yr-meet-days strong { font: 700 34px/1 var(--font-d); color: var(--accent-strong); font-variant-numeric: tabular-nums; }
-.yr-meet-days small { font: 700 13px var(--font-b); color: var(--ink-60); }
-.yr-meet-days span { flex-basis: 100%; margin-top: 4px; font: 500 12px var(--font-b); color: var(--ink-60); }
-
-.yr-toc { padding: 15px 16px 16px; }
-.yr-toc ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 14px 0 0; list-style: none; }
-.yr-toc li { display: grid; align-content: start; gap: 4px; min-height: 150px; padding: 14px; border-radius: 12px; background: var(--cream); }
-.yr-toc li > :first-child { margin-bottom: 8px; }
-.yr-toc-icon { display: block; }
-.yr-toc strong { font: 700 26px/1.1 var(--font-d); font-variant-numeric: tabular-nums; }
-.yr-toc strong.yr-name { font: 900 22px/1.25 var(--font-s); }
-.yr-toc strong small { margin-left: 2px; font: 700 13px var(--font-b); color: var(--ink-60); }
-.yr-toc li > span:last-child { font: 500 12px var(--font-b); color: var(--ink-60); }
-
-/* 密探头像墙 */
-.yr-wall { padding: 15px 16px 16px; }
-.yr-wall ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 10px; margin: 0; padding: 14px 0 0; list-style: none; }
-.yr-wall li { display: grid; justify-items: center; gap: 6px; min-width: 0; }
-.yr-wall-avatar { width: 100% !important; height: auto !important; aspect-ratio: 1; border-radius: 12px !important; }
-.yr-wall li > span:last-child { max-width: 100%; overflow: hidden; font: 700 13px/1.2 var(--font-s); text-overflow: ellipsis; white-space: nowrap; }
-.yr-wall-more { display: grid; width: 100%; aspect-ratio: 1; place-items: center; border: 1.5px dashed var(--ink-35); border-radius: 12px; background: var(--cream); font: 700 22px var(--font-d); color: var(--ink-60); }
-
-/* 白金币 */
-.yr-flow { display: grid; gap: 10px; padding: 18px 18px 20px; }
-.yr-flow-label { display: flex; align-items: center; gap: 6px; margin: 0; font: 700 13px var(--font-b); letter-spacing: .12em; color: var(--ink-60); }
-.yr-flow-num { display: flex; align-items: center; gap: 10px; margin: 0; font: 700 46px/1 var(--font-d); letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
-.yr-flow-num.yr-incoming { color: var(--accent-strong); }
-.yr-flow-num.yr-outgoing { color: var(--slate-deep, var(--slate)); }
-.yr-flow-num img { flex: none; }
-.yr-bar { display: block; height: 10px; overflow: hidden; border-radius: 5px; background: var(--cream); }
-.yr-bar i { display: block; height: 100%; border-radius: inherit; background: var(--yellow-deep); }
-.yr-bar.yr-outgoing i { background: var(--slate); }
-.yr-bar.yr-thin { height: 6px; }
-.yr-net { display: flex; align-items: baseline; justify-content: center; gap: 8px; padding: 16px; border-style: dashed; background: var(--cream); font: 500 14px var(--font-b); color: var(--ink-60); }
-.yr-net strong { font: 700 26px/1 var(--font-d); color: var(--ink); font-variant-numeric: tabular-nums; }
-
-/* 心纸 */
-.yr-champ { display: flex; align-items: center; gap: 18px; padding: 18px; }
-.yr-champ-art { position: relative; flex: none; }
-.yr-champ-avatar { width: 136px !important; height: 136px !important; border-width: 3px !important; border-radius: 16px !important; }
-.yr-rank { position: absolute; top: -8px; left: -8px; display: grid; min-width: 28px; height: 28px; place-items: center; border-radius: 8px; background: var(--yellow); font: 800 15px/1 var(--font-d); color: var(--ink); box-shadow: 0 0 0 2px var(--surface); }
-.yr-rank.yr-small { position: static; min-width: 22px; height: 22px; border-radius: 6px; box-shadow: none; background: var(--cream); font-size: 12px; }
-.yr-champ-info { display: grid; gap: 6px; min-width: 0; }
-.yr-champ-name { font: 900 28px/1.15 var(--font-s); }
-.yr-champ-count { display: flex; align-items: center; gap: 6px; margin: 0; font: 700 36px/1 var(--font-d); color: var(--accent-strong); font-variant-numeric: tabular-nums; }
-.yr-champ-count small { align-self: flex-end; margin-bottom: 3px; font: 700 13px var(--font-b); color: var(--ink-60); }
-.yr-champ-info > span { font: 500 12px var(--font-b); color: var(--ink-60); }
-
-.yr-ranks { padding: 15px 16px 8px; }
-.yr-ranks ol { margin: 0; padding: 0; list-style: none; }
-.yr-ranks li { display: grid; grid-template-columns: 22px 52px 64px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 12px 0; }
-.yr-ranks li + li { border-top: 1px solid var(--line); }
-.yr-ranks-avatar { width: 52px !important; height: 52px !important; }
-.yr-ranks-name { overflow: hidden; font: 900 15px/1.2 var(--font-s); text-overflow: ellipsis; white-space: nowrap; }
-.yr-ranks-count { display: flex; align-items: center; gap: 3px; font: 700 16px var(--font-d); font-variant-numeric: tabular-nums; }
-
-/* 抽卡回忆 */
-.yr-moments { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 14px 4px; }
-.yr-moments > div { display: grid; grid-template-rows: auto 1fr; gap: 10px; min-width: 0; padding: 0 12px; }
-.yr-moments > div:only-child { grid-column: 1 / -1; }
-.yr-moments > div + div { border-left: 1px solid var(--line); }
-.yr-moment-label { font: 500 12px var(--font-b); color: var(--ink-60); }
-.yr-moment-body { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; min-width: 0; }
-.yr-moment-avatar { flex: none; width: 48px !important; height: 48px !important; }
-.yr-moment-body > span:last-child { display: grid; min-width: 0; }
-.yr-moments b { overflow-wrap: anywhere; font: 900 16px/1.3 var(--font-s); color: var(--accent-strong); }
-.yr-moment-body em { font: 500 12px var(--font-d); font-style: normal; color: var(--ink-60); white-space: nowrap; }
-
-.yr-golds { padding: 15px 16px 14px; }
-.yr-golds ol { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px 6px; margin: 0; padding: 14px 0 0; list-style: none; }
-.yr-golds li { display: grid; justify-items: center; gap: 4px; min-width: 0; }
-.yr-gold-art { position: relative; }
-.yr-gold-avatar { width: 46px !important; height: 46px !important; }
-.yr-gold-count { position: absolute; bottom: -4px; right: -3px; min-width: 18px; padding: 1px 3px; border-radius: 5px; background: var(--yellow); font: 700 10px/1.2 var(--font-d); text-align: center; color: var(--ink); }
-.yr-gold-more { display: grid; width: 46px; height: 46px; place-items: center; border: 1.5px dashed var(--ink-35); border-radius: 10px; background: var(--cream); font: 700 13px var(--font-d); color: var(--ink-60); }
-
-/* 无数据 */
-.yr-empty { display: grid; padding: 15px 16px 6px; }
-.yr-empty a { display: flex; align-items: center; gap: 12px; min-height: 64px; color: var(--ink); text-decoration: none; }
-.yr-empty a + a { border-top: 1px solid var(--line); }
-.yr-empty a img { flex: none; border-radius: 10px; }
-.yr-empty a > span { display: grid; flex: 1; gap: 2px; }
-.yr-empty b { font: 900 15px/1.3 var(--font-s); }
-.yr-empty em { font: 500 12px var(--font-b); font-style: normal; color: var(--ink-60); }
-.yr-empty a svg { color: var(--ink-35); }
-
-.yr-hint { position: absolute; left: 0; right: 0; bottom: calc(18px + env(safe-area-inset-bottom)); margin: 0; font: 500 12px var(--font-b); letter-spacing: .2em; text-align: center; color: var(--ink-35); pointer-events: none; }
-
-/* 入场：卡片依次上浮 */
-.yr-stage :deep(.yr-in) { animation: yr-rise .5s cubic-bezier(.2, .7, .2, 1) both; animation-delay: calc(var(--i, 0) * 90ms + 40ms); }
-@keyframes yr-rise {
-  from { opacity: 0; transform: translateY(14px); }
-  to { opacity: 1; transform: none; }
-}
-.yr-fade-leave-active { transition: opacity .18s ease; }
-.yr-fade-leave-to { opacity: 0; }
-
-.yr-nav { display: none; }
-
-@media (min-width: 768px) {
-  .yr-stage { background: var(--paper); }
-  .yr-story { width: 430px; height: min(900px, calc(100dvh - 48px)); border: 1px solid var(--line); border-radius: 20px; box-shadow: 0 20px 60px color-mix(in srgb, var(--ink) 10%, transparent); }
-  .yr-story.yr-sharing { width: min(582px, calc(100% - 144px)); }
-  .yr-nav { display: grid; width: 48px; height: 48px; place-items: center; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); color: var(--ink); cursor: pointer; }
-  .yr-nav:disabled { opacity: .35; cursor: default; }
-  .yr-hint { display: none; }
-}
-
-@media (max-width: 767px) {
-  .yr-story { height: 100dvh; }
-  .yr-sharing .yr-slide { padding-inline: 8px; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .yr-stage :deep(.yr-in) { animation: none; }
-  .yr-fade-leave-active, .yr-progress li span { transition: none; }
-}
-
-.yr-slide > * { flex-shrink: 0; min-width: 0; }
-.yr-head h1, .yr-flow-num, .yr-net, .yr-toc strong, .yr-champ-info, .yr-ranks-count { overflow-wrap: anywhere; }
-.yr-net, .yr-champ-count { flex-wrap: wrap; }
-.yr-toc li, .yr-flow, .yr-champ-info, .yr-moments > div, .yr-moment-body > span:last-child { grid-template-columns: minmax(0, 1fr); }
-.yr-moments .yr-stack { flex: none; }
-.yr-gold-art { width: 100%; max-width: 46px; }
-.yr-gold-avatar, .yr-gold-more { width: 100% !important; height: auto !important; aspect-ratio: 1; }
-.yr-context { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
-.yr-context > :first-child { min-width: 0; }
-.yr-context > span { flex: none; }
-.yr-context, .yr-note, .yr-retry { margin: 0; color: var(--ink-60); font: 500 12px/1.5 var(--font-b); }
-.yr-retry { padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); cursor: pointer; }
-.yr-stage :focus-visible { outline: 2px solid var(--tea); outline-offset: -2px; }
-@media (max-width: 375px) {
-  .yr-slide { padding-inline: 12px; }
-  .yr-head h1 { font-size: 25px; }
-  .yr-toc li { padding: 10px; min-height: 134px; }
-  .yr-toc strong { font-size: 22px; }
-  .yr-meet { padding: 12px; gap: 8px; }
-  .yr-meet-text b { font-size: 18px; }
-  .yr-meet-days { padding-left: 8px; }
-  .yr-champ-avatar { width: 104px !important; height: 104px !important; }
-  .yr-moments > div { padding-inline: 6px; }
-  .yr-moment-body { gap: 5px; }
-  .yr-ranks li { gap: 5px; grid-template-columns: 22px 42px 56px minmax(0, 1fr) auto; }
-  .yr-ranks-avatar { width: 42px !important; height: 42px !important; }
-}
-</style>
+<style scoped src="./yearReview.css"></style>

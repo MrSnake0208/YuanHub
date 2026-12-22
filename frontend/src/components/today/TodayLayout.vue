@@ -2,12 +2,12 @@
   <div class="today-page">
     <main id="main-content" class="today-main" :class="{ 'with-filing': site }">
       <slot name="lobby" />
-      <section class="today-content">
+      <section class="today-content" tabindex="-1" aria-label="今日内容">
         <div class="wrap today-wrap">
+          <slot name="year-review" />
           <slot name="recent-update" />
           <slot name="status" />
           <slot name="onboarding" />
-          <slot name="year-review" />
           <div v-if="showOverview" v-show="!hideOverview" :inert="hideOverview ? '' : undefined" class="today-overview">
             <div id="today-reminders" class="today-reminders-target"><slot name="highlights" /></div>
             <div class="today-workspace">
@@ -18,6 +18,7 @@
               </div>
             </div>
           </div>
+          <slot name="year-review-bottom" />
         </div>
       </section>
       <footer class="today-info wrap">

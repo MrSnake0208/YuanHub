@@ -139,7 +139,7 @@ SPRING_PROFILES_ACTIVE=local SERVER_ADDRESS=127.0.0.1 \
 ### 据点、年度回顾和本地示例
 
 - 本人可通过 GET、PUT /v1/stronghold?account_id=… 读取和按修订号替换据点记录。提交后发送 stronghold 事件。
-- GET /v1/year-review?account_id=…&year=… 只对通过内测检查的超级管理员开放，仅查询本人账号。按上海自然年统计，支持旅程、记录志、密探、白金币、盘点余额、心纸、出金和抽数。常驻池按批次创建日或单条获得日归年，单条未填日期按创建日归年。限时池按开池日归年。
+- GET /v1/year-review?account_id=…&year=… 需使用站内 JWT 并通过内测检查，仅查询本人账号。每年上海时间 12 月 24 日至 31 日（含首尾），所有已登录玩家可查询当年回顾。平台管理员和超级管理员全年可查询任何已开始的年份。按上海自然年统计，支持旅程、记录志、密探、白金币、盘点余额、心纸、出金和抽数。常驻池按批次创建日或单条获得日归年，单条未填日期按创建日归年。限时池按开池日归年。
 - 仅 local 且非 prod 注册匿名 GET、POST /demo 和 GET /demo/{id}，读写 MaaBackend.demo。示例创建和据点提交的 JSON 上限为 1 MiB。
 
 ### 招募档案

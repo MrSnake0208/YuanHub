@@ -45,18 +45,16 @@ pub async fn review(
     id: &str,
     year: i32,
 ) -> Result<Value, Error> {
-    if !auth
-        .roles(user)
-        .await
-        .map_err(|_| Error::Storage)?
-        .contains(SUPER)
-    {
-        return Err(Error::Forbidden);
-    }
     #[cfg(feature = "parity-clock")]
     let now = crate::parity_time().map_err(|_| Error::Storage)?.unwrap_or_else(Utc::now);
     #[cfg(not(feature = "parity-clock"))]
     let now = Utc::now();
+    if !player_window_open(year, now) {
+        let roles = auth.roles(user).await.map_err(|_| Error::Storage)?;
+        if !roles.contains(SUPER) && !roles.contains("PLATFORM_ADMIN") {
+            return Err(Error::Forbidden);
+        }
+    }
     let period = Period::new(year, now).ok_or(Error::Year)?;
     let (name, game) = store
         .account(user, id)

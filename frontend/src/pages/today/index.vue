@@ -37,12 +37,22 @@
       <TodayChangelogNotice v-if="auth.isLoggedIn" :pending="showTodaySkeleton" @settled="changelogSettled = true" />
     </template>
     <template #year-review>
-      <RouterLink v-if="reviewYear && isFeatureAccessible(FEATURE_KEYS.YEAR_REVIEW, auth) &&
-        validAccountId && isAccountGame(accountGame) && !accountLoading && !accountLoadFailed && !showTodaySkeleton"
-        class="yr-entry" :to="{ name: 'year-review', query: { year: reviewYear } }">
-        <BookOpen :size="22" aria-hidden="true" />
-        <strong>{{ reviewYear }} 年度回顾</strong>
-        <span>翻看这一年</span><ChevronRight :size="16" aria-hidden="true" />
+      <div v-if="showYearReview && !reviewCollapsed" class="yr-entry-wrap">
+        <RouterLink class="yr-entry" :to="reviewLink" :aria-label="`${reviewYear} 年度回顾，可以看到 12 月 31 日`">
+          <span class="yr-entry-year" aria-hidden="true">{{ reviewYear }}</span>
+          <span class="yr-entry-text">
+            <strong>年度回顾<ChevronRight :size="16" aria-hidden="true" /></strong>
+            <small>可以看到 12 月 31 日</small>
+          </span>
+        </RouterLink>
+        <button type="button" class="yr-entry-close" aria-label="收起年度回顾" @click="collapseReview">
+          <X :size="18" aria-hidden="true" />
+        </button>
+      </div>
+    </template>
+    <template #year-review-bottom>
+      <RouterLink v-if="showYearReview && reviewCollapsed" class="yr-entry-bottom" :to="reviewLink">
+        {{ reviewYear }} 年度回顾 <ChevronRight :size="16" aria-hidden="true" />
       </RouterLink>
     </template>
     <template #status>
@@ -155,7 +165,7 @@ import TodaySkeleton from '@/components/skeleton/TodaySkeleton.vue'
 import { useAccountListUpdates } from '../../store/accountList.js'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { BookOpen, ChevronRight, Loader2, Plus, SlidersHorizontal } from '@lucide/vue'
+import { ChevronRight, Loader2, Plus, SlidersHorizontal, X } from '@lucide/vue'
 import { useLazyComponent, useRetryableComponent } from '../../composables/useLazyComponent.js'
 import { modalFocusState } from '../../composables/useModalFocus.js'
 import { dialog } from '../../utils/dialog.js'
@@ -176,7 +186,6 @@ import TodayRecentHarvest from '../../components/today/TodayRecentHarvest.vue'
 import TodayTrainingPlans from '../../components/today/TodayTrainingPlans.vue'
 import TodayLobby from '../../components/today/TodayLobby.vue'
 import { FEATURE_KEYS, isFeatureEnabled } from '../../config/features.js'
-import { isFeatureAccessible } from '../../utils/featureAccess.js'
 import { getTodaySummary, listAccounts } from '../../api/accounts.js'
 import { getOperatorCurrent } from '../../api/operator.js'
 import { getCurrent } from '../../api/inventory.js'
@@ -194,7 +203,24 @@ import {
   summarizeTodayStarState
 } from '../../data/todayData.js'
 
-const reviewYear = useReviewWindow({ preview: !isFeatureEnabled(FEATURE_KEYS.YEAR_REVIEW) })
+const reviewYear = useReviewWindow(auth)
+const reviewLink = computed(() => ({ name: 'year-review', query: { year: reviewYear.value } }))
+const reviewKey = computed(() => reviewYear.value ? `yuanhub:year-review:collapsed:${auth.userInfo.id}:${reviewYear.value}` : '')
+const reviewCollapsed = ref(false)
+watch(reviewKey, key => {
+  try { reviewCollapsed.value = !!key && localStorage.getItem(key) === '1' }
+  catch { reviewCollapsed.value = false }
+}, { immediate: true, flush: 'sync' })
+
+async function collapseReview(event) {
+  const content = event.currentTarget.closest('.today-content')
+  reviewCollapsed.value = true
+  try { localStorage.setItem(reviewKey.value, '1') }
+  catch { /* 存储不可用时只在本次页面内收起。 */ }
+  await nextTick()
+  content?.focus({ preventScroll: true })
+}
+
 const DrawResourceEntry = useRetryableComponent(() => import('../../components/inventory/DrawResourceEntry.vue'), '资源表单')
 const { component: TodayPreferencesPanel, load: loadPreferencesPanel } =
   useLazyComponent(() => import('../../components/today/TodayPreferencesPanel.vue'))
@@ -253,6 +279,11 @@ const accountId = computed(function () { return activeAccount.id })
 const accountGame = computed(function () { return activeAccount.gameFor(accountId.value) })
 const validAccountId = computed(() => auth.isLoggedIn && accountsOwner.value === auth.userInfo?.id &&
   accounts.value.some(account => account.id === accountId.value) ? accountId.value : '')
+const showYearReview = computed(() => {
+  if (!reviewYear.value) return false
+  if (accountLoading.value || accountLoadFailed.value || accountsOwner.value !== auth.userInfo?.id) return true
+  return accounts.value.some(account => account.id && isAccountGame(account.game ?? activeAccount.gameFor(account.id)))
+})
 watch(summaryLoading, loading => { if (!loading && validAccountId.value) summarySettled.value = true })
 const initialReadError = computed(() => accountLoadFailed.value || (preferenceActive.value.error && !preferenceActive.value.snapshot))
 const overviewPending = ref(false), overviewTimedOut = ref(false)
@@ -760,10 +791,25 @@ useStartupReady(() => !showTodaySkeleton.value && (!needsDailyWorkspace.value ||
   .guest-tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .data-account-context-bar.is-loading :deep(.selector-arrow) { visibility: hidden; }
-.yr-entry { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 16px; color: var(--accent-strong); background: linear-gradient(120deg, var(--surface), var(--cream)); text-decoration: none; }
-.yr-entry strong { flex: 1; color: var(--ink); font: 900 17px/1.3 var(--font-s); }
-.yr-entry span { font-size: 13px; }
-.yr-entry:focus-visible { outline: 2px solid var(--tea); outline-offset: 2px; }
+.yr-entry { position: relative; display: flex; align-items: center; gap: 12px; min-height: 76px; margin-bottom: 12px; padding: 12px 16px; overflow: hidden; isolation: isolate; border: 1px solid color-mix(in srgb, var(--accent) 34%, var(--line)); border-radius: 16px; color: var(--accent-strong); background: linear-gradient(110deg, var(--surface) 0%, var(--cream) 45%, color-mix(in srgb, var(--yellow) 70%, var(--cream)) 100%); text-decoration: none; }
+.yr-entry-wrap { position: relative; }
+.yr-entry-year { position: absolute; z-index: -1; right: 52px; top: 50%; transform: translateY(-46%); font: 900 clamp(56px, 18vw, 72px)/1 var(--font-d); letter-spacing: -.04em; color: color-mix(in srgb, var(--accent) 34%, transparent); }
+.yr-entry-text { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.yr-entry strong { display: flex; align-items: center; gap: 4px; color: var(--ink); font: 900 20px/1.3 var(--font-s); }
+.yr-entry small { font: 600 clamp(11px, 5vw - 5px, 13px)/1.4 var(--font-b); color: var(--ink-60); }
+.yr-entry-close { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; color: var(--ink-60); background: transparent; cursor: pointer; }
+.yr-entry-close:hover { color: var(--ink); background: var(--cream); }
+.yr-entry-bottom { display: flex; align-items: center; justify-content: center; gap: 4px; margin-top: 12px; min-height: 44px; border: 1px solid var(--line); border-radius: 12px; color: var(--accent-strong); background: linear-gradient(120deg, var(--surface), var(--cream)); text-decoration: none; font: 700 15px/1.4 var(--font-s); }
+.yr-entry:focus-visible, .yr-entry-close:focus-visible, .yr-entry-bottom:focus-visible { outline: 2px solid var(--tea); outline-offset: 2px; }
+@media (max-width: 409px) {
+  .yr-entry-year { transform-origin: right; transform: translateY(-46%) scaleX(.86); }
+}
+@media (min-width: 1200px) {
+  .yr-entry { min-height: 84px; margin-bottom: 16px; padding: 14px 22px; }
+  .yr-entry strong { font-size: 22px; }
+  .yr-entry-year { right: 72px; font-size: 92px; }
+  .yr-entry-close { right: 12px; }
+}
 #today-training-todos:empty { display: none; }
 .today-customize { border: 1px solid var(--line); border-radius: 8px; color: var(--theme-strong-text, var(--tea)); background: var(--cream); cursor: pointer; font: inherit; font-size: 13px; }
 .today-record { border: 1px solid var(--tea); border-radius: 8px; color: var(--on-strong); background: var(--tea); cursor: pointer; font: inherit; font-size: 13px; white-space: nowrap; }

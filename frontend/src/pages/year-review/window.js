@@ -1,26 +1,28 @@
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { FEATURE_KEYS, isFeatureEnabled } from '@/config/features.js'
 import { addCalendarDays, BUSINESS_TIMEZONE, dateInZone } from '@/utils/businessDay.js'
-
-const opens = '12-15'
-const closes = '01-31'
+import { canPreviewFeature } from '@/utils/featureAccess.js'
 
 export function reviewWindow(today = dateInZone(BUSINESS_TIMEZONE)) {
-  const year = Number(today.slice(0, 4))
   const day = today.slice(5)
-  if (day >= opens) return year
-  if (day <= closes) return year - 1
-  return null
+  return day >= '12-24' && day <= '12-31' ? Number(today.slice(0, 4)) : null
 }
 
-export function useReviewWindow({ preview = false } = {}) {
-  const entryYear = today => reviewWindow(today) ?? (preview ? Number(today.slice(0, 4)) : null)
-  const year = ref(entryYear(dateInZone(BUSINESS_TIMEZONE)))
+export function canAccessYearReview(session, requestedYear, today) {
+  if (!session.accessToken || !session.userInfo?.id) return false
+  const year = reviewWindow(today)
+  if (isFeatureEnabled(FEATURE_KEYS.YEAR_REVIEW) && year !== null &&
+      (requestedYear === undefined || requestedYear === String(year))) return true
+  return canPreviewFeature(FEATURE_KEYS.YEAR_REVIEW, session)
+}
+
+export function useReviewWindow(session) {
+  const today = ref(dateInZone(BUSINESS_TIMEZONE))
   let timer
   function refresh() {
     clearTimeout(timer)
-    const today = dateInZone(BUSINESS_TIMEZONE)
-    year.value = entryYear(today)
-    const midnight = Date.parse(addCalendarDays(today, 1) + 'T00:00:00+08:00')
+    today.value = dateInZone(BUSINESS_TIMEZONE)
+    const midnight = Date.parse(addCalendarDays(today.value, 1) + 'T00:00:00+08:00')
     timer = setTimeout(refresh, Math.max(1000, midnight - Date.now()))
   }
   onMounted(() => {
@@ -31,5 +33,5 @@ export function useReviewWindow({ preview = false } = {}) {
     clearTimeout(timer)
     window.removeEventListener('pageshow', refresh)
   })
-  return year
+  return computed(() => canAccessYearReview(session, undefined, today.value) ? Number(today.value.slice(0, 4)) : null)
 }

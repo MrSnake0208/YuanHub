@@ -18,9 +18,11 @@ import com.lhs.share.hub.repository.OperatorCurrentRepository
 import com.lhs.share.hub.repository.RecruitmentRepository
 import com.lhs.share.hub.repository.SubAccountRepository
 import com.lhs.share.hub.repository.YearReviewRepository
+import com.lhs.share.hub.repository.entity.AdminRole
 import com.lhs.share.hub.repository.entity.InventoryRecord
 import com.lhs.share.hub.repository.entity.SubAccount
 import com.lhs.share.hub.service.account.SubAccountService
+import com.lhs.share.hub.service.admin.AdminAuthorizationService
 import com.lhs.share.hub.service.inventory.InventoryService
 import com.lhs.share.hub.service.operator.OperatorCatalogService
 import com.lhs.share.hub.service.operator.OperatorHuajiRules
@@ -45,14 +47,20 @@ class YearReviewService(
     private val pools: RecruitmentCatalog,
     private val repository: YearReviewRepository,
     private val mapper: ObjectMapper,
+    private val authorization: AdminAuthorizationService,
     private val clock: Clock = Clock.systemUTC(),
 ) {
     private val zone = ZoneId.of("Asia/Shanghai")
     private val logger = LoggerFactory.getLogger(javaClass)
 
-    fun review(userId: String, accountId: String, year: Int): YearReviewResponse {
+    fun review(userId: String, accountId: String, year: Int): YearReviewResponse? {
         val now = clock.instant()
         val today = now.atZone(zone).toLocalDate()
+        val playerWindowOpen = year == today.year && today.monthValue == 12 && today.dayOfMonth >= 24
+        if (!playerWindowOpen) {
+            val roles = authorization.rolesFor(userId)
+            if (AdminRole.SUPER_ADMIN !in roles && AdminRole.PLATFORM_ADMIN !in roles) return null
+        }
         if (year !in 1000..today.year) throw ResponseStatusException(HttpStatus.BAD_REQUEST, "请选择已开始的四位数年份")
         val account = accounts.findByUserIdAndAccountId(userId, accountId)
             ?.takeIf { it.game in SubAccountService.SUPPORTED_GAMES }
