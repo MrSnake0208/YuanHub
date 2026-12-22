@@ -31,7 +31,6 @@
       </div>
       <dl class="stat-row">
         <div><dt>平均出金</dt><dd>{{ summary.average_gold_pulls ?? '—' }}<small v-if="summary.average_gold_pulls != null">抽</small></dd></div>
-        <div><dt>4 星</dt><dd>{{ summary.four_star_count ?? '—' }}<small v-if="summary.four_star_count != null">次</small></dd></div>
         <template v-if="pool.showUp">
           <div><dt>总 UP 率</dt><dd>{{ summary.total_up_rate ?? '—' }}<small v-if="summary.total_up_rate != null">%</small></dd></div>
           <div><dt>小保底不歪</dt><dd>{{ summary.small_pity_win_rate ?? '—' }}<small v-if="summary.small_pity_win_rate != null">%</small></dd></div>
@@ -43,7 +42,7 @@
     <section class="sheet-card sheet-records" aria-label="出货记录">
       <h2 class="sheet-section">
         出货记录
-        <span class="sheet-count">共 {{ rows.length }} 条{{ rows.length ? ' · 新的在前' : '' }}</span>
+        <span class="sheet-count">共 {{ rows.length }} 条</span>
         <span v-if="rows.length" class="sheet-legend" aria-hidden="true">
           <i v-for="item in legend" :key="item.cls">
             <b :class="[view === 'progress' ? 'record-bar' : 'agent-pull-badge', item.cls]"></b>{{ item.label }}
@@ -52,21 +51,17 @@
       </h2>
 
       <p v-if="!rows.length" class="sheet-empty">暂无绝密记录</p>
-      <ol v-else-if="view === 'progress'" class="sheet-feed" :class="{ 'is-dense': columns > 1 }" :style="{ '--cols': columns }">
+      <ol v-else-if="view === 'progress'" class="sheet-feed">
         <li v-for="row in rows" :key="row.event_id" class="sheet-row">
           <RecruitmentShareAvatar class="sheet-row-avatar" :avatar="row.avatar" :name="row.name" :rarity="row.rarity" />
           <span class="sheet-row-track">
-            <span v-if="isUnknown(row)" class="record-bar bar-unknown sheet-unknown-bar">
-              <span class="sheet-unknown-label">{{ columns > 1 ? '未知' : '抽数未知' }}</span>
-            </span>
-            <span v-else class="record-bar" :class="recordBarClass(row.pull_span)" :style="{ width: recordSpanWidth(row.pull_span) }">
-              <span class="sheet-pull">
-                <b>{{ row.pull_span }}</b>
-                <small>抽</small>
-              </span>
-            </span>
-            <span v-if="row.up_status === 'non_up'" class="non-up-stamp sheet-stamp">歪</span>
+            <span class="meter-fill" :class="recordBarClass(row.pull_span)" :style="{ width: recordSpanWidth(row.pull_span) }"></span>
           </span>
+          <span class="sheet-pull" :class="recordBarClass(row.pull_span)">
+            <small v-if="isUnknown(row)">未知</small>
+            <template v-else><b>{{ row.pull_span }}</b><small>抽</small></template>
+          </span>
+          <span v-if="row.up_status === 'non_up'" class="non-up-stamp sheet-stamp">歪</span>
         </li>
       </ol>
 
@@ -161,28 +156,53 @@ const isUnknown = row => row.pull_span == null || row.pull_span === ''
 .sheet-legend i { display: flex; align-items: center; gap: 4px; font: 500 11px var(--font-d); font-style: normal; color: var(--ink-60); }
 .sheet-legend b { display: block; width: 10px; height: 10px; padding: 0; border-radius: 2px; background-image: none; }
 
-.sheet-feed { display: grid; grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr)); column-gap: 14px; margin: 0; padding: 2px 0 0; list-style: none; }
-.sheet-row { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; gap: 12px; height: 46px; border-bottom: 1px solid var(--line); }
-.sheet-feed:not(.is-dense) .sheet-row:last-child { border-bottom: 0; }
-.sheet-row-avatar { width: 40px !important; height: 40px !important; border-radius: 9px !important; }
-.sheet-row-track { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.sheet-row-track .record-bar { background-image: none; display: flex; align-items: center; flex: none; min-width: 64px; max-width: calc(100% - 36px); height: 28px; padding: 0 9px; }
-.sheet-pull { display: flex; align-items: baseline; gap: 3px; white-space: nowrap; }
-.sheet-pull b { font: 700 16px/1 var(--font-d); }
-.sheet-pull small { font-size: 11px; font-weight: 700; }
-.sheet-stamp { display: grid; flex: none; width: 26px; height: 26px; place-items: center; font: 800 14px/1 var(--font-s); transform: rotate(-12deg); }
+.view-progress { width: 432px; padding: 22px 18px 16px; --bar-low: #087F5B; }
+.view-progress .sheet-pattern { background-position: 44px -60px; background-size: 920px 920px; }
+.view-progress .share-avatar { font-size: 18px; line-height: 1; }
+.view-progress .sheet-head { gap: 12px; }
+.view-progress .sheet-title { flex: 1; }
+.view-progress .sheet-kicker { font-size: 11.5px; line-height: 1.35; letter-spacing: .16em; }
+.view-progress .sheet-head h1 { font-size: 30px; line-height: 1.15; }
+.view-progress .sheet-meta { gap: 7px; font-size: 11.5px; line-height: 1.35; }
+.view-progress .sheet-type { padding: 2px 7px; border-radius: 5px; font-size: 10.5px; line-height: 1.35; }
+.view-progress .sheet-up { max-width: 172px; gap: 8px; }
+.view-progress .sheet-up li { max-width: 54px; font-size: 11.5px; }
+.view-progress .sheet-up-avatar { width: 52px !important; height: 52px !important; }
 
-.sheet-row-track .sheet-unknown-bar { width: auto; min-width: 78px; padding: 0 10px; border: 1px dashed var(--ink-35); border-radius: 6px; background-color: var(--cream); color: var(--ink-60); }
-.sheet-unknown-label { font: 600 12px/1 var(--font-b); letter-spacing: .04em; white-space: nowrap; }
+.view-progress .sheet-card { border-radius: 14px; }
+.view-progress .sheet-stats { margin-top: 14px; padding: 14px 12px 12px; }
+.view-progress .stat-hero > div:first-child strong.compact { font-size: 26px; }
+.view-progress .stat-hero small { font-size: 12.5px; line-height: 1; }
+.view-progress .stat-hero span { margin-top: 5px; font-size: 11.5px; }
+.view-progress .stat-row { margin-top: 12px; padding-top: 11px; }
+.view-progress .stat-row dt { font-size: 10.5px; }
+.view-progress .stat-row dd { font-size: 16px; }
+.view-progress .stat-row small { font-size: 10.5px; line-height: 1; }
 
-.sheet-feed.is-dense .sheet-row { grid-template-columns: 30px minmax(0, 1fr); gap: 6px; height: 36px; }
-.sheet-feed.is-dense .sheet-row-avatar { width: 30px !important; height: 30px !important; border-width: 1.5px !important; border-radius: 7px !important; }
-.sheet-feed.is-dense .record-bar { min-width: 46px; max-width: calc(100% - 30px); height: 22px; padding: 0 6px; }
-.sheet-feed.is-dense .sheet-unknown-bar { min-width: 44px; padding: 0 6px; border-width: 1px; }
-.sheet-feed.is-dense .sheet-unknown-label { font-size: 10.5px; letter-spacing: .02em; }
-.sheet-feed.is-dense .sheet-pull b { font-size: 13px; }
-.sheet-feed.is-dense .sheet-pull small { font-size: 9px; }
-.sheet-feed.is-dense .sheet-stamp { width: 20px; height: 20px; font-size: 11px; border-width: 1.5px; }
+.view-progress .sheet-records { margin-top: 10px; padding: 13px 14px 10px; }
+.view-progress .sheet-section { align-items: center; gap: 7px; padding-bottom: 9px; font-size: 15px; }
+.view-progress .sheet-count { font-size: 11.5px; line-height: 1.3; }
+.view-progress .sheet-legend { align-items: center; gap: 9px; }
+.view-progress .sheet-legend i { font-size: 10.5px; line-height: 1.2; }
+.view-progress .sheet-legend b { width: 12px; height: 6px; border-radius: 3px; }
+.view-progress .meter-fill.bar-low, .view-progress .sheet-legend .bar-low { background-color: var(--bar-low); }
+.view-progress .meter-fill.bar-mid, .view-progress .sheet-legend .bar-mid { background-color: #F3AB36; }
+.view-progress .meter-fill.bar-high, .view-progress .sheet-legend .bar-high { background-color: #C6473B; }
+
+.sheet-feed { margin: 0; padding: 2px 0 0; list-style: none; }
+.sheet-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) 44px 22px; align-items: center; gap: 10px; height: 44px; border-bottom: 1px solid rgba(156, 122, 77, .17); }
+.sheet-row:last-child { border-bottom: 0; }
+.sheet-row-avatar { width: 34px; height: 34px; border-width: 1.5px; border-radius: 8px; }
+.sheet-row-track { position: relative; display: flex; align-items: center; height: 11px; border-radius: 999px; background-color: rgba(246, 237, 208, .85); }
+.sheet-row-track::before { content: ''; position: absolute; left: 50%; top: 2px; bottom: 2px; width: 1px; background-color: rgba(156, 122, 77, .26); }
+.meter-fill { position: relative; z-index: 1; height: 100%; min-width: 8px; border-radius: 999px; }
+.meter-fill.bar-unknown { border: 1px dashed var(--ink-35); background-color: var(--cream); }
+.sheet-pull { display: flex; justify-content: flex-end; align-items: baseline; gap: 1.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sheet-pull.bar-low { color: var(--bar-low); }
+.sheet-pull.bar-mid { color: var(--accent-strong); }
+.sheet-pull b { font: 700 15.5px/1 var(--font-d); }
+.sheet-pull small { font: 600 10.5px/1 var(--font-b); color: var(--ink-35); }
+.sheet-stamp { display: grid; width: 22px; height: 22px; place-items: center; border-width: 1.5px; color: var(--rouge); font: 800 12px/1 var(--font-s); transform: rotate(-12deg); }
 
 .sheet-grid { display: grid; grid-template-columns: repeat(var(--cols, 5), minmax(0, 1fr)); gap: 16px 8px; margin: 0; padding: 14px 0 4px; list-style: none; }
 .sheet-cell { display: grid; justify-items: center; gap: 5px; min-width: 0; }
@@ -211,4 +231,11 @@ const isUnknown = row => row.pull_span == null || row.pull_span === ''
 .sheet-brand strong { font: 800 13px/1.2 var(--font-d); letter-spacing: .04em; color: var(--tea); }
 .sheet-brand em { font: 500 11px/1.2 var(--font-b); font-style: normal; color: var(--ink-35); }
 .sheet-date { font: 500 11px/1.4 var(--font-d); color: var(--ink-35); }
+
+.view-progress .sheet-foot { gap: 12px; margin-top: 12px; padding: 2px 3px 0; }
+.view-progress .sheet-brand-wrap { gap: 8px; }
+.view-progress .sheet-logo { width: 30px; height: 30px; }
+.view-progress .sheet-brand strong { font-size: 12.5px; }
+.view-progress .sheet-brand em { font-size: 10.5px; }
+.view-progress .sheet-date { font-size: 10.5px; line-height: 1.35; }
 </style>

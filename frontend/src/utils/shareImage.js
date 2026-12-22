@@ -2,7 +2,7 @@ import { ref, shallowRef } from 'vue'
 import { tryNextItemIcon } from '../store/itemCatalog.js'
 
 export const sharePatternUrl = import.meta.env.BASE_URL + 'maayuan/maayuan-pattern.webp'
-const layoutWidth = 540
+const outputWidth = 1080
 export const maxHeight = 16384
 const maxArea = 16000000
 
@@ -70,10 +70,11 @@ function fitsCanvas(width, height) {
   return height <= maxHeight && width * height <= maxArea
 }
 
-export async function renderShareImage(root, signal, { fit, tooLong = '图片尺寸过大，请重试' } = {}) {
+export async function renderShareImage(root, signal, { layoutWidth = 540, fit, tooLong = '图片尺寸过大，请重试' } = {}) {
   const [{ default: html2canvas }] = await Promise.all([import('html2canvas'), prepareSheet(root, signal)])
   checkActive(signal)
-  if (fit) await fit(() => fitsCanvas(layoutWidth * 2, sheetHeight(root) * 2))
+  const pixelHeight = (height, width) => Math.ceil(height * width / layoutWidth)
+  if (fit) await fit(() => fitsCanvas(outputWidth, pixelHeight(sheetHeight(root), outputWidth)))
   checkActive(signal)
 
   const canvas = document.createElement('canvas')
@@ -85,17 +86,17 @@ export async function renderShareImage(root, signal, { fit, tooLong = '图片尺
     if (height <= 0) throw new Error('未能读取图片尺寸，请重试')
     if (height > maxHeight) throw new Error(tooLong)
     // 先确定整数输出宽度，按向上取整后的实际像素高度约束面积。
-    let width = layoutWidth * 2
-    if (!fit && !fitsCanvas(width, height * 2)) throw new Error(tooLong)
-    while (width > layoutWidth && !fitsCanvas(width, Math.ceil(height * width / layoutWidth))) width--
+    let width = outputWidth
+    if (!fit && !fitsCanvas(width, pixelHeight(height, width))) throw new Error(tooLong)
+    while (width > layoutWidth && !fitsCanvas(width, pixelHeight(height, width))) width--
     await html2canvas(root, {
       canvas, width: layoutWidth, scale: width / layoutWidth, useCORS: true, logging: false,
-      windowWidth: 1080, scrollX: 0, scrollY: 0, backgroundColor: '#F6EDD0',
+      windowWidth: outputWidth, scrollX: 0, scrollY: 0, backgroundColor: '#F6EDD0',
       ignoreElements: node => !root.ownerDocument.head.contains(node) && !node.contains(root) && !root.contains(node),
       onclone: async (doc, cloned) => {
         frame = doc.defaultView.frameElement
         await prepareSheet(cloned, signal)
-        const pixels = Math.ceil(sheetHeight(cloned) * width / layoutWidth)
+        const pixels = pixelHeight(sheetHeight(cloned), width)
         if (!fitsCanvas(width, pixels)) throw new Error(tooLong)
         canvas.width = width
         canvas.height = pixels

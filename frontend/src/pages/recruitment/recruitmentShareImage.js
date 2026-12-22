@@ -55,7 +55,7 @@ export function recruitmentShareSnapshot(pool, stats, catalog, agents, records) 
       upAgents: Object.freeze(showUp ? upAgents : []),
     }),
     summary: Object.freeze({
-      known_total_pulls: stats.known_total_pulls, four_star_count: stats.four_star_count,
+      known_total_pulls: stats.known_total_pulls,
       gold_count: stats.four_star_count == null ? null : stats.event_count - stats.four_star_count,
       average_gold_pulls: stats.average_gold_pulls?.toFixed(1),
       total_up_rate: stats.total_up_rate, small_pity_win_rate: stats.small_pity_win_rate,
@@ -69,17 +69,19 @@ export function recruitmentShareSnapshot(pool, stats, catalog, agents, records) 
 export { sharePatternUrl } from '@/utils/shareImage.js'
 const tooLong = '记录过多，请改用密探视图或手动截图'
 
-// 仅按最密档头像本身的高度预排除必然超限的情况，避免挂载数万张头像。
+// 仅按单列行高或最密档头像高度预排除必然超限的情况，避免挂载数万张头像。
 export function checkShareSize(view, count) {
-  const minimum = view === 'progress' ? Math.ceil(count / 3) * 30 : Math.ceil(count / 10) * 38
+  const minimum = view === 'progress' ? count * 44 : Math.ceil(count / 10) * 38
   if (minimum > maxHeight) throw new Error(tooLong)
 }
 
 export function renderRecruitmentShare(root, view, columns, signal) {
   return renderShareImage(root, signal, {
+    layoutWidth: view === 'progress' ? 432 : undefined,
     tooLong,
     async fit(fits) {
-      for (const count of view === 'progress' ? [1, 2, 3] : [5, 8, 10]) {
+      if (view === 'progress') return
+      for (const count of [5, 8, 10]) {
         columns.value = count
         await nextTick()
         if (signal.aborted || fits()) break

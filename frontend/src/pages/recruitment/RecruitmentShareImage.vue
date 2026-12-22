@@ -63,7 +63,7 @@ import { checkShareSize, renderRecruitmentShare } from './recruitmentShareImage.
 const props = defineProps({ poolName: String, initialView: String, readSnapshot: Function })
 const emit = defineEmits(['close', 'screenshot'])
 const panel = ref(null), closeButton = ref(null), sheet = ref(null)
-const snapshot = shallowRef(null), view = ref(props.initialView), columns = ref(1)
+const snapshot = shallowRef(null), view = ref(props.initialView), columns = ref(5)
 const phase = ref('reading'), failure = ref(''), imageWidth = ref(0)
 const { previewUrl, shareFile, preview, releaseImage, share, download } = useShareImage(filename)
 const close = () => emit('close')
@@ -94,7 +94,7 @@ async function generate() {
       snapshot.value = saved
     }
     checkShareSize(view.value, snapshot.value.rows.length)
-    columns.value = view.value === 'agents' ? 5 : 1
+    columns.value = 5
     phase.value = 'generating'
     await nextTick()
     if (signal.aborted) return
@@ -128,7 +128,7 @@ onBeforeUnmount(release)
 .record-view-switch button { min-height: 30px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent; color: var(--ink); font: 700 12.5px var(--font-b); cursor: pointer; }
 .record-view-switch button.is-selected { background: var(--tea); color: var(--on-strong); }
 
-.share-render { position: fixed; top: 0; left: -10000px; width: 540px; pointer-events: none; }
+.share-render { position: fixed; top: 0; left: -10000px; width: max-content; pointer-events: none; }
 .share-preview img { display: block; width: 100%; height: auto; -webkit-touch-callout: default; }
 .share-head > div { min-width: 0; overflow-wrap: anywhere; }
 .share-close { flex: none; }
