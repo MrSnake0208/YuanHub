@@ -97,8 +97,11 @@ def dump_encrypted(database, work, legacy):
         try:
             encrypt(dump.stdout, archive)
             dump.stdout.close()
-            if dump.wait(timeout=15) != 0 or f"done dumping {database}." not in log.read_text():
-                raise RuntimeError(f"{database}: mongodump failed or produced no collections")
+            status = dump.wait(timeout=15)
+            if status != 0:
+                raise RuntimeError(f"{database}: mongodump exited with code {status}")
+            if not re.search(rf'done dumping [`"]?{re.escape(database)}\.', log.read_text()):
+                raise RuntimeError(f"{database}: no mongodump completion marker found")
         except subprocess.SubprocessError as exc:
             raise RuntimeError(f"{database}: encryption or dump pipeline failed ({type(exc).__name__})") from None
         finally:
