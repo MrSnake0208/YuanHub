@@ -1,6 +1,7 @@
 {
-  "id": "migration-preview",
+  "id": "migration-complete-50836112447",
   "tone": "info",
-  "text": "YuanHub 近期将迁移网站并停机维护，时间待定。完成后旧地址会自动跳转，请重新登录并重新添加桌面图标；泰山府等只存在本机的记录请提前备份。",
-  "shortText": "近期迁移网站并停机维护，完成后请重新登录、重新添加桌面图标，本机记录请提前备份。"
+  "text": "已基本完成迁移，如有 bug 欢迎反馈。",
+  "shortText": "已基本完成迁移，如有 bug 欢迎反馈。",
+  "dismissible": true
 }

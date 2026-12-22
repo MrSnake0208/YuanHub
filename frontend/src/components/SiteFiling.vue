@@ -9,7 +9,7 @@
       </a>
     </div>
     <p class="site-credits">
-      <span>密探图片、心纸、道具图标等游戏内美术资源来自<a href="https://wiki.biligame.com/yuan/" target="_blank" rel="noopener noreferrer">代号鸢 BWIKI</a>，</span><span>相关素材遵循 <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-hans" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a> 协议。</span>
+      <span>密探图片、心纸、道具图标等游戏美术素材</span><span>属于《代号鸢》《如鸢》，</span><span>由<a href="https://wiki.biligame.com/yuan/" target="_blank" rel="noopener noreferrer">鸢BWiki</a>编辑部整理分享。</span><span>鸢BWiki 页面遵循 <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-hans" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a> 协议。</span>
     </p>
   </div>
 </template>
@@ -49,6 +49,6 @@ import { site } from '../config/site.js'
 .site-footer-notes a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .filing-details img { flex: none; }
 .site-credits { margin: 0; font-size: 12px; }
-/* 只在逗号处换行，避免末尾几个字单独成行 */
+/* 只在分段处换行，避免拆开游戏名 */
 .site-credits > span { display: inline-block; }
 </style>
