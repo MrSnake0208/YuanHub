@@ -161,6 +161,8 @@
   .battle-tool .battle-star-slots { grid-template-columns: 1fr; }
   .battle-tool .battle-dialog > .battle-config-tools { align-items: flex-start; gap: 4px; }
   .battle-tool .battle-member-actions { margin-left: -8px; }
+  /* 左移只为让无边框按钮的文字对齐；带边框的下拉收回 8px，右边线和换行保持不变。 */
+  .battle-tool .battle-config-tools > .battle-member-actions > .battle-member-source { position: relative; left: 8px; width: calc(100% - 8px); }
   /* 标题只保留焦点目标，回合信息由面板最后一行展示。 */
   .battle-tool .battle-inline-heading { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .battle-tool .battle-sequence { display: contents; }

@@ -57,6 +57,7 @@ input {
   width: 100%;
   min-width: 0;
   height: 100%;
+  min-height: 0;
   border: 0;
   background: none;
   color: var(--ink);
