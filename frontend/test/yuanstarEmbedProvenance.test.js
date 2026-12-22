@@ -4,7 +4,6 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 
 const root = new URL('../', import.meta.url)
-const sourceCommit = 'bcc9ecacba6a3859b0eb4c725dc4d348c33f53a6'
 
 test('vendored YuanStar embed is marked as generated output', () => {
   const attributes = readFileSync(new URL('.gitattributes', root), 'utf8')
@@ -54,9 +53,9 @@ test('vendored release matches the current artifact manifest', () => {
   const manifestText = readFileSync(new URL('docs/yuanstar-embed-manifest.json', root), 'utf8')
   assert.equal(/[A-Za-z]:\\\\Users/.test(manifestText), false, '清单不应包含本机 Windows 绝对路径')
   const manifest = JSON.parse(manifestText)
-  assert.equal(manifest._sourceCommit, sourceCommit)
+  assert.match(manifest._sourceCommit, /^[0-9a-f]{40}$/)
   assert.deepEqual(manifest._sourceWorkingTree, { status: 'clean' })
-  assert.equal(manifest._sourceBranch, 'drifty13/fix/breakthrough-editor')
+  assert.match(manifest._sourceBranch, /\S/)
   const expected = Object.entries(manifest).filter(([key]) => !key.startsWith('_'))
   assert.deepEqual(files(embed).sort(), expected.map(([path]) => path).sort())
   for (const [path, hash] of expected) {

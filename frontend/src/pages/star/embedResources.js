@@ -10,8 +10,10 @@ const EMBED_STYLESHEET_ID = 'yuanstar-embed-styles'
 let loadingStylesheet
 
 async function resolveEmbedResources() {
-  if (import.meta.env.DEV) {
-    const requested = new URLSearchParams(location.search).get('star_bag_preview')
+  const requested = import.meta.env.DEV
+    ? new URLSearchParams(location.search).get('star_bag_preview')
+    : null
+  if (requested === '1' || requested === 'sharing') {
     const preview = requested === '1' ? 'p3b-ui-preview' : 'star-sharing-preview'
     const base = `/.ux/audits/${preview}/`
     try {
@@ -27,7 +29,7 @@ async function resolveEmbedResources() {
     } catch {
       // Dev checkouts may have no locally staged artifacts.
     }
-    if (requested === '1' || requested === 'sharing') throw new Error('星石背包预览产物未就绪。')
+    throw new Error('星石背包预览产物未就绪。')
   }
   return versionedEmbedResources('/yuanstar-embed/', embedManifest)
 }
