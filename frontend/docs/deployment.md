@@ -80,6 +80,8 @@ Web 版从入口 HTML 的 `yuanhub-build-info` JSON 数据块同步读取产品�
 
 ## 密探上传图片
 
+密探名册使用图鉴中的头像摘要，库存心纸使用对应的心纸摘要。本站图片有可用摘要时，地址带上前 16 位作为 `v`，换图后随图鉴更新切换地址。缺少摘要时沿用普通缓存，外链不附加本站版本参数。心纸从外链回退到本站图时同样使用版本地址。
+
 发布 Web 版前，在前端站点的静态文件匹配和 SPA 回退之前，将 `/avatar/`、`/portraits/`、`/xinzhi/` 下的图片请求反代到 API 上游，只允许 GET 和 HEAD。`/portrait/` 兼容路径转到 `/portraits/`。Web 使用同源路径，开发时由 Vite 代理。Android 继续使用 `VITE_API_BASE`，已有的绝对地址保持不变。
 
 前端站点和 API 站点都隐藏上游图片的 `Cache-Control`，保留站点安全头。仅对 GET 和 HEAD 的 200、206、304 响应设置公开缓存。查询参数 `v` 为 16 或 64 位十六进制内容哈希时使用 `public, max-age=31536000, immutable`，其余使用 `public, max-age=86400`。CDN 缓存键需保留 `v`，更新图片时同步更新哈希。公开的 `/media/` 图片仅在 API 站点使用相同策略。

@@ -1,3 +1,4 @@
+import { catalogAvatar } from '../api/images.js'
 import { matchesDiscStatus } from './operatorDiscLoadouts.js'
 import { operatorHuaji } from './operatorHuaji.js'
 import { operatorAnnotationStatus, operatorAnnotationApiState } from './operatorAnnotations.js'
@@ -73,7 +74,7 @@ export function mergeOperatorShareEntries(share, catalog) {
       id: id,
       name: text(operator.name) || '未知密探',
       alias: text(operator.alias),
-      avatar: text(operator.avatar),
+      avatar: text(catalogAvatar(operator)),
       rarity: Number(operator.rarity) || 0,
       prof: Array.isArray(operator.prof) ? operator.prof : text(operator.prof) ? [operator.prof] : [],
       sub_prof: Array.isArray(operator.sub_prof) ? operator.sub_prof : text(operator.sub_prof) ? [operator.sub_prof] : [],

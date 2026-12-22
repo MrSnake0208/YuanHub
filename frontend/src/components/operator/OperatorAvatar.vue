@@ -1,6 +1,6 @@
 <template>
   <div class="ledger-avatar operator-avatar" :class="'rarity-r' + rarity">
-    <OperatorImage :operator-id="id" :src="avatarUrl(avatar)" :alt="name" :fade-in="fadeIn">
+    <OperatorImage :operator-id="id" :src="avatarUrl(avatar)" :alt="name" :fade-in="fadeIn" :batch="batch">
       <span>{{ Array.from(name || '?')[0] }}</span>
     </OperatorImage>
     <slot />
@@ -11,7 +11,7 @@
 import { avatarUrl } from '../../api/images.js'
 import OperatorImage from '@/components/operator/OperatorImage.vue'
 import { computed } from 'vue'
-const props = defineProps({ operatorId: String, avatar: { type: String, default: '' }, name: { type: String, default: '' }, rarity: { type: Number, default: 3 }, fadeIn: Boolean })
+const props = defineProps({ operatorId: String, avatar: { type: String, default: '' }, name: { type: String, default: '' }, rarity: { type: Number, default: 3 }, fadeIn: Boolean, batch: Boolean })
 // 兼容只传入图鉴头像相对路径的调用方。
 const id = computed(() => props.operatorId || props.avatar?.match(/\/avatar\/(char_\w+)\.webp(?:[?#]|$)/)?.[1] || '')
 </script>

@@ -1,13 +1,13 @@
 import { computed, shallowRef } from 'vue'
 import { subscribeCatalog } from '../api/catalogCache.js'
 import { getOperatorCatalog } from '../api/operator.js'
-import { xinzhiIconUrl as resolveXinzhiIcon } from '../api/images.js'
+import { catalogAvatar, xinzhiIconUrl as resolveXinzhiIcon } from '../api/images.js'
 import { AGENT_CATALOG } from '../data/inventory/catalog.js'
 
 // 密探图鉴 store（Vue shallowRef 单例，无 pinia）
 // - 本地目录只作首屏与读取失败时的兜底，后台图鉴按 id 覆盖同名条目（不是只补缺失）
 // - 展示字段在此统一规范化：prof 为单个属性字符串、profs 为属性数组，
-//   subProf / sub_prof 同理；rarity 统一为数字；portrait / portrait_sha256 / avatar 原样保留
+//   subProf / sub_prof 同理；rarity 统一为数字；本站头像按内容摘要区分版本
 // 与 getOperatorCatalog 使用同一目录缓存键。
 const OPERATOR_CATALOG_KEY = 'operator'
 const fallbackOperators = new Map(AGENT_CATALOG.map(entry => [entry.id, normalizeOperator(entry, null)]))
@@ -27,6 +27,7 @@ function normalizeOperator(entry, base = fallbackOperators.get(entry.id)) {
   const subProfs = valueList(entry.subProf ?? entry.sub_prof).length ? valueList(entry.subProf ?? entry.sub_prof) : base?.subProfs || []
   return {
     ...entry,
+    avatar: catalogAvatar(entry),
     avatarLink: entry.avatarLink ?? entry.avatar_link,
     avatarCrop: entry.avatarCrop ?? entry.avatar_crop,
     portraitLink: entry.portraitLink ?? entry.portrait_link,
@@ -77,7 +78,7 @@ export function getOperator(id) {
 
 export function xinzhiIconUrl(operatorId) {
   const entry = operatorId && getOperator(operatorId)
-  return resolveXinzhiIcon(operatorId, entry?.xinzhiLink || entry?.xinzhi_link)
+  return resolveXinzhiIcon(operatorId, entry?.xinzhiLink || entry?.xinzhi_link, entry?.xinzhiSha256 || entry?.xinzhi_sha256)
 }
 
 export function operatorName(id, fallback = id) {

@@ -92,7 +92,7 @@
           <label v-for="entry in filteredEntries" :key="entry.id" class="plan-candidate" :class="{ selected: selected.has(entry.id), 'is-unpicked': selectionFilter === 'selected' && !selected.has(entry.id) }">
             <input type="checkbox" :checked="selected.has(entry.id)" :disabled="addingMembers && memberIds.has(entry.id)" :aria-label="addingMembers && memberIds.has(entry.id) ? (entry.name || entry.id) + '，已在清单中' : undefined" @change="toggle(entry.id)" />
             <span class="plan-candidate-avatar">
-              <OperatorAvatar :operator-id="entry.id" :avatar="entry.avatar || ''" :name="entry.name || entry.id" :rarity="Number(entry.rarity) || 3" />
+              <OperatorAvatar batch :operator-id="entry.id" :avatar="entry.avatar || ''" :name="entry.name || entry.id" :rarity="Number(entry.rarity) || 3" />
               <img v-if="profIcon(entry.prof)" class="plan-candidate-prof" :src="profIcon(entry.prof)" alt="" aria-hidden="true" />
             </span>
             <span class="plan-candidate-copy">

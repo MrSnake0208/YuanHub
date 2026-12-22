@@ -27,7 +27,7 @@
         >
           <div class="row-identity">
             <span v-if="(op.avatarSrc || getOperator(op.id)?.avatarLink) && !brokenAvatars[op.id]" class="row-avatar">
-              <OperatorImage :operator-id="op.id" :src="op.avatarSrc" :alt="op.name" loading="lazy" @error="brokenAvatars[op.id] = true" />
+              <OperatorImage batch :operator-id="op.id" :src="op.avatarSrc" :alt="op.name" @error="brokenAvatars[op.id] = true" />
             </span>
             <span v-else class="row-monogram">{{ monogram(op) }}</span>
             <div class="row-name-block">

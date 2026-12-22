@@ -547,7 +547,7 @@
                   :title="slotTitle(e)"
                 >
                   <div class="slot-ic is-agent">
-                    <OperatorImage fade-in class="slot-avatar" :operator-id="e.id" :src="avatarUrl(e.avatar)" :alt="e.name">
+                    <OperatorImage batch fade-in class="slot-avatar" :operator-id="e.id" :src="avatarUrl(e.avatar)" :alt="e.name">
                       <div class="slot-ph">
                         <span class="ph-seal">密</span>
                         <span class="ph-mono">{{ monogram(e) }}</span>
@@ -1642,7 +1642,7 @@ import {
   getCurrentOperatorPanels,
 } from "../../api/operator.js";
 import { createOperatorPanelRequest, operatorPanelHint, operatorPanelPreviewBody } from "../../utils/operatorPanelRequest.js";
-import { avatarUrl } from "../../api/images.js";
+import { avatarUrl, catalogAvatar } from "../../api/images.js";
 import { subscribeAccountEvents } from "../../store/accountEvents.js";
 import {
   OPERATOR_STATUS_OPTIONS,
@@ -2698,7 +2698,7 @@ function normalizeOperator(op) {
     odditySchema: odditySchema,
     oddityCompletionSchema: op.odditySchema || op.oddity_schema,
     incompleteFields: op.incompleteFields || op.incomplete_fields || [],
-    avatar: op.avatar || "",
+    avatar: catalogAvatar(op) || "",
     portrait: op.portrait || "",
     portraitSha256: op.portraitSha256 || op.portrait_sha256 || "",
   };

@@ -121,7 +121,7 @@
           <button type="button" class="rel-card-trigger" :disabled="!ready || !!preview"
             :aria-label="'编辑' + operator.name + '的信赖与传闻进度'" aria-haspopup="dialog" @click="edit(operator.id, $event.currentTarget)">
             <span class="rel-avatar" :class="'rarity-r' + (operator.rarity || 3)">
-              <OperatorImage fade-in :operator-id="operator.id" :src="avatarUrl(operator.avatar)">
+              <OperatorImage batch fade-in :operator-id="operator.id" :src="avatarUrl(operator.avatar)">
                 <span class="rel-avatar-ph">{{ operator.name?.slice(0, 1) }}</span>
               </OperatorImage>
               <span v-if="profIcon(operator.prof)" class="rel-prof-dot" :title="operator.prof">

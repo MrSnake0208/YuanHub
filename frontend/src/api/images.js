@@ -1,5 +1,19 @@
 import { API_BASE } from './base.js'
 
+function imageVersion(digest) {
+  return typeof digest === 'string' && /^(?:[a-f0-9]{16}|[a-f0-9]{64})$/i.test(digest)
+    ? digest.slice(0, 16) : ''
+}
+
+export function catalogAvatar(entry) {
+  const path = entry.avatar
+  const version = imageVersion(entry.avatarSha256 || entry.avatar_sha256)
+  if (!version || typeof path !== 'string' || !path.startsWith('/avatar/')) return path
+  const url = path.split('#', 1)[0]
+  if (/[?&]v=/.test(url)) return path
+  return url + (url.includes('?') ? '&' : '?') + 'v=' + version + path.slice(url.length)
+}
+
 // Web 从站点同源加载密探图片，Android 继续使用远端 API。
 export function avatarUrl(path) {
   if (!path) return "";
@@ -16,11 +30,12 @@ export function portraitUrl(path) {
   return avatarUrl(path);
 }
 
-export function xinzhiIconUrl(operatorId, link) {
+export function xinzhiIconUrl(operatorId, link, digest) {
   if (!operatorId) return '';
-  // 片段不随请求发送，同一张图用于多个密探时也能按 ID 回退。
-  if (link) return link.split('#')[0] + '#yh-xinzhi=' + operatorId;
-  return xinzhiUrl('/xinzhi/' + encodeURIComponent(operatorId) + '.png');
+  const version = imageVersion(digest)
+  // 回退信息只放在片段中，不改变外链的请求地址。
+  if (link) return link.split('#')[0] + '#yh-xinzhi=' + operatorId + (version ? ':' + version : '')
+  return xinzhiUrl('/xinzhi/' + encodeURIComponent(operatorId) + '.png' + (version ? '?v=' + version : ''))
 }
 
 export function onXinzhiLoad(event) {
@@ -34,9 +49,9 @@ export function onXinzhiLoad(event) {
 export function fallbackXinzhiIcon(event) {
   const image = event.currentTarget;
   const src = image.getAttribute('src') || '';
-  const linked = src.match(/#yh-xinzhi=(char_[A-Za-z0-9_]+)$/);
+  const linked = src.match(/#yh-xinzhi=(char_[A-Za-z0-9_]+)(?::([a-fA-F0-9]{16}))?$/);
   if (linked) {
-    image.src = xinzhiIconUrl(linked[1]);
+    image.src = xinzhiIconUrl(linked[1], null, linked[2]);
     return true;
   }
   const match = src.match(/\/xinzhi\/(char_[A-Za-z0-9_]+)\.png(?:[?#]|$)/);

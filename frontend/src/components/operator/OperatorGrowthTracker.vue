@@ -134,7 +134,7 @@
                 class="growth-card" :class="{ complete: row.completed, 'is-syncing': growthActionPopoverKey === row.id + ':level' }">
                 <div class="growth-card-head">
                   <div class="growth-identity">
-                    <OperatorAvatar :operator-id="row.id" :avatar="row.avatar || ''" :name="row.name || row.id" :rarity="Number(row.rarity) || 3" />
+                    <OperatorAvatar batch :operator-id="row.id" :avatar="row.avatar || ''" :name="row.name || row.id" :rarity="Number(row.rarity) || 3" />
                     <div>
                       <h3>{{ row.name || row.id }}</h3>
                       <p class="growth-identity-meta">
@@ -444,14 +444,14 @@
                 <span class="roster-toggle-action">{{ mobileRosterOpen ? '收起' : '管理' }}<ChevronDown :size="16" aria-hidden="true" /></span>
               </button>
               <div class="roster-preview" role="list" aria-label="清单成员">
-                <span v-for="row in orderedPlanRows" :key="row.id" role="listitem" :aria-label="row.name || row.id" :title="row.name || row.id"><OperatorAvatar :operator-id="row.id" :avatar="row.avatar || ''" :name="row.name || row.id" :rarity="Number(row.rarity) || 3" aria-hidden="true" /></span>
+                <span v-for="row in orderedPlanRows" :key="row.id" role="listitem" :aria-label="row.name || row.id" :title="row.name || row.id"><OperatorAvatar batch :operator-id="row.id" :avatar="row.avatar || ''" :name="row.name || row.id" :rarity="Number(row.rarity) || 3" aria-hidden="true" /></span>
               </div>
               <section id="planner-roster-content" class="side-section">
                 <div class="side-title"><span>培养清单 <small>{{ orderedPlanRows.length }} 位</small></span><span class="side-hint">当前 → 目标</span></div>
                 <div ref="rosterList" class="edit-roster">
                   <div v-for="(row, rowIndex) in orderedPlanRows" :key="row.id" :data-roster-id="row.id" class="edit-roster-item">
                     <div class="drag-handle" aria-hidden="true"><GripVertical :size="15" /></div>
-                    <OperatorAvatar :operator-id="row.id" :avatar="row.avatar || ''" :name="row.name || row.id" :rarity="Number(row.rarity) || 3" />
+                    <OperatorAvatar batch :operator-id="row.id" :avatar="row.avatar || ''" :name="row.name || row.id" :rarity="Number(row.rarity) || 3" />
                     <div class="edit-roster-name"><b>{{ row.name || row.id }}</b></div>
                     <div class="roster-move-actions" role="group" :aria-label="row.name + '排序'">
                       <button type="button" :disabled="cloudBlocked || schedulePending || rowIndex === 0" :aria-label="'上移' + row.name" title="上移" @click="moveRosterMember(row.id, -1)"><ChevronUp :size="16" aria-hidden="true" /></button>

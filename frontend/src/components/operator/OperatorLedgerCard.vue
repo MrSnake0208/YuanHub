@@ -45,7 +45,7 @@
         />
       </label>
       <div class="ledger-name-tab">
-        <OperatorAvatar fade-in :operator-id="e.id" :avatar="identity.catalog?.avatar || ''" :name="e.name || e.id" :rarity="Number(e.rarity) || 3">
+        <OperatorAvatar batch fade-in :operator-id="e.id" :avatar="identity.catalog?.avatar || ''" :name="e.name || e.id" :rarity="Number(e.rarity) || 3">
           <button
             class="ledger-favorite"
             :class="{ on: identity.favorite }"

@@ -74,7 +74,7 @@
         <li v-for="item in diffs" :key="item.id" class="staging-item">
           <div class="staging-item-top">
             <span v-if="(item.op.avatarSrc || getOperator(item.op.id)?.avatarLink) && !brokenAvatars[item.id]" class="staging-avatar">
-              <OperatorImage :operator-id="item.op.id" :src="item.op.avatarSrc" :alt="item.op.name" loading="lazy" @error="brokenAvatars[item.id] = true" />
+              <OperatorImage batch :operator-id="item.op.id" :src="item.op.avatarSrc" :alt="item.op.name" @error="brokenAvatars[item.id] = true" />
             </span>
             <span v-else class="staging-monogram">{{ monogram(item.op) }}</span>
 
@@ -234,7 +234,7 @@
           <li v-for="item in diffs" :key="item.id" class="staging-item">
             <div class="staging-item-top">
               <span v-if="(item.op.avatarSrc || getOperator(item.op.id)?.avatarLink) && !brokenAvatars[item.id]" class="staging-avatar">
-                <OperatorImage :operator-id="item.op.id" :src="item.op.avatarSrc" :alt="item.op.name" loading="lazy" @error="brokenAvatars[item.id] = true" />
+                <OperatorImage batch :operator-id="item.op.id" :src="item.op.avatarSrc" :alt="item.op.name" @error="brokenAvatars[item.id] = true" />
               </span>
               <span v-else class="staging-monogram">{{ monogram(item.op) }}</span>
               <div class="staging-item-info">

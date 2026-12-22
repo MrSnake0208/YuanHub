@@ -1,11 +1,12 @@
 <template>
   <span v-if="linked" v-bind="$attrs" class="operator-image" :style="{ aspectRatio: ratio }">
     <span class="crop-window" :style="windowStyle">
-      <img :key="link" v-fade-in="fadeIn && link" :src="link" :alt="alt" :style="imageStyle"
+      <img :key="link" v-fade-in="fadeIn && link" v-batch-image.roster="batch ? link : null"
+        :src="batch ? undefined : link" :alt="alt" :style="imageStyle"
         loading="lazy" decoding="async" @error="fail(link)" />
     </span>
   </span>
-  <img v-else-if="local && batch" v-bind="$attrs" :key="'batch:' + local" v-batch-image.eager="local" v-fade-in="fadeIn"
+  <img v-else-if="local && batch" v-bind="$attrs" :key="'batch:' + local" v-batch-image.roster="local" v-fade-in="fadeIn"
     :alt="alt" decoding="async" @error="fail(local)" />
   <img v-else-if="local" v-bind="$attrs" :key="local" v-fade-in="fadeIn && local" :src="local" :alt="alt"
     loading="lazy" decoding="async" @error="fail(local)" />
@@ -18,6 +19,7 @@ import { avatarUrl } from '@/api/images.js'
 import { getOperator } from '@/store/operatorCatalog.js'
 import { batchImageDirective as vBatchImage } from '@/utils/batchImage.js'
 import { operatorImageFade as vFadeIn } from '@/utils/operatorImageFade.js'
+import '@/styles/operator-image-fade.css'
 import { resolveOperatorPortrait } from '@/utils/operatorPortrait.js'
 import { avatarMask, portraitMask } from './operatorImageCrop.js'
 
@@ -43,8 +45,9 @@ const local = computed(() => {
   if (props.preview) return ''
   if (props.src && !failed.value.has(props.src)) return props.src
   if (!props.operatorId) return ''
+  const avatar = '/avatar/' + props.operatorId + '.webp'
   const fallback = props.portrait ? resolveOperatorPortrait(props.operatorId)
-    : avatarUrl('/avatar/' + props.operatorId + '.webp')
+    : avatarUrl(entry.value?.avatar?.startsWith(avatar + '?v=') ? entry.value.avatar : avatar)
   return fallback && !failed.value.has(fallback) && fallback.split('?')[0] !== props.src.split('?')[0] ? fallback : ''
 })
 const linked = computed(() => !local.value && link.value && !failed.value.has(link.value))
@@ -71,6 +74,7 @@ const imageStyle = computed(() => {
 </script>
 
 <style scoped>
+img:not([src]) { opacity: 0; }
 :where(.operator-image) { display: block; position: relative; width: 100%; height: 100%; overflow: hidden; container-type: size; }
 .crop-window { display: block; position: absolute; left: 50%; overflow: hidden; mask-size: 100% 100%; mask-repeat: no-repeat; }
 .crop-window > img { display: block; position: absolute; max-width: none; max-height: none; object-fit: fill; border-radius: 0; }

@@ -336,7 +336,7 @@ import {
   listOperatorAccounts,
   patchOperatorCurrent,
 } from '../../api/operator.js'
-import { avatarUrl } from '../../api/images.js'
+import { avatarUrl, catalogAvatar } from '../../api/images.js'
 import { auth } from '../../store/auth.js'
 import { activeAccount } from '../../store/activeAccount.js'
 import { useAccountListUpdates } from '../../store/accountList.js'
@@ -459,7 +459,7 @@ const currentAccountLabel = computed(() => {
 // —— 目录归一化与版本过滤 ——
 function normalizeCatalogOperator(op) {
   const rawSub = op.subProf || op.sub_prof || ''
-  const rawAvatar = op.avatar || ''
+  const rawAvatar = catalogAvatar(op) || ''
   return {
     id: op.operatorId || op.operator_id || op.id || '',
     name: op.name || '',

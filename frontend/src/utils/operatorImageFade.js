@@ -1,5 +1,3 @@
-import '../styles/operator-image-fade.css'
-
 function onLoad({ currentTarget: image }) {
   if (image.classList.replace('is-pending', 'is-loaded')) {
     image.classList.add('is-fading-in')
@@ -17,7 +15,7 @@ function setSource(image, source) {
   image.classList.add('is-pending')
 }
 
-function settleCompleteImage(image) {
+export function settleCompleteImage(image) {
   if (!image.classList.contains('is-pending') || !image.getAttribute('src') || !image.complete) return
   image.classList.remove('is-pending')
   if (image.naturalWidth > 0) image.classList.add('is-loaded')

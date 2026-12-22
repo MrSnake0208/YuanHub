@@ -1,3 +1,4 @@
+import { catalogAvatar } from '../../api/images.js'
 import { downloadBlob } from '../../utils/downloadFile.js'
 
 export const MAX_PULLS = 1_000_000_000
@@ -8,7 +9,7 @@ export function operatorCatalogEntries(data) {
   if (!Array.isArray(data?.operators)) throw new Error('公共密探图鉴响应无效，请刷新重试')
   return data.operators.map(operator => ({
     ...operator,
-    avatar: operator.avatar || operator.avatar_url || ''
+    avatar: catalogAvatar(operator) || operator.avatar_url || ''
   }))
 }
 export function recruitmentPoolCatalog(pool, catalog) {
