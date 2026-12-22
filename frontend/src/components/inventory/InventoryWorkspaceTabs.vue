@@ -29,7 +29,7 @@
       :class="{ on: activeTab === 'acquired' }"
       @click="$emit('select', 'acquired')"
     >
-      <Sparkles :size="17" aria-hidden="true" /><span>统计</span>
+      <component :is="isPhone ? ChartColumn : Sparkles" :size="17" aria-hidden="true" /><span>统计</span>
     </button>
     <button
       type="button"
@@ -47,9 +47,9 @@
 </template>
 
 <script setup>
-import { History, Layers3, Sparkles } from '@lucide/vue'
+import { ChartColumn, History, Layers3, Sparkles } from '@lucide/vue'
 import { onWorkspaceTabKeydown, onWorkspaceTabFocus } from '../../utils/workspaceTabs.js'
-defineProps({ activeTab: { type: String, required: true } })
+defineProps({ activeTab: { type: String, required: true }, isPhone: Boolean })
 defineEmits(['select'])
 </script>
 

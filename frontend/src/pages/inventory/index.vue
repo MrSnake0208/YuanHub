@@ -1,12 +1,12 @@
 <template>
   <InventoryLayout>
-      <CompactToolHeader mobile-context class="inventory-header" title="库存" help-page-key="inventory">
+      <CompactToolHeader mobile-context :help-in-actions="isPhone" class="inventory-header" title="库存" help-page-key="inventory">
         <template #account>
           <DataAccountContextBar compact :accounts="accounts" :account-id="accountId" :game="agentGameFilter"
             :is-logged-in="auth.isLoggedIn" :loading="accountsLoading" :error="accountError" :before-switch="beforeAccountSwitch"
             :switch-disabled="accountSwitchBusy" switch-disabled-reason="正在保存或确认入账，请处理完成后再切换账号。" />
         </template>
-        <template #primary-actions>
+        <template v-if="!isPhone" #primary-actions>
           <div class="inventory-actions">
             <button type="button" class="btn primary reward-entry" :disabled="rewardEntryDisabled || rewardImportBusy || dailyBusy || mailboxBusy"
               aria-haspopup="dialog" aria-controls="reward-entry-panel" :aria-expanded="!!rewardEntryWorkspace?.mode"
@@ -14,15 +14,32 @@
             <button v-if="activeTab === 'manifest'" type="button" class="btn ghost inventory-entry" :disabled="stockEntryDisabled" @click="openStockEntry"><Pencil :size="16" aria-hidden="true" />更新数量</button>
           </div>
         </template>
-        <template #actions>
-          <button type="button" class="act-btn archive-toggle" :disabled="inventoryExchangeDisabled" aria-label="导入/导出" title="导入/导出" aria-haspopup="dialog" @click="openInventoryExchange">
+        <template #actions="{ toggleHelp, helpOpen, helpId }">
+          <button v-if="isPhone" type="button" class="btn primary reward-entry" :disabled="rewardEntryDisabled || rewardImportBusy || dailyBusy || mailboxBusy"
+            aria-haspopup="dialog" aria-controls="reward-entry-panel" :aria-expanded="!!rewardEntryWorkspace?.mode"
+            @click="openRewardEntry('manual', $event.currentTarget)"><Plus :size="16" aria-hidden="true" />记一笔</button>
+          <button v-else type="button" class="act-btn archive-toggle" :disabled="inventoryExchangeDisabled" aria-label="导入/导出" title="导入/导出" aria-haspopup="dialog" @click="openInventoryExchange">
             <Archive :size="15" aria-hidden="true" /><span class="archive-toggle-label">导入/导出</span>
           </button>
           <details class="tool-more">
-            <summary aria-label="更多页面操作">更多</summary>
-            <div class="tool-more-content" @click.capture="$event.currentTarget.parentElement.open = false; $event.currentTarget.parentElement.querySelector('summary').focus()">
-              <button v-if="activeTab !== 'manifest'" type="button" class="act-btn" :disabled="stockActionBlocked" @click="openMailboxReserve">邮件储备</button>
-              <div v-if="activeTab === 'manifest'" class="tool-summary" aria-label="库存目录信息">
+            <summary aria-label="更多页面操作"><span v-if="isPhone" class="sr-only">更多</span><template v-else>更多</template></summary>
+            <div class="tool-more-content" :class="{ 'more-menu': isPhone }" @click.capture="$event.currentTarget.parentElement.open = false; $event.currentTarget.parentElement.querySelector('summary').focus()">
+              <template v-if="isPhone">
+                <button type="button" :disabled="inventoryExchangeDisabled" aria-label="导入/导出" title="导入/导出" aria-haspopup="dialog" @click="openInventoryExchange">
+                  <Archive :size="16" aria-hidden="true" />导入 / 导出
+                </button>
+                <button type="button" :aria-expanded="helpOpen" :aria-controls="helpId" @click="toggleHelp">
+                  <CircleHelp :size="16" aria-hidden="true" />帮助
+                </button>
+              </template>
+              <button v-if="activeTab !== 'manifest'" type="button" :class="{ 'act-btn': !isPhone }" :disabled="stockActionBlocked" @click="openMailboxReserve">
+                <Mail v-if="isPhone" :size="16" aria-hidden="true" />邮件储备
+              </button>
+              <p v-if="isPhone" aria-label="库存目录信息">
+                道具 {{ itemCatalogCount }} 种 · 心纸 {{ agentCatalogReady ? agentGameCatalogCount : '—' }} 种<br />
+                目录更新 <time :datetime="CATALOG_VERSION">{{ CATALOG_VERSION }}</time>
+              </p>
+              <div v-else-if="activeTab === 'manifest'" class="tool-summary" aria-label="库存目录信息">
                 <span>道具 <b>{{ itemCatalogCount }}</b> 种</span><span>心纸 <b>{{ agentCatalogReady ? agentGameCatalogCount : '—' }}</b> 种</span>
                 <span>目录更新 <time :datetime="CATALOG_VERSION">{{ CATALOG_VERSION }}</time></span>
               </div>
@@ -112,7 +129,7 @@
           </DataExchangeDialog>
 
           <InventoryWorkspaceTabs
-            :active-tab="activeTab" @select="setTab"
+            :active-tab="activeTab" :is-phone="isPhone" @select="setTab"
           />
 
           <!-- 追踪目录（YuanHub 当前支持的追踪范围，登录后叠加云端库存） -->
@@ -125,7 +142,7 @@
             ref="manifestPanel"
             class="panel"
           >
-            <div class="manifest-toolbar">
+            <div class="manifest-toolbar" :class="{ 'phone-toolbar': phoneManifest }">
               <div
                 class="type-switch manifest-type-switch"
                 role="group"
@@ -153,6 +170,9 @@
                 </button>
                 <span class="sp"></span>
               </div>
+              <button v-if="phoneManifest && activeTab === 'manifest'" ref="phoneStockEntry" type="button" class="inventory-entry" :disabled="stockEntryDisabled" @click="openStockEntry">
+                <Pencil :size="14" aria-hidden="true" />更新数量
+              </button>
               <div class="manifest-bar">
                 <span class="manifest-bar-divider" aria-hidden="true"></span>
                 <div v-if="entityType === 'agent'" class="manifest-bar-summary">
@@ -165,6 +185,7 @@
                 </div>
                 <span class="manifest-bar-spacer" aria-hidden="true"></span>
                 <div v-if="entityType === 'item'" class="manifest-item-tools">
+                  <Search v-if="phoneManifest" :size="15" aria-hidden="true" />
                   <input
                     id="manifest-search"
                     v-model.trim="manifestSearch"
@@ -173,7 +194,7 @@
                     class="mf-search"
                     type="search"
                     aria-label="搜索库存名称或 ID"
-                    placeholder="搜索道具名称 / ID"
+                    :placeholder="phoneManifest ? '搜索道具' : '搜索道具名称 / ID'"
                   />
                   <div class="mf-filter">
                     <button
@@ -203,10 +224,13 @@
                   </div>
                 </div>
                 <div v-if="inventoryAccountReady || accountsLoading" class="inventory-freshness" :class="{ 'is-reading': !error && stockReading }" aria-label="当前库存类型的完整盘点时间" role="status">
-                  <span class="freshness-label">最近完整盘点</span>
+                  <span class="freshness-label" :class="{ 'sr-only': phoneManifest }">最近完整盘点</span>
                   <span v-if="error">读取失败</span>
                   <span v-else-if="stockReading">读取中…</span>
-                  <time v-else-if="currentFullBaselineAt" :datetime="currentFullBaselineAt">{{ fmtTime(currentFullBaselineAt) }}</time>
+                  <time v-else-if="currentFullBaselineAt" :datetime="currentFullBaselineAt"
+                    :title="phoneManifest ? fmtTime(currentFullBaselineAt) : undefined"
+                    :aria-label="phoneManifest ? fmtTime(currentFullBaselineAt) : undefined">{{ phoneManifest ? baselineAge(currentFullBaselineAt) : fmtTime(currentFullBaselineAt) }}</time>
+                  <span v-else-if="phoneManifest">未盘点<span v-if="inventorySetupNeeded && entityType === 'item'" class="sr-only">，— 表示数量未知</span></span>
                   <span v-else>{{ inventorySetupNeeded && entityType === 'item' ? '未盘点，— 表示数量未知' : '尚无完整盘点' }}</span>
                 </div>
                 <span v-if="error" class="mf-sync-error" role="status"
@@ -697,7 +721,7 @@
                   class="item-section"
                   :class="{ 'is-item-shelves': section.subsectionLayout === 'shelves' }"
                 >
-                  <div class="section-head">
+                  <div class="section-head" :class="{ 'sr-only': isPhone }">
                     <h2>{{ section.name }}</h2>
                     <span>{{ section.entries.length }} 种</span>
                   </div>
@@ -772,7 +796,7 @@
                             <Pencil :size="14" aria-hidden="true" />
                             <span class="subsection-edit-label">编辑</span>
                           </button>
-                          <div v-if="subcategory.id === 'draw-resources'" class="resource-summary">
+                          <div v-if="!isPhone && subcategory.id === 'draw-resources'" class="resource-summary">
                             <p class="resource-equivalent is-fuchuan">
                               <span>{{ itemName("fuchuan") }}</span>
                               <strong>约<b>{{ inventorySetupNeeded ? '—' : fmtCount(resourceSummary.fuchuanPity) }}</b>个保底</strong>
@@ -786,7 +810,7 @@
                               <strong>约<b>{{ inventorySetupNeeded ? '—' : fmtCount(resourceSummary.baijinbiDraws) }}</b>抽</strong>
                             </p>
                           </div>
-                          <div v-else-if="subcategory.id === 'bird-food-pack'" class="resource-summary">
+                          <div v-else-if="!isPhone && subcategory.id === 'bird-food-pack'" class="resource-summary">
                             <p class="resource-equivalent is-zhuyu">
                               <span>{{ itemName("zhuyu") }}折合</span>
                               <strong><b>{{ inventorySetupNeeded ? '—' : fmtCount(resourceSummary.zhuyuWhiteCoin) }}</b>{{ itemName("baijinbi") }}</strong>
@@ -868,6 +892,7 @@
                               <span v-if="section.subsectionLayout === 'shelves'" class="slot-count" :class="{ zero: !e.owned }">{{ inventorySetupNeeded || e.known === false ? '—' : fmtCount(e.count) }}</span>
                             </div>
                             <InventoryItemName :entry="e" />
+                            <small v-if="isPhone && phoneEquivalents[e.id]" class="slot-equiv">{{ inventorySetupNeeded ? '—' : phoneEquivalents[e.id] }}</small>
                             <span v-if="section.subsectionLayout !== 'shelves'" class="slot-count" :class="{ zero: !e.owned }">{{ inventorySetupNeeded || e.known === false ? '—' : fmtCount(e.count) }}</span>
                           </li>
                         </ul>
@@ -1032,6 +1057,7 @@ import { batchImageDirective as vBatchImage } from "../../utils/batchImage.js";
 import { onXinzhiLoad, fallbackXinzhiIcon } from "../../api/images.js";
 import { xinzhiIconUrl } from "../../store/operatorCatalog.js";
 import { ref, computed, nextTick, watch, onMounted, onBeforeUnmount, shallowRef } from "vue";
+import { useViewportTier } from "../../composables/useViewportTier.js";
 import { useRoute } from "vue-router";
 import { useUnsavedChanges } from "../../utils/useUnsavedChanges.js";
 import {
@@ -1044,10 +1070,12 @@ import {
   ChevronRight,
   ChevronUp,
   CircleAlert,
+  CircleHelp,
   Info,
   KeyRound,
   Layers3,
   ListFilter,
+  Mail,
   Minus,
   PackageOpen,
   Pencil,
@@ -1135,11 +1163,13 @@ import {
 import {
   addCalendarDays,
   businessDate,
+  dateInZone,
   businessDayStartIso,
   BUSINESS_TIMEZONE,
   nextBusinessDayStartIso,
 } from "../../utils/businessDay.js";
 
+const { isPhone } = useViewportTier();
 const initialQuery = useRoute()?.query;
 const openRecentHarvest = initialQuery?.tab === "acquired" && initialQuery.book === "base" && initialQuery.range === "7d";
 const activeTab = usePersistedTab(
@@ -1149,6 +1179,7 @@ const activeTab = usePersistedTab(
 );
 if (openRecentHarvest) activeTab.value = "acquired";
 const manifestPanel = ref(null);
+const phoneStockEntry = ref(null);
 let manifestResizeObserver;
 const entityType = ref("item");
 const manifestSearch = ref("");
@@ -1304,6 +1335,7 @@ const importResult = ref(null);
 const loadingExample = ref(false);
 const readingImportFile = ref(false);
 const editingStock = ref(false);
+const phoneManifest = computed(() => isPhone.value && !editingStock.value);
 const BIRD_FOOD_ORDER_STORAGE_KEY = "inventory-bird-food-order";
 const birdFoodOrder = ref(readBirdFoodOrder());
 const savingStock = ref(false);
@@ -1798,6 +1830,12 @@ const currentMap = computed(function () {
 const resourceSummary = computed(function () {
   return resourceEquivalents(currentMap.value);
 });
+const phoneEquivalents = computed(() => ({
+  fuchuan: `约 ${fmtCount(resourceSummary.value.fuchuanPity)} 保底`,
+  tianjifuchuan: `约 ${fmtCount(resourceSummary.value.tianjiPity)} 保底`,
+  baijinbi: `约 ${fmtCount(resourceSummary.value.baijinbiDraws)} 抽`,
+  zhuyu: `≈ ${fmtCount(resourceSummary.value.zhuyuWhiteCoin)} ${itemName("baijinbi")}`,
+}));
 const manifestBaseEntries = computed(function () {
   const stock = currentMap.value;
   return localCatalog.value.map(function (entry) {
@@ -2165,6 +2203,7 @@ async function requestCancelStockEdit() {
   if (savingStock.value || !(await confirmStockDiscard())) return;
   if (seq !== stockEditSeq) return;
   cancelStockEdit();
+  if (isPhone.value) nextTick(() => phoneStockEntry.value?.focus());
 }
 
 function cancelStockEdit() {
@@ -2562,6 +2601,14 @@ async function onRestoreRecord(notice) {
   } finally {
     if (isCurrent()) recordsBusyId.value = "";
   }
+}
+
+function baselineAge(iso) {
+  const today = dateInZone(BUSINESS_TIMEZONE);
+  const baseline = dateInZone(BUSINESS_TIMEZONE, iso);
+  const days = (Date.parse(today) - Date.parse(baseline)) / 86400000;
+  if (!Number.isFinite(days) || days < 0) return "已盘点";
+  return days ? `${days} 天前盘点` : "今天盘点";
 }
 
 function fmtTime(iso) {

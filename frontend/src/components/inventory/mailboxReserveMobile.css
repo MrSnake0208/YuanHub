@@ -8,7 +8,7 @@
 .mail-quick-totals { grid-area: 1 / 3; display: grid; min-width: 0; font-size: 12px; line-height: 1.35; color: var(--ink-60); }
 .mail-quick-totals > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mail-schedule-expired { display: block; color: var(--theme-accent-text, var(--accent-strong)); }
-.mail-schedule-summary, .mail-totals-separator, .mail-claim-suffix { display: none; }
+.mail-quick-totals .is-zero, .mail-schedule-summary, .mail-totals-separator, .mail-claim-suffix { display: none; }
 .mail-quick-actions { grid-area: 1 / 4; display: flex; align-items: center; gap: 10px; }
 .mail-quick.is-empty .mail-quick-actions .btn { padding-inline: 8px; border: 0; background: transparent; box-shadow: none; }
 .mail-quick.is-empty b { font-size: 20px; line-height: 1.2; }

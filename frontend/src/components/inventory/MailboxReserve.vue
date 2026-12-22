@@ -5,7 +5,7 @@
       <strong><span>待领<span class="mail-word">邮件</span></span> <b>{{ loaded ? mailCount : '—' }}</b> 封</strong>
       <span v-if="loaded && scheduleSummary" class="mail-summary mail-schedule-summary">{{ scheduleSummary }}</span>
       <span v-if="loaded && (mailCount || scheduleDays === 0)" class="mail-summary mail-quick-totals" :hidden="!mailCount">
-        <template v-if="mailCount"><span>{{ storedTotals.coins.toLocaleString() }} {{ itemName('baijinbi') }}</span><span class="mail-totals-separator"> · </span><span>{{ storedTotals.tickets.toLocaleString() }} {{ itemName('fuchuan') }}</span></template>
+        <template v-if="mailCount"><span :class="{ 'is-zero': storedTotals.coins === 0 }">{{ storedTotals.coins.toLocaleString() }} {{ itemName('baijinbi') }}</span><span class="mail-totals-separator"> · </span><span :class="{ 'is-zero': storedTotals.tickets === 0 }">{{ storedTotals.tickets.toLocaleString() }} {{ itemName('fuchuan') }}</span></template>
         <span v-if="scheduleDays === 0" class="mail-schedule-expired" hidden>月卡已到期</span>
       </span>
       <div class="mail-quick-actions">
@@ -226,6 +226,9 @@ function apply(data) {
   loaded.value = true
   conflict.value = false
 }
+function mailboxErrorMessage(err, fallback, networkMessage = fallback) {
+  return /Failed to fetch|NetworkError|Load failed/i.test(err.message) ? networkMessage : err.message || fallback
+}
 async function load(display = false) {
   const seq = ++sequence, account = props.accountId, user = props.userId
   loading.value = true
@@ -237,7 +240,7 @@ async function load(display = false) {
     } : undefined)
     if (seq === sequence && data.version >= pendingVersion) apply(data)
   } catch (err) {
-    if (seq === sequence) error.value = err.message || '邮箱储备读取失败'
+    if (seq === sequence) error.value = mailboxErrorMessage(err, '邮箱储备读取失败', '网络连接失败，请检查连接后重试。')
   } finally {
     if (seq === sequence) loading.value = false
   }
@@ -266,7 +269,7 @@ async function save() {
     if (seq === sequence) { apply(data); panel.value = ''; emit('saved', account) }
   } catch (err) {
     if (seq === sequence) {
-      error.value = [400, 401, 403, 404, 409, 422].includes(err.status) ? (err.message || '保存失败，草稿已保留') : '保存结果尚未确认，请重新读取并核对储备后再修改。'
+      error.value = [400, 401, 403, 404, 409, 422].includes(err.status) ? mailboxErrorMessage(err, '保存失败，草稿已保留') : '保存结果尚未确认，请重新读取并核对储备后再修改。'
       conflict.value = err.status === 409 || ![400, 401, 403, 404, 422].includes(err.status)
     }
   } finally {
@@ -290,7 +293,7 @@ async function claim() {
     window.dispatchEvent(new CustomEvent('yuanhub:mailbox-updated', { detail: { accountId: account, userId: user } }))
   } catch (err) {
     if (seq !== sequence) return
-    error.value = err.message || '领取结果无法确认，请原样重试'
+    error.value = mailboxErrorMessage(err, '领取结果无法确认，请原样重试')
     if ([400, 401, 403, 404, 409, 422].includes(err.status)) { pendingClaim.value = null; conflict.value = true }
   } finally { if (seq === sequence) busy.value = false }
 }

@@ -1078,7 +1078,7 @@ async function saveQuickEdit() {
     clearPreview(); quickPanel.value = ''; quickEdit.value = null
   } catch (err) {
     if (!disposed && props.accountId === account && token === monthlyPreferenceSeq) {
-      quickEditError.value = err.status === 409 ? '设置已在其他页面变更，已重新读取；请核对后再保存。' : err.message || '设置保存失败，请重试'
+      quickEditError.value = err.status === 409 ? '设置已在其他页面变更，已重新读取；请核对后再保存。' : rewardErrorMessage(err.message || '设置保存失败，请重试')
       if (err.status === 409 && edit.id === 'daily-zhuyu') {
         await loadDailyZhuyuPreference()
         if (!dailyZhuyuReady.value) quickEditError.value = '设置已在其他页面变更；读取失败，请关闭后重试。'
@@ -1251,8 +1251,11 @@ watch(() => [props.accountId, props.game, auth.userInfo?.id], () => {
   clearPreview()
   if (props.compactDaily && props.accountId) void loadMonthlyPreference()
 })
+function rewardErrorMessage(message) {
+  return /Failed to fetch|NetworkError|Load failed/i.test(message) ? '网络连接失败，请检查连接后重试。' : message
+}
 async function showError(message) {
-  error.value = /Failed to fetch|NetworkError|Load failed/i.test(message) ? '网络连接失败，请检查连接后重试。' : message
+  error.value = rewardErrorMessage(message)
   await nextTick()
   const fieldError = trainingByRuns.value && error.value === trainingInputError.value.error ? document.getElementById('training-error') : null
   if (fieldError) {

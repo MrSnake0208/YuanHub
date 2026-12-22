@@ -487,13 +487,14 @@ fieldset:disabled .tile-count-editor { opacity: .45; }
 .reward-workspace.compact-daily:not(.home-daily) .daily-option-text > small { font-size: 11.5px; line-height: 1.3; color: var(--ink-60); }
 .reward-workspace.compact-daily:not(.home-daily) .daily-option-text > .daily-mailbox-deduction { color: var(--theme-accent-text, var(--accent-strong)); }
 
-/* 贴齐 28px 图标的右下角，原生 input 仍负责焦点和勾选。 */
+/* 勾选圈在格子右上角，原生 input 仍负责焦点和勾选。 */
 .reward-workspace.compact-daily:not(.home-daily) .daily-quick-option :is(input, .daily-checkmark) {
   position: absolute;
-  top: 23px;
-  left: 26px;
-  width: 15px;
-  height: 15px;
+  top: 7px;
+  right: 7px;
+  left: auto;
+  width: 18px;
+  height: 18px;
 }
 .reward-workspace.compact-daily:not(.home-daily) .daily-quick-option input { opacity: 0; }
 .reward-workspace.compact-daily:not(.home-daily) .daily-quick-option .daily-checkmark {
@@ -502,7 +503,7 @@ fieldset:disabled .tile-count-editor { opacity: .45; }
   border: 1.5px solid var(--ink-35);
   border-radius: 50%;
   background: var(--surface);
-  box-shadow: 0 0 0 2px var(--surface);
+  box-shadow: none;
   color: var(--on-strong);
   pointer-events: none;
 }
@@ -522,8 +523,9 @@ fieldset:disabled .tile-count-editor { opacity: .45; }
 .reward-workspace.compact-daily:not(.home-daily) .recorded .daily-checkmark { border-color: var(--ink-35); background: var(--ink-35); }
 .reward-workspace.compact-daily:not(.home-daily) .quick-edit {
   position: absolute;
-  top: 4px;
-  right: 4px;
+  top: auto;
+  bottom: 3px;
+  right: 3px;
   width: 24px;
   min-height: 24px;
   padding: 0;
@@ -533,10 +535,11 @@ fieldset:disabled .tile-count-editor { opacity: .45; }
 .reward-workspace.compact-daily:not(.home-daily) .quick-edit::after {
   content: '';
   position: absolute;
-  top: -4px;
-  right: -4px;
-  width: 36px;
-  height: 36px;
+  top: auto;
+  bottom: -3px;
+  right: -3px;
+  width: 34px;
+  height: 34px;
 }
 .reward-workspace.compact-daily:not(.home-daily) .quick-feedback { grid-column: 1 / -1; margin-top: 8px; }
 .reward-workspace.compact-daily:not(.home-daily) .daily-mailbox-note,

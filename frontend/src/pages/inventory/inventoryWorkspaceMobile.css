@@ -1,8 +1,6 @@
 /* 本端持有实际布局、密度与空间；原内容断点保持。 */
 @media (max-width: 767px) {
   .inventory-header.mobile-context-header :deep(.compact-tool-utilities) { flex-wrap: nowrap; }
-  .inventory-header.mobile-context-header .archive-toggle { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 40px; min-height: 36px; padding: 0; }
-  .inventory-header.mobile-context-header .archive-toggle-label { display: none; }
 }
 @media (min-width: 768px) and (max-width: 900px) {
   .inventory-header .archive-toggle { width: auto; }
@@ -2395,7 +2393,7 @@
 .manifest-items .item-section.is-item-shelves .slot-ic .slot-count {
   position: absolute; right: -2px; bottom: 0; grid-column: auto; grid-row: auto; order: initial;
   display: inline-flex; align-items: center; justify-content: center;
-  width: auto; min-width: 27px; max-width: calc(100% + 12px); height: auto; min-height: 20px;
+  width: max-content; min-width: 27px; max-width: calc(100% + 12px); height: auto; min-height: 20px;
   margin: 0; padding: 2px 6px; border: 1px solid var(--line);
   border-radius: 999px; background: rgba(90, 70, 51, .94); color: var(--on-strong);
   font: 800 11.5px/1.1 var(--font-d); text-align: center; white-space: normal; overflow-wrap: anywhere;
@@ -2408,4 +2406,48 @@
 .manifest-items .item-section.is-item-shelves .resource-equivalent { padding: 0; border: 0; background: transparent; }
 .manifest-items .item-section.is-item-shelves .resource-equivalent :is(span, strong) { font-size: 12px; line-height: 1.5; }
 .inventory-quickbar:has(.quick-rules[open]) { position: relative; z-index: var(--z-popover); }
+}
+
+@media (max-width: 767px) {
+  .inventory-header :deep(.context-selector) { height: 40px; min-height: 40px; padding-block: 6px; }
+  .inventory-header .reward-entry { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 40px; padding: 0 14px; border: 1px solid var(--tea); border-radius: 9px; background: var(--tea); color: var(--on-strong); box-shadow: none; font: 700 14px/1.5 var(--font-b); white-space: nowrap; }
+  .inventory-header.mobile-context-header .tool-more > summary { position: relative; width: 40px; min-width: 40px; min-height: 40px; height: 40px; padding: 0; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: var(--theme-strong-text, var(--tea)); }
+  .inventory-header .tool-more > summary::after { content: ''; position: absolute; inset: -2px; }
+  .inventory-header .more-menu button:disabled { opacity: .55; cursor: not-allowed; }
+  .inventory-header .more-menu { gap: 0; min-width: 168px; padding: 6px; }
+  .more-menu > button { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: var(--ink); font: 600 14px/1.5 var(--font-b); }
+  .more-menu > p { margin: 4px 10px 0; padding: 8px 0 6px; border-top: 1px solid var(--line); color: var(--ink-60); font: 12px/1.5 var(--font-b); }
+
+  .manifest-toolbar.phone-toolbar { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+  .phone-toolbar .manifest-bar { display: contents; }
+  .phone-toolbar :is(.manifest-item-tools, .manifest-bar-summary, .mf-sync-error) { grid-column: 1 / -1; }
+  .phone-toolbar .inventory-freshness { grid-area: 1 / 2; justify-self: end; min-width: 0; max-width: 100%; border: 0; font: 12px/1.5 var(--font-b); white-space: nowrap; }
+  .phone-toolbar .inventory-freshness time { overflow: hidden; text-overflow: ellipsis; font: inherit; }
+  .phone-toolbar .inventory-entry { grid-area: 1 / 3; position: relative; display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--cream); color: var(--theme-strong-text, var(--tea)); font: 700 13px/1.5 var(--font-b); white-space: nowrap; }
+  .phone-toolbar .inventory-entry::after { content: ''; position: absolute; inset: -4px 0; }
+  .phone-toolbar .manifest-type-label-full { display: none; }
+  .phone-toolbar .manifest-type-label-compact { display: inline; }
+  .phone-toolbar .manifest-item-tools { position: relative; flex-wrap: nowrap; }
+  .phone-toolbar .manifest-item-tools > svg { position: absolute; left: 11px; color: var(--ink-60); pointer-events: none; }
+  .phone-toolbar .mf-search { flex: 1 1 0; width: 0; min-height: 36px; height: 36px; padding: 0 10px 0 31px; border: 1px solid var(--line); border-radius: 9px; color: var(--ink); }
+  .phone-toolbar .mf-search::placeholder { font-size: 14px; }
+  .phone-toolbar .mf-search:focus { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 1px; }
+  .phone-toolbar :is(.manifest-type-switch, .mf-filter) { display: inline-flex; flex: none; flex-wrap: nowrap; gap: 0; padding: 2px; border: 1px solid var(--line); border-radius: 9px; }
+  .phone-toolbar :is(.manifest-type-switch, .mf-filter) button { position: relative; min-height: 30px; padding: 0 9px; border: 0; border-radius: 6px; background: transparent; color: var(--ink-60); font: 600 13px/1.5 var(--font-b); white-space: nowrap; }
+  .phone-toolbar .manifest-type-switch button { padding-inline: 14px; }
+  .phone-toolbar :is(.manifest-type-switch, .mf-filter) button::after { content: ''; position: absolute; inset: -7px 0; }
+  .phone-toolbar :is(.manifest-type-switch, .mf-filter) button.on { background: color-mix(in srgb, var(--yellow) 40%, var(--surface)); color: var(--theme-strong-text, var(--tea)); font-weight: 700; box-shadow: none; }
+  :root[data-theme="dark"] .phone-toolbar :is(.manifest-type-switch, .mf-filter) button.on { box-shadow: inset 0 0 0 1px var(--line); }
+
+  .manifest-items .item-section:first-child .item-subsection:first-child { padding-top: 0; }
+  .slot-equiv { max-width: 100%; margin-top: -6px; color: var(--theme-accent-text, var(--accent-strong)); font: 600 10.5px/1.4 var(--font-b); text-align: center; word-break: keep-all; overflow-wrap: anywhere; }
+  .inventory-quickbar :deep(.mail-quick) { min-height: 33px; }
+  .manifest-items[inert] .slot-equiv { visibility: hidden; }
+}
+@media (max-width: 380px) {
+  .manifest-items .item-section.is-item-shelves .slot-ic .slot-count { max-width: calc(100% + 5px); }
+}
+@media (max-width: 359px) {
+  .phone-toolbar .manifest-type-switch button { padding-inline: 8px; }
+  .phone-toolbar .mf-filter button { padding-inline: 5px; }
 }
