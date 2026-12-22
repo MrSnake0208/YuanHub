@@ -47,15 +47,27 @@
       :pool-summary="state.archive?.pool_summaries?.[selectedPoolId]" :agents="agents" :catalog="state.catalog || []" :can-record="canRecordPool(selectedPool)" :records="state.records" :records-loading="state.recordsLoading" :records-error="state.recordsError" :records-revision="state.recordsRevision" :has-more="!!state.recordsCursor" :busy="state.busy || state.loading || !!savingPool || !!rosterPrompt" :read-only="!available || !!state.archive?.game_mismatch" :server-error="poolSaveError || state.error" :request-version="state.requestVersion" :save-receipt="saveReceipt" @close="editorOpen = false" @save="savePool" @load-more="loadPoolRecords(selectedPoolId, state.recordsCursor)" @load-all="loadAllPoolRecords" @retry="retryPoolReadback" />
     <RecruitmentRosterPrompt v-if="rosterPrompt && matches(rosterPrompt.token) && !state.archive?.game_mismatch"
       :agents="rosterPrompt.agents" v-model:selected="rosterPrompt.selected" :busy="rosterPrompt.busy"
-      :writable="writable" :failed="rosterPrompt.failed" :added="rosterPrompt.added"
+      :writable="writable" :failed="rosterPrompt.failed" :added="rosterPrompt.addedNames.length"
       @close="rosterPrompt = null" @confirm="addToRoster" />
+    <Teleport :to="editorOpen && modalFocusState.panel || 'body'">
+      <span class="roster-announcement" role="status">{{ rosterToast }}</span>
+    </Teleport>
+    <Teleport to="body">
+      <Transition name="roster-toast" :key="state.contextVersion">
+        <div v-if="rosterToast" class="roster-toast" aria-hidden="true">
+          <CircleCheck :size="15" />
+          <span>{{ rosterToast }}</span>
+        </div>
+      </Transition>
+    </Teleport>
   </div>
 </template>
 
 <script setup>
 import RecruitmentSkeleton from '@/components/skeleton/RecruitmentSkeleton.vue'
-import { computed, nextTick, ref, shallowRef, watch } from 'vue'
-import { Archive, Layers3 } from '@lucide/vue'
+import { computed, nextTick, onUnmounted, ref, shallowRef, watch } from 'vue'
+import { Archive, CircleCheck, Layers3 } from '@lucide/vue'
+import { modalFocusState } from '../../composables/useModalFocus.js'
 import IslandSidebar from '../../components/IslandSidebar.vue'
 import SiteFooter from '../../components/SiteFooter.vue'
 import CompactToolHeader from '../../components/CompactToolHeader.vue'
@@ -108,6 +120,13 @@ const saveReceipt = ref(null)
 const timeline = ref(null), exchangePanel = ref(null), poolEditor = ref(null)
 const savingPool = shallowRef(null), poolSaveError = ref('')
 const rosterPrompt = ref(null)
+const rosterToast = ref('')
+let rosterToastTimer
+function clearRosterToast() {
+  clearTimeout(rosterToastTimer)
+  rosterToast.value = ''
+}
+onUnmounted(clearRosterToast)
 const selectedPool = computed(() => state.archive?.pools.find(pool => pool.pool_id === selectedPoolId.value))
 const showArchiveSkeleton = computed(() => !!identity.value && !state.archive && !state.error &&
   (state.accountsLoading || state.loading && available.value))
@@ -116,7 +135,7 @@ const canRecordPool = pool => {
   const directory = recruitmentPoolCatalog(pool, state.catalog || [])
   return !!pool?.snapshot.catalog_pool_id && !!directory?.enabled && !directory.hidden && !state.catalogError
 }
-watch(() => state.contextVersion, () => { showArchive.value = false; editorOpen.value = false; selectedPoolId.value = ''; savingPool.value = null; rosterPrompt.value = null; saveReceipt.value = null; poolSaveError.value = '' })
+watch(() => state.contextVersion, () => { clearRosterToast(); showArchive.value = false; editorOpen.value = false; selectedPoolId.value = ''; savingPool.value = null; rosterPrompt.value = null; saveReceipt.value = null; poolSaveError.value = '' })
 watch(() => state.archive?.game_mismatch, mismatch => { if (mismatch) rosterPrompt.value = null })
 watch([showArchive, showSync, selectedPool], ([archive, sync, pool]) => {
   if (!PoolEditor.value && (archive || sync || !pool)) editorOpen.value = false
@@ -196,6 +215,7 @@ async function savePool(payload) {
     }
   } finally { if (savingPool.value === token) savingPool.value = null }
   if (!prompt) return
+  clearRosterToast()
   // 让「记录并关闭」先退出原编辑器，再把焦点交给名册弹窗。
   await nextTick()
   if (matches(token) && writable.value && poolId === selectedPoolId.value) rosterPrompt.value = prompt
@@ -227,7 +247,7 @@ async function prepareRosterPrompt(token, candidates) {
   try {
     const entries = await readRoster(token)
     const unowned = candidates.filter(agent => !isOperatorOwned(entries[agent.id]))
-    if (unowned.length) return { token, entries, agents: unowned, selected: unowned.map(agent => agent.id), busy: false, failed: false, added: 0 }
+    if (unowned.length) return { token, entries, agents: unowned, selected: unowned.map(agent => agent.id), busy: false, failed: false, addedNames: [] }
   } catch {
     if (matches(token)) state.notice = '招募记录已保存，暂时无法读取密探名册'
   }
@@ -258,7 +278,7 @@ async function addToRoster() {
       }
       try {
         prompt.entries[operatorId] = await patchOperatorCurrent({ accountId, operatorId, game, patch })
-        prompt.added++
+        prompt.addedNames.push(agent.name)
         break
       } catch (error) {
         if (error.code !== 'operator_revision_conflict' || !canAdd()) break
@@ -275,9 +295,20 @@ async function addToRoster() {
     if (isOperatorOwned(prompt.entries[operatorId])) outstanding.delete(operatorId)
   }
   if (rosterPrompt.value !== prompt || !matches(prompt.token)) return
+  if (!outstanding.size) {
+    rosterPrompt.value = null
+    // 等焦点栈恢复到卡池编辑器，再向当前可访问的区域播报。
+    await nextTick()
+    if (!matches(prompt.token)) return
+    const names = prompt.addedNames
+    rosterToast.value = names.length === 1 ? `已加入密探名册：${names[0]}`
+      : names.length ? `已加入 ${names.length} 位密探` : '所选密探已在名册中'
+    rosterToastTimer = setTimeout(clearRosterToast, 2600)
+    return
+  }
   prompt.agents = prompt.agents.filter(agent => outstanding.has(agent.id))
   prompt.selected = [...outstanding]
-  prompt.failed = outstanding.size > 0
+  prompt.failed = true
   prompt.busy = false
 }
 </script>
@@ -292,6 +323,35 @@ button{border:1px solid var(--line);border-radius:10px;color:var(--ink);backgrou
 .pool-timeline { scroll-margin-top: var(--mobile-shell-follow-top, 0px); }
 .card.editor-load { position: fixed; z-index: var(--z-banner); inset-inline: 12px; top: calc(12px + env(safe-area-inset-top)); margin: auto; width: fit-content; max-width: calc(100% - 24px); display: flex; align-items: center; gap: 8px; padding: 8px 12px; }
 .editor-load button { flex: none; min-height: 32px; padding: 4px 8px; }
+
+.roster-announcement { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.roster-toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(18px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: var(--z-toast);
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  width: max-content;
+  max-width: calc(100% - 32px - 2 * max(env(safe-area-inset-left), env(safe-area-inset-right)));
+  box-sizing: border-box;
+  padding: 9px 16px;
+  border-radius: 999px;
+  background: var(--tea);
+  color: var(--on-strong);
+  font-size: 13px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.roster-toast svg { flex: none; }
+.roster-toast-enter-active, .roster-toast-leave-active { transition: opacity .2s var(--ease); }
+.roster-toast-enter-from, .roster-toast-leave-to { opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .roster-toast-enter-active, .roster-toast-leave-active { transition: none; }
+}
 </style>
 <style scoped src="./recruitmentWorkspaceDesktop.css"></style>
 <style scoped src="./recruitmentWorkspaceMobile.css"></style>

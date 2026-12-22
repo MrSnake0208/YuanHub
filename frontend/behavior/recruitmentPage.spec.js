@@ -4,7 +4,7 @@ import { routeLocationKey } from 'vue-router'
 import RecruitmentPage from '../src/pages/recruitment/RecruitmentWorkspace.vue'
 import * as api from '../src/api/recruitment.js'
 import { listAccounts } from '../src/api/accounts.js'
-import { getOperatorCatalog } from '../src/api/operator.js'
+import { getOperatorCatalog, getOperatorCurrent, patchOperatorCurrent } from '../src/api/operator.js'
 import { activeAccount } from '../src/store/activeAccount.js'
 import { auth } from '../src/store/auth.js'
 import { subscribeAccountEvents } from '../src/store/accountEvents.js'
@@ -17,7 +17,7 @@ import { dialog } from '../src/utils/dialog.js'
 vi.mock('../src/config/features.js', async original => ({ ...(await original()), isFeatureEnabled: vi.fn(() => true) }))
 vi.mock('../src/store/auth.js', async () => ({ auth: (await import('vue')).reactive({ accessToken: 'synthetic', userInfo: { id: 'user-a' } }) }))
 vi.mock('../src/api/accounts.js', () => ({ listAccounts: vi.fn() }))
-vi.mock('../src/api/operator.js', () => ({ getOperatorCatalog: vi.fn(), getOperatorCurrent: vi.fn(async () => [{ entries: { 'char-a': { starLevel: 1 } } }]) }))
+vi.mock('../src/api/operator.js', () => ({ getOperatorCatalog: vi.fn(), patchOperatorCurrent: vi.fn(), getOperatorCurrent: vi.fn(async () => [{ entries: { 'char-a': { starLevel: 1 } } }]) }))
 vi.mock('../src/api/recruitment.js', () => ({ getRecruitmentArchive: vi.fn(), listRecruitmentEvents: vi.fn(), listRecruitmentBatches: vi.fn(), getRecruitmentCatalog: vi.fn(), recruitmentCommand: vi.fn(), exportRecruitment: vi.fn(), previewRecruitmentImport: vi.fn(), commitRecruitmentImport: vi.fn() }))
 vi.mock('../src/store/accountEvents.js', () => ({ subscribeAccountEvents: vi.fn(() => vi.fn()) }))
 
@@ -526,6 +526,45 @@ it('单次出货抽数限制为1–40，输入超限会收敛到40且共享规�
   expect(api.recruitmentCommand).toHaveBeenCalledTimes(1)
   expect(api.recruitmentCommand.mock.calls[0][0].data.entries[0].pull_span).toBe(40)
 })
+it.each([false, true])('加入名册后自动关闭并在卡池内播报，冲突时已在名册 %s', async owned => {
+  persistSubmittedRecord()
+  getOperatorCurrent.mockResolvedValueOnce([{ entries: {} }])
+  if (owned) patchOperatorCurrent.mockRejectedValueOnce({ code: 'operator_revision_conflict' })
+  else patchOperatorCurrent.mockResolvedValueOnce({ starLevel: 1 })
+  const wrapper = render(); await flushPromises(); await selectPool(wrapper); await addRecord(wrapper)
+  await flushPromises()
+  const body = new DOMWrapper(document.body)
+  await button(body, '加入名册').trigger('click'); await flushPromises()
+  expect(body.find('.roster-panel').exists()).toBe(false)
+  const message = owned ? '所选密探已在名册中' : '已加入密探名册：测试绝密'
+  expect(body.get('.roster-toast').text()).toBe(message)
+  expect(editor().get('.roster-announcement[role=status]').text()).toBe(message)
+  expect(editor().element.contains(document.activeElement)).toBe(true)
+  activeAccount.set('acc-b'); await flushPromises()
+  expect(body.find('.roster-toast').exists()).toBe(false)
+  wrapper.unmount()
+})
+
+it('部分加入时只重试失败项，成功后提示累计人数', async () => {
+  persistSubmittedRecord()
+  getOperatorCatalog.mockResolvedValue({ operators: ['char-a', 'char-b'].map(id => ({ id, name: id, rarity: 5, games: ['代号鸢'] })) })
+  getOperatorCurrent.mockResolvedValueOnce([{ entries: {} }])
+  patchOperatorCurrent.mockResolvedValueOnce({ starLevel: 1 }).mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce({ starLevel: 1 })
+  const wrapper = render(); await flushPromises(); await selectPool(wrapper)
+  const entries = ['char-a', 'char-b'].map(agent_id => ({ agent_id, event_id: agent_id, pull_span: 12 }))
+  wrapper.getComponent({ name: 'PoolEditor' }).vm.$emit('save', { operation: 'pool_records_save', data: { pool_id: 'pool-a', entries, deleted_event_ids: [] } })
+  await flushPromises()
+  const body = new DOMWrapper(document.body)
+  await button(body, '加入名册').trigger('click'); await flushPromises()
+  expect(body.find('.roster-toast').exists()).toBe(false)
+  expect(body.findAll('.roster-list input').map(input => input.element.value)).toEqual(['char-b'])
+  expect(body.get('.roster-panel [role=status]').text()).toContain('已加入 1 位密探')
+  await button(body, '重试加入').trigger('click'); await flushPromises()
+  expect(body.find('.roster-panel').exists()).toBe(false)
+  expect(body.get('.roster-toast').text()).toBe('已加入 2 位密探')
+  wrapper.unmount()
+})
+
 it('普通新增保存后留在本池，继续编辑原ID并改保底，重开回显且不重复新增', async () => {
   persistSubmittedRecord()
   const wrapper = render(); await flushPromises(); await selectPool(wrapper); await addRecord(wrapper, 'char-a', '17')

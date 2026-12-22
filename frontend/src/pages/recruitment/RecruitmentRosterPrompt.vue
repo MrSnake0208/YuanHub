@@ -3,10 +3,10 @@
     <div class="modal-mask is-raised roster-mask">
       <section ref="panel" class="roster-panel" role="dialog" aria-modal="true" aria-labelledby="roster-prompt-title" tabindex="-1">
         <header>
-          <h2 id="roster-prompt-title" tabindex="-1">{{ agents.length ? '这些密探还没在密探名册里' : added ? '密探名册已更新' : '所选密探已在名册中' }}</h2>
-          <p v-if="agents.length">勾选的密探会以 Lv1、修为 1、1 星加入名册。已有的等级和修为会保留。</p>
+          <h2 id="roster-prompt-title" tabindex="-1">这些密探还没在密探名册里</h2>
+          <p>勾选的密探会以 Lv1、修为 1、1 星加入名册。已有的等级和修为会保留。</p>
         </header>
-        <ul v-if="agents.length" class="roster-list">
+        <ul class="roster-list">
           <li v-for="agent in agents" :key="agent.id">
             <label>
               <OperatorAvatar :avatar="agent.avatar" :name="agent.name" :rarity="Number(agent.rarity)" aria-hidden="true" />
@@ -19,8 +19,8 @@
           <p v-if="failed" class="roster-error" role="alert">招募记录已保存，名册未更新。可重试列表中的密探。</p>
           <p v-if="added" role="status">已加入 {{ added }} 位密探。</p>
           <div class="roster-actions">
-            <button type="button" :disabled="busy" @click="close">{{ agents.length ? '暂不加入' : '完成' }}</button>
-            <button v-if="agents.length" type="button" class="primary" :disabled="busy || !writable || !selected.length" @click="$emit('confirm')">
+            <button type="button" :disabled="busy" @click="close">暂不加入</button>
+            <button type="button" class="primary" :disabled="busy || !writable || !selected.length" @click="$emit('confirm')">
               {{ busy ? '正在加入…' : failed ? '重试加入' : '加入名册' }}
             </button>
           </div>
