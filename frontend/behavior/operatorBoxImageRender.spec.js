@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import html2canvas from 'html2canvas'
 import { prepareOperatorBoxImage } from '../src/utils/operatorBoxImageCapture.js'
-import { BOX_IMAGE_LAYOUT_WIDTH, renderOperatorBoxImage } from '../src/utils/operatorBoxImage.js'
+import { BOX_IMAGE_LAYOUT_WIDTH, BOX_IMAGE_WIDTH, renderOperatorBoxImage, renderShareImage } from '../src/utils/operatorBoxImage.js'
 
 vi.mock('../src/utils/operatorBoxImageCapture.js', () => ({ prepareOperatorBoxImage: vi.fn() }))
 vi.mock('html2canvas', () => ({ default: vi.fn() }))
@@ -53,6 +53,24 @@ it('oversized full images apply pixel limits after scaling, before allocating a 
   html2canvas.mockImplementation(async (element, options) => { await options.onclone(document, element); return canvas() })
   await expect(renderOperatorBoxImage(root)).rejects.toThrow('改用分段图片')
   expect(prepareOperatorBoxImage).not.toHaveBeenCalled()
+})
+
+it.each([7600, 9000, 35000])('fits a star long image of height %s without dropping rows', async height => {
+  const root = element()
+  Object.defineProperty(root, 'scrollHeight', { value: height })
+  html2canvas.mockImplementation(async (element, options) => {
+    await options.onclone(document, element)
+    return canvas()
+  })
+  await expect(renderShareImage(root, { fitLongImage: true })).resolves.toHaveProperty('type', 'image/png')
+  const options = html2canvas.mock.calls[0][1]
+  const width = Math.floor(options.width * options.scale)
+  const scaledHeight = Math.ceil(height * options.scale)
+  expect(width).toBeGreaterThan(0)
+  expect(scaledHeight).toBeLessThanOrEqual(16384)
+  expect(width * scaledHeight).toBeLessThanOrEqual(16000000)
+  if (height <= 7600) expect(width).toBe(BOX_IMAGE_WIDTH)
+  else expect(width).toBeLessThan(BOX_IMAGE_WIDTH)
 })
 
 it('stalled portraits time out with a retry message', async () => {

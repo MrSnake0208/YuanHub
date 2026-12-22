@@ -102,6 +102,159 @@ describe('vendored YuanStar embed behavior', () => {
     } finally { await handle.dispose(); root.remove() }
   }, 60000)
 
+  it('reads backpack image defaults from the bag even when the plan is open', async () => {
+    vi.stubGlobal('matchMedia', query => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} }))
+    localStorage.clear()
+    const { root, handle } = await mountEmbed({ reviewView: 'bag', bagDiscUrl: () => '/fixture-disc.svg' })
+    function choose(selector, value) {
+      const select = root.querySelector(selector)
+      expect(select).toBeInstanceOf(HTMLSelectElement)
+      select.value = value
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    }
+    try {
+      await handle.applyCloudBusinessSnapshot(businessSnapshot)
+      handle.setActiveTab('review')
+      expect(handle.setInventoryDisplayMode('table')).toBe(true)
+      choose('#sort-filter', 'level')
+      expect(handle.getBagImageOptions()).toEqual({ display: 'table', view: 'detail', sort: 'level' })
+
+      choose('#view-mode-toggle', 'summary')
+      expect(handle.getBagImageOptions()).toEqual({ display: 'table', view: 'summary', sort: 'level' })
+      handle.setReviewView('plan')
+      expect(handle.setInventoryDisplayMode('images')).toBe(true)
+      expect(handle.getBagImageOptions()).toEqual({ display: 'table', view: 'summary', sort: 'level' })
+    } finally {
+      await handle.dispose()
+      root.remove()
+      localStorage.clear()
+      vi.unstubAllGlobals()
+    }
+  }, 60000)
+
+  it('exports filtered stones from both phone category tabs', async () => {
+    vi.stubGlobal('matchMedia', query => ({ matches: query === '(max-width: 767px)', media: query, addEventListener() {}, removeEventListener() {} }))
+    localStorage.clear()
+    const { root, handle } = await mountEmbed({ reviewView: 'bag', bagDiscUrl: () => '/fixture-disc.svg' })
+    const inventory = [...businessSnapshot.inventory,
+      { starInstanceId: 'star-d', kind: '辅星', name: '右弼', quality: '橙', level: 30 }]
+    function filtered() {
+      return handle.getBagImageFilter().ids.sort()
+    }
+    try {
+      await handle.applyCloudBusinessSnapshot({ ...businessSnapshot, inventory })
+      handle.setActiveTab('review')
+      expect(handle.setInventoryDisplayMode('images')).toBe(true)
+      const supportTab = '[data-bag-tab="support"]'
+      expect(filtered()).toEqual(['star-a', 'star-b', 'star-c', 'star-d'])
+      root.querySelector(supportTab).click()
+      expect(root.querySelector(supportTab).getAttribute('aria-selected')).toBe('true')
+      expect(filtered()).toEqual(['star-a', 'star-b', 'star-c', 'star-d'])
+
+      const quality = root.querySelector('#quality-filter')
+      quality.value = '橙'
+      quality.dispatchEvent(new Event('change', { bubbles: true }))
+      expect(filtered()).toEqual(['star-a', 'star-d'])
+
+      const search = root.querySelector('#name-filter')
+      search.value = '天府'
+      search.dispatchEvent(new Event('input', { bubbles: true }))
+      expect(filtered()).toEqual(['star-a', 'star-d'])
+      root.querySelector('#apply-filter').click()
+      expect(filtered()).toEqual(['star-a'])
+    } finally {
+      await handle.dispose()
+      root.remove()
+      localStorage.clear()
+      vi.unstubAllGlobals()
+    }
+  }, 60000)
+
+  it.each(['images', 'table'])('batch addition and copy use the bag editor in %s view', async (mode) => {
+    vi.stubGlobal('matchMedia', query => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} }))
+    const committed = vi.fn(() => true)
+    const { root, handle } = await mountEmbed({
+      reviewView: 'bag',
+      bagDiscUrl: () => '/fixture-disc.svg',
+      onBusinessStateCommitted: committed,
+    })
+    const editor = () => root.querySelector('#bag-grid-editor')
+    const picker = () => document.querySelector('.yuanstar-level-picker')
+    const change = (area, key, value, event = 'change') => {
+      const input = area.querySelector('[data-current-field="' + key + '"]')
+      input.value = value
+      input.dispatchEvent(new Event(event, { bubbles: true }))
+    }
+    const selectQuantity = async (steps) => {
+      const input = editor().querySelector('#bag-add-quantity')
+      expect(input.value).toBe('1')
+      expect(input.readOnly).toBe(true)
+      expect(input.closest('footer')).toBeTruthy()
+      input.click()
+      for (let i = 0; i < steps; i++) picker().querySelector('[data-level-step="1"]').click()
+      picker().querySelector('[data-level-confirm]').click()
+      await vi.waitFor(() => expect(picker()).toBeNull())
+      expect(input.value).toBe(String(1 + steps))
+      expect(editor().querySelector('[data-save-bag-editor]').textContent).toContain(String(1 + steps))
+    }
+    const snapshot = { ...businessSnapshot, inventory: businessSnapshot.inventory.map(star =>
+      star.starInstanceId === 'star-a' ? { ...star, breakthroughStage: null } : star) }
+    const inputBounds = vi.spyOn(HTMLInputElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue({ left: 200, top: 300, right: 320, bottom: 332, width: 120, height: 32 })
+    try {
+      await handle.applyCloudBusinessSnapshot(snapshot)
+      handle.setActiveTab('review')
+      expect(handle.setInventoryDisplayMode(mode)).toBe(true)
+      const plansBefore = (await handle.getCloudBusinessSnapshot()).planTargets
+      expect(plansBefore['star-a']).toBe(60)
+      committed.mockClear()
+      root.querySelector('#add-current-row').click()
+      change(editor(), 'kind', '主星')
+      change(editor(), 'name', '天府')
+      change(editor(), 'quality', '蓝')
+      change(editor(), 'level', '1', 'input')
+      await selectQuantity(2)
+      expect((await handle.getCloudBusinessSnapshot()).inventory).toHaveLength(3)
+      editor().querySelector('[data-save-bag-editor]').click()
+      await vi.waitFor(async () => expect((await handle.getCloudBusinessSnapshot()).inventory).toHaveLength(6))
+      expect(committed).toHaveBeenCalledTimes(1)
+
+      root.querySelector(mode === 'images'
+        ? '[data-bag-edit="star-a"]'
+        : 'tr[data-star-id="star-a"][data-pane="current"]').click()
+      const edit = mode === 'images' ? editor() : root.querySelector('[data-edit-panel="current"]')
+      const copy = edit.querySelector('[data-copy-bag-star]')
+      expect(copy.previousElementSibling.id).toBe('delete-current-row')
+      change(edit, 'level', '32', 'input')
+      copy.click()
+      expect(editor().querySelector('[data-current-field="name"]').value).toBe('天府')
+      expect(editor().querySelector('[data-current-field="level"]').value).toBe('30')
+      expect(editor().querySelector('[data-stage-choice]').value).toBe('')
+      editor().querySelector('[data-close-bag-editor]').click()
+      const resumed = mode === 'images' ? editor() : root.querySelector('[data-edit-panel="current"]')
+      expect(resumed.querySelector('[data-current-field="level"]').value).toBe('32')
+      resumed.querySelector('[data-copy-bag-star]').click()
+      change(editor(), 'level', '31', 'input')
+      await selectQuantity(1)
+      editor().querySelector('[data-save-bag-editor]').click()
+      await vi.waitFor(async () => expect((await handle.getCloudBusinessSnapshot()).inventory).toHaveLength(8))
+      const final = await handle.getCloudBusinessSnapshot()
+      expect(new Set(final.inventory.map(star => star.starInstanceId)).size).toBe(8)
+      expect(final.inventory.find(star => star.starInstanceId === 'star-a')).toEqual(snapshot.inventory[0])
+      expect(final.inventory.filter(star => star.name === '天府' && star.level === 31)).toHaveLength(2)
+      expect(final.planTargets).toEqual(plansBefore)
+      expect(committed).toHaveBeenCalledTimes(2)
+
+      handle.setReviewView('plan')
+      expect(root.querySelector('#bag-add-quantity, [data-copy-bag-star]')).toBeNull()
+    } finally {
+      inputBounds.mockRestore()
+      await handle.dispose()
+      root.remove()
+      vi.unstubAllGlobals()
+    }
+  }, 20000)
+
   it('single bag table follows the same instance, preserves scroll and deleting clears the editor', async () => {
     const { root, handle } = await mountEmbed()
     const inventory = Array.from({ length: 25 }, (_, index) => ({ starInstanceId: 'follow-' + index, kind: '主星', name: '天府', level: 60 - index * 2, quality: '橙' }))

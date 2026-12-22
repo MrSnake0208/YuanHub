@@ -47,9 +47,9 @@
             <SoftSelect
               v-if="activeTab === 'review' && starDisplayModeAvailable && (summary.currentCount || starBrowseEmpty || cloudSyncError)"
               class="star-display-mode"
-              aria-label="星石视图"
+              aria-label="星石版式"
               :model-value="starDisplayMode"
-              :options="starDisplayOptions"
+              :options="STAR_BAG_DISPLAY_OPTIONS"
               :disabled="!productReady || starExchangeBusy || cloudRecoveryBusy"
               @change="setStarDisplayMode"
             />
@@ -198,6 +198,7 @@ import SoftSelect from "../../components/ui/SoftSelect.vue";
 import DataExchangeDialog from "../../components/DataExchangeDialog.vue";
 import OperatorShareManager from "../../components/operator/OperatorShareManager.vue";
 import StarBagImageShare from "../../components/star/StarBagImageShare.vue";
+import { STAR_BAG_DISPLAY_OPTIONS } from "../../domain/starBagImage.js";
 import IslandSidebar from "../../components/IslandSidebar.vue";
 import SiteFooter from "../../components/SiteFooter.vue";
 import { listAccounts } from "../../api/accounts.js";
@@ -245,10 +246,7 @@ const activeTab = usePersistedTab(
 const summary = ref({ currentCount: 0, planCount: 0, gameVersion: "如鸢", planInheritancePending: false });
 const starReviewView = usePersistedTab('star-review-view', 'bag', ['bag', 'plan']);
 const starDisplayMode = ref('images');
-const starDisplayOptions = [
-  { value: 'images', label: '图片视图' },
-  { value: 'table', label: '表格视图' },
-];
+let bagDisplayMode = 'images';
 const starDisplayModeAvailable = ref(false);
 const growthBottlePending = ref(false);
 function growthBottleWriter(owner) {
@@ -276,6 +274,7 @@ function syncStarDisplayMode(source) {
   if (!source) return;
   starDisplayModeAvailable.value = typeof source.setInventoryDisplayMode === 'function';
   starDisplayMode.value = source.getInventoryDisplayMode?.() ?? 'images';
+  if (starReviewView.value === 'bag') bagDisplayMode = starDisplayMode.value;
 }
 watch(starReviewView, view => {
   handle?.setReviewView?.(view);
@@ -313,12 +312,15 @@ async function readBagImageInventory() {
   if (!productReady.value || !handle) throw new Error('星石背包正在加载，请稍后重试。');
   const owner = selectedHostAccount()?.accountId;
   const current = handle;
-  const filtered = current.getBagImageFilter?.() ?? null;
+  const inBag = starReviewView.value === 'bag';
+  const filtered = inBag ? current.getBagImageFilter?.() ?? null : null;
+  const defaults = current.getBagImageOptions?.();
+  const display = defaults?.display ?? (inBag ? current.getInventoryDisplayMode?.() ?? bagDisplayMode : bagDisplayMode);
   const snapshot = await current.getCloudBusinessSnapshot();
   if (!productReady.value || handle !== current || owner !== selectedHostAccount()?.accountId) {
     throw new Error('账号已切换，请重新打开分享窗口。');
   }
-  return { inventory: snapshot.inventory, filtered };
+  return { inventory: snapshot.inventory, filtered, display, view: defaults?.view, sort: defaults?.sort };
 }
 const starImportPreview = ref(null);
 const starSelectedFile = shallowRef(null);
@@ -738,8 +740,7 @@ function closeBagEditorIfAllowed() {
 onBeforeRouteLeave(closeBagEditorIfAllowed);
 
 function setStarDisplayMode(mode) {
-  if (!handle?.setInventoryDisplayMode?.(mode)) return;
-  starDisplayMode.value = mode;
+  if (handle?.setInventoryDisplayMode?.(mode)) syncStarDisplayMode(handle);
 }
 function setWorkspaceView(view) {
   if (view !== starReviewView.value && !closeBagEditorIfAllowed()) return;
