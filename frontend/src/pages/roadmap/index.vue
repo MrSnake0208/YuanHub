@@ -54,20 +54,6 @@
             </div>
           </section>
 
-          <section class="roadmap-section" aria-labelledby="roadmap-everyday">
-            <header class="roadmap-section-heading">
-              <h3 id="roadmap-everyday"><Smartphone :size="21" aria-hidden="true" />随时查看</h3>
-            </header>
-            <article class="roadmap-feature roadmap-widget">
-              <span class="roadmap-art art-widget" aria-hidden="true"></span>
-              <div>
-                <h4>安卓端小组件</h4>
-                <p>想把常用信息，放到离你更近的地方。</p>
-                <p class="roadmap-widget-note">展示内容待确定。</p>
-              </div>
-            </article>
-          </section>
-
           <footer class="roadmap-footer">
             <p><Info :size="15" aria-hidden="true" />规划会随实际进展调整，具体上线以<router-link to="/changelog">更新日志</router-link>为准。</p>
             <router-link class="roadmap-feedback" :to="{ path: '/feedback', query: { new: '1', type: 'FEATURE' } }">
@@ -81,7 +67,7 @@
 </template>
 
 <script setup>
-import { ArrowRight, ArrowUpRight, ChartNoAxesColumnIncreasing, Info, Smartphone, Sprout } from '@lucide/vue'
+import { ArrowRight, ArrowUpRight, ChartNoAxesColumnIncreasing, Info, Sprout } from '@lucide/vue'
 import TodayLobby from '@/components/today/TodayLobby.vue'
 import { auth } from '@/store/auth.js'
 </script>
@@ -92,7 +78,7 @@ import { auth } from '@/store/auth.js'
 .roadmap-section, .roadmap-footer { border-top: 1px solid var(--line); }
 .roadmap-intro h2, .roadmap-section-heading h3, .roadmap-feature h4 { font-family: var(--font-s); color: var(--theme-strong-text, var(--tea)); }
 .roadmap-intro h2 > svg, .roadmap-section-heading h3 > svg { color: var(--theme-accent-text, var(--tea)); }
-.roadmap-intro p, .roadmap-section-heading p, .roadmap-widget p, .roadmap-footer { color: var(--ink-60); }
+.roadmap-intro p, .roadmap-section-heading p, .roadmap-footer { color: var(--ink-60); }
 .roadmap-home, .roadmap-footer a { color: var(--theme-accent-text, var(--tea)); }
 .roadmap-home, .roadmap-feedback { text-decoration: none; }
 .roadmap-footer p a { text-decoration: underline; text-underline-offset: 3px; }
@@ -106,7 +92,6 @@ import { auth } from '@/store/auth.js'
 .art-stories { background-position: 100% 0; }
 .art-panel { background-position: 0 100%; }
 .art-battle { background-position: 50% 100%; }
-.art-widget { background-position: 100% 100%; }
 </style>
 <style scoped src="./roadmapMobile.css"></style>
 <style scoped src="./roadmapDesktop.css"></style>

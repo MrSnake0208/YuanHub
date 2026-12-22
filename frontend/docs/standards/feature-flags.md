@@ -54,7 +54,7 @@ For the new site, use one public repository variable named `YUANHUB_SITE_CONFIG`
 | `icp` | Full website ICP number including the site suffix. The footer links to the [MIIT filing system](https://beian.miit.gov.cn/). |
 | `police` | Omit this entire object until approval. After approval set `number` to the exact displayed registration number and `url` to the HTTPS query link from the platform. Put the issued PNG at `frontend/public/icons/police-beian.png`. The build requires a matching 14-digit number in the official link and a local PNG. |
 
-The home page, shared site footer and authentication pages show the filing links. The HTML fallback keeps them readable without JavaScript. Never put the new configuration in a shared `.env` or `.env.production` while the first site is active. An isolated build can supply the same settings through its own process environment. Native Android builds retain their previous settings.
+The home page, shared site footer and authentication pages show the filing links. The HTML fallback keeps them readable without JavaScript. Never put the new configuration in a shared `.env` or `.env.production` while the first site is active. An isolated build can supply the same settings through its own process environment.
 
 The app accepts official links of the form `https://beian.mps.gov.cn/#/query/webSearch?code=<digits>` or `https://www.beian.gov.cn/portal/registerSystemInfo?recordcode=<digits>`. If the platform issues a different format, verify the new destination before updating the allowlist. Do not use a substitute image or an unapproved number.
 

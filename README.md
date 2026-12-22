@@ -5,13 +5,12 @@
 ```text
 frontend/        Vue 3 / Vite / npm；VERSION 为本地版本默认值，正式版本在准备发布时注入
 backend/         Kotlin / Spring Boot / Gradle / JDK 21
-android/         Capacitor 安卓客户端，WebView 加载内置 Vue 页面
 .github/workflows/  分别运行两端 CI、回归及受控发布
 scripts/         test.sh 测试入口、工作树环境与发布工具
 docs/            development/testing.md、跨端文档与迁移说明
 ```
 
-安卓构建和调试版升级见[安卓客户端说明](android/README.md)。开发者可通过[反馈与 MaaYuan 诊断 MCP](tools/yuanhub-feedback-mcp/README.md) 配置 AI 客户端，按个人权限查询工单、诊断事件和截图。
+开发者可通过[反馈与 MaaYuan 诊断 MCP](tools/yuanhub-feedback-mcp/README.md) 配置 AI 客户端，按个人权限查询工单、诊断事件和截图。
 
 1. 在仓库根目录开发。前后端共享 Git 工作树，可按需创建独立 Worktree。
 2. 安装前端依赖：`cd frontend && npm ci`（Node 22）；后端使用 `backend/gradlew` 和 JDK 21，不引入 JS Workspace 或额外构建框架。

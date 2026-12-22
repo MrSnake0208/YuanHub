@@ -376,7 +376,7 @@ jobs:
           notes="$RUNNER_TEMP/release-notes.md"
           {
             echo "> [!IMPORTANT]"
-            echo "> 网页版无需下载，打开 ${FRONTEND_URL} 即可；安卓客户端见附件或说明。"
+            echo "> 网页版无需下载，打开 ${FRONTEND_URL} 即可。"
             echo
             cat "$RUNNER_TEMP/changelog.md"
             echo

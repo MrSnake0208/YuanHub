@@ -22,11 +22,6 @@
   .roadmap-feature-inline { flex-direction: row; justify-content: center; gap: 16px; }
   .roadmap-feature-inline .roadmap-art { width: 124px; }
   .roadmap-feature-inline h4 { font-size: 18px; text-align: left; }
-  .roadmap-widget { flex-direction: row; gap: 26px; padding-inline: 5%; margin-top: 6px; }
-  .roadmap-widget .roadmap-art { width: 178px; }
-  .roadmap-widget h4 { text-align: left; }
-  .roadmap-widget p { margin-top: 6px; font-size: 13px; line-height: 1.8; }
-  .roadmap-widget .roadmap-widget-note { font-size: 12px; }
   .roadmap-footer { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px 24px; padding-top: 16px; font-size: 12px; line-height: 1.8; }
   .roadmap-footer p > svg { vertical-align: -3px; margin-right: 5px; }
   .roadmap-feedback { display: inline-flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 700; }

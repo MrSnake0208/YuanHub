@@ -43,13 +43,13 @@ it('访客直接打开规划页，无内测或管理权限请求；建议入口�
   expect(router.currentRoute.value.query.redirect).toBe('/feedback?new=1&type=FEATURE')
 })
 
-it('展示六个真实规划方向和依赖说明，保留现有页头，未将规划变成可执行功能或虚构进度', async () => {
+it('展示五个真实规划方向和依赖说明，保留现有页头，未将规划变成可执行功能或虚构进度', async () => {
   const wrapper = mount(Roadmap, {
     global: { stubs: { IslandSidebar: true, RouterLink: RouterLinkStub } }
   })
   await flushPromises()
   expect(wrapper.findAll('.roadmap-feature h4').map(node => node.element.firstChild.textContent.trim())).toEqual([
-    '成就系统', '羁绊系统', '信赖值 & 传闻', '密探面板自动计算', '入战数据计算', '安卓端小组件'
+    '成就系统', '羁绊系统', '信赖值 & 传闻', '密探面板自动计算', '入战数据计算'
   ])
   expect(wrapper.get('h1').text()).toBe('发展规划')
   expect(wrapper.getComponent(TodayLobby).props('ownerId')).toBe('')
@@ -58,7 +58,7 @@ it('展示六个真实规划方向和依赖说明，保留现有页头，未将�
   expect(wrapper.text()).toContain('上线时间待定')
   expect(wrapper.find('.roadmap-sheet progress').exists()).toBe(false)
   expect(wrapper.find('.roadmap-sheet button').exists()).toBe(false)
-  expect(wrapper.findAll('.roadmap-art[aria-hidden="true"]')).toHaveLength(6)
+  expect(wrapper.findAll('.roadmap-art[aria-hidden="true"]')).toHaveLength(5)
   const destinations = wrapper.findAllComponents(RouterLinkStub).map(link => link.props('to'))
   expect(destinations).toContainEqual({ path: '/feedback', query: { new: '1', type: 'FEATURE' } })
   expect(destinations).toContain('/changelog')

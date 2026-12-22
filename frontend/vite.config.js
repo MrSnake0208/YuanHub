@@ -159,7 +159,7 @@ function startupModules({ getModuleIds, getModuleInfo }) {
 export default defineConfig(({ mode, command }) => {
   const env = loadEnv(mode, process.cwd(), '')
   const { urls, revision } = resolveToolEntries(env, command === 'serve')
-  const identity = mode === 'android' ? null : resolveSiteConfig(env)
+  const identity = resolveSiteConfig(env)
   const site = identity?.site
   const pageBuildInfo = collectBuildInfo()
   const buildInfo = { ...pageBuildInfo, toolEntriesRevision: revision, toolEntries: Object.keys(urls) }
@@ -177,7 +177,6 @@ export default defineConfig(({ mode, command }) => {
       {
         name: 'yuanhub-build-info',
         transformIndexHtml(html) {
-          if (mode === 'android') return html
           const marker = '<script type="application/json" id="yuanhub-build-info">'
           if (!html.includes(marker)) throw new Error('Missing build info in index.html')
           // JSON 数据块仍由 HTML 解析器识别结束标签，转义尖括号防止提前闭合。
@@ -209,7 +208,6 @@ export default defineConfig(({ mode, command }) => {
       },
       ocrModelCdn(),
       VitePWA({
-        disable: mode === 'android',
         // 不让旧 Service Worker 长时间等待用户手动确认更新。
         // 这里不接入 virtual:pwa-register 的自动 reload，因此不会在用户编辑表单时强制刷新页面；
         // 新 worker 会立即激活并接管，下一次导航自然进入最新构建。
@@ -308,13 +306,10 @@ export default defineConfig(({ mode, command }) => {
         }
       }
     },
-    // Android 继续使用构建常量，不依赖 Web 站点的 HTML 注入。
     define: {
-      ...(mode === 'android' && { 'import.meta.env.VITE_API_BASE': JSON.stringify(env.VITE_API_BASE || 'https://api-hub.maayuan.com') }),
       'import.meta.env.VITE_SHARE_URL': JSON.stringify(urls.match || ''),
       __YUANHUB_SITE__: JSON.stringify(site || null),
-      __YUANHUB_TOOL_ENTRIES__: JSON.stringify(urls),
-      __YUANHUB_BUILD_INFO__: JSON.stringify(mode === 'android' ? pageBuildInfo : null)
+      __YUANHUB_TOOL_ENTRIES__: JSON.stringify(urls)
     },
     server: buildDevServerConfig(mode, env)
   }

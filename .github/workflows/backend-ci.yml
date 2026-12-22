@@ -49,7 +49,6 @@ jobs:
           sparse-checkout: |
             backend
             frontend/scripts/portraits
-            android/native/gradle/wrapper
           persist-credentials: false
 
       - name: Set up JDK 21
