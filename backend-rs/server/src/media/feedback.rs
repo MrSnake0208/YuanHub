@@ -28,8 +28,7 @@ impl Storage {
 
     /// Ticket authorization and the message's attachment reference must be established by report.
     pub async fn feedback_bytes(&self,a: &Asset,author: &str,ticket: &str) -> Result<Vec<u8>> {
-        if a.deleted.is_some() || a.status!="ready" || !a.feedback_path() || a.owner!=author
-            || a.ticket.as_deref()!=Some(ticket) { return Err(missing()); }
+        if !a.feedback_readable(author,ticket) { return Err(missing()); }
         self.private_bytes(a).await
     }
 

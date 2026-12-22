@@ -30,10 +30,22 @@ impl Asset {
         self.kind.as_deref().unwrap_or(if self.mime.starts_with("image/") {"IMAGE"} else {"FILE"})
     }
     pub fn feedback_path(&self) -> bool {
-        self.private && self.feedback && self.backend.is_none() && self.diagnostic.is_none()
+        self.feedback && self.feedback_storage_key()
+    }
+    fn feedback_storage_key(&self) -> bool {
+        self.private && self.backend.is_none() && self.diagnostic.is_none()
             && self.contribution_key.is_none() && generated(&self.id)
             && self.path.rsplit_once('.').is_some_and(|(id,ext)|id==self.id &&
                 matches!(ext,"jpg"|"png"|"webp"|"txt"|"log"|"json"|"pdf"|"zip"))
+    }
+    pub fn feedback_readable(&self,author: &str,ticket: &str) -> bool {
+        self.deleted.is_none() && self.status=="ready" && self.owner==author
+            && self.feedback_storage_key() && self.diagnostic_expires.is_none()
+            && self.contribution_kind.is_none() && self.contribution_expires.is_none()
+            && match self.ticket.as_deref() {
+                Some(bound) => bound==ticket,
+                None => !self.feedback, // Legacy attachments predate explicit upload binding.
+            }
     }
     pub fn diagnostic_path(&self) -> bool {
         if !self.private || self.diagnostic.is_none() || self.feedback || self.ticket.is_some()

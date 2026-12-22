@@ -39,6 +39,35 @@ mod tests {
     use super::*;
     use yuanhub_application::changelog::{Action,Draft,Entry,Media};
     #[test]
+    fn legacy_feedback_download_requires_private_media_and_matching_binding() {
+        let mut d = row(&new_asset("actor","photo.jpg","image/jpeg",3,"jpg",true));
+        d.remove("feedbackUpload");
+        let old = asset(d.clone()).unwrap();
+        assert!(old.feedback_readable("actor","ticket"));
+        assert!(!old.feedback_path());
+        assert!(!old.feedback_readable("other","ticket"));
+        for feedback in [false,true] {
+            let mut a = Asset {feedback,..old.clone()};
+            assert_eq!(a.feedback_readable("actor","ticket"),!feedback);
+            a.ticket = Some("ticket".into());
+            assert!(a.feedback_readable("actor","ticket"));
+            assert!(!a.feedback_readable("actor","other"));
+        }
+        let now = date(Time::UNIX_EPOCH);
+        for change in [
+            doc!{"privateStorage":false}, doc!{"storageBackend":"cos"}, doc!{"status":"pending"},
+            doc!{"deletedAt":now}, doc!{"diagnosticEventId":"event"}, doc!{"diagnosticExpiresAt":now},
+            doc!{"contributionRequestKey":"key"}, doc!{"contributionKind":"image"}, doc!{"contributionExpiresAt":now},
+            doc!{"storagePath":"other.jpg"}, doc!{"storagePath":format!("{}.exe",old.id)},
+            doc!{"_id":"invalid","storagePath":"invalid.jpg"},
+        ] {
+            let mut invalid = d.clone();
+            invalid.extend(change);
+            assert!(!asset(invalid).unwrap().feedback_readable("actor","ticket"));
+        }
+    }
+
+    #[test]
     fn legacy_image_resolution_and_review() {
         let mut a = new_asset("a","a.jpg","image/jpeg",3,"jpg",false);
         a.id = "med_0123456789abcdef".into();
