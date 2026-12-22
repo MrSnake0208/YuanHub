@@ -104,6 +104,7 @@ jobs:
         run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target "$TARGET"
       - uses: Swatinem/rust-cache@v2.8.2
         with:
+          key: ubuntu-22.04
           workspaces: backend-rs
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Build standard release
