@@ -23,7 +23,7 @@
         <span>{{ problem ? '已标记第 ' + (problem.image + 1) + ' 张截图' : '点击完整截图标记问题位置（选填）' }}</span>
         <button v-if="problem" type="button" class="pcx-text-btn" :disabled="working" @click="problem = null">清除标记</button>
       </div>
-      <ContributionImages :receipt="receipt" :mark="problem" :markable="askingReason" :disabled="working" for-review
+      <ContributionImages v-if="review !== finishedReview" :receipt="receipt" :mark="problem" :markable="askingReason" :disabled="working" for-review
         @zoom="$emit('zoom', $event)" @mark="problem = $event" />
     </section>
 
@@ -146,9 +146,9 @@
 </template>
 
 <script setup>
-import { computed, nextTick, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onScopeDispose, reactive, ref, shallowRef, watch } from 'vue'
 import { Crosshair, RefreshCw } from '@lucide/vue'
-import { recalculateContributionReference, reviewContribution } from '@/api/operatorContribution.js'
+import { discardContributionImages, recalculateContributionReference, reviewContribution } from '@/api/operatorContribution.js'
 import OperatorAvatar from '@/components/operator/OperatorAvatar.vue'
 import { contributionDateTime } from '@/store/operatorContribution.js'
 import { inferredLevelBreakthroughStage, isLevelBreakthroughBoundary } from '@/utils/operatorGrowthRules.js'
@@ -161,6 +161,9 @@ const props = defineProps({ review: { type: Object, required: true }, operator: 
 const busy = defineModel('busy', { type: Boolean, required: true })
 const emit = defineEmits(['zoom', 'reviewed', 'conflict'])
 const receipt = computed(() => props.review.receipt)
+const finishedReview = shallowRef(null)
+let disposed = false
+onScopeDispose(() => { disposed = true })
 const groups = computed(() => staffTargetGroups(props.review.target_ids, props.operator?.rarity))
 const selectable = computed(() => new Set(props.review.target_ids.filter(id => !props.review.confirmed_ids.includes(id))))
 const suggested = computed(() => receipt.value.suggested_ids.filter(id => selectable.value.has(id)))
@@ -265,6 +268,13 @@ async function cancelReshoot() {
   reshootButton.value?.focus({ preventScroll: true })
 }
 
+function finishReview() {
+  if (disposed) return
+  finishedReview.value = props.review
+  discardContributionImages(receipt.value)
+  emit('zoom', null)
+}
+
 async function decide(decision) {
   if (working.value) return
   if (decision === 'accepted' && (!targets.value.length || !cultivationForm.value?.reportValidity())) return
@@ -280,10 +290,13 @@ async function decide(decision) {
       problem: decision === 'reshoot' ? problem.value : null,
       ...(decision === 'accepted' && edited.value ? { cultivation: { ...cultivation } } : {})
     })
+    finishReview()
     emit('reviewed', saved)
   } catch (failure) {
-    if (Number(failure?.status) === 409) emit('conflict', receipt.value.id)
-    else error.value = failure?.message || '核对结果未保存，请重试。'
+    if (Number(failure?.status) === 409) {
+      finishReview()
+      emit('conflict', receipt.value.id)
+    } else error.value = failure?.message || '核对结果未保存，请重试。'
   } finally {
     busy.value = false
   }

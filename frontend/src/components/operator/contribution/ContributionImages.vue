@@ -1,5 +1,6 @@
 <template>
-  <div v-if="error" class="pcx-inline-note is-danger" role="alert">
+  <p v-if="!receipt.image_count" class="pcx-muted">截图已过保留期。</p>
+  <div v-else-if="error" class="pcx-inline-note is-danger" role="alert">
     <span>截图没读到。</span>
     <button type="button" class="pcx-text-btn" @click="load">重试</button>
   </div>
@@ -39,6 +40,7 @@
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { ZoomIn } from '@lucide/vue'
 import { getContributionImage } from '@/api/operatorContribution.js'
+import { privateImageSession } from '@/api/privateImageCache.js'
 import ContributionImage from './ContributionImage.vue'
 import { CONTRIBUTION_IMAGE_GROUPS, contributionImageKind } from './model.js'
 
@@ -69,20 +71,24 @@ function kindLabel(index) {
 }
 
 function reset() {
+  generation++
   images.value.filter(url => url.startsWith('blob:')).forEach(url => URL.revokeObjectURL(url))
   images.value = []
   previewMark.value = null
 }
 
 async function load() {
-  const read = ++generation
   reset()
+  const read = generation
   error.value = false
   try {
     const sources = await Promise.all(Array.from({ length: props.receipt.image_count }, (_, index) => getContributionImage(props.receipt.id, index)))
-    if (read === generation) images.value = sources.map(source => typeof source === 'string' ? source : URL.createObjectURL(source))
+    if (read !== generation) return
+    for (const source of sources) images.value.push(typeof source === 'string' ? source : URL.createObjectURL(source))
   } catch {
-    if (read === generation) error.value = true
+    if (read !== generation) return
+    reset()
+    error.value = true
   }
 }
 
@@ -121,6 +127,7 @@ function activate(event, url, image) {
   })
 }
 
-watch(() => props.receipt.id, load, { immediate: true })
-onScopeDispose(() => { generation++; reset() })
+watch([() => props.receipt, () => props.receipt.id, () => props.receipt.status, () => props.receipt.image_count], load, { immediate: true })
+watch(privateImageSession, reset, { flush: 'sync' })
+onScopeDispose(reset)
 </script>

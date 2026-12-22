@@ -79,9 +79,9 @@
                 aria-haspopup="dialog"
                 @click="openLightbox(msg, image, $event.currentTarget)"
               >
-                <span v-if="failedImages.has(imageKey(msg, image))" class="detail-media-fallback" role="img" aria-label="反馈附件无法加载">图片暂时无法加载</span>
+                <span v-if="imageFailed(msg, image)" class="detail-media-fallback" role="img" aria-label="反馈附件无法加载">图片暂时无法加载</span>
                 <span v-else-if="image.privateStorage && !imageSource(image)" role="status">正在加载截图…</span>
-                <img v-else :src="imageSource(image)" :alt="'反馈附件 ' + image.id" loading="lazy" @error="markImageError(imageKey(msg, image))" />
+                <img v-else :src="imageSource(image)" :alt="'反馈附件 ' + image.id" loading="lazy" @error="markImageError(msg, image, $event.currentTarget.src)" />
               </button>
             </div>
             <div v-if="msg.files && msg.files.length" class="detail-file-list">
@@ -145,11 +145,13 @@
 </template>
 
 <script setup>
-import { computed, h, ref, watch } from 'vue'
+import { computed, h, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { CheckCircle2, CircleX, Download, File, FileArchive, FileJson, FileText, LoaderCircle, ShieldCheck, Stethoscope } from '@lucide/vue'
 import ImageLightbox from '@/components/ImageLightbox.vue'
 import { downloadFeedbackAttachment } from '@/api/feedback.js'
+import { discardPrivateImage, getPrivateImage, privateImageSession } from '@/api/privateImageCache.js'
 import { downloadBlob } from '@/utils/downloadFile.js'
+import { rewriteLegacyMediaUrl } from '@/utils/helpImageUrl.js'
 import { formatBuildInfo } from '@/config/buildInfo.js'
 import { diagnosticCodeLabel, diagnosticLabel, diagnosticOutcomeLabels, diagnosticReason, diagnosticResourceLabels, diagnosticStageLabels, diagnosticUiScriptLabels } from '@/data/maayuanDiagnostics.js'
 import { getOperator } from '@/store/operatorCatalog.js'
@@ -208,26 +210,53 @@ function messageClasses(message) {
 }
 
 const failedImages = ref(new Set())
-const privateImageUrls = ref({})
-function imageSource(image) { return image.privateStorage ? privateImageUrls.value[image.id] : image.url }
-watch(() => [props.item?.id, ...(props.item?.messages || []).flatMap(message => (message.images || []).filter(image => image.privateStorage).map(image => image.id))], async ([id, ...imageIds], _, onCleanup) => {
-  let active = true
-  const urls = []
-  privateImageUrls.value = {}
-  onCleanup(() => { active = false; urls.forEach(url => URL.revokeObjectURL(url)) })
-  await Promise.all(imageIds.map(async mediaId => {
-    try {
-      const result = await downloadFeedbackAttachment(id, mediaId)
-      if (!active) return
-      const url = URL.createObjectURL(result.blob)
-      urls.push(url)
-      privateImageUrls.value = { ...privateImageUrls.value, [mediaId]: url }
-    } catch (_) {
-      if (!active) return
-      const image = (props.item.messages || []).flatMap(message => (message.images || []).map(image => ({ message, image }))).find(entry => entry.image.id === mediaId)
-      if (image) markImageError(imageKey(image.message, image.image))
-    }
-  }))
+const privateImages = reactive(new Map())
+const privateImageIds = computed(() => {
+  if (props.error) return new Set()
+  return new Set((props.item?.messages || []).flatMap(message =>
+    (message.images || []).filter(image => image.privateStorage).map(image => image.id)
+  ))
+})
+
+function imageSource(image) {
+  return image.privateStorage ? privateImages.get(image.id)?.url : rewriteLegacyMediaUrl(image.url)
+}
+
+function imageFailed(message, image) {
+  return image.privateStorage
+    ? Boolean(props.error || privateImages.get(image.id)?.failed)
+    : failedImages.value.has(imageKey(message, image))
+}
+
+function releasePrivateImages(keep) {
+  for (const [id, entry] of privateImages) {
+    if (keep?.has(id)) continue
+    if (entry.url) URL.revokeObjectURL(entry.url)
+    privateImages.delete(id)
+  }
+}
+
+async function loadPrivateImage(ticketId, mediaId) {
+  const entry = reactive({ url: '', failed: false })
+  privateImages.set(mediaId, entry)
+  try {
+    const blob = await getPrivateImage('feedback', ticketId, mediaId, async () =>
+      (await downloadFeedbackAttachment(ticketId, mediaId)).blob)
+    if (privateImages.get(mediaId) === entry) entry.url = URL.createObjectURL(blob)
+  } catch {
+    entry.failed = true
+  }
+}
+
+watch(privateImageSession, () => releasePrivateImages(), { flush: 'sync' })
+onBeforeUnmount(() => releasePrivateImages())
+watch([() => props.item?.id, privateImageIds, () => props.loading], ([id, ids, loading], [previousId]) => {
+  releasePrivateImages(id === previousId ? ids : undefined)
+  // 列表可能保留上次的详情，等本次详情请求成功再读取私图缓存。
+  if (loading) return
+  for (const mediaId of ids) {
+    if (!privateImages.has(mediaId)) void loadPrivateImage(id, mediaId)
+  }
 }, { immediate: true })
 const downloadingId = ref('')
 const downloadErrors = ref({})
@@ -242,7 +271,7 @@ const activeImageIndex = computed({
 })
 
 function imageReady(message, image) {
-  return Boolean(imageSource(image)) && !failedImages.value.has(imageKey(message, image))
+  return Boolean(imageSource(image)) && !imageFailed(message, image)
 }
 
 function openLightbox(message, image, trigger) {
@@ -265,10 +294,17 @@ function imageKey(message, image) {
   return `${message.id || ''}:${image.id || image.url || ''}`
 }
 
-function markImageError(key) {
-  const next = new Set(failedImages.value)
-  next.add(key)
-  failedImages.value = next
+function markImageError(message, image, src) {
+  if (!image.privateStorage) {
+    failedImages.value.add(imageKey(message, image))
+    return
+  }
+  const entry = privateImages.get(image.id)
+  if (entry?.url !== src) return
+  discardPrivateImage('feedback', props.item.id, image.id)
+  URL.revokeObjectURL(entry.url)
+  entry.url = ''
+  entry.failed = true
 }
 
 function extension(file) {

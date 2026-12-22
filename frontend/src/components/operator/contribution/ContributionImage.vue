@@ -5,6 +5,7 @@
 <script setup>
 import { onScopeDispose, ref, watch } from 'vue'
 import { getContributionImageUrl } from '@/api/operatorContribution.js'
+import { discardPrivateImage, privateImageSession } from '@/api/privateImageCache.js'
 
 const props = defineProps({ src: { type: String, required: true }, source: Object })
 const emit = defineEmits(['error'])
@@ -20,8 +21,16 @@ watch([() => props.src, () => props.source?.submission_id, () => props.source?.i
   url.value = props.src
 })
 
-async function recover() {
-  if (retrying) return
+watch(privateImageSession, () => {
+  generation++
+  if (props.source) url.value = null
+}, { flush: 'sync' })
+
+async function recover(event) {
+  if (retrying || !url.value || event.currentTarget.getAttribute('src') !== url.value) return
+  if (props.source && url.value.startsWith('blob:')) {
+    discardPrivateImage('contribution', props.source.submission_id, props.source.index)
+  }
   if (attempt.value || !props.source || url.value.startsWith('blob:')) {
     emit('error')
     return

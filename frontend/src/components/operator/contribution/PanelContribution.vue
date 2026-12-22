@@ -303,7 +303,8 @@
 import { computed, nextTick, onScopeDispose, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { AlertCircle, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Clock, RefreshCw, X } from '@lucide/vue'
-import { getContributionImage, submitContribution, submitContributionDirect, updateContributionProgress, uploadContributionImages, withdrawContribution } from '@/api/operatorContribution.js'
+import { discardContributionImages, getContributionImage, submitContribution, submitContributionDirect, updateContributionProgress, uploadContributionImages, withdrawContribution } from '@/api/operatorContribution.js'
+import { privateImageSession } from '@/api/privateImageCache.js'
 import { useViewportTier } from '@/composables/useViewportTier.js'
 import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { useBodyScrollLock } from '@/composables/useBodyScrollLock.js'
@@ -459,6 +460,15 @@ function openReceipt(row) {
   history.value = row
 }
 
+watch(() => props.receipts, rows => {
+  if (!history.value) return
+  const latest = rows.find(row => row.id === history.value.id)
+  if (latest && (latest.status !== history.value.status || latest.image_count !== history.value.image_count)) {
+    closeZoom()
+    history.value = latest
+  }
+})
+
 async function withdrawReceipt() {
   const current = history.value
   const owner = contributionIdentity.value
@@ -471,11 +481,13 @@ async function withdrawReceipt() {
     confirmText: '确认撤回'
   })
   if (!confirmed || history.value !== current || owner !== contributionIdentity.value || uploading.value || withdrawing.value) return
+  const stillOpen = () => history.value?.id === current.id
   withdrawError.value = ''
   withdrawing.value = true
   try {
     const receipt = await withdrawContribution(current.id)
     if (owner !== contributionIdentity.value) return
+    discardContributionImages(current)
     const isWithdrawnImage = image => image.reuse?.submission_id === receipt.id
     for (const draft of drafts.values()) {
       const removed = draft.images.filter(isWithdrawnImage)
@@ -483,15 +495,26 @@ async function withdrawReceipt() {
       removed.forEach(releaseImage)
       setDraftImages(draft.images.filter(image => !isWithdrawnImage(image)), draft)
     }
-    history.value = receipt
+    if (stillOpen()) {
+      closeZoom()
+      history.value = receipt
+    }
     emit('received', receipt)
     emit('refresh')
     await nextTick()
+    if (owner !== contributionIdentity.value || !stillOpen()) return
     if (!historyPanel.value?.contains(document.activeElement)) historyPanel.value?.focus({ preventScroll: true })
   } catch (failure) {
     if (owner !== contributionIdentity.value) return
-    withdrawError.value = failure?.message || '撤回失败，请重试。'
-    if (failure?.status === 409) emit('refresh')
+    if (stillOpen()) withdrawError.value = failure?.message || '撤回失败，请重试。'
+    if (failure?.status === 409) {
+      discardContributionImages(current)
+      if (stillOpen()) {
+        closeZoom()
+        history.value = { ...history.value }
+      }
+      emit('refresh')
+    }
   } finally {
     withdrawing.value = false
   }
@@ -587,9 +610,20 @@ watch([canSubmit, draftKey, reusableImages], ([allowed, , sources]) => {
   if (defaults.length) setDraftImages([...current.images, ...defaults])
 }, { immediate: true })
 
-watch([submitVisible, () => draft.value?.images], ([visible, images]) => {
-  if (visible) images?.filter(image => !image.previewError).forEach(loadReusedPreview)
-}, { immediate: true })
+function releasePreviews(current) {
+  current?.images.filter(image => image.reuse).forEach(releaseImage)
+}
+
+watch(privateImageSession, () => {
+  closeZoom()
+  history.value = null
+  drafts.forEach(releasePreviews)
+}, { flush: 'sync' })
+watch([submitVisible, draft, () => props.overview, () => draft.value?.images],
+  ([visible, current, overview], [, previous, oldOverview]) => {
+    if (!visible || previous !== current || overview !== oldOverview) releasePreviews(previous)
+    if (visible) current?.images.filter(image => !image.previewError).forEach(loadReusedPreview)
+  }, { immediate: true })
 
 function ensureDraft() {
   if (!draft.value) drafts.set(draftKey.value, { ...emptyDraft, images: [] })
@@ -603,31 +637,33 @@ function setDraftImages(images, current = ensureDraft()) {
 async function loadReusedPreview(image) {
   const current = draft.value
   if (!image.reuse || !current?.images.includes(image) || image.previewLoading || image.url) return
-  const key = draftKey.value
   const { submission_id, index } = image.reuse
-  image.previewLoading = true
+  const request = getContributionImage(submission_id, index)
+  image.previewLoading = request
+  const isCurrent = () => image.previewLoading === request && submitVisible.value && draft.value === current && current.images.includes(image)
   image.previewError = false
   try {
-    const source = await getContributionImage(submission_id, index)
-    if (drafts.get(key) === current && current.images.includes(image)) {
+    const source = await request
+    if (isCurrent()) {
       image.url = typeof source === 'string' ? source : URL.createObjectURL(source)
     }
   } catch {
-    image.previewError = true
+    if (isCurrent()) image.previewError = true
   } finally {
-    image.previewLoading = false
+    if (image.previewLoading === request) image.previewLoading = null
   }
 }
 
 function failReusedPreview(image) {
   if (!image.reuse) return
   releaseImage(image)
-  image.url = null
   image.previewError = true
 }
 
 function releaseImage(image) {
   if (image.url?.startsWith('blob:')) URL.revokeObjectURL(image.url)
+  image.url = null
+  image.previewLoading = null
 }
 
 const mimeByExtension = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' }

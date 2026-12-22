@@ -77,6 +77,7 @@ import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { copyText } from '../../utils/copyText.js'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { getDiagnosticEvent, getDiagnosticMedia } from '@/api/maayuanDiagnostics.js'
+import { discardPrivateImage, getPrivateImage, privateImageSession } from '@/api/privateImageCache.js'
 import { diagnosticImageLabels, diagnosticReason } from '@/data/maayuanDiagnostics.js'
 import { itemName } from '@/store/itemCatalog.js'
 import { operatorName } from '@/store/operatorCatalog.js'
@@ -109,11 +110,36 @@ const zoomIndex = computed(() => zoomImages.value.findIndex(image => image.asset
 const manifestText = computed(() => JSON.stringify(event.value?.manifest, null, 2))
 const resolution = computed(() => event.value?.manifest?.client?.resolution?.split('x').map(Number) || [])
 const bagCells = computed(() => event.value?.bagCells || event.value?.manifest?.bag_cells || [])
+const neededImages = computed(() => {
+  const images = new Map()
+  function include(image) {
+    if (image?.status === 'ready' && !image.expired) images.set(image.assetId, image)
+  }
+  visibleImages.value.forEach(include)
+  for (const cell of bagCells.value) {
+    for (const reading of cell.readings || []) include(event.value.images[reading.image_index])
+  }
+  return images
+})
 let generation = 0
 let refreshedForExpiry = false
 useBodyScrollLock(zoomOpen)
 useModalFocus(zoomOpen, zoomPanel, { initialFocus: () => zoomClose.value, onEscape: () => { zoom.value = null } })
-function revokeUrls() { Object.values(urls.value).filter(url => url.startsWith('blob:')).forEach(url => URL.revokeObjectURL(url)); urls.value = {} }
+function releaseImage(assetId) {
+  const url = urls.value[assetId]
+  if (url?.startsWith('blob:')) URL.revokeObjectURL(url)
+  delete urls.value[assetId]
+  delete imageErrors.value[assetId]
+}
+function resetEvidence() {
+  generation++
+  Object.keys(urls.value).forEach(releaseImage)
+  event.value = null
+  zoom.value = null
+  loading.value = false
+  error.value = ''
+  copyMessage.value = ''
+}
 function imageLabel(image) {
   if (image.role === 'star_page') return `星石页面 · 第 ${event.value.images.indexOf(image) + 1} 张`
   if (image.role === 'bag_page') return `${diagnosticImageLabels.bag_page} · 第 ${event.value.images.indexOf(image) + 1} 页`
@@ -158,33 +184,39 @@ function annotationLabel(image, countBox) {
   return [step ? `节点 ${step.node}` : '', image.nodeRoi ? '节点 ROI：黄色虚线' : '',
     step?.box ? `识别框：${step.hit ? '绿色（命中）' : '红色（未命中）'}` : ''].filter(Boolean).join(' · ')
 }
+async function loadImage(image) {
+  const { assetId } = image
+  const token = generation, id = props.eventId
+  const current = () => token === generation && neededImages.value.has(assetId) && urls.value[assetId] === ''
+  urls.value[assetId] = image.url || ''
+  if (image.url) return
+  try {
+    const blob = await getPrivateImage('diagnostic', id, assetId, async () =>
+      (await getDiagnosticMedia(id, assetId)).blob)
+    if (current()) urls.value[assetId] = URL.createObjectURL(blob)
+  } catch (failure) {
+    if (current()) {
+      imageErrors.value[assetId] = failure.status === 404 ? '图片已过期（新上传的材料保留 30 天）' : '图片加载失败，请重试加载事件'
+    }
+  }
+}
 async function load(options = {}) {
   const refresh = options?.refresh === true
   if (!refresh) refreshedForExpiry = false
-  const zoomAssetId = refresh ? zoom.value?.assetId : null
-  const token = ++generation, id = props.eventId
-  if (!refresh) { zoom.value = null; showOtherImages.value = false }
-  revokeUrls(); event.value = null; imageErrors.value = {}; copyMessage.value = ''
-  loading.value = true; error.value = ''
+  const previousZoom = refresh ? zoom.value : null
+  resetEvidence()
+  const token = generation, id = props.eventId, issue = props.issue
+  loading.value = true
   try {
     const result = await getDiagnosticEvent(id)
     if (token !== generation) return
     event.value = result
     loading.value = false
-    await Promise.all(result.images.filter(image => !image.expired && image.status === 'ready').map(async image => {
-      if (image.url) {
-        urls.value = { ...urls.value, [image.assetId]: image.url }
-        return
-      }
-      try {
-        const { blob } = await getDiagnosticMedia(id, image.assetId)
-        if (token === generation) urls.value = { ...urls.value, [image.assetId]: URL.createObjectURL(blob) }
-      } catch (failure) {
-        if (token === generation) imageErrors.value = { ...imageErrors.value, [image.assetId]: failure.status === 404 ? '图片已过期（新上传的材料保留 30 天）' : '图片加载失败，请重试加载事件' }
-      }
-    }))
-    if (token === generation && zoomAssetId && zoom.value?.assetId === zoomAssetId) {
-      zoom.value = urls.value[zoomAssetId] ? { ...zoom.value, url: urls.value[zoomAssetId] } : null
+    const image = previousZoom && issue === props.issue && neededImages.value.get(previousZoom.assetId)
+    if (image) {
+      await loadImage(image)
+      const url = urls.value[image.assetId]
+      if (token === generation && issue === props.issue && !zoom.value && url) zoom.value = { ...previousZoom, image, url }
     }
   } catch (failure) {
     if (token === generation) {
@@ -202,15 +234,29 @@ function imageFailed(assetId, failedUrl) {
     return
   }
   if (zoom.value?.assetId === assetId) zoom.value = null
-  imageErrors.value = { ...imageErrors.value, [assetId]: '图片加载失败，请重试加载事件' }
+  if (!image?.url) {
+    discardPrivateImage('diagnostic', props.eventId, assetId)
+    releaseImage(assetId)
+    urls.value[assetId] = ''
+  }
+  imageErrors.value[assetId] = '图片加载失败，请重试加载事件'
 }
 async function copyManifest() {
   try { await copyText(manifestText.value); copyMessage.value = '已复制' }
   catch (_) { copyMessage.value = '复制失败，请选中下方文本复制' }
 }
-watch(() => props.eventId, load, { immediate: true })
+watch(privateImageSession, resetEvidence, { flush: 'sync' })
+watch(() => props.eventId, () => { showOtherImages.value = false; void load() }, { immediate: true })
 watch(() => [props.issue.subjectKind, props.issue.subject], () => { showOtherImages.value = false; zoom.value = null })
-onBeforeUnmount(() => { generation++; revokeUrls() })
+watch(neededImages, images => {
+  for (const id of Object.keys(urls.value)) {
+    if (!images.has(id)) releaseImage(id)
+  }
+  for (const [id, image] of images) {
+    if (!Object.hasOwn(urls.value, id)) void loadImage(image)
+  }
+})
+onBeforeUnmount(resetEvidence)
 const backdropClose = useBackdropClose(() => { zoom.value = null })
 </script>
 
