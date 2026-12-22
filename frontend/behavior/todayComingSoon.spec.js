@@ -174,6 +174,7 @@ it.each(['.private-title', '.private-heading a', '.activity-link'])('今日一�
   const router = createRouter({ history: createMemoryHistory(), routes: [
     { path: '/', component: TodayPage },
     { path: '/calendar', component: { template: '<main id="main-content">日历目标页</main>' } },
+    { path: '/inventory', name: 'inventory', component: { template: '<main />' } },
     { path: '/:pathMatch(.*)*', component: { template: '<main />' } }
   ] })
   await router.push('/')

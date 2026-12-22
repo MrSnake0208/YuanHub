@@ -83,7 +83,9 @@ async function switchAccount(wrapper, id = 'b') {
 }
 async function render() {
   const router = createRouter({ history: createMemoryHistory(), routes: [
-    { path: '/', component: TodayPage }, { path: '/:pathMatch(.*)*', component: { template: '<p>其他页面</p>' } }
+    { path: '/', component: TodayPage },
+    { path: '/inventory', name: 'inventory', component: { template: '<p>库存</p>' } },
+    { path: '/:pathMatch(.*)*', component: { template: '<p>其他页面</p>' } }
   ] })
   await router.push('/'); await router.isReady()
   const wrapper = mount({ template: '<router-view />' }, { attachTo: document.body, global: {
