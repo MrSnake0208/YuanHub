@@ -1,7 +1,9 @@
 /* 本端持有实际布局、密度与空间；原内容断点保持。 */
 @media (min-width: 1200px) {
 
-main { min-height:100vh; min-height:100dvh; display:grid; place-items:center; padding:24px var(--page-gutter); }
+main { min-height:100vh; min-height:100dvh; display:grid; grid-template-rows:1fr auto; }
+main > .footer { margin-top:0; }
+.not-found-content { display:grid; place-items:center; padding:24px var(--page-gutter); }
 .not-found-panel { width:min(100%, calc(var(--page-max) - 2 * var(--page-gutter))); padding:clamp(24px,6vw,40px); }
 .eyebrow { font-family:var(--font-d); font-size:11px; font-weight:800; letter-spacing:.12em; }
 h1 { margin:12px 0 0; font-family:var(--font-s); font-size:clamp(26px,5vw,34px); font-weight:900; }

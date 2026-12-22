@@ -1,11 +1,13 @@
 /* 本端持有实际布局、密度与空间；原内容断点保持。 */
 @media (max-width: 1199px) {
-.page-not-found > main { margin-left: 0px; min-height: 100vh; min-height: 100dvh; min-width: 0; }
+.page-not-found > main { margin-left: 0px; min-height: calc(100vh - 64px); min-height: calc(100dvh - 64px - env(safe-area-inset-top)); min-width: 0; }
 
-main { min-height:100vh; min-height:100dvh; display:grid; place-items:center; padding:24px; }
+main { display:grid; grid-template-rows:1fr auto; }
+main > .footer { margin-top:0; }
+.not-found-content { display:grid; place-items:center; padding:24px; }
 .not-found-panel { width:min(620px,100%); padding:clamp(24px,6vw,40px); }
 @media (min-width: 768px) {
-  main { padding-inline:var(--page-gutter-tablet); }
+  .not-found-content { padding-inline:var(--page-gutter-tablet); }
   .not-found-panel { width:100%; }
 }
 .eyebrow { font-family:var(--font-d); font-size:11px; font-weight:800; letter-spacing:.12em; }

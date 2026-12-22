@@ -1,7 +1,8 @@
 /* 帮助中心玩家端（/help 列表、/help/:id 文章页）共享样式。
    结构与视觉依据 frontend/.prototypes/help-center-revamp/（Opus 稿，已拍板）。 */
 .help-page { color: var(--ink); }
-.help-page .help-content { min-width: 0; padding-block: 8px 32px; }
+.help-page > main { display: flex; flex-direction: column; }
+.help-page .help-content { width: 100%; min-width: 0; margin-bottom: auto; padding-block: 8px 32px; }
 .help-page .help-panel {
   min-width: 0;
   padding: 20px;
@@ -476,6 +477,7 @@
 
 /* ---------- 平板 / 手机 ≤1199 ---------- */
 @media (max-width: 1199px) {
+  .help-page > main { min-height: calc(100vh - 64px); min-height: calc(100dvh - 64px - env(safe-area-inset-top)); }
   .help-article-rail .help-rail-toc, .help-article-rail .help-rail-tools { display: none; }
   .help-features {
     flex-wrap: nowrap;

@@ -1,184 +1,186 @@
 <template>
   <div class="feedback-page feedback-center page-feedback">
     <main id="main-content">
-      <header class="page-header page-header--mobile-context">
-        <div class="wrap"><div class="page-header-row"><div class="page-header-identity">
-          <h1 class="page-header-title">反馈中心</h1>
-          <p class="page-header-description">查看处理进度，补充反馈。</p>
-        </div></div></div>
-      </header>
+      <div class="feedback-workspace">
+        <header class="page-header page-header--mobile-context">
+          <div class="wrap"><div class="page-header-row"><div class="page-header-identity">
+            <h1 class="page-header-title">反馈中心</h1>
+            <p class="page-header-description">查看处理进度，补充反馈。</p>
+          </div></div></div>
+        </header>
 
-      <section class="feedback-content">
-        <div class="wrap feedback-mine-wrap">
-          <div class="feedback-product-tabs" role="tablist" aria-label="反馈产品" @keydown="handleProductKeydown">
-            <button
-              v-for="entry in products"
-              :id="'feedback-tab-' + entry.key"
-              :key="entry.key"
-              type="button"
-              role="tab"
-              aria-controls="feedback-product-panel"
-              :aria-selected="productKey === entry.key"
-              :tabindex="productKey === entry.key ? 0 : -1"
-              @click="switchProduct(entry.key)"
-            >
-              <span class="feedback-product-icon-box">
-                <img :src="entry.icon" :class="['feedback-product-icon', entry.key]" alt="" />
-                <span v-if="unreadProducts.includes(entry.key)" class="feedback-product-dot">
-                  <span class="sr-only skeleton-status">有未读回复</span>
+        <section class="feedback-content">
+          <div class="wrap feedback-mine-wrap">
+            <div class="feedback-product-tabs" role="tablist" aria-label="反馈产品" @keydown="handleProductKeydown">
+              <button
+                v-for="entry in products"
+                :id="'feedback-tab-' + entry.key"
+                :key="entry.key"
+                type="button"
+                role="tab"
+                aria-controls="feedback-product-panel"
+                :aria-selected="productKey === entry.key"
+                :tabindex="productKey === entry.key ? 0 : -1"
+                @click="switchProduct(entry.key)"
+              >
+                <span class="feedback-product-icon-box">
+                  <img :src="entry.icon" :class="['feedback-product-icon', entry.key]" alt="" />
+                  <span v-if="unreadProducts.includes(entry.key)" class="feedback-product-dot">
+                    <span class="sr-only skeleton-status">有未读回复</span>
+                  </span>
                 </span>
-              </span>
-              {{ entry.name }}
-            </button>
-          </div>
-
-          <div id="feedback-product-panel" class="feedback-product-panel" role="tabpanel" :aria-labelledby="'feedback-tab-' + productKey">
-            <div class="feedback-product-strip">
-              <p>{{ product.tagline }}</p>
-              <div class="feedback-product-links">
-                <template v-if="productKey === 'yuanhub'">
-                  <RouterLink v-if="hasPublishedHelp" to="/help">先查常见问题<ChevronRight :size="13" aria-hidden="true" /></RouterLink>
-                </template>
-                <template v-else>
-                  <a v-if="product.externalUrl" :href="product.externalUrl" target="_blank" rel="noopener noreferrer">{{ product.externalLabel }}<ArrowUpRight :size="13" aria-hidden="true" /></a>
-                  <RouterLink :to="product.connection">连接设置<ChevronRight :size="13" aria-hidden="true" /></RouterLink>
-                </template>
-              </div>
-              <button v-if="!isInitialEmpty" class="feedback-primary-action feedback-product-new" type="button" @click="openNewFeedback">
-                <Plus :size="16" aria-hidden="true" />新建反馈
+                {{ entry.name }}
               </button>
             </div>
 
-            <section v-if="isInitialEmpty" class="feedback-product-empty">
-              <img :src="product.icon" :class="['feedback-empty-icon', productKey]" alt="" />
-              <h2>还没有 {{ product.name }} 的反馈</h2>
-              <p>{{ product.emptyDescription }}</p>
-              <button class="feedback-primary-action" type="button" @click="openNewFeedback">
-                <Plus :size="16" aria-hidden="true" />反馈 {{ product.name }} 问题
-              </button>
-            </section>
-            <FeedbackTicketWorkspace
-              v-else
-              workflow
-              player
-              :items="feedbacks"
-              :selected-id="selectedId"
-              :selected-item="selectedDetail"
-              :preview-selection="previewSelection && !replyDirty && !replyBusy"
-              :loading="loading"
-              :error="error"
-              :total="totalCount"
-              :page="page"
-              :page-size="PAGE_SIZE"
-              :total-pages="totalPages"
-              :category-label="categoryLabel"
-              :show-category="isYuanHub"
-              :status-label="statusLabel"
-              :format-date="formatDate"
-              :unread-feedback-ids="unreadFeedbackIds"
-              :unread-reply-ids="unreadReplyIds"
-              :empty-message="hasFilters ? '没有找到符合条件的反馈' : `还没有 ${product.name} 的反馈`"
-              @select="selectTicket"
-              @close="closeDetail"
-              @escape="handleDetailEscape"
-              @retry="loadFeedback()"
-              @page="changePage"
-            >
-              <template #search>
-                <div class="feedback-list-head">
-                  <div class="feedback-list-query">
-                    <form class="feedback-search" role="search" @submit.prevent="searchFeedback">
-                      <Search :size="15" aria-hidden="true" />
-                      <input v-model="q" type="search" name="feedback-search" aria-label="搜索反馈内容或工单编号" :placeholder="`搜索 ${product.name} 反馈或编号…`" />
-                      <button type="submit" title="搜索" aria-label="搜索"><ArrowRight :size="16" aria-hidden="true" /></button>
-                    </form>
-                    <select v-if="isYuanHub" :value="filterCategory" aria-label="按相关功能筛选" :disabled="!categoryOptions.length" @change="changeCategory">
-                      <option value="">全部功能</option>
-                      <option v-for="option in categoryOptions" :key="option.key" :value="option.key">{{ feedbackCategoryLabel(option) }}</option>
-                    </select>
-                  </div>
-                  <div class="feedback-list-status" role="group" aria-label="工单状态">
-                    <button v-for="status in statusTabs" :key="status" type="button" :aria-pressed="filterStatus === status" @click="setFilter(status)">{{ status }}</button>
-                  </div>
-                  <p v-if="isYuanHub && accessError" class="feedback-form-error" role="alert">{{ accessError }} <button class="feedback-button" type="button" @click="loadAccess">重试</button></p>
+            <div id="feedback-product-panel" class="feedback-product-panel" role="tabpanel" :aria-labelledby="'feedback-tab-' + productKey">
+              <div class="feedback-product-strip">
+                <p>{{ product.tagline }}</p>
+                <div class="feedback-product-links">
+                  <template v-if="productKey === 'yuanhub'">
+                    <RouterLink v-if="hasPublishedHelp" to="/help">先查常见问题<ChevronRight :size="13" aria-hidden="true" /></RouterLink>
+                  </template>
+                  <template v-else>
+                    <a v-if="product.externalUrl" :href="product.externalUrl" target="_blank" rel="noopener noreferrer">{{ product.externalLabel }}<ArrowUpRight :size="13" aria-hidden="true" /></a>
+                    <RouterLink :to="product.connection">连接设置<ChevronRight :size="13" aria-hidden="true" /></RouterLink>
+                  </template>
                 </div>
-              </template>
-              <template #empty>
-                <button v-if="hasFilters" class="feedback-button" type="button" @click="clearFilters">清除筛选</button>
-                <button v-else class="feedback-button" type="button" @click="openNewFeedback">新建反馈</button>
-              </template>
-              <template #detail-header="{ item }">
-                <header class="feedback-mine-detail-head">
-                  <div class="feedback-mine-detail-top">
-                    <button class="fw-back" type="button" aria-label="返回反馈列表" :disabled="replyBusy" @click="closeDetail"><ArrowLeft :size="20" aria-hidden="true" /></button>
-                    <h2 id="ticket-detail-title" tabindex="-1">{{ ticketTitle(item) }}</h2>
-                    <button v-if="canResolve(item)" class="feedback-button feedback-resolve-button" type="button" :disabled="detailLoading || replyBusy" :aria-expanded="confirmingResolve" aria-controls="feedback-resolve-confirm" @click="toggleResolve">
-                      <CheckCircle2 :size="15" aria-hidden="true" />{{ isPhone ? '标记完成' : '问题已解决 · 标记完成' }}
-                    </button>
-                  </div>
-                  <div v-if="item.status" class="feedback-mine-detail-meta">
-                    <span class="feedback-player-status" :class="'status-' + item.status">{{ statusLabel(item.status, item.hasAdminReply, item) }}</span>
-                    <span v-if="isYuanHub" class="feedback-mine-category">{{ categoryLabel(item.workArea) }}</span>
-                    <span>提交于 <time :datetime="item.createdAt">{{ formatDate(item.createdAt) }}</time></span>
-                    <button class="feedback-ticket-id" type="button" :title="'复制工单编号 ' + item.id" :aria-label="'复制工单编号 ' + item.id" @click="copyTicketId(item.id)">
-                      <code>#{{ item.id }}</code><Copy :size="12" aria-hidden="true" />
-                    </button>
-                  </div>
-                </header>
-                <div v-if="confirmingResolve && canResolve(item)" id="feedback-resolve-confirm" class="feedback-resolve-confirm" role="group" aria-label="确认标记完成">
-                  <p>结案后将移至「已完成」，不能再追加消息。<template v-if="replyDirty">未发送的补充也会清除。</template></p>
-                  <div>
-                    <button class="feedback-button" type="button" :disabled="updatingStatus" @click="confirmingResolve = false">取消</button>
-                    <button class="feedback-primary-action" type="button" :disabled="updatingStatus" @click="closeFeedback(item.id)">确认标记完成</button>
-                  </div>
-                </div>
-              </template>
-              <template #detail="{ item }">
-                <FeedbackTicketDetail
-                  :key="item.id"
-                  player
-                  :item="item"
-                  :loading="detailLoading"
-                  :error="detailError"
-                  :format-date="formatDate"
-                  :viewer-user-id="currentUserId()"
-                  viewer-actor-mode="REPORTER"
-                />
-                <button v-if="detailError && !item.viewerIsReporter" type="button" class="feedback-button feedback-detail-retry" @click="loadFeedbackDetail(item.id)">重新加载</button>
-              </template>
-              <template #detail-actions="{ item }">
-                <template v-if="!detailLoading && item.viewerIsReporter">
-                  <p v-if="actionError" class="feedback-action-error" role="alert">{{ actionError }}</p>
-                  <FeedbackWorkbenchComposer
-                    v-if="canResolve(item) && item.quota?.canAppend"
-                    v-model="replyContent"
-                    player
-                    :media="replyMedia"
-                    :busy="replying || updatingStatus || confirmingResolve"
-                    :sending="replying"
-                    @submit="submitReply(item.id)"
-                  />
-                  <p v-else-if="canResolve(item)" class="feedback-closure" role="status">
-                    连续补充已达 {{ item.quota?.pendingLimit }} 条，请等待管理员回复后继续补充。
-                  </p>
-                  <div v-else class="feedback-closure">
-                    <p role="status">
-                      <strong>{{ item.mergedIntoId ? '此反馈已合并' : item.status === 'RESOLVED' ? '此反馈已处理完成' : '此反馈已关闭' }}</strong>
-                      <template v-if="item.handler?.userName"> · {{ item.handler.userName }} 处理于 {{ formatDate(item.handledAt || item.updatedAt) }}</template>
-                      · 无法继续补充
-                    </p>
-                    <button type="button" class="feedback-button" @click="openNewFeedback">新建反馈</button>
+                <button v-if="!isInitialEmpty" class="feedback-primary-action feedback-product-new" type="button" @click="openNewFeedback">
+                  <Plus :size="16" aria-hidden="true" />新建反馈
+                </button>
+              </div>
+
+              <section v-if="isInitialEmpty" class="feedback-product-empty">
+                <img :src="product.icon" :class="['feedback-empty-icon', productKey]" alt="" />
+                <h2>还没有 {{ product.name }} 的反馈</h2>
+                <p>{{ product.emptyDescription }}</p>
+                <button class="feedback-primary-action" type="button" @click="openNewFeedback">
+                  <Plus :size="16" aria-hidden="true" />反馈 {{ product.name }} 问题
+                </button>
+              </section>
+              <FeedbackTicketWorkspace
+                v-else
+                workflow
+                player
+                :items="feedbacks"
+                :selected-id="selectedId"
+                :selected-item="selectedDetail"
+                :preview-selection="previewSelection && !replyDirty && !replyBusy"
+                :loading="loading"
+                :error="error"
+                :total="totalCount"
+                :page="page"
+                :page-size="PAGE_SIZE"
+                :total-pages="totalPages"
+                :category-label="categoryLabel"
+                :show-category="isYuanHub"
+                :status-label="statusLabel"
+                :format-date="formatDate"
+                :unread-feedback-ids="unreadFeedbackIds"
+                :unread-reply-ids="unreadReplyIds"
+                :empty-message="hasFilters ? '没有找到符合条件的反馈' : `还没有 ${product.name} 的反馈`"
+                @select="selectTicket"
+                @close="closeDetail"
+                @escape="handleDetailEscape"
+                @retry="loadFeedback()"
+                @page="changePage"
+              >
+                <template #search>
+                  <div class="feedback-list-head">
+                    <div class="feedback-list-query">
+                      <form class="feedback-search" role="search" @submit.prevent="searchFeedback">
+                        <Search :size="15" aria-hidden="true" />
+                        <input v-model="q" type="search" name="feedback-search" aria-label="搜索反馈内容或工单编号" :placeholder="`搜索 ${product.name} 反馈或编号…`" />
+                        <button type="submit" title="搜索" aria-label="搜索"><ArrowRight :size="16" aria-hidden="true" /></button>
+                      </form>
+                      <select v-if="isYuanHub" :value="filterCategory" aria-label="按相关功能筛选" :disabled="!categoryOptions.length" @change="changeCategory">
+                        <option value="">全部功能</option>
+                        <option v-for="option in categoryOptions" :key="option.key" :value="option.key">{{ feedbackCategoryLabel(option) }}</option>
+                      </select>
+                    </div>
+                    <div class="feedback-list-status" role="group" aria-label="工单状态">
+                      <button v-for="status in statusTabs" :key="status" type="button" :aria-pressed="filterStatus === status" @click="setFilter(status)">{{ status }}</button>
+                    </div>
+                    <p v-if="isYuanHub && accessError" class="feedback-form-error" role="alert">{{ accessError }} <button class="feedback-button" type="button" @click="loadAccess">重试</button></p>
                   </div>
                 </template>
-              </template>
-            </FeedbackTicketWorkspace>
+                <template #empty>
+                  <button v-if="hasFilters" class="feedback-button" type="button" @click="clearFilters">清除筛选</button>
+                  <button v-else class="feedback-button" type="button" @click="openNewFeedback">新建反馈</button>
+                </template>
+                <template #detail-header="{ item }">
+                  <header class="feedback-mine-detail-head">
+                    <div class="feedback-mine-detail-top">
+                      <button class="fw-back" type="button" aria-label="返回反馈列表" :disabled="replyBusy" @click="closeDetail"><ArrowLeft :size="20" aria-hidden="true" /></button>
+                      <h2 id="ticket-detail-title" tabindex="-1">{{ ticketTitle(item) }}</h2>
+                      <button v-if="canResolve(item)" class="feedback-button feedback-resolve-button" type="button" :disabled="detailLoading || replyBusy" :aria-expanded="confirmingResolve" aria-controls="feedback-resolve-confirm" @click="toggleResolve">
+                        <CheckCircle2 :size="15" aria-hidden="true" />{{ isPhone ? '标记完成' : '问题已解决 · 标记完成' }}
+                      </button>
+                    </div>
+                    <div v-if="item.status" class="feedback-mine-detail-meta">
+                      <span class="feedback-player-status" :class="'status-' + item.status">{{ statusLabel(item.status, item.hasAdminReply, item) }}</span>
+                      <span v-if="isYuanHub" class="feedback-mine-category">{{ categoryLabel(item.workArea) }}</span>
+                      <span>提交于 <time :datetime="item.createdAt">{{ formatDate(item.createdAt) }}</time></span>
+                      <button class="feedback-ticket-id" type="button" :title="'复制工单编号 ' + item.id" :aria-label="'复制工单编号 ' + item.id" @click="copyTicketId(item.id)">
+                        <code>#{{ item.id }}</code><Copy :size="12" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </header>
+                  <div v-if="confirmingResolve && canResolve(item)" id="feedback-resolve-confirm" class="feedback-resolve-confirm" role="group" aria-label="确认标记完成">
+                    <p>结案后将移至「已完成」，不能再追加消息。<template v-if="replyDirty">未发送的补充也会清除。</template></p>
+                    <div>
+                      <button class="feedback-button" type="button" :disabled="updatingStatus" @click="confirmingResolve = false">取消</button>
+                      <button class="feedback-primary-action" type="button" :disabled="updatingStatus" @click="closeFeedback(item.id)">确认标记完成</button>
+                    </div>
+                  </div>
+                </template>
+                <template #detail="{ item }">
+                  <FeedbackTicketDetail
+                    :key="item.id"
+                    player
+                    :item="item"
+                    :loading="detailLoading"
+                    :error="detailError"
+                    :format-date="formatDate"
+                    :viewer-user-id="currentUserId()"
+                    viewer-actor-mode="REPORTER"
+                  />
+                  <button v-if="detailError && !item.viewerIsReporter" type="button" class="feedback-button feedback-detail-retry" @click="loadFeedbackDetail(item.id)">重新加载</button>
+                </template>
+                <template #detail-actions="{ item }">
+                  <template v-if="!detailLoading && item.viewerIsReporter">
+                    <p v-if="actionError" class="feedback-action-error" role="alert">{{ actionError }}</p>
+                    <FeedbackWorkbenchComposer
+                      v-if="canResolve(item) && item.quota?.canAppend"
+                      v-model="replyContent"
+                      player
+                      :media="replyMedia"
+                      :busy="replying || updatingStatus || confirmingResolve"
+                      :sending="replying"
+                      @submit="submitReply(item.id)"
+                    />
+                    <p v-else-if="canResolve(item)" class="feedback-closure" role="status">
+                      连续补充已达 {{ item.quota?.pendingLimit }} 条，请等待管理员回复后继续补充。
+                    </p>
+                    <div v-else class="feedback-closure">
+                      <p role="status">
+                        <strong>{{ item.mergedIntoId ? '此反馈已合并' : item.status === 'RESOLVED' ? '此反馈已处理完成' : '此反馈已关闭' }}</strong>
+                        <template v-if="item.handler?.userName"> · {{ item.handler.userName }} 处理于 {{ formatDate(item.handledAt || item.updatedAt) }}</template>
+                        · 无法继续补充
+                      </p>
+                      <button type="button" class="feedback-button" @click="openNewFeedback">新建反馈</button>
+                    </div>
+                  </template>
+                </template>
+              </FeedbackTicketWorkspace>
+            </div>
           </div>
-        </div>
-        <div v-if="publicNotice" class="feedback-public-notice" role="status">
-          <span>{{ publicNotice }}</span>
-          <button type="button" aria-label="关闭提示" title="关闭" @click="publicNotice = ''"><X :size="16" aria-hidden="true" /></button>
-        </div>
-      </section>
+          <div v-if="publicNotice" class="feedback-public-notice" role="status">
+            <span>{{ publicNotice }}</span>
+            <button type="button" aria-label="关闭提示" title="关闭" @click="publicNotice = ''"><X :size="16" aria-hidden="true" /></button>
+          </div>
+        </section>
+      </div>
       <SiteFooter />
     </main>
 

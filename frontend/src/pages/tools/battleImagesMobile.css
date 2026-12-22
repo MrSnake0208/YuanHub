@@ -245,7 +245,8 @@
   .battle-tool .battle-draft-roster > button { flex-shrink: 0; margin-left: auto; padding: 0; border: 0; background: transparent; color: var(--battle-accent); font: 500 13px/1 var(--font-b); }
   .battle-undo-toast { left: 16px; right: 16px; bottom: calc(73px + env(safe-area-inset-bottom)); }
   /* 面板高度随内容变化，页面末行始终能滚到面板上方；收起后恢复生成栏。 */
-  .battle-tool.is-recording { padding-bottom: calc(var(--battle-panel-height, 72vh) + 16px); }
+  .battle-tool.is-recording { min-height: 0; padding-bottom: calc(var(--battle-panel-height, 72vh) + 16px); }
+  .battle-tool.is-recording > .footer { display: none; }
   @supports (height: 100dvh) {
     .battle-tool.is-recording { padding-bottom: calc(var(--battle-panel-height, 72dvh) + 16px); }
   }
