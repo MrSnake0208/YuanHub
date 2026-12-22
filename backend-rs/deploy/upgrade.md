@@ -17,6 +17,8 @@ UPGRADE=/usr/local/lib/yuanhub-upgrade/upgrade.py
 
 安装程序检查搬迁后的双槽、旧规则和版本，备份现场，更新守卫及启动条件。两个 Rust 槽都启用，开机只启动已选中槽。切换期间额外许可绑定升级进程、清单摘要和配置指纹。Kotlin 仍须单独选中，功能配置变化后其冻结记录会拒绝启动。
 
+旧槽规则可以仅含清单检查，也可以重置启动条件后检查选中状态文件。持久 blue 规则中的后一种形式须同时声明两项相同的 `After`、`Wants` 服务依赖，以及部署根和另一规范绝对目录的 `RequiresMountsFor`。安装器将这些依赖迁入两个 Rust 槽共用的 `40-dependencies.conf`，重载后逐槽核对。没有依赖时不生成此文件。遇到未知指令或依赖不完整时停止安装。
+
 仅在仍为原始双槽和快照时，可用同一份工具执行 `python3 -I backend-rs/deploy/install-upgrade.py restore` 还原规则、守卫及自启状态。安装和还原都不重启后端。
 
 ### 受限 SSH 入口
@@ -61,3 +63,5 @@ journalctl -u yuanhub-upgrade.service -n 60
 - `rollback-failed` 时按 `rollbackFailedAt` 检查槽位日志、资源、配置与代理，修复后再回退。离线发布出现 `data-recovery-required` 时保持停写，恢复数据并核对旧版兼容性后执行 `"$UPGRADE" rollback --data-restored`。命令本身不恢复数据库。
 
 本机可运行 `bash backend-rs/deploy/drill.sh --ssh` 演练 SSH 权限、传输、断线和排空失败。完整服务演练使用 `bash backend-rs/deploy/drill.sh`。需要 Docker、私有 cgroup 命名空间和脚本指定的缓存数据库镜像。脚本创建临时特权 systemd 容器、内部网络和合成数据，结束时回收。不要在共享或生产 Docker 主机运行。
+
+仅复测部署工具时，可将 `DRILL_BINARY` 和 `DRILL_COMMIT` 分别设为受信的同架构 Linux 服务二进制路径及其构建提交。演练跳过 Rust 构建，仍核对服务报告的提交。

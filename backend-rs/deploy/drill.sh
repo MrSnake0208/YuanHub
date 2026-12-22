@@ -4,16 +4,19 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 prefix="yh-be-drill-$(date +%s)-$$"
 src=backend-rs/deploy
-commit=$(git rev-parse HEAD)
-if [[ ${1:-} != --ssh ]]; then
-docker build --target build -f "$src/Dockerfile" --build-arg YH_GIT_ID="$commit" \
-  --build-arg YH_GIT_TIME="$(git show -s --format=%ct "$commit")" --build-arg YH_GIT_BRANCH=main -t "$prefix-build" .
-fi
 cleanup() {
   docker rm -fv "$prefix-app" "$prefix-mongo" "$prefix-cache" "$prefix-bin" 2>/dev/null || true
   docker network rm "$prefix" 2>/dev/null || true
   docker image rm "$prefix-build" "$prefix-system" 2>/dev/null || true
 }
+commit=$(git rev-parse HEAD)
+if [[ -n ${DRILL_BINARY:-} ]]; then
+  [[ -f $DRILL_BINARY ]]
+  commit=$(git rev-parse --verify --end-of-options "${DRILL_COMMIT:?}^{commit}")
+elif [[ ${1:-} != --ssh ]]; then
+  docker build --target build -f "$src/Dockerfile" --build-arg YH_GIT_ID="$commit" \
+    --build-arg YH_GIT_TIME="$(git show -s --format=%ct "$commit")" --build-arg YH_GIT_BRANCH=main -t "$prefix-build" .
+fi
 trap cleanup EXIT
 docker build -t "$prefix-system" - < "$src/drill.Dockerfile"
 if [[ ${1:-} == --ssh ]]; then
@@ -26,8 +29,12 @@ docker run -d --pull never --name "$prefix-mongo" --network "$prefix" --network-
 docker run -d --pull never --name "$prefix-cache" --network "$prefix" --network-alias cache redis:7.4.10-alpine3.21
 docker run -d --name "$prefix-app" --network "$prefix" --privileged --cgroupns=private \
   --tmpfs /run --tmpfs /run/lock --tmpfs /tmp --memory=3600m "$prefix-system"
-docker create --name "$prefix-bin" "$prefix-build"
-docker cp "$prefix-bin:/yuanhub-server" - | docker cp - "$prefix-app:/"
+if [[ -n ${DRILL_BINARY:-} ]]; then
+  docker cp "$DRILL_BINARY" "$prefix-app:/yuanhub-server"
+else
+  docker create --name "$prefix-bin" "$prefix-build"
+  docker cp "$prefix-bin:/yuanhub-server" - | docker cp - "$prefix-app:/"
+fi
 fi
 docker exec "$prefix-app" mkdir /drill
 for file in upgrade.py install-upgrade.py feature-guard.py yuanhub-backend@.service \

@@ -32,6 +32,11 @@ base = "http://127.0.0.1"
 deploy = dict(BACKEND_ROOT=str(root), BACKEND_URL=url, DEPLOY_USER="drilldeploy", RUN_USER="drillrun")
 config = "YUANHUB_FEATURE_PRESET=core\nYUANHUB_FEATURE_EXTERNAL_ANALYSIS="
 old = "v0.1.99"
+stores = "fixture-store.service fixture-cache.service"
+mounts = f"{root} /srv/fixture-store"
+dependencies = etc / "yuanhub-rust@.service.d/40-dependencies.conf"
+legacy_slots = {base_dir / (u.unit(slot) + ".d/80-legacy-slot.conf"): slot
+                for base_dir, slot in ((etc, "blue"), (runtime, "blue"), (runtime, "green"))}
 
 
 def save(path, data):
@@ -164,9 +169,13 @@ server {{
     for kind in ("rust", "backend"):
         save(etc / f"yuanhub-{kind}@.service.d/10-offline-freeze.conf",
              "[Unit]\nConditionPathExists=/run/allow-cutover\n")
-    for base_dir, slot in ((etc, "blue"), (runtime, "blue"), (runtime, "green")):
-        save(base_dir / (u.unit(slot) + ".d/80-legacy-slot.conf"),
-             f'[Service]\nExecCondition=/usr/bin/grep -qx "rust-{slot} {digest}" state/rust-selected\n')
+    Path("/srv/fixture-store").mkdir()
+    for service in stores.split():
+        save(etc / service, "[Service]\nType=oneshot\nExecStart=/usr/bin/true\nRemainAfterExit=yes\n")
+    for path, slot in legacy_slots.items():
+        deps = f"[Unit]\nAfter={stores}\nWants={stores}\nRequiresMountsFor={mounts}\n" if path.is_relative_to(etc) else ""
+        save(path, deps + f"[Unit]\nConditionPathExists=\nConditionPathExists={root}/state/rust-selected\n"
+             f'[Service]\nExecCondition=/usr/bin/grep -Fxq "rust-{slot} {digest}" state/rust-selected\n')
     save(runtime / (u.unit("green") + ".d/90-yuanhub-candidate.conf"), "[Service]\nRestart=no\n")
     run("systemctl", "daemon-reload")
 
@@ -406,13 +415,54 @@ def real():
     monitor.finish("real-manual-rollback")
 
 
-def exercise():
-    monitor = Monitor()
+def migration():
     pid = u.running(u.unit("blue"))
+    original = {path: path.read_bytes() for path in legacy_slots}
+    persistent = next(path for path in original if path.is_relative_to(etc))
+    source = original[persistent].decode()
+    installer = runpy.run_path(str(D / "install-upgrade.py"))
+    app = u.Upgrade(dict(root=root, user=deploy["RUN_USER"], deploy=deploy["DEPLOY_USER"], url=url))
+    current = app.current()
+    for invalid in (source + "ExecStartPost=/usr/bin/true\n", source.replace(stores, "bad%I.service cache.service"),
+                    source.replace(stores, "one.service"), source.replace(mounts, f"{root} /srv/../srv"),
+                    source.replace("ConditionPathExists=\n", ""), source.replace("rust-selected", "other", 1)):
+        save(persistent, invalid)
+        try:
+            installer["legacy"](app, current)
+        except SystemExit:
+            continue
+        raise AssertionError("accepted invalid legacy directive")
+    for path, data in original.items():
+        path.write_bytes(data[data.index(b"[Service]"):].replace(b"-Fxq", b"-qx"))
+    run("systemctl", "daemon-reload")
     migrate("install")
+    assert not dependencies.exists()
     migrate("restore")
+    for path, data in original.items():
+        path.write_bytes(data)
+    run("systemctl", "daemon-reload")
+    migrate("install")
+    assert u.read(u.HOME / "backup.json")["installed"][str(dependencies)] == sha(dependencies)
+    for slot in g.SLOTS:
+        effective = u.show(u.unit(slot), "After Wants RequiresMountsFor")
+        assert all(set(stores.split()) <= set(effective[key].split()) for key in ("After", "Wants"))
+        assert set(mounts.split()) <= set(effective["RequiresMountsFor"].split())
+    data = dependencies.read_bytes()
+    dependencies.write_bytes(data + b"# changed\n")
+    refused = subprocess.run(["/usr/bin/python3", "-I", D / "install-upgrade.py", "restore"],
+                             capture_output=True, text=True)
+    assert refused.returncode and "现场已变化" in refused.stderr
+    dependencies.write_bytes(data)
+    migrate("restore")
+    assert not dependencies.exists() and all(path.read_bytes() == data for path, data in original.items())
     assert u.running(u.unit("blue")) == pid and u.process(u.unit("green"))["Restart"] == "no"
     migrate("install")
+    print("legacy validation, both slots, digest, byte restore and PID OK")
+
+
+def exercise():
+    monitor = Monitor()
+    migration()
     monitor.finish("migration+restore")
     monitor = Monitor()
     prepare(100, "normal", corrupt=True)
