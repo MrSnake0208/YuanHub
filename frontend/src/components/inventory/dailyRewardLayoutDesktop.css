@@ -1,0 +1,38 @@
+@media not all and (max-width: 767px) {
+.compact-daily { container-type: inline-size; }
+.daily-quick { display: grid; grid-template-columns: 76px minmax(0, 1fr) 126px; align-items: center; gap: 8px 12px; }
+.daily-quick-heading { display: grid; gap: 3px; }
+.daily-quick-heading strong { font: 800 18px/1.4 var(--font-s); white-space: nowrap; }
+.daily-quick-heading time { font: 12px/1.5 var(--font-d); }
+.daily-quick > fieldset { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; gap: 8px; min-width: 0; margin: 0; padding: 0; }
+.daily-quick-option { display: flex; align-items: center; gap: 2px; min-width: 0; padding: 8px 3px 8px 8px; }
+.daily-quick-option > label { display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0; cursor: pointer; }
+.daily-quick-option label > span { display: grid; min-width: 0; gap: 3px; }
+.daily-quick-option b { font-size: 13px; overflow-wrap: anywhere; }
+.daily-quick-option small { font-size: 12px; overflow-wrap: anywhere; }
+.daily-quick-option input { flex: none; width: 16px; height: 16px; margin: 0; }
+.daily-quick-option img { flex: none; width: 34px; height: 34px; object-fit: contain; }
+.quick-edit { text-decoration: none; display: grid; place-items: center; flex: none; width: 36px; min-height: 36px; padding: 3px; border: 0; background: transparent; color: var(--ink-60); cursor: pointer; }
+.daily-quick-actions { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; gap: 5px 8px; }
+.daily-quick-actions > .primary-button { grid-column: 1 / -1; min-height: 36px; padding: 8px 12px; white-space: nowrap; }
+/* 首页只压缩展示，库存页与记录规则沿用原实现。 */
+  .home-daily { padding: 10px 12px; margin-bottom: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+  .home-daily .daily-quick { grid-template-columns: 76px minmax(0, 1fr) auto; gap: 8px 12px; }
+  .home-daily .daily-quick-heading { display: grid; gap: 2px; }
+  .home-daily .daily-quick-heading strong { font-size: 16px; }
+  .home-daily .daily-quick > fieldset { grid-column: 2; grid-row: 1; gap: 6px; }
+  .home-daily .daily-quick-option { padding: 4px 2px 4px 6px; }
+  .home-daily .daily-quick-option img { width: 26px; height: 26px; }
+  .home-daily .daily-quick-actions { grid-column: 3; grid-row: 1; display: grid; grid-template-columns: auto; gap: 2px; text-align: center; }
+  .home-daily .daily-quick-actions > .primary-button { min-height: 32px; padding: 6px 10px; }
+  .home-daily .quick-inventory { display: inline-flex; min-height: 32px; align-items: center; justify-content: center; gap: 3px; padding: 3px 0; font-size: 12px; }
+  .home-daily .daily-mailbox-note { grid-column: 2; }
+  .home-daily .quick-feedback { margin: 0; }
+@media (max-width: 1199px) {
+  .home-daily .daily-quick { grid-template-columns: minmax(0, 1fr) auto; }
+  .home-daily .daily-quick-heading { display: flex; gap: 8px; }
+  .home-daily .daily-quick > fieldset { grid-column: 1 / -1; grid-row: 2; }
+  .home-daily .daily-quick-actions { grid-column: 2; display: flex; gap: 10px; }
+  .home-daily .daily-mailbox-note { grid-column: 1 / -1; }
+}
+}

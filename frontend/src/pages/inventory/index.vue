@@ -36,15 +36,15 @@
           <ToolTaskPrompt v-if="!editingStock && inventoryPrompt && (activeTab === 'manifest' || !inventoryAccountReady || !!error)"
             class="inventory-task-prompt" v-bind="inventoryPrompt"
             @primary="inventoryPrompt.error ? retryInventoryRead() : openStockEntry()" />
-          <ToolTaskPrompt v-else-if="!editingStock && auth.isLoggedIn && accountsLoading" class="inventory-setup"
-            title="正在读取游戏账号" />
+          <p v-else-if="accountsLoading" class="sr-only skeleton-status" role="status">正在读取游戏账号</p>
 
-          <div v-if="inventoryAccountReady" v-show="activeTab === 'manifest'" class="inventory-quickbar">
+          <div v-if="inventoryAccountReady || accountsLoading" v-show="activeTab === 'manifest'"
+            class="inventory-quickbar" :inert="accountsLoading">
             <RewardEntryWorkspace ref="dailyRewards" :key="'daily:' + (auth.userInfo?.id || '')" compact-daily
-              :account-id="accountId" :account-name="currentAccountName" :game="agentGameFilter"
+              :account-id="inventoryAccountReady ? accountId : ''" :account-name="currentAccountName" :game="agentGameFilter"
               :disabled="rewardEntryDisabled || rewardImportBusy || mailboxBusy || !!rewardEntryWorkspace?.mode"
               @busy="dailyBusy = $event" @imported="onRewardImported" @manage-mailbox="openMailboxReserve" />
-            <MailboxReserve ref="mailboxReserve" :account-id="accountId" :user-id="String(auth.userInfo?.id || '')"
+            <MailboxReserve ref="mailboxReserve" :account-id="inventoryAccountReady ? accountId : ''" :user-id="String(auth.userInfo?.id || '')"
               :disabled="rewardEntryDisabled || rewardImportBusy || dailyBusy || !!rewardEntryWorkspace?.mode"
               @busy="mailboxBusy = $event" @recorded="onRewardImported" @saved="onMailboxSaved" />
           </div>
@@ -202,10 +202,10 @@
                     </button>
                   </div>
                 </div>
-                <div v-if="inventoryAccountReady" class="inventory-freshness" aria-label="当前库存类型的完整盘点时间" role="status">
+                <div v-if="inventoryAccountReady || accountsLoading" class="inventory-freshness" :class="{ 'is-reading': !error && stockReading }" aria-label="当前库存类型的完整盘点时间" role="status">
                   <span class="freshness-label">最近完整盘点</span>
-                  <span v-if="loading || currentLoadedContext !== stockContext">{{ error ? '读取失败' : '读取中…' }}</span>
-                  <span v-else-if="error">读取失败</span>
+                  <span v-if="error">读取失败</span>
+                  <span v-else-if="stockReading">读取中…</span>
                   <time v-else-if="currentFullBaselineAt" :datetime="currentFullBaselineAt">{{ fmtTime(currentFullBaselineAt) }}</time>
                   <span v-else>{{ inventorySetupNeeded && entityType === 'item' ? '未盘点，— 表示数量未知' : '尚无完整盘点' }}</span>
                 </div>
@@ -547,12 +547,10 @@
               {{ agentCatalogError }}，暂不能查看或编辑心纸。
               <button type="button" class="link" @click="loadAgentCatalog">重试同步</button>
             </div>
-            <template v-if="showStockSkeleton">
-              <p class="sr-only skeleton-status" role="status">正在加载追踪目录…</p>
-              <OperatorSkeleton class="inventory-skeleton" :class="{ 'inventory-item-skeleton': entityType === 'item' }" />
-            </template>
+            <p v-if="showStockSkeleton" class="sr-only skeleton-status" role="status">正在加载追踪目录…</p>
+            <OperatorSkeleton v-if="showStockSkeleton && entityType === 'agent'" class="inventory-skeleton" />
             <div v-else-if="entityType === 'agent' && (agentCatalogError || error || accountError)" class="state slim">{{ agentCatalogError ? '密探目录不可用' : '心纸库存不可用' }}</div>
-            <div v-else-if="stockReading || (entityType === 'agent' && !agentCatalogReady)" class="state" role="status">正在加载追踪目录…</div>
+            <div v-else-if="(stockReading && !showStockSkeleton) || (entityType === 'agent' && !agentCatalogReady)" class="state" role="status">正在加载追踪目录…</div>
             <div
               v-else-if="editingStock"
               class="backpack stock-editor"
@@ -670,6 +668,8 @@
             <div
               v-else
               class="backpack"
+              :inert="showStockSkeleton"
+              :aria-hidden="showStockSkeleton"
               :class="{
                 'manifest-items': entityType === 'item',
                 'manifest-agents': entityType === 'agent',
@@ -1399,7 +1399,7 @@ const agentGameFilter = computed({
     activeAccount.setGame(v, accountId.value);
   },
 });
-const accountsLoading = ref(false);
+const accountsLoading = ref(auth.isLoggedIn);
 const accountError = ref("");
 const inventoryAccountReady = computed(() => auth.isLoggedIn && !!accountId.value &&
   !accountsLoading.value && !accountError.value && accounts.value.some(account => account.id === accountId.value));
@@ -1576,7 +1576,7 @@ async function loadAccounts() {
     accountsLoading.value = false;
     return;
   }
-  accountsLoading.value = true;
+  accountsLoading.value = !inventoryAccountReady.value;
   accountError.value = "";
   try {
     const list = await listAccounts(identity, () => {
@@ -2944,27 +2944,19 @@ onBeforeUnmount(function () {
 <style scoped>
 .inventory-skeleton { min-block-size: 0; }
 .inventory-skeleton :deep(.catalog-portrait-grid) { margin-inline: 0; }
-@media (min-width: 1200px) {
-  .inventory-item-skeleton :deep(.slot-grid) { grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr)); column-gap: 10px; }
-  .inventory-item-skeleton :deep(.slot) {
-    display: grid;
-    grid-template-columns: 52px minmax(0, 1fr);
-    align-items: center;
-    gap: 10px;
-    padding: 8px;
-    border: 1px solid var(--line);
-    border-radius: 9px;
-  }
-  .inventory-item-skeleton :deep(.slot-name) { margin-top: 0; min-height: 0; }
-  .inventory-item-skeleton :deep(.skeleton-name) { width: 80%; margin-inline: 0; }
+.skeleton-space { min-block-size: 100vh; min-block-size: 100svh; }
+.manifest-items .item-section:first-child .slot { content-visibility: visible; }
+.inventory-freshness.is-reading { min-width: 11em; justify-content: space-between; }
+.inventory-quickbar :deep(.daily-quick-heading) { align-items: center; }
+.inventory-quickbar :deep(.mail-quick > strong) { display: flex; gap: .25em; align-items: center; }
+.manifest-items[inert] :is(.resource-equivalent, .slot-ic),
+.inventory-quickbar[inert] :deep(.mail-quick) {
+  background: color-mix(in srgb, var(--paper) 78%, var(--surface));
+  color: transparent;
+  border-radius: 8px;
 }
-@media (max-width: 1199px) {
-  .inventory-item-skeleton :deep(.slot-grid) { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); }
-  .inventory-item-skeleton :deep(.skeleton-frame) { width: min(100%, 76px); border-radius: 50%; margin-inline: auto; }
-}
-@media (max-width: 767px) {
-  .inventory-item-skeleton :deep(.slot-grid) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-}
+.manifest-items[inert] :is(.resource-equivalent, .slot-ic) > *,
+.inventory-quickbar[inert] :deep(.mail-quick > *) { visibility: hidden; }
 
 /* 刻意共享字段外观与动效；布局和密度由独立双端文件持有。 */
 /* ---- 数据交换 ---- */
@@ -4448,6 +4440,7 @@ onBeforeUnmount(function () {
 <style scoped src="./inventoryWorkspaceDesktop.css"></style>
 <style scoped src="./inventoryWorkspaceMobile.css"></style>
 <style scoped>
+.data-account-context-bar.is-loading :deep(.selector-arrow) { visibility: hidden; }
 #inventory-panel-manifest { scroll-margin-block-start: 16px; }
 .stock-edit-order {
   display: flex;

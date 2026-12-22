@@ -1,6 +1,5 @@
 <template>
   <section class="operator-organization" aria-label="密探置顶与自定义分类">
-    <div v-if="loading" role="status" class="organization-feedback">正在读取分类…</div>
     <div v-if="error && !panelOpen" class="organization-error" role="alert">{{ error }} <button type="button" :disabled="loading || saving" @click="reload">重新读取分类</button></div>
     <div v-if="selectedIds.length && value.tags.length" class="organization-batch">
       <label>已选 {{ selectedIds.length }} 位，批量标签 <select v-model="batchTag" :disabled="!ready"><option value="">选择标签</option><option v-for="tag in value.tags" :key="tag.id" :value="tag.id">{{ tag.name }}</option></select></label>

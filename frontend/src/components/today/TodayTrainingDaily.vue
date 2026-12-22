@@ -2,7 +2,8 @@
   <Teleport :to="previewTarget || 'body'" :disabled="!previewTarget">
     <div v-if="previewTarget" class="daily-preview" :aria-busy="previewLoading || saving">
       <header class="daily-heading"><h3>今日刷取</h3><time :datetime="date">{{ dateLabel }}</time></header>
-      <TodayCardLoading :loading="previewLoading" :has-snapshot="!!snapshot" :rows="error || contextError ? 0 : 2" label="正在读取今日刷取安排…" />
+      <TodayCardLoading :loading="previewLoading" :has-snapshot="!!snapshot" :rows="0" label="正在读取今日刷取安排…" />
+      <TodayTrainingDailySkeleton v-if="previewLoading && !snapshot && !error && !contextError" />
       <div v-if="error" class="daily-error" :class="{ 'today-card-feedback': snapshot }" role="alert"><p>{{ error }}</p><button v-if="!denied" type="button" :disabled="loading || saving" @click="load(true)">读取最新状态</button></div>
       <template v-if="snapshot">
         <div v-if="sourceStatus === 'no_schedule'" class="daily-unsaved">
@@ -109,6 +110,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Check, ChevronRight, Info, ListChecks, Loader2, Plus } from '@lucide/vue'
+import TodayTrainingDailySkeleton from '../skeleton/TodayTrainingDailySkeleton.vue'
 import TodayCardLoading from './TodayCardLoading.vue'
 import { auth } from '../../store/auth.js'
 import { subscribeAccountEvents } from '../../store/accountEvents.js'
@@ -476,7 +478,7 @@ onBeforeUnmount(() => { alive = false; generation++; document.removeEventListene
 .daily-preview { border-top: 1px solid var(--line); }
 .daily-todos { border: 1px solid var(--line); background: var(--surface); }
 .daily-heading, .daily-item-name, .daily-details, .daily-cloud, .daily-footnote { display: flex; align-items: center; gap: 8px; }
-.daily-heading { justify-content: space-between; flex-wrap: wrap; }
+.daily-heading { justify-content: space-between; flex-wrap: wrap; line-height: 1.4; }
 h2, h3, p { margin: 0; overflow-wrap: anywhere; }
 h2, h3 { color: var(--theme-strong-text, var(--tea)); font-family: var(--font-s); }
 h2 { display: flex; align-items: center; gap: 8px; font-weight: 800; }

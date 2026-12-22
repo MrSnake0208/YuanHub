@@ -1,5 +1,5 @@
 <template>
-  <section v-if="notice" class="changelog-notice" :class="{ 'is-expanded': expanded }" aria-label="最近更新">
+  <section v-if="notice && !pending" class="changelog-notice" :class="{ 'is-expanded': expanded }" aria-label="最近更新">
     <div class="notice-meta">
       <span class="notice-tag">站点更新</span>
       <time :datetime="notice.releaseDate">
@@ -39,6 +39,8 @@ import { addCalendarDays, BUSINESS_TIMEZONE, dateInZone } from '../../utils/busi
 import { changelogHighlights } from '../../utils/changelogHighlights.js'
 import { hasUnseenChangelog, markChangelogSeen } from '../../utils/changelogSeen.js'
 
+defineProps({ pending: Boolean })
+const emit = defineEmits(['settled'])
 const notice = ref(null)
 const expanded = ref(false)
 let disposed = false
@@ -66,6 +68,8 @@ onMounted(async () => {
     }
   } catch {
     // An unavailable changelog must not interrupt the Today page.
+  } finally {
+    if (!disposed) emit('settled')
   }
 })
 

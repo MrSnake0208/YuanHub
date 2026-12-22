@@ -3,17 +3,17 @@
     <form v-if="compactDaily" class="daily-quick" :class="{ 'is-all-recorded': allDailyRecorded, 'is-recorded-expanded': recordedExpanded, 'has-daily-selection': manual.presets.length && !result }" aria-label="今日奖励" @submit.prevent="submitDaily">
       <div class="daily-quick-heading">
         <strong>今日奖励</strong><time v-if="!homeDaily || dailyDate !== serverToday()" :datetime="dailyDate" title="北京时间 05:00 换日">{{ Number(dailyDate.slice(5, 7)) }}月{{ Number(dailyDate.slice(8, 10)) }}日</time>
-        <span v-if="homeDaily && recordedCount > 0 && !dailyLoading && !dailyStatusError" class="daily-recorded-status">
+        <span v-if="homeDaily && recordedCount > 0 && dailySettled && !dailyStatusError" class="daily-recorded-status">
           <Check v-if="allDailyRecorded" :size="14" aria-hidden="true" />
           {{ allDailyRecorded ? `${recordedCount}/${recordableDaily.length} 已记录` : `已记录 ${recordedCount} 项` }}
         </span>
-        <button v-if="!homeDaily && recordedCount > 0 && !dailyLoading && !dailyStatusError" type="button" class="daily-recorded-toggle text-button" :aria-expanded="recordedExpanded" @click="recordedExpanded = !recordedExpanded">
+        <button v-if="!homeDaily && recordedCount > 0 && dailySettled && !dailyStatusError" type="button" class="daily-recorded-toggle text-button" :aria-expanded="recordedExpanded" @click="recordedExpanded = !recordedExpanded">
           <Check v-if="allDailyRecorded" :size="14" aria-hidden="true" />
           {{ allDailyRecorded ? `${recordedCount}/${recordableDaily.length} 已记录` : `已记录 ${recordedCount} 项` }}
           <ChevronDown :size="14" :class="{ rotated: recordedExpanded }" aria-hidden="true" />
         </button>
       </div>
-      <fieldset :disabled="disabled || locked || dailyLoading || !!dailyStatusError || catalogLoading">
+      <fieldset :class="{ 'daily-pending': !dailySettled }" :disabled="disabled || locked || dailyLoading || !!dailyStatusError || catalogLoading">
         <legend class="sr-only">选择实际领取的奖励</legend>
         <div v-for="preset in dailyPresets" :key="preset.id" class="daily-quick-option" :class="{ recorded: dailyRecorded.has(preset.id) }">
           <label>
@@ -47,7 +47,7 @@
       <p v-if="monthlyPreferenceNote" class="quick-feedback" role="status">{{ monthlyPreferenceNote }} <button type="button" class="text-button" :disabled="locked" @click="loadMonthlyPreference">重试设置</button></p>
       <p v-if="dailyZhuyuSelectionNote" class="quick-feedback" role="status">{{ dailyZhuyuSelectionNote }}</p>
       <p v-if="dailyZhuyuPreferenceNote" class="quick-feedback" role="alert">{{ dailyZhuyuPreferenceNote }} <button type="button" class="text-button" :disabled="locked" @click="loadDailyZhuyuPreference">重试</button></p>
-      <p v-if="dailyLoading || catalogLoading" class="quick-feedback" role="status">正在核对今日奖励…</p>
+      <p v-if="dailyLoading || catalogLoading" class="sr-only skeleton-status" role="status">正在核对今日奖励…</p>
       <p v-if="dailyStatusError" class="quick-feedback" role="alert">{{ dailyStatusError }} <button type="button" class="text-button" :disabled="locked" @click="loadDailyStatus">重试</button></p>
       <p v-if="error && !quickPanel" class="quick-feedback" role="alert">{{ error }} <button type="button" class="text-button" :disabled="busy || disabled" @click="submitDaily()">{{ pendingDocument ? '原样重试' : '重试' }}</button></p>
       <p v-if="result && !quickPanel" class="quick-feedback daily-quick-result" :class="{ 'is-accepted': result.accepted && !result.history_only }" role="status">{{ result.history_only ? '已补记录，已计入库存的部分未重复增加。' : result.accepted ? '今日领取已记录。' : '已记录，未重复增加。' }}<button type="button" class="text-button" @click="startNext">继续选择</button></p>
@@ -457,6 +457,7 @@ const mode = ref(props.compactDaily ? 'manual' : '')
 const dailyMode = ref(props.compactDaily)
 const dailyRecorded = ref(new Set())
 const dailyLoading = ref(false)
+const dailySettled = ref(false)
 const dailyStatusError = ref('')
 const recordedExpanded = ref(false)
 let dailyStatusSeq = 0
@@ -504,7 +505,7 @@ const mailboxMonthlyCoins = ref(null)
 const dailyPresets = computed(() => DAILY_REWARD_PRESETS.map(preset => ({ ...preset, ...(preset.id === 'daily-zhuyu' && dailyZhuyuItem.value === 'baijinbi' ? { itemId: 'baijinbi' } : {}), count: (preset.id === 'monthly-card' ? mailboxMonthlyCoins.value : null) ?? manual.value.presets.find(entry => entry.id === preset.id)?.count ?? quickCounts.value[preset.id] ?? (preset.id === 'monthly-card' ? (mailboxMonthlyCoins.value ?? monthlyCardTier(monthlyTier.value, props.game).coins) : preset.id === 'daily-zhuyu' && dailyZhuyuItem.value === 'baijinbi' ? 50 : preset.count) })).map(preset => ({ ...preset, itemName: itemName(preset.itemId, preset.itemName) })))
 const recordableDaily = computed(() => dailyPresets.value.filter(preset => preset.count !== 0 || dailyRecorded.value.has(preset.id)))
 const recordedCount = computed(() => recordableDaily.value.filter(preset => dailyRecorded.value.has(preset.id)).length)
-const allDailyRecorded = computed(() => !dailyLoading.value && !dailyStatusError.value && recordableDaily.value.length > 0 && recordedCount.value === recordableDaily.value.length)
+const allDailyRecorded = computed(() => dailySettled.value && !dailyStatusError.value && recordableDaily.value.length > 0 && recordedCount.value === recordableDaily.value.length)
 function dailyZhuyuPreferenceKey() {
   return `yuanhub:inventory:daily-zhuyu:${encodeURIComponent(auth.userInfo?.id || '')}:${encodeURIComponent(props.game)}:${encodeURIComponent(props.accountId)}`
 }
@@ -901,6 +902,7 @@ async function loadDailyStatus(fresh = false) {
   const key = JSON.stringify([user, account, game, day, mode.value, daily])
   if (key !== dailyStatusKey) {
     dailyStatusKey = key
+    dailySettled.value = false
     dailyRecorded.value = new Set()
     mailboxMonthlyCoins.value = null
   }
@@ -951,7 +953,12 @@ async function loadDailyStatus(fresh = false) {
       if ([401, 403, 404].includes(error?.status)) { dailyRecorded.value = new Set(); mailboxMonthlyCoins.value = null }
       dailyStatusError.value = '已记录状态读取失败，请重试后再打卡。'
     }
-  } finally { if (current()) dailyLoading.value = false }
+  } finally {
+    if (current()) {
+      dailyLoading.value = false
+      dailySettled.value = true
+    }
+  }
 }
 let refreshTimer, dayTimer
 let refreshQueued = false
@@ -1212,7 +1219,7 @@ watch(() => [props.accountId, props.game, auth.userInfo?.id], () => {
   scheduleDailyBoundary()
   recordedExpanded.value = false
   quickPanel.value = ''; quickEdit.value = null; quickCounts.value = {}; dailyZhuyuItem.value = 'zhuyu'; dailyZhuyuSelectionNote.value = ''; quickSaving.value = false
-  if (props.compactDaily) void loadDailyZhuyuPreference()
+  if (props.compactDaily && props.accountId) void loadDailyZhuyuPreference()
   ++monthlyPreferenceSeq; monthlyTierTouched = false; monthlyTier.value = 'yinghuo'; monthlyPreferenceNote.value = ''; monthlyReady.value = false
   cloudMonthlyTier = quickEditCloudMonthlyTier = undefined
   loadTrainingLevelPreference()
@@ -1812,7 +1819,7 @@ onMounted(() => {
   window.addEventListener('yuanhub:inventory-updated', refreshMailboxDaily)
   document.addEventListener('visibilitychange', refreshVisibleDaily)
   scheduleDailyBoundary()
-  if (props.compactDaily) { resetManual(); void loadDailyStatus(); void loadMonthlyPreference(props.homeDaily) }
+  if (props.compactDaily && props.accountId) { resetManual(); void loadDailyStatus(); void loadMonthlyPreference(props.homeDaily) }
 })
 onBeforeUnmount(() => {
   unsubscribeDaily()
@@ -1831,6 +1838,15 @@ onBeforeUnmount(() => {
 <style scoped>
 .daily-quick { color: var(--ink); }
 .daily-quick fieldset { border: 0; }
+.daily-pending .daily-quick-option { position: relative; }
+.daily-pending .daily-quick-option > * { visibility: hidden; }
+.daily-pending .daily-quick-option::after {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--paper) 78%, var(--surface));
+}
 .daily-quick-heading small, .daily-quick-option small { color: var(--ink-60); }
 .daily-quick-option { border: 1px solid var(--line); border-radius: 9px; background: var(--cream); cursor: pointer; }
 .daily-quick-option:not(.recorded):has(input:checked) { border-color: var(--theme-accent-text, var(--tea)); background: color-mix(in srgb, var(--yellow) 24%, var(--surface)); }
@@ -2144,6 +2160,8 @@ fieldset { border: 0; }
   .compact-manual :is(button, .channel-choices label), .compact-manual :deep(.ledger-primary), .compact-manual :deep(.ledger-time-options button) { transition: none; }
 }
 </style>
+<style scoped src="./dailyRewardLayoutDesktop.css"></style>
+<style scoped src="./dailyRewardLayoutMobile.css"></style>
 <style scoped src="./rewardEntryWorkspaceDesktop.css"></style>
 <style scoped src="./rewardEntryWorkspaceMobile.css"></style>
 <style scoped>

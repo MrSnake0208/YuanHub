@@ -6,7 +6,8 @@
         查看完整统计<ArrowRight :size="14" aria-hidden="true" />
       </router-link>
     </header>
-    <TodayCardLoading :loading="loading" :has-snapshot="!!summary" :rows="error ? 0 : 2" label="正在读取近 7 天的收获…" />
+    <TodayCardLoading :loading="loading" :has-snapshot="!!summary" :rows="0" label="正在读取近 7 天的收获…" />
+    <p v-if="loading && !summary && !error" class="skeleton-fill" aria-hidden="true">&nbsp;</p>
     <div v-if="error" class="harvest-error" :class="{ 'today-card-feedback': summary }" role="alert">
       <p>{{ error }}</p>
       <button type="button" :disabled="loading" @click="reload">重试读取</button>

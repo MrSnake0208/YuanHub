@@ -7,7 +7,8 @@
     <p class="private-hint private-scope" title="进行中及未来 7 天的私人安排"><span v-if="items.length">{{ items.length }} 项事项 · </span>仅当前账号可见</p>
     <p v-if="!identity || !accountId">登录并选择游戏账号后，可查看自己的事项与备注。</p>
     <template v-else>
-      <TodayCardLoading :loading="loading" :has-snapshot="loaded" :rows="error ? 0 : 1" label="正在读取私人事项…" />
+      <TodayCardLoading :loading="loading" :has-snapshot="loaded" :rows="0" label="正在读取私人事项…" />
+      <p v-if="loading && !loaded && !error" class="skeleton-fill" aria-hidden="true">&nbsp;</p>
       <div v-if="error" class="private-error" :class="{ 'today-card-feedback': items.length }" role="alert">
         <p>{{ error }}</p>
         <p v-if="items.length" class="private-hint">下方保留上次读取内容。</p>

@@ -609,7 +609,7 @@ function moveTabFocus(event) {
 }
 .wb-total-row {
   display: flex;
-  align-items: baseline;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
 }
@@ -695,6 +695,7 @@ function moveTabFocus(event) {
   color: var(--ink-35);
 }
 .wb-metric-v {
+  line-height: 1.2;
   font-family: var(--font-d);
   font-size: 14.5px;
   font-weight: 800;

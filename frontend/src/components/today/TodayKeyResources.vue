@@ -8,13 +8,13 @@
       </router-link>
     </header>
 
-    <div v-if="loading && !hasSnapshot" class="resources-skeleton" aria-hidden="true">
-      <div v-for="slot in 3" :key="slot" class="resource-skeleton-tile">
-        <div class="skeleton-fill resource-skeleton-head"></div>
-        <div class="skeleton-fill resource-skeleton-num"></div>
-        <div class="skeleton-fill resource-skeleton-sub"></div>
-      </div>
-    </div>
+    <ul v-if="loading && !hasSnapshot" class="resources-grid resources-skeleton" aria-hidden="true">
+      <li v-for="slot in 3" :key="slot" class="resource-tile">
+        <div class="resource-meta skeleton-fill"><span class="resource-icon"></span></div>
+        <strong class="resource-value skeleton-fill">…</strong>
+        <span class="resource-equiv skeleton-fill">…</span>
+      </li>
+    </ul>
     <template v-else-if="hasSnapshot">
       <ul class="resources-grid" aria-label="核心抽卡资源当前库存">
         <li v-for="item in items" :key="item.id" class="resource-tile"
@@ -243,21 +243,7 @@ const items = computed(() => {
   cursor: pointer;
 }
 
-.resources-skeleton {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.resource-skeleton-tile {
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--line);
-  background: var(--cream);
-}
-
-.resource-skeleton-head { width: 58%; height: 14px; }
-.resource-skeleton-num { width: 72%; height: 24px; }
-.resource-skeleton-sub { width: 64%; height: 12px; }
+.resources-skeleton .skeleton-fill { width: 72%; color: transparent; }
 </style>
 <style scoped src="./todayKeyResourcesDesktop.css"></style>
 <style scoped src="./todayKeyResourcesMobile.css"></style>

@@ -34,7 +34,7 @@
       </TodayLobby>
     </template>
     <template #recent-update>
-      <TodayChangelogNotice />
+      <TodayChangelogNotice :pending="showTodaySkeleton" @settled="changelogSettled = true" />
     </template>
     <template #year-review>
       <RouterLink v-if="reviewYear && isFeatureAccessible(FEATURE_KEYS.YEAR_REVIEW, auth) &&
@@ -59,7 +59,7 @@
       </div>
       <p v-if="preferenceActive.snapshot && allModulesHidden" class="today-loading" role="status">当前端的首页模块已全部隐藏，可从「自定义首页」恢复默认并保存。</p>
 
-      <TodaySkeleton v-if="showTodaySkeleton" />
+      <TodaySkeleton v-if="showTodaySkeleton" :columns="skeletonColumns" :daily="!preferenceActive.snapshot || showDailyRewards" />
       <div v-if="opening || failedOpening" class="today-alerts is-floating panel-load-status" @keydown.esc="cancelOpening">
         <div class="today-alert" :role="opening ? 'status' : 'alert'">
           <span>{{ (opening || failedOpening) === 'record' ? '录入面板' : '首页设置' }}{{ opening ? '加载中…' : '加载失败。' }}</span>
@@ -69,10 +69,13 @@
         </div>
       </div>
       <TodayPreferencesPanel v-if="customizeMounted" v-model:open="customizeOpen" :preferences="preferences" />
-      <div v-if="needsDailyWorkspace && showDailyRewards && !showTodaySkeleton && !RewardEntryWorkspace" class="daily-placeholder">
+      <template v-if="needsDailyWorkspace && showDailyRewards && !showTodaySkeleton && !RewardEntryWorkspace">
         <div v-if="rewardLoadFailed" class="today-alert" role="alert">今日奖励加载失败。<button type="button" @click="loadRewards">重试</button></div>
-        <TodayCardLoading v-else loading :rows="2" label="正在加载今日奖励…" />
-      </div>
+        <template v-else>
+          <p class="sr-only skeleton-status" role="status">正在加载今日奖励…</p>
+          <TodaySkeleton daily />
+        </template>
+      </template>
       <RewardEntryWorkspace v-if="needsDailyWorkspace && RewardEntryWorkspace"
         v-show="showDailyRewards && !showTodaySkeleton" :key="'daily:' + highlightContext"
         ref="dailyRewards" class="today-daily-rewards" compact-daily home-daily
@@ -100,7 +103,7 @@
       <TodaySubscriptionSummary :read-enabled="moduleShown('checklist') || showHighlights" ref="subscriptionSource" @highlight-state="subscriptionState = $event" v-if="calendarEnabled && validAccountId" :account-id="validAccountId" :game="accountGame" :hide-empty="isFreshAccount" :show-checklist="moduleShown('checklist')" :show-reminders="false" />
     </template>
     <template #key_resources>
-      <TodayKeyResources v-if="showKeyResources" :key="highlightContext" :inventory="resourceSnapshot"
+      <TodayKeyResources v-if="showKeyResources && !showTodaySkeleton" :key="highlightContext" :inventory="resourceSnapshot"
         :loading="inventoryLoading || resourceLoading" :error="inventoryError || resourceError" @retry="refreshInventory(true)" />
     </template>
     <template #activities>
@@ -146,7 +149,6 @@ import { modalFocusState } from '../../composables/useModalFocus.js'
 import { dialog } from '../../utils/dialog.js'
 import { TODAY_MODULES, useTodayPreferences } from '../../composables/useTodayPreferences.js'
 import { useDelayedLoading } from '../../composables/useDelayedLoading.js'
-import TodayCardLoading from '../../components/today/TodayCardLoading.vue'
 import TodayHighlights from '../../components/today/TodayHighlights.vue'
 import { aggregateTodayHighlights } from '../../data/todayHighlights.js'
 import TodayLayout from '../../components/today/TodayLayout.vue'
@@ -242,6 +244,13 @@ const validAccountId = computed(() => auth.isLoggedIn && accountsOwner.value ===
 watch(summaryLoading, loading => { if (!loading && validAccountId.value) summarySettled.value = true })
 const initialReadError = computed(() => accountLoadFailed.value || (preferenceActive.value.error && !preferenceActive.value.snapshot))
 const overviewPending = ref(false), overviewTimedOut = ref(false)
+const changelogSettled = ref(false)
+const skeletonColumns = computed(() => columns.value.map(column => column.filter(id => {
+  if (preferenceActive.value.snapshot ? !moduleShown(id) : id === 'recent_harvest') return false
+  if (id === 'checklist' || id === 'activities') return isFeatureEnabled(FEATURE_KEYS.ACTIVITY_CALENDAR)
+  if (id === 'training') return isFeatureEnabled(FEATURE_KEYS.OPERATOR_GROWTH_TRACKING)
+  return id === 'key_resources' || id === 'recent_harvest'
+})).filter(column => column.length))
 const rememberedHighlights = ref(null), highlightsSettled = ref(false)
 const showTodaySkeleton = computed(() => auth.isLoggedIn && !initialReadError.value &&
   !(preferenceActive.value.snapshot && allModulesHidden.value) &&
@@ -304,15 +313,16 @@ watch(highlightContext, () => {
   drawResourceBusy.value = false
 }, { flush: 'sync' })
 let overviewTimer
-// 开始等待后，概览继续挂载；同一账号后续的刷新不再打开首屏闸门。
-watch(highlightContext, () => {
+// 首屏只等一次，切换游戏账号时各卡片自行读取。
+watch(highlightContext, (_, previous) => {
   clearTimeout(overviewTimer)
-  overviewPending.value = !!validAccountId.value
+  overviewPending.value = !!validAccountId.value && (!previous || accountLoading.value || overviewPending.value)
   overviewTimedOut.value = false
   highlightsSettled.value = false
   rememberedHighlights.value = null
   if (!validAccountId.value) return
   try { rememberedHighlights.value = localStorage.getItem(highlightStorageKey.value) } catch { /* 本机存储不可用。 */ }
+  if (!overviewPending.value) return
   overviewTimer = setTimeout(() => {
     overviewTimedOut.value = true
     overviewPending.value = false
@@ -433,7 +443,8 @@ watch([showHighlights, highlightsPending, highlightSources, highlights], ([shown
   } catch { /* 本机存储不可用。 */ }
 })
 const overviewReady = computed(() => {
-  if (accountLoading.value || !preferenceActive.value.snapshot) return false
+  if (accountLoading.value || !preferenceActive.value.snapshot || !changelogSettled.value) return false
+  if (gettingStartedShown.value && validAccountId.value && !summarySettled.value) return false
   if (showHighlights.value && highlightsPending.value) return false
   if (calendarEnabled.value && moduleShown('checklist') && subscriptionState.value?.checklistLoading !== false) return false
   if (calendarEnabled.value && moduleShown('private_items') && privateState.value?.loading !== false) return false
@@ -455,8 +466,8 @@ function retryHighlights(source) {
 function focusCustomize() { document.querySelector('.today-customize')?.focus({ preventScroll: true }) }
 const dataReadiness = computed(() => getTodayDataReadiness(realSummary.value))
 // 各模块仍按原先的规则隐藏自己的空状态，概览本身不依赖引导卡。
-const isFreshAccount = computed(() => !!validAccountId.value && (summaryLoading.value && !summarySettled.value ||
-  Object.values(dataReadiness.value).every(status => status === 'empty')))
+const isFreshAccount = computed(() => !!validAccountId.value && summarySettled.value &&
+  Object.values(dataReadiness.value).every(status => status === 'empty'))
 const onboardingStage = computed(() => getTodayOnboardingStage({
   isLoggedIn: auth.isLoggedIn,
   hasAccounts: accounts.value.length > 0,
@@ -725,6 +736,7 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.data-account-context-bar.is-loading :deep(.selector-arrow) { visibility: hidden; }
 .yr-entry { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 16px; color: var(--accent-strong); background: linear-gradient(120deg, var(--surface), var(--cream)); text-decoration: none; }
 .yr-entry strong { flex: 1; color: var(--ink); font: 900 17px/1.3 var(--font-s); }
 .yr-entry span { font-size: 13px; }
@@ -738,8 +750,6 @@ onBeforeUnmount(() => {
 /* 刻意共享的字段外观，不持有双端布局。 */
 
 .today-actions { position: relative; }
-.daily-placeholder { --skeleton-row-height: 22px; min-height: 92px; padding: 12px; margin-bottom: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
-@media (max-width: 767px) { .daily-placeholder { --skeleton-row-height: 46px; min-height: 146px; } }
 .today-alert { border: 1px solid var(--rouge); background: var(--surface); color: var(--theme-danger-text, var(--rouge)); line-height: 1.7; overflow-wrap: anywhere; }
 .today-alerts.is-floating { position: fixed; z-index: var(--z-popover); inset: auto max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) auto; width: min(28rem, calc(100% - 24px)); }
 .today-alerts.panel-load-status { top: calc(12px + env(safe-area-inset-top)); bottom: auto; }

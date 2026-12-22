@@ -1129,7 +1129,7 @@ it('未完成读取时显示加载，不显示空档案录入动作', async () =
   operatorApi.getOperatorCurrent.mockImplementation(() => new Promise(done => { resolve = done }))
   const wrapper = renderPage()
   await flushPromises()
-  expect(wrapper.find('.catalog-record-note').exists()).toBe(false)
+  expect(wrapper.find('.catalog-record-note:not([aria-hidden="true"])').exists()).toBe(false)
   expect(wrapper.findAll('.operator-main [role="status"]').some(status => status.text().includes('正在读取'))).toBe(true)
   resolve([])
   await flushPromises()

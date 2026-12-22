@@ -1,8 +1,8 @@
 <template>
   <div class="mailbox-container">
-    <div class="mail-quick" :class="{ 'is-empty': loaded && !mailCount && !pendingClaim }">
+    <div class="mail-quick" :class="{ 'is-empty': !mailCount && !pendingClaim }">
       <Mail :size="22" class="mail-quick-icon" aria-hidden="true" />
-      <strong>待领<span class="mail-word">邮件</span> <b>{{ loaded ? mailCount : '—' }}</b> 封</strong>
+      <strong><span>待领<span class="mail-word">邮件</span></span> <b>{{ loaded ? mailCount : '—' }}</b> 封</strong>
       <span v-if="loaded && scheduleSummary" class="mail-summary mail-schedule-summary">{{ scheduleSummary }}</span>
       <span v-if="loaded && (mailCount || scheduleDays === 0)" class="mail-summary mail-quick-totals" :hidden="!mailCount">
         <template v-if="mailCount"><span>{{ storedTotals.coins.toLocaleString() }} {{ itemName('baijinbi') }}</span><span class="mail-totals-separator"> · </span><span>{{ storedTotals.tickets.toLocaleString() }} {{ itemName('fuchuan') }}</span></template>
@@ -16,8 +16,8 @@
       </div>
     </div>
     <p v-if="error && !panel" class="mail-feedback" role="alert">{{ error }}</p>
-    <button v-if="!loaded && !loading || conflict" type="button" class="mail-manage" :disabled="locked || disabled" @click="reload">重新读取</button>
-    <p v-if="loading" class="mail-feedback" role="status">正在读取邮件…</p>
+    <button v-if="accountId && !loaded && !loading || conflict" type="button" class="mail-manage" :disabled="locked || disabled" @click="reload">重新读取</button>
+    <p v-if="loading" class="sr-only skeleton-status" role="status">正在读取邮件…</p>
     <InventoryQuickDialog :open="!!panel" :title="panel === 'claim' ? '记录邮件领取' : '待领邮件'" :locked="locked" :backdrop-dirty="claimDraftDirty" @close="closePanel">
       <template #default>
         <p v-if="loading" class="panel-note" role="status">正在读取邮件…</p>

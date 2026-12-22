@@ -7,7 +7,8 @@
       </div>
       <router-link class="activity-link" :to="calendarTo">活动日历 <ArrowRight :size="14" aria-hidden="true" /></router-link>
     </header>
-    <TodayCardLoading :loading="loading" :has-snapshot="loaded" :rows="error ? 0 : 2" label="正在读取今日活动…" />
+    <TodayCardLoading :loading="loading" :has-snapshot="loaded" :rows="0" label="正在读取今日活动…" />
+    <TodayActivitySkeleton v-if="loading && !loaded && !error" />
     <div v-if="error" class="activity-error" :class="{ 'today-card-feedback': loaded }" role="alert">
       <p>游戏活动暂时无法读取，可以重试或查看完整日历。</p>
       <button type="button" :disabled="loading" @click="load">重试</button>
@@ -41,6 +42,7 @@ import { revalidatePublicCalendar } from '../../composables/useCalendarRefresh.j
 import { FEATURE_KEYS, isFeatureEnabled } from '../../config/features.js'
 import { addCalendarDays, CALENDAR_CATEGORIES, calendarDateLabel, calendarEnded, calendarTimeBounds, millisecondsUntilServerMidnight, normalizeCalendarItems, SERVER_TIME_ZONE, serverToday } from '../../data/activityCalendar.js'
 import { activityEndsToday } from '../../data/todayHighlights.js'
+import TodayActivitySkeleton from '../skeleton/TodayActivitySkeleton.vue'
 import TodayCardLoading from './TodayCardLoading.vue'
 
 const props = defineProps({ readEnabled: { type: Boolean, default: true }, visible: { type: Boolean, default: true }, game: { type: String, default: '' } })

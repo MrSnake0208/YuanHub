@@ -183,9 +183,10 @@
                 </div>
               </div>
 
-              <div v-if="catalogLoading || catalogMessage" class="cart-catalog-status">
-                <p :role="catalogError ? 'alert' : 'status'">{{ catalogLoading ? '正在读取公共目录…' : catalogMessage }}</p>
-                <button v-if="catalogError" type="button" class="btn ghost" :disabled="catalogLoading" @click="loadPublicCatalog">重试读取目录</button>
+              <p v-if="catalogLoading" class="sr-only skeleton-status" role="status">正在读取公共目录…</p>
+              <div v-if="catalogError" class="cart-catalog-status">
+                <p role="alert">{{ catalogMessage }}</p>
+                <button type="button" class="btn ghost" :disabled="catalogLoading" @click="loadPublicCatalog">重试读取目录</button>
               </div>
 
               <PlanStartStrip
@@ -206,6 +207,7 @@
 
               <!-- 列表内容 -->
               <div class="catalog-body">
+                <p v-if="!catalogError && catalogMessage" class="catalog-empty" role="status">{{ catalogMessage }}</p>
                 <!-- 空筛选态 -->
                 <div v-if="filteredFlatList.length === 0" class="catalog-empty" role="status">
                   <p>{{ selectedOnly ? '当前条件下还没有已选礼包。' : '没有找到匹配的礼包。' }}</p>
@@ -606,7 +608,7 @@ const editingCustomId = ref(null);
 const publicCatalog = ref(bundledLedgerCatalog);
 const catalogLoading = ref(false);
 const allPackagesReady = computed(() => !catalogLoading.value && publicCatalog.value.packages[version.value].length > 0);
-const catalogMessage = ref("正在更新礼包信息，暂用备用资料，价格可能不是最新。");
+const catalogMessage = ref("");
 const catalogError = ref(false);
 let catalogSequence = 0;
 let catalogHasLive = false;
@@ -1112,7 +1114,7 @@ async function loadPublicCatalog() {
   } catch (error) {
     if (!alive || sequence !== catalogSequence) return;
     catalogError.value = true;
-    let fallback = catalogHasLive ? "沿用本页已加载的礼包资料" : "使用备用礼包资料，价格可能不是最新";
+    let fallback = catalogHasLive ? "沿用本页已加载的礼包资料，价格可能不是最新" : "使用备用礼包资料，价格可能不是最新";
     if (!catalogHasLive) {
       try {
         const cache = JSON.parse(localStorage.getItem(LEDGER_CACHE_KEY));

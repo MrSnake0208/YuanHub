@@ -37,6 +37,9 @@
           <router-link v-if="isPhone && showMobileEntry" class="roster-mobile-entry touch-target" :to="quickSupplementHref" @click="hideBackupImport">
             <Plus :size="15" aria-hidden="true" />录入
           </router-link>
+          <span v-else-if="isPhone && (catalogCountsPending || loadingCurrent)" class="roster-mobile-entry touch-target" aria-hidden="true">
+            <Plus :size="15" />录入
+          </span>
           <button v-if="!isPhone" type="button" class="act-btn archive-toggle" :disabled="!auth.isLoggedIn || importing || exporting" aria-label="导入/导出" title="导入/导出" aria-haspopup="dialog" @click="toggleImportPanel">
             <Archive :size="15" aria-hidden="true" /><span class="archive-toggle-label">导入/导出</span>
           </button>
@@ -107,11 +110,7 @@
             </ul>
           </section>
 
-          <template v-if="showEntrySkeleton && isPhone">
-            <p class="sr-only" role="status">{{ operatorEntryMessage }}</p>
-            <OperatorSkeleton :variant="activeTab === 'current' ? 'ledger' : 'grid'" />
-          </template>
-          <ToolTaskPrompt v-else-if="!operatorRosterReady && !showWideEntrySkeleton && !currentPanelOwnsLoading" class="operator-entry-guide"
+          <ToolTaskPrompt v-if="operatorEntryPrompt" class="operator-entry-guide"
             v-bind="operatorEntryPrompt" @primary="retryEntryData" />
           <div v-if="isPhone && showOperatorTabs" ref="operatorTabsAnchor" aria-hidden="true"></div>
           <div ref="operatorTabsBar" v-show="showOperatorTabs" class="operator-tabs-bar" :class="{ 'is-stuck': operatorTabsStuck }">
@@ -123,7 +122,6 @@
               aria-label="密探工作区"
               @scroll.passive="updateTabsOverflow"
               @focusin="isPhone && revealOperatorTab($event.target)"
-              v-reveal
             >
               <div class="workspace-tab-list" role="tablist" aria-label="密探视图" @keydown="onWorkspaceTabKeydown" @focusin="onWorkspaceTabFocus" @focusout="onWorkspaceTabFocus">
                 <button
@@ -132,9 +130,9 @@
                   role="tab"
                   id="operator-tab-catalog"
                   aria-controls="operator-panel-catalog"
-                  :tabindex="!activeTab || activeTab === 'catalog' ? 0 : -1"
-                  :aria-selected="activeTab === 'catalog'"
-                  :class="{ on: activeTab === 'catalog' }"
+                  :tabindex="displayTab === 'catalog' ? 0 : -1"
+                  :aria-selected="displayTab === 'catalog'"
+                  :class="{ on: displayTab === 'catalog' }"
                   @click="setTab('catalog')"
                 >
                   密探图鉴
@@ -145,16 +143,16 @@
                   role="tab"
                   id="operator-tab-current"
                   aria-controls="operator-panel-current"
-                  :tabindex="activeTab === 'current' ? 0 : -1"
-                  :aria-selected="activeTab === 'current'"
-                  :class="{ on: activeTab === 'current' }"
+                  :tabindex="displayTab === 'current' ? 0 : -1"
+                  :aria-selected="displayTab === 'current'"
+                  :class="{ on: displayTab === 'current' }"
                   @click="setTab('current')"
                 >
                   养成总览
                 </button>
                 <button v-if="canUseRelationships" class="operator-tab-button" type="button" role="tab" id="operator-tab-relationships" aria-controls="operator-panel-relationships"
-                  :tabindex="activeTab === 'relationships' ? 0 : -1" :aria-selected="activeTab === 'relationships'"
-                  :class="{ on: activeTab === 'relationships' }" @click="setTab('relationships')">信赖与传闻</button>
+                  :tabindex="displayTab === 'relationships' ? 0 : -1" :aria-selected="displayTab === 'relationships'"
+                  :class="{ on: displayTab === 'relationships' }" @click="setTab('relationships')">信赖与传闻</button>
                 <button
                   v-if="growthTrackingEnabled"
                   type="button"
@@ -162,9 +160,9 @@
                   role="tab"
                   id="operator-tab-tracking"
                   aria-controls="operator-panel-tracking"
-                  :tabindex="activeTab === 'tracking' ? 0 : -1"
-                  :aria-selected="activeTab === 'tracking'"
-                  :class="{ on: activeTab === 'tracking' }"
+                  :tabindex="displayTab === 'tracking' ? 0 : -1"
+                  :aria-selected="displayTab === 'tracking'"
+                  :class="{ on: displayTab === 'tracking' }"
                   @click="openGrowthPlanningPreview"
                 >
                   养成规划
@@ -176,10 +174,13 @@
             </div>
           </div>
 
-          <template v-if="showWideEntrySkeleton">
-            <p class="sr-only" role="status">{{ operatorEntryMessage }}</p>
-            <OperatorSkeleton :variant="activeTab === 'current' ? 'ledger' : 'grid'" />
-          </template>
+          <div v-if="showEntrySkeleton && !loadingCatalog && !loadingCurrent" class="roster-placeholder">
+            <p class="sr-only skeleton-status" role="status">{{ operatorEntryMessage }}</p>
+            <div class="skeleton-panel" aria-hidden="true">
+              <div class="skeleton-fill skeleton-title"></div>
+              <div v-for="row in 3" :key="row" class="skeleton-fill skeleton-control"></div>
+            </div>
+          </div>
 
           <OperatorBoxViewer v-model:open="boxViewerOpen" />
 
@@ -413,11 +414,11 @@
             role="tabpanel"
             aria-labelledby="operator-tab-catalog"
             tabindex="0"
-            v-show="activeTab === 'catalog' && showRosterPanels"
+            v-show="loadingCatalog || activeTab === 'catalog' && showRosterPanels"
             class="panel"
-            :class="{ 'is-active': activeTab === 'catalog' }"
+            :class="{ 'is-active': loadingCatalog || activeTab === 'catalog', 'roster-placeholder': catalogCountsPending }"
           >
-            <div class="catalog-tools">
+            <div class="catalog-tools" :inert="catalogCountsPending">
               <OperatorFilterDossier
                 ref="catalogFilters"
                 class="operator-mobile-toolbar is-simple-toolbar is-catalog-toolbar"
@@ -434,7 +435,7 @@
                 :rarity-options="rarityOptions"
                 :prof-options="profOptions"
                 :sub-prof-options="subProfOptions"
-                :status-options="showCatalogGrowthFilters ? manifestStatusOptions : EMPTY_LIST"
+                :status-options="catalogCountsPending || showCatalogGrowthFilters ? manifestStatusOptions : EMPTY_LIST"
                 :status-counts="manifestStatusCounts"
                 v-model:rarity-filter="rarityFilter"
                 v-model:prof-filter="profFilter"
@@ -444,11 +445,11 @@
                 :has-filters="hasManifestFilters"
                 :advanced-filter-count="manifestAdvancedFilterCount"
                 v-model:growth-filters="manifestGrowthFilters"
-                :show-growth-filters="showCatalogGrowthFilters"
+                :show-growth-filters="catalogCountsPending || showCatalogGrowthFilters"
                 @reset="focusCatalogEntry"
               >
                 <template #primary-tool>
-                  <router-link v-if="!isPhone && operatorRosterReady" class="btn primary catalog-entry" :to="quickSupplementHref" @click="hideBackupImport"><Plus :size="16" aria-hidden="true" /> 录入密探</router-link>
+                  <router-link v-if="!isPhone && (loadingCatalog || operatorRosterReady || refreshingRoster)" class="btn primary catalog-entry" :to="quickSupplementHref" @click="hideBackupImport"><Plus :size="16" aria-hidden="true" /> 录入密探</router-link>
                 </template>
                 <template #mobile-filters>
                   <CatalogFilterSheet v-if="!rosterEmpty" v-model="catalogFilterState" :context-key="`${accountId}:${gameFilter}:${activeTab}`"
@@ -470,9 +471,9 @@
               </OperatorFilterDossier>
             </div>
 
-            <template v-if="catalogLoading && !catalogReady && !catalogError">
-              <p class="sr-only" role="status">正在加载密探图鉴…</p>
-              <OperatorSkeleton />
+            <template v-if="loadingCatalog || catalogLoading && !catalogReady && !catalogError">
+              <p class="sr-only skeleton-status" role="status">{{ loadingCatalog ? operatorEntryMessage : '正在加载密探图鉴…' }}</p>
+              <OperatorSkeleton :statistics="loadingCatalog || operatorRosterReady" />
             </template>
             <div
               v-else-if="catalogError"
@@ -481,13 +482,13 @@
               {{ catalogError
               }}<button class="link" @click="loadCatalog">重试</button>
             </div>
-            <div v-if="(!catalogLoading || catalogReady) && (!catalogError || catalogOperators.length)" class="backpack catalog-portrait-grid" v-reveal>
-              <div v-if="operatorRosterReady" class="operator-record-note catalog-record-note">
+            <div v-if="!loadingCatalog && (!catalogLoading || catalogReady) && (!catalogError || catalogOperators.length)" class="backpack catalog-portrait-grid">
+              <div v-if="operatorRosterReady || refreshingRoster" class="operator-record-note catalog-record-note">
                 <p v-if="rosterEmpty">
                   还没有录入密探。点任意一位开始记录，或
                   <router-link class="operator-record-link" :to="quickHref">批量勾选录入</router-link>
                 </p>
-                <p v-else role="status">已录入 <b>{{ manifestOwned }}</b> / {{ statsEntries.length }} 位密探</p>
+                <p v-else role="status">已录入 <b>{{ switchingRoster ? "—" : manifestOwned }}</b> / {{ statsEntries.length }} 位密探</p>
                 <div v-if="rosterEmpty" class="operator-record-links">
                   <router-link v-if="allowsToolSync()" class="operator-record-link is-sync" to="/user/profile?connect=maayuan"><Link2 :size="13" aria-hidden="true" />用 MaaYuan 同步</router-link>
                   <router-link v-if="operatorHelpTo" class="operator-record-link is-muted" :to="operatorHelpTo"><CircleHelp :size="13" aria-hidden="true" />怎么录入</router-link>
@@ -534,7 +535,7 @@
                     {
                       'is-missing': manifestOwnershipKnown && !e.owned,
                       'is-favorite': favoriteAgentIds.has(e.id),
-                      'has-growth': manifestOwnershipKnown && e.growth,
+                      'has-growth': switchingRoster || manifestOwnershipKnown && e.growth,
                       'is-scan-new': scanEffectById[e.id] === 'new',
                       'is-scan-updated': scanEffectById[e.id] === 'updated',
                       'is-fazheng': e.id === 'char_108_fazheng',
@@ -630,7 +631,7 @@
                     >
                       <img :src="profIcon(e.prof)" alt="" aria-hidden="true" />
                     </span>
-                    <span v-if="auth.isLoggedIn && accountId" class="slot-edit-cue" aria-hidden="true">
+                    <span v-if="auth.isLoggedIn && accountId && manifestOwnershipKnown" class="slot-edit-cue" aria-hidden="true">
                       <component :is="editorOpeningId === e.id ? Hourglass : e.owned ? Pencil : Plus" :size="12" />
                     </span>
                   </div>
@@ -659,7 +660,8 @@
                     <Star :size="16" :fill="favoriteAgentIds.has(e.id) ? 'currentColor' : 'none'" aria-hidden="true" />
                   </button>
                   <span class="slot-name">{{ e.name || e.id }}</span>
-                  <span v-if="manifestOwnershipKnown && e.growth" class="slot-growth">
+                  <span v-if="switchingRoster" class="slot-growth" aria-hidden="true"></span>
+                  <span v-else-if="manifestOwnershipKnown && e.growth" class="slot-growth">
                     <span
                       class="slot-huaji"
                       :class="e.growth.tier"
@@ -691,21 +693,21 @@
           </div>
 
           <!-- Keep inactive panel targets available without mounting their business content. -->
-          <div v-if="!visitedTabs.has('current')" id="operator-panel-current" role="tabpanel" aria-labelledby="operator-tab-current" hidden></div>
+          <div v-if="!loadingCurrent && !visitedTabs.has('current')" id="operator-panel-current" role="tabpanel" aria-labelledby="operator-tab-current" hidden></div>
           <div v-if="growthTrackingEnabled && !visitedTabs.has('tracking')" id="operator-panel-tracking" role="tabpanel" aria-labelledby="operator-tab-tracking" hidden></div>
 
           <!-- 当前养成 -->
           <div
-            v-if="visitedTabs.has('current')"
+            v-if="loadingCurrent || visitedTabs.has('current')"
             id="operator-panel-current"
             role="tabpanel"
             aria-labelledby="operator-tab-current"
             tabindex="0"
-            v-show="activeTab === 'current' && showRosterPanels"
+            v-show="loadingCurrent || activeTab === 'current' && showRosterPanels"
             class="panel"
-            :class="{ 'is-active': activeTab === 'current' }"
+            :class="{ 'is-active': loadingCurrent || activeTab === 'current', 'roster-placeholder': loadingCurrent }"
           >
-            <div v-if="ownedCurrentEntries.length" class="current-workbench-summary">
+            <div v-if="loadingCurrent || ownedCurrentEntries.length" class="current-workbench-summary" :aria-hidden="loadingCurrent">
               <div class="tool-summary current-status-summary" aria-label="当前养成状态概览">
                 <span>养成中 <b>{{ currentStatusCounts.growing }}</b></span>
                 <span>已毕业 <b>{{ currentStatusCounts.graduated }}</b></span>
@@ -715,15 +717,17 @@
 
             <div
               v-if="
-                !rosterEmpty && (growthReadyCount > 0 || huajiReadyCount > 0 || upgradeReadyFilter)
+                loadingCurrent || !rosterEmpty && (growthReadyCount > 0 || huajiReadyCount > 0 || upgradeReadyFilter)
               "
               class="current-upgrade-reminders"
+              :inert="loadingCurrent"
+              :aria-hidden="loadingCurrent"
               role="status"
               aria-live="polite"
               aria-atomic="true"
             >
               <div
-                v-if="growthReadyCount > 0 || upgradeReadyFilter === 'growth'"
+                v-if="loadingCurrent || growthReadyCount > 0 || upgradeReadyFilter === 'growth'"
                 class="current-upgrade-reminder"
                 :class="{ 'is-filtering': upgradeReadyFilter === 'growth' }"
               >
@@ -760,7 +764,7 @@
                 </button>
               </div>
               <div
-                v-if="huajiReadyCount > 0 || upgradeReadyFilter === 'huaji'"
+                v-if="loadingCurrent || huajiReadyCount > 0 || upgradeReadyFilter === 'huaji'"
                 class="current-upgrade-reminder is-huaji"
                 :class="{ 'is-filtering': upgradeReadyFilter === 'huaji' }"
               >
@@ -772,9 +776,9 @@
                     >{{ isPhone ? '' : '有 ' }}{{ huajiReadyCount }} 位密探可提升化极</strong
                   >
                   <strong v-else>当前没有密探可提升化极</strong>
-                  <small v-if="huajiReadyCount > 0" id="operator-huaji-reminder-detail"
+                  <small v-if="loadingCurrent || huajiReadyCount > 0" id="operator-huaji-reminder-detail"
                     >点击卡片「化极」右侧的「提升」，确认后扣除库存；手动编辑不扣库存。<template
-                      v-if="favoriteHuajiNames.length"
+                      v-if="loadingCurrent || favoriteHuajiNames.length"
                       ><br /><b
                         >包括特别关注对象：{{
                           favoriteHuajiNames.join("、")
@@ -814,6 +818,7 @@
             </section>
             <p v-if="orphanNotice" class="state slim" role="status">{{ orphanNotice }}</p>
 
+            <span v-if="organizationLoading" class="sr-only skeleton-status" role="status">正在读取分类…</span>
             <!-- 当前养成案卷筛选 -->
             <OperatorFilterDossier
               class="growth-overview-filters operator-mobile-toolbar"
@@ -821,8 +826,8 @@
               searchable
               v-model:search-query="currentSearch"
               :force-expanded="batchSelectMode"
-              v-if="showCurrentFilters && !rosterEmpty"
-              v-reveal
+              v-if="loadingCurrent || showCurrentFilters && !rosterEmpty"
+              :inert="loadingCurrent"
               :result-count="filteredCurrent.length"
               :total-count="ownedCurrentEntries.length"
               :rarity-options="rarityOptions"
@@ -996,11 +1001,14 @@
               自动面板暂未加载。
               <button type="button" class="link" @click="panelBatchRequest.retry()">重试计算</button>
             </div>
-            <template v-if="currentDataPending">
-              <div :class="showCurrentSkeleton ? 'sr-only' : 'state'" role="status">
-                {{ currentPanelOwnsLoading ? operatorEntryMessage : '正在加载养成状态…' }}
+            <template v-if="loadingCurrent || currentDataPending">
+              <div :class="loadingCurrent || showCurrentSkeleton ? 'sr-only skeleton-status' : 'state'" role="status">
+                {{ loadingCurrent || currentPanelOwnsLoading ? operatorEntryMessage : '正在加载养成状态…' }}
               </div>
-              <OperatorSkeleton v-if="showCurrentSkeleton" variant="ledger" />
+              <div v-if="loadingCurrent || showCurrentSkeleton" class="current-ledger is-editable-ledger" :class="{ 'has-v2-cards': ledgerCardIsV2 }">
+                <OperatorSkeleton variant="ledger" class="agent-ledger-grid is-editable-ledger"
+                  :class="{ 'has-v2-cards': ledgerCardIsV2, 'has-v3-cards': ledgerCardIsV3 }" />
+              </div>
             </template>
             <div v-else-if="error" class="state err">
               {{ error }}
@@ -1036,7 +1044,7 @@
                 </button></template
               >
             </div>
-            <div v-else class="current-ledger is-editable-ledger" :class="{ 'has-v2-cards': ledgerCardIsV2 && filteredCurrent.length > 0 }" v-reveal>
+            <div v-else class="current-ledger is-editable-ledger" :class="{ 'has-v2-cards': ledgerCardIsV2 && filteredCurrent.length > 0 }">
               <div v-if="filteredCurrent.length === 0" class="state slim">
                 没有匹配{{ currentFilterSuffix }}的已招募密探
                 <button type="button" class="link" @click="resetCurrentFilters">清除筛选</button>
@@ -1922,6 +1930,7 @@ const subjectiveRefreshKey = ref(0);
 const batchSelectMode = ref(false);
 const batchSelectionBase = ref(new Set());
 let annotationLoadSeq = 0;
+const annotationLoading = ref(false);
 let annotationScopeSeq = 0;
 const cardCombatDrafts = ref({});
 const cardCombatModes = ref({});
@@ -2258,7 +2267,8 @@ watch(
     annotationBusyIds.value = new Set();
     loadOperatorAnnotations();
     if (
-      (visitedTabs.value.has("current") || visitedTabs.value.has("tracking")) &&
+      (visitedTabs.value.has("current") || visitedTabs.value.has("tracking") ||
+        (!activeTab.value && preferredTab.value === "current")) &&
       cardMaterialLoadedAccount.value !== accountId.value
     )
       loadCardMaterialStock();
@@ -2306,7 +2316,7 @@ watch(() => [accountId.value, gameFilter.value, auth.isLoggedIn, auth.userInfo?.
 watch(importError, async message => {
   if (message && selectedScanReview.value) { await nextTick(); scanReviewErrorEl.value?.focus(); }
 });
-const accountsLoading = ref(false);
+const accountsLoading = ref(auth.isLoggedIn);
 const accountError = ref("");
 const operatorExportDisabled = computed(() => !auth.isLoggedIn || !accountId.value || importing.value || exporting.value);
 const currentAccount = computed(() => accounts.value.find(account => account.id === accountId.value));
@@ -3733,7 +3743,7 @@ const operatorEntryState = computed(() => {
   if (accountsLoading.value) return 'accounts-loading';
   if (accountError.value) return 'accounts-error';
   if (!accounts.value.some(account => account.id === accountId.value)) return 'no-account';
-  if (error.value) return 'data-error';
+  if (error.value || currentQuietReadFailed.value) return 'data-error';
   if (loading.value) return 'loading';
   if (currentLoadedKey.value !== accountId.value + ':' + gameFilter.value) return 'loading';
   if (!currentEntries.value.length) return 'empty';
@@ -3744,23 +3754,42 @@ const rosterEmpty = computed(() => ['empty', 'unowned'].includes(operatorEntrySt
 const operatorRosterReady = computed(() => !operatorEntryState.value || rosterEmpty.value);
 const showCatalogGrowthFilters = computed(() => manifestOwnershipKnown.value && !rosterEmpty.value);
 const catalogEntryExpanded = ref(false);
-const showRosterPanels = computed(() => operatorRosterReady.value || catalogEntryExpanded.value);
-watch([operatorEntryState, catalogLoading], ([, catalogPending]) => {
-  if (activeTab.value || catalogPending || !operatorRosterReady.value) return;
+const rosterShown = ref(false);
+const refreshingRoster = computed(() => rosterShown.value && operatorEntryState.value === 'loading');
+const showRosterPanels = computed(() => operatorRosterReady.value || catalogEntryExpanded.value || refreshingRoster.value);
+const displayTab = computed(() => activeTab.value ||
+  (operatorTabAvailable(preferredTab.value) && !rosterEmpty.value ? preferredTab.value : 'catalog'));
+const switchingRoster = computed(() => refreshingRoster.value && !manifestOwnershipKnown.value);
+const reminderWaitExpired = ref(false);
+// 库存、标记与关注并行读取，养成就绪后最多再等一秒。
+const waitingForReminders = computed(() => !rosterShown.value && displayTab.value === 'current' &&
+  operatorRosterReady.value && !rosterEmpty.value && !reminderWaitExpired.value && !annotationError.value && !favoriteError.value &&
+  (cardMaterialLoading.value || (cardMaterialLoadedAccount.value === accountId.value && (annotationLoading.value || favoriteLoading.value))));
+watch(waitingForReminders, (pending, _, onCleanup) => {
+  if (!pending) return;
+  const timer = setTimeout(() => { reminderWaitExpired.value = true; }, 1000);
+  onCleanup(() => clearTimeout(timer));
+});
+watch([operatorEntryState, catalogLoading, waitingForReminders], ([, catalogPending, reminderPending]) => {
+  if (!operatorRosterReady.value || catalogPending || reminderPending) return;
+  rosterShown.value = true;
+  if (activeTab.value) return;
   const saved = !rosterEmpty.value && operatorTabAvailable(preferredTab.value) ? preferredTab.value : 'catalog';
   activateTab(requestedOperatorTab(canUseReserve.value) || saved, { automatic: true });
 });
 const showCurrentSkeleton = computed(() => !!currentAccount.value && !error.value && !accountError.value &&
   !currentQuietReadFailed.value && currentLoadedKey.value !== accountId.value + ':' + gameFilter.value);
-const showEntrySkeleton = computed(() => (!activeTab.value && operatorRosterReady.value && catalogLoading.value) ||
-  (showCurrentSkeleton.value && operatorEntryState.value === 'loading' && !catalogEntryExpanded.value &&
-    ['', 'catalog', 'current', 'relationships'].includes(activeTab.value)));
-const showWideEntrySkeleton = computed(() => !isPhone.value && showEntrySkeleton.value);
+const showEntrySkeleton = computed(() => waitingForReminders.value || (!activeTab.value && operatorRosterReady.value && catalogLoading.value) ||
+  (!rosterShown.value && !catalogEntryExpanded.value && (operatorEntryState.value === 'accounts-loading' ||
+    operatorEntryState.value === 'loading' && !(activeTab.value === 'tracking' && canUseReserve.value))));
+const loadingCatalog = computed(() => showEntrySkeleton.value && displayTab.value === 'catalog');
+const catalogCountsPending = computed(() => loadingCatalog.value || (switchingRoster.value && displayTab.value === 'catalog'));
+const loadingCurrent = computed(() => (showEntrySkeleton.value || switchingRoster.value) && displayTab.value === 'current');
 const currentPanelOwnsLoading = computed(() => showCurrentSkeleton.value && operatorEntryState.value === 'loading' &&
   activeTab.value === 'current' && catalogEntryExpanded.value);
-const showOperatorTabs = computed(() => showWideEntrySkeleton.value || canUseReserve.value || showRosterPanels.value);
+const showOperatorTabs = computed(() => showEntrySkeleton.value || canUseReserve.value || showRosterPanels.value);
 const showMobileEntry = computed(() => {
-  if (activeTab.value === 'catalog') return operatorRosterReady.value;
+  if (activeTab.value === 'catalog') return operatorRosterReady.value || (refreshingRoster.value && manifestOwnershipKnown.value);
   return activeTab.value === 'current' && showCurrentFilters.value && showRosterPanels.value;
 });
 const operatorTabsAnchor = ref(null);
@@ -3841,7 +3870,7 @@ const operatorEntryPrompt = computed(() => {
     icon: CircleAlert, title: '密探名册暂时读取不到', description: '网络或服务波动，已有数据不会丢失。', error: true,
     primary: { label: '重试', disabled: accountsLoading.value || loading.value }
   };
-  return { title: state === 'accounts-loading' ? '正在读取游戏账号' : '正在读取密探档案', description: operatorEntryMessage.value };
+  return null;
 });
 
 async function focusCatalogEntry() {
@@ -4173,7 +4202,7 @@ function monogram(e) {
 
 function slotTitle(e) {
   const parts = [e.name || e.id];
-  if (e.owned)
+  if (manifestOwnershipKnown.value && e.owned)
     parts.push(
       "修为 " +
         e.elite +
@@ -4334,11 +4363,13 @@ async function migrateLocalAnnotations(targetAccount, remoteIds) {
 async function loadOperatorAnnotations() {
   if (!auth.isLoggedIn || !accountId.value) {
     annotationLoadSeq += 1;
+    annotationLoading.value = false;
     annotationRevisions.value = {};
     return;
   }
   const targetAccount = accountId.value;
   const seq = ++annotationLoadSeq;
+  annotationLoading.value = true;
   annotationError.value = "";
   try {
     const data = await getOperatorAnnotations(targetAccount);
@@ -4369,6 +4400,7 @@ async function loadOperatorAnnotations() {
     workbenchStatuses.value = merged.statuses;
     workbenchRemarks.value = merged.remarks;
     annotationRevisions.value = merged.revisions;
+    annotationLoading.value = false;
     await migrateLocalAnnotations(targetAccount, remoteIds);
     if (seq !== annotationLoadSeq || accountId.value !== targetAccount) return;
     persistWorkbenchMap("statuses", workbenchStatuses.value);
@@ -4376,6 +4408,8 @@ async function loadOperatorAnnotations() {
   } catch (err) {
     if (seq !== annotationLoadSeq || accountId.value !== targetAccount) return;
     annotationError.value = humanErr(err, "养成状态与备注同步失败");
+  } finally {
+    if (seq === annotationLoadSeq) annotationLoading.value = false;
   }
 }
 
@@ -7072,7 +7106,9 @@ function activateTab(t, { automatic = false } = {}) {
   let currentLoad = Promise.resolve();
   if ((t === "current" || t === "tracking" || t === "relationships") && currentLoadedKey.value !== currentKey)
     currentLoad = reloadCurrent();
-  if ((t === "current" || t === "tracking") && cardMaterialLoadedAccount.value !== accountId.value)
+  if ((t === "current" || t === "tracking") && !cardMaterialLoading.value &&
+      !(automatic && t === "current" && preferredTab.value === "current") &&
+      cardMaterialLoadedAccount.value !== accountId.value)
     loadCardMaterialStock();
   if (t === "tracking" && !favoriteLoading.value && !favoriteLoaded.value)
     loadAgentFavorites();
@@ -7126,7 +7162,7 @@ async function loadAccounts() {
     accountError.value = "";
     return;
   }
-  accountsLoading.value = true;
+  accountsLoading.value = !currentAccount.value;
   accountError.value = "";
   try {
     const list = await listOperatorAccounts(ownerId, () => { if (isCurrent()) void loadAccounts(); });
@@ -8371,6 +8407,15 @@ p.editor-open-toast {
 }
 /* 刻意共享字段外观与动效；布局和密度由独立双端文件持有。 */
 /* Page-owned workspaces only; other segmented controls keep their own hierarchy. */
+.roster-placeholder { min-height: 100vh; min-height: 100svh; }
+.roster-placeholder .current-status-summary, .roster-placeholder :deep(.current-filter-result),
+.roster-placeholder :deep(.current-status-filter small) { visibility: hidden; }
+.roster-placeholder .current-upgrade-reminders .current-upgrade-reminder { background: var(--cream); border-color: var(--line); }
+.roster-placeholder .current-upgrade-reminder > * { visibility: hidden; }
+#operator-panel-current :deep(.current-status-filter small),
+#operator-panel-catalog :deep(.current-status-filter small) { display: inline-block; min-width: 2ch; }
+#operator-panel-catalog :deep(.current-filter-result) { min-width: calc(3em + 4ch); text-align: end; }
+.roster-mobile-entry[aria-hidden] { visibility: hidden; }
 .operator-tabs-bar { display: contents; }
 .page-operator .operator-tabs.tool-workspace-tabs {
   border: 1px solid var(--line);
@@ -9975,7 +10020,7 @@ p.editor-open-toast {
 }
 /* Page owns metadata and filters; cards retain their existing presentation. */
 .roster-header .btn { border-radius: 10px; text-decoration: none; }
-.roster-header .roster-share small { display: inline-flex; align-items: center; gap: 5px; font-size: 10px; font-weight: 600; }
+.roster-header .roster-share small { min-width: calc(4em + 26px); justify-content: center; display: inline-flex; align-items: center; gap: 5px; font-size: 10px; font-weight: 600; }
 .roster-share small::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ink-60); }
 .roster-share small.is-sharing::before { background: var(--theme-success-bg, #6f9f76); box-shadow: 0 0 0 3px rgba(111, 159, 118, .14); }
 .current-manage-items { display: contents; }
@@ -10080,6 +10125,7 @@ p.editor-open-toast {
 <style scoped src="./operatorEditorDesktop.css"></style>
 <style scoped src="./operatorEditorMobile.css"></style>
 <style scoped>
+.data-account-context-bar.is-loading :deep(.selector-arrow) { visibility: hidden; }
 @media not all and (max-width: 640px) {
   .agent-ledger-grid.is-editable-ledger.has-v3-cards { row-gap: 8px; }
 }

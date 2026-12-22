@@ -8,7 +8,8 @@
     <p v-if="!identity">登录并选择游戏账号后，可查看自己的活动待办。</p>
     <p v-else-if="!accountId">选择游戏账号后，在活动日历订阅你关注的本期活动。</p>
     <template v-else>
-      <TodayCardLoading :loading="loading" :has-snapshot="ready" :rows="error ? 0 : 2" label="正在读取待办…" />
+      <TodayCardLoading :loading="loading" :has-snapshot="ready" :rows="0" label="正在读取待办…" />
+      <p v-if="loading && !ready && !error" class="todo-empty skeleton-fill" aria-hidden="true">&nbsp;</p>
       <div v-if="error" class="todo-error" :class="{ 'today-card-feedback': ready }" role="alert"><p>{{ error }}</p><button type="button" :disabled="loading || busy" @click="load">重试读取</button></div>
       <template v-if="ready">
         <p v-if="pendingTasks" class="todo-scope"><strong>{{ pendingTasks }}</strong> 项待办未完成</p>

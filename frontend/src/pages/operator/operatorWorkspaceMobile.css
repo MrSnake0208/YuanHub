@@ -2678,9 +2678,14 @@
     border-radius: 8px;
     background: color-mix(in srgb, var(--surface) 88%, transparent);
     box-shadow: none;
-    font: 700 15px var(--font-s);
+    font: 700 15px/1.4 var(--font-s);
   }
   .roster-header :deep(.data-account-context-bar .context-selector:not([aria-disabled="true"])) { color: var(--ink); }
+  .roster-header :deep(.data-account-context-bar .context-selector:has(.account-name):not([aria-disabled="true"])) {
+    display: grid;
+    grid-template-columns: max-content .5em minmax(0, 7em) 14px;
+  }
+  .roster-header :deep(.selector-game + span) { text-align: center; }
   .roster-header :deep(.account-name) {
     flex: 1 1 auto;
     min-width: 0;

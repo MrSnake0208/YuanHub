@@ -10,8 +10,8 @@
   }
   .resources-heading h2 { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-size: 19px; }
   .resources-link { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; font-size: 12px; }
-  .resources-grid, .resources-skeleton { gap: 10px; }
-  .resource-tile, .resource-skeleton-tile { gap: 6px; padding: 11px 12px; border-radius: 8px; }
+  .resources-grid { gap: 10px; }
+  .resource-tile { gap: 6px; padding: 11px 12px; border-radius: 8px; }
   .resource-meta { gap: 6px; }
   .resource-icon { width: 24px; height: 24px; }
   .resource-name { font-size: 12px; }

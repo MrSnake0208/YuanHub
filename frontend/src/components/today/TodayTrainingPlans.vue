@@ -4,12 +4,14 @@
       <div class="training-heading-copy">
         <h2 id="today-training-title"><UsersRound :size="19" aria-hidden="true" /> 我的养成计划</h2>
         <p v-if="snapshot && plans.length" class="training-hint">{{ plans.length }} 个清单 · {{ planMemberCount }} 条培养目标</p>
+        <p v-else-if="loading && !snapshot && !error" class="training-hint skeleton-fill" aria-hidden="true">&nbsp;</p>
       </div>
       <router-link v-if="!showTrainingSetup" class="training-manage" :to="{ path: '/operator', query: { tab: 'tracking' } }">管理养成<ArrowRight :size="14" aria-hidden="true" /></router-link>
     </header>
     <p v-if="!identity || !accountId">登录并选择游戏账号后，可查看养成计划。</p>
     <template v-else>
-      <TodayCardLoading :loading="loading" :has-snapshot="!!snapshot" :rows="error ? 0 : 2" label="正在读取养成计划…" />
+      <TodayCardLoading :loading="loading" :has-snapshot="!!snapshot" :rows="0" label="正在读取养成计划…" />
+      <TodayTrainingDailySkeleton v-if="loading && !snapshot && !error" heading />
       <div v-if="error" class="training-error" :class="{ 'today-card-feedback': snapshot }" role="alert">
         <p>{{ error }}</p>
         <p v-if="snapshot" class="training-hint">下方保留上次读取内容。</p>
@@ -54,6 +56,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ArrowRight, UsersRound } from '@lucide/vue'
 import OperatorAvatar from '../operator/OperatorAvatar.vue'
 import TodayTrainingDaily from './TodayTrainingDaily.vue'
+import TodayTrainingDailySkeleton from '../skeleton/TodayTrainingDailySkeleton.vue'
 import TodayCardLoading from './TodayCardLoading.vue'
 import { auth } from '../../store/auth.js'
 import { subscribeAccountEvents } from '../../store/accountEvents.js'

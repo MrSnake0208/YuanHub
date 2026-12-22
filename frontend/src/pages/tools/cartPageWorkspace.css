@@ -663,6 +663,7 @@
 }
 .group-toggle {
   display: inline-flex;
+  line-height: 1.4;
   align-items: center;
   gap: 6px;
   border: none;
@@ -1006,7 +1007,8 @@
 .cart-header :deep(> .wrap) { width: 100%; }
 .cart-header :deep(.compact-tool-actions) { gap: 8px; }
 .cart-header :deep(.compact-tool-utilities) { min-width: 0; }
-.cth-context > :deep(.data-account-context-bar) { min-width: 0; }
+.cth-context :deep(.is-loading .selector-arrow) { visibility: hidden; }
+.cth-context > :deep(.data-account-context-bar) { min-width: 0; flex: 0 1 min(208px, 58%); }
 .plan-status::after, .pricing-trigger::after, .plan-trigger::after { height: 38px; width: 100%; }
 .page-cart :focus-visible, .plan-dropdown :focus-visible {
   outline: 2px solid var(--theme-focus, var(--accent));
