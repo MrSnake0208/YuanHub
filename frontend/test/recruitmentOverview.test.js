@@ -38,7 +38,7 @@ test('无样本为零次且命中率未知，归属全未知不当作0%', () => 
 })
 
 test('无UP机制与旧后端缺失字段不冒充零，账号不跨池展示小保底率', () => {
-  assert.ok(recruitmentGoldMetrics({ pity_status: 'not_applicable' }).every(metric => metric.value === '—' && metric.note === '无 UP 机制，不适用'))
+  assert.ok(recruitmentGoldMetrics({ pity_status: 'not_applicable' }).every(metric => metric.value === '—' && metric.note === '无 UP 保底机制，不计入'))
   for (const value of [undefined, null, {}]) assert.ok(recruitmentGoldMetrics(value).every(metric => metric.value === '—' && !metric.note.includes('0')))
   const metrics = recruitmentGoldMetrics({ small_pity_win_rate: 50 }, true)
   assert.deepEqual(metrics.map(metric => metric.key), ['total-up', 'guaranteed-gold'])
