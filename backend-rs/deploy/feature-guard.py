@@ -46,6 +46,7 @@ DEPENDENCIES = {**{key: "thirdPartyConnections" for key in TOOLS if key != "thir
 MODES = ("full", "structured", "disabled")
 VIEWS = {"operator": "shareOperatorBox", "star": "shareStarBag"}
 SLOTS = ("blue", "green")
+PERMIT = Path("/run/yuanhub-rust-upgrade.json")
 
 
 def require(condition, message):
@@ -119,8 +120,6 @@ def resolve(profile, inputs):
     features = FEATURES
     supported = {name for name, _ in features.values()} | {PRESET}
     require(inputs.keys() <= supported, "unsupported feature")
-    if profile:
-        require(inputs.get(PREFIX + "EXTERNAL_ANALYSIS") != "true", "raw external analysis is unavailable on controlled instances")
     values, visible, items = {}, {}, {}
     for key, (name, public) in features.items():
         allowed = MODES if key == "onlineShare" else ("true", "false")
@@ -335,8 +334,9 @@ def atomic_write(path, data):
     os.replace(temp.name, path)
 
 
-def version(info, env, commit):
-    payload = json.load(sys.stdin)
+def version(info, env, commit, payload=None):
+    if payload is None:
+        payload = json.load(sys.stdin)
     data = payload["data"]
     actual = data.get("backend_commit") or data.get("git", {}).get("commit_id")
     require(payload["status_code"] == 200 and re.fullmatch("[0-9a-f]{40}", actual)
@@ -431,12 +431,63 @@ def kotlin(root, slot, action, inputs, info):
             version(info, env, commit)
 
 
+def worker_start(pid):
+    try:
+        return Path(f"/proc/{int(pid)}/stat").read_text().rsplit(")", 1)[1].split()[19]
+    except FileNotFoundError:
+        return None
+
+
+def permitted(root, slot):
+    if not PERMIT.exists():
+        return None
+    require(PERMIT.resolve() == PERMIT and PERMIT.stat().st_uid == 0 and not PERMIT.stat().st_mode & 0o022,
+            "临时许可权限错误")
+    grant = json.loads(PERMIT.read_bytes(), object_pairs_hook=unique)
+    if grant["root"] != str(root) or worker_start(grant["pid"]) != grant["start"]:
+        return None
+    selected = (root / "state/rust-selected").read_text().strip()
+    require(selected in [f"rust-{k} {v['manifest']}" for k, v in grant["slots"].items()],
+            "当前选择不在批准批次内")
+    return grant["slots"][slot]
+
+
+def slot_approval(root, target):
+    current, info, registry = approved(root)
+    folder = root / "history" / target["snapshot"]
+    require(folder.parent == root / "history" and folder.resolve() == folder, "快照目录错误")
+    inputs = read_env(folder / "features.env", "features")
+    record = json.loads((folder / "feature-config.json").read_bytes(), object_pairs_hook=unique)
+    profile = read_env(root / "shared/backend.env", "backend").get(PROFILE)
+    config = resolve(profile, inputs)
+    require(record["manifest"] == registry and record["config"] == config
+            and record["share_state"] == info["share_state"] and fingerprint(inputs) == target["fingerprint"],
+            "槽位配置或分享代次不符")
+    validate_share(info["share_state"], config)
+    for key in ("onlineShare", *VIEWS.values()):
+        name = FEATURES[key][0]
+        require(current.get(name) == inputs.get(name) and info["feature_config"]["items"][key] == config["items"][key],
+                "禁止跨槽修改分享设置")
+    return inputs, dict(info, feature_config=config), registry
+
+
 def main(action, path, *args):
+    if action == "condition":
+        path, args = str(Path.cwd()), (path,)
     root = Path(path)
     require(root == root.resolve() and root.is_absolute(), "部署根目录无效")
     if action == "provision":
         return provision(root)
-    inputs, info, registry = approved(root)
+    target = None
+    if action in ("condition", "start"):
+        slot, = args
+        require(slot in SLOTS, "未知槽位")
+        target = permitted(root, slot)
+        if action == "condition":
+            selected = (root / "state/rust-selected").read_text().strip()
+            require(target or re.fullmatch(f"rust-{slot} [a-f0-9]{{64}}", selected), "未选择此槽")
+            return
+    inputs, info, registry = slot_approval(root, target) if target else approved(root)
     if action == "check-install":
         print(loopback())
         return
@@ -466,7 +517,11 @@ def main(action, path, *args):
     doc = release(root, Path(env["YUANHUB_BINARY"]).parent, digest, registry)
     require(env == slot_env(root, slot, doc, digest) and read_env(snapshot, "features") == inputs,
             "槽位环境或功能快照已改变")
-    require((root / "state/rust-selected").read_text().strip() == f"rust-{slot} {digest}", "槽位或批准批次不符")
+    if target:
+        require(target["slot"] == slot and target["manifest"] == digest and target["commit"] == doc["commit"],
+                "临时批准批次不符")
+    else:
+        require((root / "state/rust-selected").read_text().strip() == f"rust-{slot} {digest}", "槽位或批准批次不符")
     if action == "start":
         actual = {k: v for k, v in os.environ.items() if k.startswith(PREFIX)}
         backend = read_env(root / "shared/backend.env", "backend")

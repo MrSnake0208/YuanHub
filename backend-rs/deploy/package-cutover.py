@@ -8,6 +8,7 @@ import runpy
 import shutil
 import subprocess
 import tarfile
+import sys
 from zipfile import ZipFile
 
 DEPLOY = Path(__file__).resolve().parent
@@ -83,15 +84,19 @@ def rust_package(stage, output, binary, portraits, model, info):
         require(source.resolve() == source, "图像资源不能为链接")
         shutil.copyfile(source, dest)
         resources.append(dict(path=str(dest.relative_to(stage)), bytes=dest.stat().st_size, sha256=sha(dest)))
+        if name == MODEL and "dataCompatible" in info:
+            resources[-1]["source"] = "installed"
 
     # The guard copies only runtime files. Keep installation inputs outside that allowlist.
     tools = []
-    for folder, source, names in (
+    daily = "dataCompatible" in info
+    installation = () if daily else (
         ("deploy", DEPLOY, ("bootstrap-blue-green.sh", "blue-green-deploy.sh", "yuanhub-candidate",
                            "feature-guard.py", "yuanhub-backend@.service", "stage-smoke.py", "check-indexes.py")),
         ("deploy/kotlin", ROOT / "backend/deploy", ("feature-guard.py", "yuanhub-backend@.service")),
         ("server/src", ROOT / "backend-rs/server/src", ("indexes.json",)),
-    ):
+    )
+    for folder, source, names in installation:
         (stage / folder).mkdir(parents=True, exist_ok=True)
         for name in names:
             path = stage / folder / name
@@ -105,9 +110,11 @@ def rust_package(stage, output, binary, portraits, model, info):
         schemaVersion=1, **info,
         binaries=[dict(name=server.name, bytes=server.stat().st_size, sha256=sha(server))],
         features=dict(file="feature-settings.tsv", sha256=sha(TSV)),
-        resources=resources, deploymentFiles=tools,
+        resources=resources, **({} if daily else dict(deploymentFiles=tools)),
     ))
     GUARD["manifest"](stage, sha(manifest))
+    if daily:
+        (stage / "portrait-normalizer" / MODEL).unlink()
     shutil.copyfile(manifest, output / manifest.name)
     with tarfile.open(output / "yuanhub-rust.tar.gz", "w:gz") as archive:
         archive.add(stage, arcname="yuanhub-rust")
@@ -140,20 +147,33 @@ def main():
     binary = cargo_binary(temp / "cargo.jsonl", commit)
     verify_linux(binary)
     jars = [p for p in (ROOT / "backend/build/libs").glob("*.jar") if not p.name.endswith("-plain.jar")]
-    require(len(jars) == 1, "必须恰有一个备用 bootJar")
+    require(sys.argv[1:] in ([], ["--daily"]), "未知打包模式")
+    daily = bool(sys.argv[1:])
+    if not daily:
+        require(len(jars) == 1, "必须恰有一个备用 bootJar")
     build = dict(runId=os.environ["GITHUB_RUN_ID"], attempt=int(os.environ["GITHUB_RUN_ATTEMPT"]),
                  builtAt=datetime.now(timezone.utc).isoformat(timespec="seconds"), cargoFeatures=[])
     info = dict(commit=commit, version=os.environ["RELEASE_VERSION"], productVersion=os.environ["PRODUCT_VERSION"],
                 build=build, platform=dict(target=TARGET, runtime=RUNTIME))
-    output = temp / "cutover"
+    if daily:
+        flag = os.environ["DATA_COMPATIBLE"]
+        require(flag in ("true", "false"), "须明确声明数据兼容性")
+        info["dataCompatible"] = flag == "true"
+    output = temp / ("daily" if daily else "cutover")
     output.mkdir()
     stage = temp / "yuanhub-rust"
     rust_package(stage, output, binary, ROOT / "frontend/scripts/portraits", temp / "model.onnx", info)
-    standby_jar(jars[0], stage, output, info)
+    if daily:
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as result:
+            print("archive=" + sha(output / "yuanhub-rust.tar.gz"), file=result)
+            print("manifest=" + sha(output / "build-manifest.json"), file=result)
+            print("product=" + info["productVersion"], file=result)
+    else:
+        standby_jar(jars[0], stage, output, info)
     sums = output / "SHA256SUMS"
     sums.write_text("".join(f"{sha(p)}  {p.name}\n" for p in sorted(output.iterdir())), encoding="ascii")
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
-        print("### Offline cutover\n\n```json", json.dumps(info, indent=2), "```", sep="\n", file=summary)
+        print("### Rust delivery\n\n```json", json.dumps(info, indent=2), "```", sep="\n", file=summary)
         print("\n```", sums.read_text() + f"{sha(sums)}  SHA256SUMS", "```", sep="\n", file=summary)
 
 

@@ -11,6 +11,12 @@ on:
         description: Frontend version (empty means do not deploy frontend)
       backend_version:
         description: Backend version (empty means do not deploy backend)
+      fingerprint:
+        description: Optional approved Rust configuration fingerprint
+        type: string
+      data_compatible:
+        description: Required for Rust releases, explicitly true or false
+        type: string
       stress:
         description: Record local scale-sensitive backend checks
         type: boolean
@@ -43,6 +49,8 @@ jobs:
           CANDIDATE: ${{ inputs.commit }}
           FRONTEND: ${{ inputs.frontend_version }}
           BACKEND: ${{ inputs.backend_version }}
+          DATA_COMPATIBLE: ${{ inputs.data_compatible }}
+          FINGERPRINT: ${{ inputs.fingerprint }}
           REQUEST: ${{ inputs.request }}
           BASELINES: ${{ inputs.baselines }}
         run: |
@@ -56,6 +64,10 @@ jobs:
           assert os.environ['GITHUB_SHA'] == sha == command('git', 'rev-parse', 'HEAD'), 'main moved; prepare again'
           assert re.fullmatch('[a-f0-9]{32}', os.environ['REQUEST'])
           assert os.environ['FRONTEND'] or os.environ['BACKEND'], 'no component selected'
+          if os.environ['BACKEND']:
+              assert os.environ['DATA_COMPATIBLE'] in ('true', 'false')
+          if os.environ['FINGERPRINT']:
+              assert os.environ['BACKEND'] and re.fullmatch('sha256:[0-9a-f]{64}', os.environ['FINGERPRINT'])
           baselines = json.loads(os.environ['BASELINES'])
           assert set(baselines) == {'frontend', 'backend'}
           bases = set()
@@ -79,11 +91,11 @@ jobs:
   backend:
     if: ${{ inputs.backend_version != '' }}
     needs: candidate
-    uses: ./.github/workflows/backend-ci.yml
+    uses: ./.github/workflows/backend-rs-ci.yml
     with:
-      commit: ${{ inputs.commit }}
-      release-version: ${{ inputs.backend_version }}
-      artifact-only: true
+      release: true
+      release_version: ${{ inputs.backend_version }}
+      data_compatible: ${{ inputs.data_compatible }}
 
   gate:
     if: always()
@@ -96,6 +108,8 @@ jobs:
           SHA: ${{ inputs.commit }}
           FRONTEND: ${{ inputs.frontend_version }}
           BACKEND: ${{ inputs.backend_version }}
+          DATA_COMPATIBLE: ${{ inputs.data_compatible }}
+          FINGERPRINT: ${{ inputs.fingerprint }}
           STRESS: ${{ inputs.stress }}
           API_BASE: ${{ vars.YUANHUB_FRONTEND_API_BASE }}
           SITE_CONFIG: ${{ vars.YUANHUB_SITE_CONFIG }}
@@ -114,6 +128,12 @@ jobs:
                           versions=dict(frontend=os.environ['FRONTEND'], backend=os.environ['BACKEND']),
                           stress=os.environ['STRESS'] == 'true', frontend_api_base=os.environ['API_BASE'],
                           baselines=json.loads(os.environ['BASELINES']))
+          if os.environ['BACKEND']:
+              rust = results['backend']['outputs']
+              assert all(rust.get(k) for k in ('archive', 'manifest', 'product'))
+              assert os.environ['DATA_COMPATIBLE'] in ('true', 'false')
+              manifest['fingerprint'] = os.environ.get('FINGERPRINT', '')
+              manifest['rust'] = dict(rust, dataCompatible=os.environ['DATA_COMPATIBLE'] == 'true')
           if os.environ['FRONTEND'] and os.environ.get('SITE_CONFIG'):
               manifest['frontend_site_revision'] = hashlib.sha256(os.environ['SITE_CONFIG'].encode()).hexdigest()
           Path('candidate.json').write_text(json.dumps(manifest, indent=2))

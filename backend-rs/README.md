@@ -2,7 +2,7 @@
 
 ## 简介与状态
 
-Rust 服务与 Kotlin 后端共用接口契约和存储格式。当前运行服务仍由 Kotlin 提供，Rust 构建不接入正式发布流程。两端不得同时写入同一业务库或重复执行调度任务。
+Rust 服务与 Kotlin 后端共用接口契约和存储格式。正式发布使用 [Rust 日常升级](deploy/upgrade.md)，Kotlin 保留迁移与备用能力。两种实现不得同时运行。
 
 | crate | 职责 |
 |---|---|
@@ -52,7 +52,7 @@ SPRING_PROFILES_ACTIVE=local SERVER_ADDRESS=127.0.0.1 \
 - 管理口 management.server.port 默认与应用同端口，-1 关闭，独立端口可另设 management.server.address。槽位使用 MANAGEMENT_SERVER_PORT 和 MANAGEMENT_SERVER_ADDRESS 并限制回环。仅公开 /actuator/health 及 probes.enabled 控制的 /liveness、/readiness 子路径。存活不查依赖，就绪默认检查服务状态、两个 Mongo 库、Redis 与工作目录可用空间。成功返回 HTTP 200 和 `{"status":"UP"}`，失败返回 503，不暴露细节。
 - logging.file.name 默认 ./logs/latest.log，留空仅输出控制台。logging.logback.rollingpolicy 下 max-file-size 默认 10 MB，按本地自然日或大小滚动，max-history 默认 30 天，clean-history-on-start 默认 true。各槽位单独设置 LOGGING_FILE_NAME。JSON 同时写 stdout。`YUANHUB_LOG_LEVEL` 支持 info（默认）、warn、error，启动时读取。筛选命令与故障处理见[日志与排查](deploy/troubleshooting.md)。
 - springdoc.api-docs.enabled 控制 /v3/api-docs，另开 springdoc.swagger-ui.enabled 提供 /swagger-ui 和 /swagger-ui.html。两者默认关闭，local 和 template 开启。Swagger UI 静态资源随包交付，规范仅包含现有系统接口注解。
-- share.scheduling.enabled（SHARE_SCHEDULING_ENABLED）默认开启，测试配置关闭。唯一进程串行运行 6 项任务，关闭时同时停用 Beta 启动维护、两类 SSE 心跳和版本统计定时刷写。停止时不再领取任务，关闭订阅，等待在途操作。HTTP、当前维护任务和邮件共用默认 30 秒排空时限。正常 TERM 退出 0，超时报错退出 1。启动维护完成前和停止接收连接后，管理口可能无响应，发布方只接受就绪 200 UP。
+- share.scheduling.enabled（SHARE_SCHEDULING_ENABLED）默认开启，测试配置关闭。每个进程串行运行 6 项任务，关闭时同时停用 Beta 启动维护、两类 SSE 心跳和版本统计定时刷写。停止时不再领取任务，关闭订阅，等待在途操作。HTTP、当前维护任务和邮件共用默认 30 秒排空时限。正常 TERM 退出 0，超时报错退出 1。启动维护完成前和停止接收连接后，管理口可能无响应，发布方只接受就绪 200 UP。
 
 ### 媒体存储
 
@@ -235,7 +235,7 @@ Rust 限制原始请求为 2 MiB，草稿的 `draft` 和方案整份 JSON 压紧
 
 ## 部署与排查
 
-1. 首次切换用[手动打包工作流](../.github/workflows/backend-rs-cutover.yml)从同一提交生成 Rust 离线包和备用 Kotlin JAR。按[构建清单](deploy/build-manifest.md)核对版本、平台与摘要。日常 Rust CI 和复测镜像不生成交付包。
+1. 首次切换用[手动打包工作流](../.github/workflows/backend-rs-cutover.yml)从同一提交生成 Rust 离线包和备用 Kotlin JAR。按[构建清单](deploy/build-manifest.md)核对版本、平台与摘要。日常发布由[集中检查](../.github/workflows/release-check.yml)生成 Rust 单文件交付包。
 2. [封存前只读核对](deploy/cutover-checklist.md#2-封存前只读核对)使用与程序共用的[索引清单](server/src/indexes.json)，分别核查目标数据和运行权限。若已[重新审批目标配置](../backend/deploy/offline-migration.md#一次性重新审批目标配置)，使用配套的 `stage-smoke.py` 核对新摘要并保留原始批次证据。
 3. [切换清单](deploy/cutover-checklist.md)说明候选暂停自动重启、代理验收、恢复和回退条件。切换前须安装新版候选助手。
 4. [故障排查](deploy/troubleshooting.md)说明如何按槽位查日志、定位启动失败、确认排空并处理未知提交。

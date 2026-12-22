@@ -240,7 +240,7 @@ class ServerPrebuildTest(unittest.TestCase):
     def assert_ok(self, result):
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
 
-    def pull_fixture(self, component):
+    def pull_fixture(self):
         # Real SSH payload and downloader, with a local shell and an in-memory HTTP response.
         for tool in ('ssh-keyscan', 'ssh', 'gh'):
             self.proxy(self.bin / tool)
@@ -248,9 +248,6 @@ class ServerPrebuildTest(unittest.TestCase):
         scripts.mkdir(parents=True)
         for name in ('pull_release.py', 'pull_receiver.py', 'frontend-receiver.py', 'frontend_entry.py', 'frontend-transfer.sh'):
             shutil.copy(ROOT / 'scripts/deploy' / name, scripts)
-        deploy = self.root / 'backend/deploy'
-        deploy.mkdir(parents=True)
-        shutil.copy(ROOT / 'backend/deploy/blue-green-deploy.sh', deploy)
         (scripts / 'download_artifact.py').write_text("""
 import io, http.client, os, pathlib
 from unittest.mock import MagicMock
@@ -265,45 +262,35 @@ http.client.HTTPSConnection = MagicMock()
 http.client.HTTPSConnection.return_value.getresponse.side_effect = response
 """ + (ROOT / 'scripts/deploy/download_artifact.py').read_text())
         archive = self.root / 'artifact.zip'
-        if component == 'frontend':
-            self.bootstrap_frontend()
-            key = self.root / 'test-key'
-            subprocess.run(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', str(key)], check=True)
-            timeout = self.bin / 'timeout'
-            timeout.write_text('#!/bin/sh\nshift 3; exec "$@"\n')
-            timeout.chmod(0o755)
-            self.env.update(DEPLOY_PORT='22', DEPLOY_KNOWN_HOSTS='fixture-host-key',
-                            RUNNER_TEMP=str(self.root), GITHUB_STEP_SUMMARY=str(self.root / 'summary'))
-            with ZipFile(archive, 'w') as z:
-                z.write(self.root / 'frontend.tar.gz', 'frontend-dist.tar.gz')
-            name, version = f'yuanhub-frontend-12-{self.sha}-1-1', '0.0.1-beta.20'
-        else:
-            self.bootstrap_backend()
-            with ZipFile(self.ci_jar, 'a') as jar:
-                jar.writestr('BOOT-INF/classes/git.properties', 'git.commit.id=' + self.sha)
-                jar.writestr('META-INF/build-info.properties', 'build.version=0.1.13')
-            with ZipFile(archive, 'w') as z:
-                z.write(self.ci_jar, 'service.jar')
-            name, version = f'yuanhub-backend-jar-{self.sha}-1', '0.1.13'
+        self.bootstrap_frontend()
+        key = self.root / 'test-key'
+        subprocess.run(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', str(key)], check=True)
+        timeout = self.bin / 'timeout'
+        timeout.write_text('#!/bin/sh\nshift 3; exec "$@"\n')
+        timeout.chmod(0o755)
+        self.env.update(DEPLOY_PORT='22', DEPLOY_KNOWN_HOSTS='fixture-host-key',
+                        RUNNER_TEMP=str(self.root), GITHUB_STEP_SUMMARY=str(self.root / 'summary'))
+        with ZipFile(archive, 'w') as z:
+            z.write(self.root / 'frontend.tar.gz', 'frontend-dist.tar.gz')
+        name, version = f'yuanhub-frontend-12-{self.sha}-1-1', '0.0.1-beta.20'
         source = dict(id=123, name=name, expired=False, size_in_bytes=archive.stat().st_size,
                       digest='sha256:' + hashlib.sha256(archive.read_bytes()).hexdigest())
         self.env.update(DEPLOY_HOST='fixture', DEPLOY_USER='fixture',
-                        DEPLOY_KEY=key.read_text() if component == 'frontend' else 'fixture-secret',
+                        DEPLOY_KEY=key.read_text(),
                         GH_TOKEN='fixture-token', GITHUB_REPOSITORY='MrSnake0208/YuanHub', REPO_VISIBILITY='public', CHECK_RUN='12',
                         GITHUB_RUN_ID='13', GITHUB_RUN_ATTEMPT='1', PREPARED_RUN='13-1', ARTIFACT=json.dumps(source),
                         TRANSFER_MODE='pull', REQUESTED_MODE='pull', CI_ARTIFACT_SUFFIX=self.sha+'-1',
-                        REQUESTED_COMMIT=self.sha, RELEASE_TAG=f'{component}/v{version}', DRAIN_SECONDS='0')
+                        REQUESTED_COMMIT=self.sha, RELEASE_TAG=f'frontend/v{version}', DRAIN_SECONDS='0')
 
         def execute(phase, **override):
-            cmd = (['bash', str(scripts / 'frontend-transfer.sh'), phase] if component == 'frontend'
-                   else [sys.executable, str(scripts / 'pull_release.py'), component])
+            cmd = ['bash', str(scripts / 'frontend-transfer.sh'), phase]
             return subprocess.run(cmd,
                                   env=dict(self.env, DEPLOY_PHASE=phase) | override,
                                   text=True, capture_output=True, timeout=20)
         return execute
 
     def test_frontend_pull_requires_same_attempt_and_intact_site(self):
-        pull = self.pull_fixture('frontend')
+        pull = self.pull_fixture()
         current = self.server / 'current'
         self.assertNotEqual(pull('prepare', REPO_VISIBILITY='private').returncode, 0)
         self.assertEqual([], self.events('ssh'))
@@ -321,24 +308,33 @@ http.client.HTTPSConnection.return_value.getresponse.side_effect = response
         self.assertEqual(current.resolve(), site)
         self.assertEqual([], self.events('ssh-keyscan'))
 
-    def test_backend_pull_verifies_before_start_and_preserves_rollback(self):
-        pull = self.pull_fixture('backend')
-        before = self.active_backend()
-        source = json.loads(self.env['ARTIFACT'])
-        self.assertNotEqual(pull('prepare', ARTIFACT=json.dumps(dict(source, digest='sha256:'+'0'*64))).returncode, 0)
-        self.assertEqual([], list((self.server / 'releases').glob('*-p*')))
-        self.assert_ok(pull('prepare'))
-        (self.root / 'artifact.zip').unlink()
-        self.assertNotEqual(pull('release', ARTIFACT=json.dumps(dict(source, id=456))).returncode, 0)
-        jar = next((self.server / 'releases').glob('*-p*/app.jar'))
-        jar.write_bytes(b'corrupt')
-        self.assertNotEqual(pull('release').returncode, 0)
-        self.assertEqual([], self.events('sudo'))
-        shutil.copyfile(self.ci_jar, jar)
-        self.assertNotEqual(pull('release', PUBLIC_FAIL='1').returncode, 0)
-        self.assertEqual(before, self.active_backend())
-        self.assert_ok(pull('release'))
-        self.assertEqual((self.server / 'state/active-slot').read_text(), 'green\n')
+    def test_rust_pull_rejects_extra_fields_and_requires_explicit_offline_approval(self):
+        entry = runpy.run_path(str(ROOT / 'scripts/deploy/backend_entry.py'))
+        digest = 'a' * 64
+        source = dict(id=123, size=500, digest='sha256:' + digest)
+        req = dict(command='prepare', version='v1.2.3', product='test', commit='a'*40, run='12', attempt='1',
+                   manifest=digest, archive=digest, dataCompatible=True, source=source)
+        def read(request):
+            return entry['read_request'](io.BytesIO(json.dumps(request).encode() + b'\n'))[1]
+        self.assertIn('--data-compatible', read(req))
+        for change in (dict(source=dict(source, url='https://example.com')), dict(source=dict(source, digest='')),
+                       dict(dataCompatible=1), dict(product='--help'), dict(path='/tmp'), dict(command='_boot')):
+            with self.assertRaises(ValueError):
+                read(req | change)
+        activate = dict(command='activate', version='v1.2.3', manifest=digest, dataCompatible=False,
+                        base=digest, current='sha256:' + digest)
+        with self.assertRaises((KeyError, ValueError)):
+            read(activate)
+        self.assertIn('--confirm-incompatible', read(dict(activate, offline='offline v1.2.3@' + digest)))
+        with self.assertRaises(ValueError):
+            read(dict(command='rollback', base=digest, current='sha256:' + digest, data_restored=True))
+
+    def test_retired_backend_sender_cannot_invoke_ssh(self):
+        self.proxy(self.bin / 'ssh')
+        result = subprocess.run([sys.executable, str(ROOT / 'scripts/deploy/pull_release.py'), 'backend'],
+                                env=self.env, capture_output=True)
+        self.assertNotEqual(0, result.returncode)
+        self.assertEqual([], self.events('ssh'))
 
     def test_backend_prepare_needs_no_live_services_and_reuses_artifact(self):
         # No slots, shared environment, Nginx upstream or running application are present.
@@ -558,7 +554,7 @@ http.client.HTTPSConnection.return_value.getresponse.side_effect = response
             entry['read_request'](io.BytesIO(b' ' * entry['MAX_LINE'] + b'\n'), policy)
 
     def test_frontend_push_streams_archive_after_header(self):
-        transfer = self.pull_fixture('frontend')
+        transfer = self.pull_fixture()
         self.env.update(TRANSFER_MODE='push', REQUESTED_MODE='push')
         (self.root / 'frontend.tar.gz').rename(self.root / 'frontend-dist.tar.gz')
         for key in ('DEPLOY_HOST', 'DEPLOY_PORT', 'DEPLOY_USER', 'DEPLOY_KEY', 'DEPLOY_KNOWN_HOSTS'):

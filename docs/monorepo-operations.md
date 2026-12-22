@@ -99,12 +99,12 @@ main 推送由 `backend-push.yml` 直接触发后端单测，`ci.yml` 负责前�
 
 前端仓库变量 `YUANHUB_FRONTEND_TRANSFER_MODE` 默认 `pull`。仅在人工选择备用方式时设为 `push` 并重新 prepare，禁止自动降级。两条路径都走[前端固定 SSH 入口](../frontend/docs/deployment.md#前端固定-ssh-入口)。主分支推送、标签推送和 PR 均不部署，正式发布仍需授权和仓库总开关 `YUANHUB_MONOREPO_DEPLOY_ENABLED=true`。
 
-**Kotlin 发布默认关闭。** 只有另行启用仓库变量 `YUANHUB_KOTLIN_DEPLOY_ENABLED=true` 才允许选择 Kotlin 后端并运行 `backend-release.yml`（含 prepare、release、config）。`YUANHUB_BACKEND_TRANSFER_MODE` 默认 `push`。下文的 JAR、蓝绿发布和回滚只适用于 Kotlin 实例，不能用于 Rust 站点。Rust 暂无日常发布入口，`backend-rs/` 不计入前端或 Kotlin 的发布变更。
+正式后端由 Rust 提供。启用仓库总开关和 `YUANHUB_RUST_DEPLOY_ENABLED` 前，管理员先安装[升级程序与独立 SSH 入口](../backend-rs/deploy/upgrade.md)。后端传输由 `YUANHUB_BACKEND_TRANSFER_MODE` 控制，默认 `pull`。Kotlin 保留独立 CI、迁移和备用文件，旧发布开关不再生效。
 
 - `pull` 仅用于公开仓库且允许公开分发的产物。目标主机需要 Python 3.11 和出站 HTTPS。前端经 SSH 发送候选标识、摘要和受限配置，接收工具由 root 预装。镜像不会收到 GitHub Token、私钥或签名链接。
-- 前端在 prepare 阶段把 `frontend-dist.tar.gz` 作为独立 Actions 产物上传。后端等集中检查成功后才调度预装，复用对应批次的 JAR。服务器从镜像完整拉取、校验并安装到带独立标识的候选目录。此时不启动服务、不切流。
+- 前端在 prepare 阶段把 `frontend-dist.tar.gz` 作为独立 Actions 产物上传。后端等集中检查成功后才调度预装，复用对应批次的 `yuanhub-rust.tar.gz`。服务器从镜像完整拉取、校验并安装到带独立标识的候选目录。此时不启动服务、不切流。
 - 服务器使用 [下载器](../scripts/deploy/download_artifact.md)，优先 `gh-proxy.org`，出错时切换到 `gh-proxy.com`。默认每组件 4 路、每段最多 4 MiB。完整 ZIP 的大小和 SHA-256 来自 GitHub 官方 API。镜像不可用或摘要不符时停止，不自动换成推送。
-- `--status` 和 `--publish` 检查冻结的传输模式和预装结果。正式激活时重新取得产物元数据并核验已准备的目录、后端 JAR 或前端文件。候选丢失、内容变化、批次变化或模式不一致时停止。切回 `push` 也需要重新 prepare，不能沿用旧候选。
+- `--status` 和 `--publish` 检查冻结的传输模式和预装结果。正式激活时重新取得产物元数据并核验已准备的目录、Rust 清单或前端文件。候选丢失、内容变化、批次变化或模式不一致时停止。切回 `push` 也需要重新 prepare，不能沿用旧候选。
 
 ## 准备发布：本地测试、GitHub 构建与候选目录
 
@@ -119,13 +119,12 @@ prepare 并行读取当前生产前端 deploy-meta.json、后端 /version 的实
 
 历史重写后，prepare 和 release-check 仅在本库缺少线上报告的 SHA 时，使用 `scripts/release-baseline-map.json` 中的对应提交做 Git 比较；候选凭据和发布复查仍使用线上报告的真实 SHA。前后端都发布新版本且线上均报告新历史中的 SHA 后，可移除映射及对应换算逻辑。
 
-关闭 Kotlin 发布时仍读取两端基线。Rust 的 `/version` 与现有读取器共用 `data.backend_version` 和 `data.git.commit_id`。本地与工作流使用对应实例的 `YUANHUB_RELEASE_METADATA_TOKEN`，缺少完整 SHA 时停止。自动选择会跳过 Kotlin，显式 `--prepare --backend` 和含 Kotlin 的旧候选也会被拒绝。以下带后端的准备命令仅供启用 Kotlin 的实例使用。
+`backend-rs/` 的业务改动和 `backend/src/main/resources/` 下的资源选后端。其中 `star/wear-restrictions.json` 也选前端。`backend/` 下其他改动不自动选择线上组件。立绘处理脚本、配置、依赖和参考图随 Rust 包发布。本地及工作流需要 `YUANHUB_RELEASE_METADATA_TOKEN` 读取后端完整提交。先用 `--prepare --dry-run` 查看组件。选中 Rust 后，发版人须明确给出 `--data-compatible true` 或 `false`。只有新旧版可并发读写、退回旧版仍能读写新数据才选 `true`。
 
 ```bash
 ./release.sh --prepare --frontend 0.1.15
-./release.sh --prepare --backend 0.1.42
-./release.sh --prepare --frontend 0.1.15 --backend 0.1.42
-./release.sh --prepare --stress
+./release.sh --prepare --backend 0.1.42 --data-compatible true
+./release.sh --prepare --frontend 0.1.15 --backend 0.1.42 --data-compatible true
 ./release.sh --prepare --dry-run
 ```
 
@@ -133,13 +132,13 @@ prepare 并行读取当前生产前端 deploy-meta.json、后端 /version 的实
 
 选中后端组件时，仅 `--status` 会调用 `/version/clients` 打印最近 1 天和 7 天各前端版本的请求占比（读取失败只打印提示，不影响结果，不构成门禁）。删除或改名接口字段前，先看这份客户端版本分布，确认旧版本基本归零再收缩（先兼容、再收缩）。
 
-prepare 并发运行本地检查、GitHub release-check 和前端预构建。仅改 CI、部署脚本、测试或已列出的开发工具时不自动选择组件。需要应用部署脚本变更时，可显式指定组件。前端本地只跑 `npm run test:static`，后端跑单测，并按生产基线到候选 SHA 的差异选择关键集成、迁移和 beta 测试。范围及 `--stress` 见[测试说明](development/testing.md)。GitHub 在发布基础设施变化时运行其回归，选中后端时只执行 `bootJar` 并校验、保存可执行 JAR。前端取得 check run ID 即可并行构建和上传。发布仍须等全部所需检查完成。
+prepare 并发执行前端本地 `npm run test:static`、GitHub 集中检查和前端预构建。仅改部署工具时可显式选择组件。选中后端时，集中检查复用 Rust CI 的 Clippy、工作区测试和 x86_64 release 构建，验证标准编译选项、平台、运行库和资源，上传单个归档。两种传输都须等集中检查成功才预装后端。
 
-本地各命令结果、SHA、组件及起止时间写入 state，日志位于 `.dev/release/logs/<sha>/`；全部结束后复核 HEAD 未变且工作区干净，失败不记录为通过。candidate 必须成功；选中后端时 backend 必须成功，否则必须 skipped。最终 candidate artifact 标记 `checks=artifact-only`，绑定 SHA、run ID、attempt、两个版本、stress 和 API 配置，最多有效 7 天；测试通过由本地记录证明。重跑必须有同 attempt 的最终凭据及 JAR，不能继承旧批次结果。后端 artifact 自带完整 SHA 和构建版本；缺失/过期时停止。前端检查正式 build-info、资源与 SW；相同版本、SHA 和 API 地址的完整候选可复用。release 只激活已准备产物，候选丢失时需重新 prepare。
+本地日志在 `.dev/release/logs/<sha>/`。准备结束后复核 HEAD 和工作树。集中检查凭据绑定 SHA、run、attempt、组件版本、基线和 API 配置，最多有效 7 天。选中后端还会绑定产品版本、归档及清单 SHA-256、数据兼容声明和可选的批准指纹。新批次不可复用旧凭据。相同版本只接受原清单，新构建如已占用版本号，改用下一个未用版本。
 
 ## 失败修复与正式发布
 
-密探立绘处理脚本、配置和参考图随后端 JAR 打包。服务器需有 Python 3.11+、`venv`、`flock` 和首次下载能力。部署在 `state/portrait-runtime/` 按解释器、平台、ABI 和依赖文件复用虚拟环境。首次创建和复用均检查关键包能否导入。创建过程持锁，检查通过后更新索引，每个版本直接引用当时选定的环境。模型按 SHA-256 缓存并校验，复制到各版本独立目录。损坏时重新下载，校验失败则停止。回滚仍使用旧版本绑定的环境。清理缓存前必须确认保留版本和两个槽位均不再引用对应目录。
+后端复用服务器已经校验的模型和离线图像环境，清单中的模型摘要、大小或运行环境不匹配就停止。先由管理员处理环境差异，再准备候选。
 
 先按日志判断是真实缺陷、过时断言、环境还是基础设施问题；按最终业务行为修复，禁止删除有效测试或无理由 skip。修复必须另行 commit/push，再执行 prepare 得到新候选；不自动提交。prepare 每次创建新检查，publish 复用冻结候选的成功结果。旧 SHA 的绿色结果不能放行新 SHA。已经存在的标签只有指向同一 SHA 才可复用；如果修复改变 SHA，需要选择尚未使用的新版本。调度找不到 run 时先检查 Actions，避免盲目重复调度。
 
@@ -147,36 +146,49 @@ prepare 并发运行本地检查、GitHub release-check 和前端预构建。仅
 
 前端切换并通过健康检查后，GitHub Actions [清除并核对 12 个网页入口](../frontend/docs/deployment.md#网页缓存与补清)，成功后才写 GitHub Release 并处理[公告](release-notes.md)。失败时可能已经切流，重跑 publish 会跳过同版本同 SHA。先核对线上版本、SW 和清除任务，再由所有者从 main 手动运行 `frontend-purge.yml`。补清不会生成 Release 或公告，须另行核对缺项。
 
-用户要求发版后，Agent 运行 `./release.sh --prepare` 并等待本地测试、GitHub 构建、传输及所需预装全部完成；通过后汇报候选 SHA、组件版本和变更内容，只询问一次是否部署到生产，取得用户明确确认后执行：
+用户要求发版后，Agent 按组件和已确认的数据兼容性执行准备命令 并等待本地测试、GitHub 构建、传输及所需预装全部完成；通过后汇报候选 SHA、组件版本和变更内容，只询问一次是否部署到生产，取得用户明确确认后执行：
 
 ```bash
 ./release.sh --publish --dry-run
 ./release.sh --publish --yes
 ```
 
-publish 首先要求本地测试记录 SHA 匹配、覆盖所选组件且各命令全部通过，选中前端时还须预构建成功；缺失或不符必须重新 prepare。随后重新核对 main、冻结 SHA、成功 run/attempt、版本、产物、证据有效期、API 配置、线上基线与部署开关；交互输入 `publish` 才创建/推送不可变 `frontend/vX.Y.Z` / `backend/vX.Y.Z` 标签并手动 dispatch。`--yes` 代表调用者明确授予正式发布授权，不是 prepare 的默认选项。发布工作流还要求所有者、main、准确提交及 `deploy TAG@SHA` 确认值；Tag Push 自身不部署。
+publish 首先要求本地测试记录 SHA 匹配、覆盖所选组件且各命令全部通过，选中前端时还须预构建成功；缺失或不符必须重新 prepare。随后重新核对 main、冻结 SHA、成功 run/attempt、版本、产物、证据有效期、API 配置、线上基线与部署开关；交互输入 `publish` 才创建/推送不可变 `frontend/vX.Y.Z` / `backend/vX.Y.Z` 标签并手动 dispatch。`--yes` 代表调用者明确授予正式发布授权，不是 prepare 的默认选项。发布工作流还要求所有者、main、准确提交及对应确认串。前端用 `deploy TAG@SHA`，后端由命令绑定数据兼容声明和可选批准指纹；Tag Push 自身不部署。
 
-两端同发时等待后端蓝绿、readiness、公开 /version 健康检查完成，并核对实际后端版本/SHA 后，再激活前端；手动绕过 CLI 运行前端工作流也检查所选后端是否就绪。失败立即停止，显示具体 Actions 链接；不继续前端，不移动标签。相同版本/SHA 已在线则安全跳过；未完成的步骤可重试，线上基线变化则要求重新准备候选。部署前须取得明确授权。
+两端同发时等待后端蓝绿、readiness、公开 /version 健康检查完成，并核对实际后端版本/SHA 后，再激活前端；手动绕过 CLI 运行前端工作流也检查所选后端是否就绪。失败立即停止，显示具体 Actions 链接；不继续前端，不移动标签。相同版本/SHA 已在线则安全跳过；后端失败先查 `--backend-status`，禁止盲目重发。线上基线变化则要求重新准备候选。部署前须取得明确授权。
 
-同一次 `--publish` 只复用已校验的候选清单内容。每个组件发布前重新核对生产基线、远端运行状态、有效期、attempt 和产物标识。凭据或 JAR 被替换时停止。清单不跨进程复用。标签检查可以并行，写入和部署仍按后端、前端的顺序执行。
+同一次 `--publish` 只复用已校验的候选清单内容。每个组件发布前重新核对生产基线、远端运行状态、有效期、attempt 和产物标识。凭据或归档被替换时停止。清单不跨进程复用。标签检查可以并行，写入和部署仍按后端、前端的顺序执行。
 
-后端使用 `push` 时，Runner 从对应 release-check 下载 JAR 并校验内置版本和 SHA。两端均有 rsync 且当前槽位有可用 JAR 时，使用 `--copy-dest` 读取该版本的差异基准，在本次独立上传目录生成完整 JAR。未命中基准、工具不可用或 rsync 失败时改为 SCP 全量压缩包。两条路径限速 4 MiB/s。增量路径分别校验 JAR 和部署脚本的 SHA-256，全量路径校验压缩包摘要。校验失败立即停止，不切流。Actions 输出传输方式和耗时，rsync 的 `Literal data` 记录实际发送的文件内容量。
+后端使用 `push` 时，Runner 从同一次集中检查下载归档，核验摘要后通过受限 SSH 发送。两种方式均由服务器核验归档、清单和全部文件，激活时再次核对批准清单。离线切换须另外批准并使用 `--publish --confirm-incompatible --yes`，事先确认停机窗口和数据恢复方案。
 
-服务器不编译；后端 prepare phase 仅安装不切流，release 仍需完整门禁及授权。切流并记录 active slot 后，排空任务通过 Linux 的 nohup/setsid 脱离 SSH，以 flock 协调取消与停止，等待 DRAIN_SECONDS，日志和 PID 写入 state/drain.log、state/drain.pid；停止前再次核对 active slot。下一次 release 在启动新 slot 前取消待排空任务并同步停止旧 slot，prepare 不触碰排空或运行服务；DRAIN_SECONDS=0 仍同步停止，回滚路径不变。前端在 GitHub 通过 YUANHUB_VERSION 注入版本并构建，目标服务器接收或主动拉取压缩包，release 复用服务器上已准备的产物；current 原子切换、SW 摘要、历史 releases、旧 slot 失败恢复及 GitHub Release 都保留。前后端版本不绑定。VERSION 只是日常本地构建默认值，不要求版本 PR。
+后端版本、功能配置和回退由独立 systemd 任务执行。具体步骤与异常处理见[日常升级](../backend-rs/deploy/upgrade.md)。前端在 GitHub 通过 YUANHUB_VERSION 注入版本并构建，目标服务器接收或主动拉取压缩包，release 复用服务器上已准备的产物；current 原子切换、SW 摘要、历史 releases、旧 slot 失败恢复及 GitHub Release 都保留。前后端版本不绑定。VERSION 只是日常本地构建默认值，不要求版本 PR。
 
-切换成功后自动清理历史发布目录，避免磁盘无限增长：GitHub 仓库变量 `YUANHUB_KEEP_RELEASES` 表示除正在使用的版本外按新旧保留的发布目录数，未设置或为空时前端默认 10、后端默认 5，`0` 表示不清理，非法值视为不清理并打印警告。前端清理只在 release 模式切换成功后执行，永远保留 current 指向的目录和本次切换前的上一版目录，其余按目录修改时间从新到旧保留 N 个，随后删除 `previous` 已指向不存在目录的旧 `.switch.*`（本次切换的标记保留，指向仍保留目录的可继续留存）；后端清理只在公开验证确认新槽位接管流量后执行，永远保留 blue、green 两个槽位 env 仍引用的版本目录（含正在排空的旧槽），并清理滞留超过 1 天的临时 stage 目录。两端清理失败都只打印警告，不影响发布结果。
+前端切换成功后保留当前版和上一版，另保留 `YUANHUB_KEEP_RELEASES` 个历史目录，默认 10。设为 0 关闭清理，非法值会告警并跳过清理。后端按升级程序的独立保留策略管理。
 
 首次发布不含 WASM 和三个 ONNX 模型的前端包时，在 prepare 完成后启用候选的四条 OCR 重定向。publish 会在切换前核对公网入口，操作及回退顺序见[前端部署说明](../frontend/docs/deployment.md#ocr-cdn-首次切换)。
 
 ## 后端实例功能配置
 
-首次接入分享授权保护，包括旧版升级，需单独安排并授权停服。先封流排空，确认单服务和两槽均已停止，按[实例功能配置](../backend/deploy/instance-features.md)安装守卫并离线初始化，再部署兼容后端和前端。未受控且未设功能变量时取 full 预设。受控实例须显式配置要保留的工具和分享视图，并固定[文档包摘要](../backend/deploy/document-bundle.md)。原站已受守卫管理时交接分享代次，否则按视图核实原有开放历史。仅无依据或关停后重开的视图需重新授权。后续同版本切换可走 `phase=config`。代码和配置回退都必须保留关闭代次、档案修订和作废证据。功能开关只覆盖文档中已登记的业务。
+日常操作仅覆盖已登记的布尔开关，不能修改分享模式、分享视图或代次。先预览逐项输入与实际生效差异，再选择单独应用或随新版应用。替换示例中的批准指纹。预览绑定当前清单与受管快照，新的预览会替换待批准配置。
+
+```bash
+./release.sh --backend-config '{"YUANHUB_FEATURE_EXTERNAL_ANALYSIS":true}'
+./release.sh --backend-config apply --fingerprint "$APPROVED_FINGERPRINT" --yes
+```
+
+如需同时发布新版本，预览后跳过单独应用命令，改用以下命令。数据兼容性由发版人核实。
+
+```bash
+./release.sh --prepare --backend --data-compatible true --fingerprint "$APPROVED_FINGERPRINT"
+./release.sh --status
+./release.sh --publish --yes
+```
 
 换域后使用原账号重新登录，新站建立自己的会话。验收时核对原内测资格、云端档案、[旧分享入口](../backend/docs/account-sharing.md#上线与回退)及旧工具 API 反代。本机数据另核。保持原站点标识和选择历史，迁站不补写用户决定。构建变量 `YUANHUB_LEGACY_SHARE_ORIGIN` 只用于粘贴旧链接。域名解析、证书、跳转和代理均需独立配置并核验。
 
 ## 站点与备案配置
 
-正式前端使用新站配置。变更 `YUANHUB_FRONTEND_API_BASE` 前核对宣传站发布凭据校验和测速构建，它们也读取该变量。不要将前端 SSH 密钥复用于宣传站或测速。新站后端地址仅用于读取基线和调用已授权接口，保持 Kotlin 发布关闭。
+正式前端使用新站配置。变更 `YUANHUB_FRONTEND_API_BASE` 前核对宣传站发布凭据校验和测速构建，它们也读取该变量。不要将前端 SSH 密钥复用于宣传站或测速。后端使用独立的 SSH 凭据和固定主机公钥。
 
 1. 国内正式站用[独立站点配置](../frontend/docs/standards/feature-flags.md#website-identity-and-filings)设定核准站名、产品名、网站 ICP 编号和域名。公安备案待批时完全省略 `police`。编号、查询地址和图标均取得后再纳入新候选。独立轻量站、宣传站和 YuanHub 是不同的发布目标，须分别核对实际对外页面。
 2. 对照 `YUANHUB_FRONTEND_URL`、`YUANHUB_FRONTEND_API_BASE`、`YUANHUB_BACKEND_URL`、部署主机与目录。后端 `SHARE_PUBLIC_BASE_URL` 对应 API 公开地址，`SHARE_CORS_ALLOWED_ORIGIN_PATTERNS` 只列允许的网页来源。主域和 API 使用独立 HTTPS 入口，www 在网关保留路径跳到主域。确认 CSP 允许正式网页所需请求。地址配置不会写入 DNS 或更改网关。
@@ -191,7 +203,7 @@ publish 首先要求本地测试记录 SHA 匹配、覆盖所选组件且各命�
 
 前端选择已有完整 release 目录，核对 deploy-meta.json、index.html、sw.js。按 `keep_open_tab_assets` 的规则从当前新版向回退目录补齐缺失的哈希资源链接，保留两版。经授权在实际 FRONTEND_ROOT 以临时 symlink + 原子替换切回 current，遵循原 Nginx 配置兼容要求。确认公开元数据和 SW 已回退，再按[网页缓存与补清](../frontend/docs/deployment.md#网页缓存与补清)执行。已清理的版本不能回滚，其旧标签页可能需要整页刷新。
 
-后端使用保留的旧 JAR 与精确 SHA/metadata，启动非活动 slot，通过 readiness、公共 /version 和 HubBackend 链路后再切流；失败恢复旧 slot。自动发布需要对应集中检查 artifact（当前保留 7 天）；过期时先在 GitHub Runner 重建并验证，不能在生产服务器补编译。旧多仓版本继续从保留产物恢复，不重打旧标签、不回滚数据库。
+后端先执行 `./release.sh --backend-status`，核对最近操作、选中槽、上一版本和配置。经明确授权后，已完成且数据兼容的切换可执行 `./release.sh --backend-rollback --yes`，恢复上一版及原配置。失败、断线或离线模式按[服务器端恢复步骤](../backend-rs/deploy/upgrade.md#失败恢复)处理。回退不会操作数据库或移动标签。
 
 生产回滚前须在隔离环境演练恢复路径，并核对目标版本能否读取现有数据。
 

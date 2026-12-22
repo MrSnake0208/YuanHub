@@ -3,6 +3,7 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
+import re
 import subprocess
 import time
 import uuid
@@ -44,7 +45,7 @@ def plan(frontend, backend, sha):
         value = version(value)
         rows.append(dict(component=component, version=value, tag=f'{component}/v{value}', commit=sha,
                          workflow=f'{component}-release.yml',
-                         artifact='frontend/dist' if component == 'frontend' else 'backend/build/libs/*.jar'))
+                         artifact='frontend/dist' if component == 'frontend' else 'yuanhub-rust.tar.gz'))
     if not rows:
         raise ValueError('select a component or use --prepare for automatic change detection')
     return rows
@@ -135,7 +136,7 @@ def release_infrastructure_changed(base, sha):
     return bool(command(
         'git', 'diff', '--name-only', '--no-renames', base, sha, '--',
         '.github/workflows/', 'release.sh', 'scripts/release*', 'scripts/changelog.py',
-        'scripts/deploy/', 'scripts/testing/', 'backend/deploy/', 'tools/release-card/',
+        'scripts/deploy/', 'scripts/testing/', 'backend/deploy/', 'backend-rs/deploy/', 'tools/release-card/',
         'frontend/scripts/check-ocr-cdn.mjs',
     ))
 
@@ -145,10 +146,16 @@ def changed(component, baseline, sha):
     paths = command('git', 'diff', '--name-only', '--no-renames', '-z', base, sha, '--').split('\0')
     selected = []
     for path in paths:
-        if not path or path.startswith('backend-rs/'):
+        if not path:
             continue
-        if path.startswith('frontend/scripts/portraits/'):
-            # Only these inputs go into the backend JAR (tasks.processResources).
+        if path.startswith('backend/'):
+            if deployable(path) and (component == 'backend' or path == 'backend/src/main/resources/star/wear-restrictions.json'):
+                selected.append(path)
+        elif path.startswith('backend-rs/'):
+            if component == 'backend':
+                selected.append(path)
+        elif path.startswith('frontend/scripts/portraits/'):
+            # Only these inputs go into the Rust package.
             if component == 'backend' and (path.startswith('frontend/scripts/portraits/references/') or path in {
                     'frontend/scripts/portraits/normalize.py', 'frontend/scripts/portraits/config.json',
                     'frontend/scripts/portraits/requirements.txt'}):
@@ -159,8 +166,7 @@ def changed(component, baseline, sha):
         }:
             if component == 'frontend':
                 selected.append(path)
-        elif (path.startswith(component + '/') or not path.startswith(('frontend/', 'backend/', 'docs/')) or
-              (component == 'frontend' and path == 'backend/src/main/resources/star/wear-restrictions.json')):
+        elif path.startswith(component + '/') or not path.startswith(('frontend/', 'docs/')):
             selected.append(path)
     return selected
 
@@ -184,62 +190,30 @@ def dispatch(workflow, inputs, title):
 
 
 def deployable(path):
-    # Exclude known tooling only. Public frontend docs, Gradle inputs and
+    # Rust embeds these resources at compile time. The remaining Kotlin tree is offline only.
+    if path.startswith('backend/'):
+        return path.startswith('backend/src/main/resources/')
+    # Exclude known tooling only. Public frontend docs, Rust inputs and
     # unknown shared files still participate in automatic selection.
     if path.startswith(('.github/', 'android/', 'scripts/agent-test/', 'scripts/testing/',
                         'scripts/deploy/', 'scripts/legacy-release/', 'tools/web-test/',
-                        'tools/yuanhub-feedback-mcp/', 'backend/deploy/', 'backend/config/ktlint/',
-                        'backend/src/test/', 'backend/.github/', 'frontend/.github/',
+                        'tools/yuanhub-feedback-mcp/', 'backend-rs/deploy/', 'frontend/.github/',
                         'frontend/test/', 'frontend/behavior/', 'frontend/test-support/',
                         'frontend/docs/standards/', 'frontend/design-references/')):
         return False
     return path not in {
-        'AGENTS.md', 'frontend/AGENTS.md', 'backend/AGENTS.md',
-        'README.md', 'frontend/README.md', 'backend/README.md',
+        'AGENTS.md', 'backend-rs/AGENTS.md', 'backend-rs/README.md', 'frontend/AGENTS.md',
+        'README.md', 'frontend/README.md',
         '.gitignore', '.gitattributes', 'dev.sh', 'release.sh', 'scripts/test.sh',
         'scripts/check_local_services.py', 'scripts/dev_preview.py', 'scripts/worktree_env.py',
         'scripts/release.py', 'scripts/release_gate.py', 'scripts/release-baseline-map.json',
-        'backend/scripts/ci-unit-scope.py', 'backend/scripts/dev-up.sh', 'backend/compose.dev.yml',
-        'backend/scripts/inventory-smoke.sh', 'frontend/vitest.config.js',
+        'frontend/vitest.config.js',
     }
 
 
-def critical_checks(paths):
-    # Limit filtering to leaf services. Shared code, mixed modules and new paths
-    # keep the entire criticalTest suite, including cross-module contracts.
-    if paths and all(p.startswith(('backend/docs/', 'backend/src/main/resources/static/',
-                                   'backend/scripts/beta/', 'frontend/scripts/portraits/')) for p in paths):
-        return []
-    for domain in ('help', 'ledger', 'redeem', 'stronghold', 'recruitment', 'calendar'):
-        prefix = f'backend/src/main/kotlin/com/lhs/share/hub/service/{domain}/'
-        if paths and all(p.startswith(prefix) for p in paths):
-            checks = ['criticalTest', '--tests', f'com.lhs.share.hub.service.{domain}.*']
-            if domain == 'recruitment':
-                checks.extend(['--tests', '*OpenApiRecruitmentControllerContractTest'])
-            if domain == 'calendar':
-                checks.extend(['--tests', '*RedeemCodeServiceTest'])
-            return checks
-    return ['criticalTest']
-
-
-def local_test_commands(component, stress, paths=None):
-    if component == 'frontend':
-        return [('frontend', ['npm', 'run', 'test:static'])]
-    # Ignore tooling when choosing the affected domain. Explicit rebuilds
-    # without deployable changes still require the complete local checks.
-    paths = [path for path in paths or () if deployable(path)]
-    full = stress or not paths
-    gradle = ['./gradlew', 'test', *critical_checks(None if full else paths), '--console=plain']
-    if stress:
-        gradle.append('stressTest')
-    commands = [('backend', gradle)]
-    if full or any('migration' in path.lower() for path in paths):
-        commands.append(('backend', ['node', '--test',
-                                     'scripts/migrations/20260907-level-catalog.test.js',
-                                     'scripts/migrations/20261015-recruitment-duplicate-pools.test.js']))
-    if full or any('beta' in path.lower() for path in paths):
-        commands.append(('backend/scripts/beta', ['npm', 'test']))
-    return commands
+def local_test_commands(component):
+    # Rust checks are bound to the same Linux build as the delivered binary.
+    return [('frontend', ['npm', 'run', 'test:static'])] if component == 'frontend' else []
 
 
 def run_local_tests(state):
@@ -250,17 +224,12 @@ def run_local_tests(state):
 
     def run_component(component):
         results = []
-        commands = local_test_commands(component, state['stress'], state.get('changes', {}).get(component))
-        if commands[-1][0] == 'backend/scripts/beta' and not (ROOT / 'backend/scripts/beta/node_modules').is_dir():
-            commands.insert(-1, ('backend/scripts/beta', ['npm', 'ci']))
+        commands = local_test_commands(component)
         for index, (cwd, args) in enumerate(commands, 1):
             log = folder / f'{component}-{index}.log'
             result = dict(component=component, cwd=cwd, command=args, log=str(log), started_at=time.time())
             print(f'Local: {cwd}: {" ".join(args)} -> {log}', flush=True)
             env = os.environ.copy()
-            if cwd == 'backend/scripts/beta':
-                # Keep the existing beta Mongo coverage enabled on the local test instance.
-                env['BETA_TEST_MONGO_URI'] = 'mongodb://127.0.0.1:27017/yuanhub_test_beta_release?replicaSet=rs0&directConnection=true'
             with log.open('w') as output:
                 try:
                     result['returncode'] = subprocess.run(args, cwd=ROOT / cwd, env=env,
@@ -291,35 +260,30 @@ def wait_run(run_id):
     return run_status(run_id)
 
 
-def require_kotlin(config):
-    if config.get('YUANHUB_KOTLIN_DEPLOY_ENABLED') != 'true':
-        raise ValueError('--backend 仅发布 Kotlin JAR，不能部署 Rust。YUANHUB_KOTLIN_DEPLOY_ENABLED 未开启')
+def require_rust(config):
+    if config.get('YUANHUB_RUST_DEPLOY_ENABLED') != 'true':
+        raise ValueError('YUANHUB_RUST_DEPLOY_ENABLED 未开启')
 
 
 def transfer_modes(config, components):
-    modes = {c: config.get(f'YUANHUB_{c.upper()}_TRANSFER_MODE') or ('pull' if c == 'frontend' else 'push')
+    modes = {c: config.get(f'YUANHUB_{c.upper()}_TRANSFER_MODE') or 'pull'
              for c in components}
     if any(mode not in ('push', 'pull') for mode in modes.values()):
         raise ValueError('transfer mode must be push or pull')
     return modes
 
 
-def needs_preparation(state, component):
-    return component == 'frontend' or state.get('transfer_modes', {}).get(component) == 'pull'
-
-
 def refresh_preparation(state):
     for row in state['rows']:
         component = row['component']
-        if needs_preparation(state, component):
-            key = component + '_prepare_run'
-            previous = state.get(key) or {}
-            if not previous.get('run_id'):
-                raise ValueError(f'missing {component} prebuild; rerun ./release.sh --prepare')
-            current = run_status(previous['run_id'])
-            if previous.get('attempt') and current.get('attempt') != previous['attempt']:
-                raise ValueError(f'{component} prebuild attempt changed; rerun ./release.sh --prepare')
-            state[key] = current
+        key = component + '_prepare_run'
+        previous = state.get(key) or {}
+        if not previous.get('run_id'):
+            raise ValueError(f'missing {component} prebuild; rerun ./release.sh --prepare')
+        current = run_status(previous['run_id'])
+        if previous.get('attempt') and current.get('attempt') != previous['attempt']:
+            raise ValueError(f'{component} prebuild attempt changed; rerun ./release.sh --prepare')
+        state[key] = current
 
 
 def validate_preparation(state):
@@ -327,22 +291,18 @@ def validate_preparation(state):
     components = {row['component'] for row in state['rows']}
     results = local.get('commands', [])
     recorded = {(r['component'], r['cwd'], tuple(r['command'])) for r in results}
-    # Derive required checks from Git again, never from editable local change lists.
-    paths = changed('backend', state['baselines']['backend'], state['sha']) if 'backend' in components else None
     required = {(c, cwd, tuple(args)) for c in components
-                for cwd, args in local_test_commands(c, state['stress'], paths)}
+                for cwd, args in local_test_commands(c)}
     if (local.get('sha') != state['sha'] or local.get('success') is not True or
             local.get('stress') != state['stress'] or not components.issubset(local.get('components', [])) or
             not required.issubset(recorded) or any(r.get('returncode') != 0 for r in results)):
         raise ValueError('local tests are missing, failed or mismatched; rerun ./release.sh --prepare')
     for component in components:
-        if not needs_preparation(state, component):
-            continue
         result = state.get(component + '_prepare_run') or {}
         pull = state.get('transfer_modes', {}).get(component) == 'pull'
         if (not result.get('run_id') or result.get('headSha') != state['sha'] or
                 result.get('status') != 'completed' or result.get('conclusion') != 'success' or
-                (pull and not result.get('attempt'))):
+                ((pull or component == 'backend') and not result.get('attempt'))):
             raise ValueError(f'{component} prebuild is missing or unsuccessful; rerun ./release.sh --prepare')
 
 
@@ -371,7 +331,7 @@ def prepare(args):
     sha = require_main()
     config = variables()
     if args.backend is not None:
-        require_kotlin(config)
+        require_rust(config)
     with ThreadPoolExecutor(max_workers=2) as pool:
         requests = {c: pool.submit(deployed, config, c) for c in ('frontend', 'backend')}
         baselines = {c: request.result() for c, request in requests.items()}
@@ -380,7 +340,7 @@ def prepare(args):
     explicit = args.frontend is not None or args.backend is not None
     for component in ('frontend', 'backend'):
         changes[component] = changed(component, baselines[component], sha)
-        if component == 'backend' and config.get('YUANHUB_KOTLIN_DEPLOY_ENABLED') != 'true':
+        if component == 'backend' and config.get('YUANHUB_RUST_DEPLOY_ENABLED') != 'true':
             continue
         value = getattr(args, component)
         if (not explicit and any(map(deployable, changes[component]))) or value is not None:
@@ -389,6 +349,17 @@ def prepare(args):
                 raise ValueError('choose a new version; deployed versions are immutable')
     if not selected:
         raise ValueError('no deployable changes since the current production versions')
+    flag = getattr(args, 'data_compatible', None)
+    fp = getattr(args, 'fingerprint', '') or ''
+    if 'backend' in selected:
+        if args.stress:
+            raise ValueError('--stress only applied to the retired Kotlin release channel')
+        if flag not in ('true', 'false') and not (args.dry_run and flag is None):
+            raise ValueError('Rust requires explicit --data-compatible true or false')
+        if fp and not re.fullmatch('sha256:[0-9a-f]{64}', fp):
+            raise ValueError('expected an approved sha256 fingerprint')
+    elif flag or fp:
+        raise ValueError('backend options require a Rust candidate')
     modes = transfer_modes(config, selected)
     site_revision = frontend_site_revision(
         config.get('YUANHUB_SITE_CONFIG'), config.get('YUANHUB_FRONTEND_URL'), config.get('YUANHUB_FRONTEND_API_BASE')
@@ -416,6 +387,8 @@ def prepare(args):
     state = dict(sha=sha, rows=rows, baselines=baselines, changes=changes, changelog=changelog_state, transfer_modes=modes,
                  frontend_api_base=config.get('YUANHUB_FRONTEND_API_BASE', ''), stress=args.stress,
                  request=uuid.uuid4().hex)
+    if 'backend' in selected:
+        state.update(data_compatible=flag, fingerprint=fp)
     if site_revision:
         state['frontend_site_revision'] = site_revision
     print(json.dumps(state, indent=2, ensure_ascii=False), flush=True)
@@ -424,6 +397,8 @@ def prepare(args):
     write_state(state)
     inputs = dict(commit=sha, frontend_version=selected.get('frontend', ''),
                   backend_version=selected.get('backend', ''), stress=str(args.stress).lower(), request=state['request'], baselines=json.dumps(baselines))
+    if 'backend' in selected:
+        inputs.update(data_compatible=flag, fingerprint=fp)
     failures = []
     def queue_prebuild(component):
         row = next(r for r in rows if r['component'] == component)
@@ -431,6 +406,8 @@ def prepare(args):
         params = dict(tag=row['tag'], phase='prepare', commit=sha, request=request,
                       check_run=str(state['run_id']), confirmation=f'deploy {row["tag"]}@{sha}')
         params['transfer_mode'] = modes[component]
+        if component == 'backend':
+            backend_inputs(params, state)
         run_id = dispatch(row['workflow'], params, f'Deploy {row["tag"]} [{request}]')
         key = component + '_prepare_run'
         state[key] = dict(run_id=run_id, status='queued', conclusion=None)
@@ -446,11 +423,12 @@ def prepare(args):
             pending['check_run'] = check
             if 'frontend' in selected:
                 queue_prebuild('frontend')
-            if modes.get('backend') == 'pull':
-                # Installation requires the successful check and its exact JAR.
+            if 'backend' in selected:
+                # Installation requires the successful check and its exact archive.
                 result = check.result()
                 if (result['status'] == 'completed' and result['conclusion'] == 'success'
                         and result['headSha'] == sha):
+                    state['check_run'] = result
                     queue_prebuild('backend')
         except (ValueError, OSError, subprocess.CalledProcessError) as error:
             failures.append(f'dispatch: {error}; Actions: https://github.com/{REPO}/actions')
@@ -506,12 +484,12 @@ def ensure_tag(row, create=False, *, new_commit=False):
 def candidate_evidence(state, config, manifest_cache=None):
     modes = transfer_modes(config, (row['component'] for row in state['rows']))
     if 'backend' in modes:
-        require_kotlin(config)
+        require_rust(config)
     if modes != state.get('transfer_modes', dict.fromkeys(modes, 'push')):
         raise ValueError('transfer mode changed; rerun ./release.sh --prepare')
     manifest = verify(state['run_id'], state['sha'], api_base=config.get('YUANHUB_FRONTEND_API_BASE', ''),
                       manifest_cache=manifest_cache)
-    if 'pull' in modes.values() and manifest['attempt'] != (state.get('check_run') or {}).get('attempt'):
+    if ('backend' in modes or 'pull' in modes.values()) and manifest['attempt'] != (state.get('check_run') or {}).get('attempt'):
         raise ValueError('release check attempt changed; rerun ./release.sh --prepare')
     expected = {c: next((r['version'] for r in state['rows'] if r['component'] == c), '') for c in ('frontend', 'backend')}
     if expected['frontend']:
@@ -521,10 +499,20 @@ def candidate_evidence(state, config, manifest_cache=None):
             raise ValueError('frontend site settings changed; rerun ./release.sh --prepare')
     if state['rows'] != plan(expected['frontend'] or None, expected['backend'] or None, state['sha']):
         raise ValueError('local candidate tags/commits/workflows differ from the frozen plan')
+    if expected['backend'] and (state.get('data_compatible') != str(manifest['rust']['dataCompatible']).lower()
+                                or state.get('fingerprint', '') != manifest.get('fingerprint', '')):
+        raise ValueError('data compatibility or approved fingerprint changed')
     if (manifest['versions'] != expected or manifest.get('stress') != state['stress'] or
             manifest.get('baselines') != state['baselines']):
         raise ValueError('local candidate differs from validated versions/risk checks; prepare again')
     return manifest
+
+
+def backend_inputs(inputs, state):
+    flag, fp = state['data_compatible'], state.get('fingerprint', '')
+    verb = 'offline' if flag == 'false' and inputs['phase'] == 'release' else 'deploy'
+    inputs.update(check_run=f"{state['run_id']}-{state['check_run']['attempt']}", data_compatible=flag, fingerprint=fp,
+                  confirmation=f"{verb} {inputs['tag']}@{state['sha']} {flag}" + (f' {fp}' if fp else ''))
 
 
 def publish(args, state):
@@ -546,12 +534,18 @@ def publish(args, state):
     print(json.dumps(state, indent=2, ensure_ascii=False), flush=True)
     if args.dry_run:
         return
+    if (state.get('data_compatible') == 'false') != getattr(args, 'confirm_incompatible', False):
+        raise ValueError('only an incompatible release requires separate --confirm-incompatible approval')
     if not args.yes and input(f'Publish frozen {state["sha"]} to production? Type publish: ') != 'publish':
         raise ValueError('publication cancelled')
     for row in state['rows']:  # backend first; watch includes readiness and public health checks.
         current = deployed(config, row['component'])
         expected = dict(version=row['version'], commit=state['sha'])
         if current == expected:
+            if row['component'] == 'backend' and state.get('fingerprint'):
+                live = deployed(config, 'backend', fingerprint=True)
+                if live['fingerprint'] != state['fingerprint']:
+                    raise ValueError('version active with unexpected configuration; inspect --backend-status')
             print(row['tag'] + ' already deployed; skipping')
             if row['component'] == 'frontend':
                 print('线上版本已切换，跳过发布不会补清缓存或补发公告。若清缓存失败，核对健康检查和 JobId 后，'
@@ -567,6 +561,8 @@ def publish(args, state):
             inputs = dict(tag=row['tag'], phase='release', commit=state['sha'], request=request,
                           check_run=str(state['run_id']), confirmation=f'deploy {row["tag"]}@{state["sha"]}')
             inputs['transfer_mode'] = state.get('transfer_modes', {}).get(row['component'], 'push')
+            if row['component'] == 'backend':
+                backend_inputs(inputs, state)
             if inputs['transfer_mode'] == 'pull' and row['component'] == 'frontend':
                 prepared = state['frontend_prepare_run']
                 inputs['prepared_run'] = f"{prepared['run_id']}-{prepared['attempt']}"
@@ -578,14 +574,47 @@ def publish(args, state):
         try:
             command('gh', 'run', 'watch', str(state[key]), '--repo', REPO, '--exit-status')
         except subprocess.CalledProcessError:
-            failed = state.pop(key)
+            failed = state[key] if row['component'] == 'backend' else state.pop(key)
             write_state(state)
             hint = (' 若已切换但清缓存失败，重跑 publish 会跳过。核对 JobId 后用 frontend-purge.yml 补清。'
-                    if row['component'] == 'frontend' else '')
+                    if row['component'] == 'frontend' else ' 查看 --backend-status，核对回退结果，不重复发布。')
             raise ValueError(f'Deploy failed: https://github.com/{REPO}/actions/runs/{failed}; inspect failure before retry/rollback{hint}')
         if deployed(config, row['component']) != expected:
             raise ValueError(row['component'] + ' production metadata mismatch after deployment')
         print(row['tag'] + ' healthy')
+
+
+def backend_operation(args):
+    config = variables()
+    require_rust(config)
+    if config.get('YUANHUB_MONOREPO_DEPLOY_ENABLED') != 'true':
+        raise ValueError('deployment channel is disabled')
+    phase = 'status' if args.backend_status else 'rollback' if args.backend_rollback else 'config'
+    request = uuid.uuid4().hex
+    inputs = dict(phase=phase, tag='', request=request, confirmation='status',
+                  transfer_mode=transfer_modes(config, ['backend'])['backend'])
+    if phase != 'status':
+        live = deployed(config, 'backend', fingerprint=True)
+        tag, sha = 'backend/v' + live['version'], live['commit']
+        inputs.update(tag=tag, commit=sha)
+        if phase == 'config' and args.backend_config != 'apply':
+            from scripts.deploy.backend_entry import arguments, unique
+            changes = json.loads(args.backend_config, object_pairs_hook=unique)
+            arguments(dict(command='config', changes=changes))
+            inputs.update(changes=json.dumps(changes), confirmation=f'preview {tag}@{sha}')
+        else:
+            fp = live['fingerprint'] if phase == 'rollback' else args.fingerprint
+            if not re.fullmatch('sha256:[0-9a-f]{64}', fp or '') or not args.yes:
+                raise ValueError('approval requires --yes and config apply requires --fingerprint')
+            inputs.update(fingerprint=fp, confirmation=f'{phase} {tag}@{sha} {fp}')
+    run = dispatch('backend-release.yml', inputs, f"Deploy {inputs['tag']} [{request}]")
+    result = wait_run(run)
+    print(result['url'])
+    for line in command('gh', 'run', 'view', str(run), '--repo', REPO, '--log').splitlines():
+        if 'Backend result ' in line:
+            print(line.partition('Backend result ')[2])
+    if result['conclusion'] != 'success':
+        raise ValueError('backend operation failed; inspect --backend-status before further action')
 
 
 def main():
@@ -594,15 +623,28 @@ def main():
     mode.add_argument('--prepare', action='store_true')
     mode.add_argument('--publish', action='store_true')
     mode.add_argument('--status', action='store_true')
+    mode.add_argument('--backend-status', action='store_true')
+    mode.add_argument('--backend-rollback', action='store_true')
+    mode.add_argument('--backend-config', metavar='JSON_OR_apply')
+    parser.add_argument('--data-compatible', choices=('true', 'false'))
+    parser.add_argument('--fingerprint')
+    parser.add_argument('--confirm-incompatible', action='store_true')
     parser.add_argument('--frontend', nargs='?', const='auto')
     parser.add_argument('--backend', nargs='?', const='auto')
-    parser.add_argument('--stress', action='store_true', help='Include scale-sensitive isolated backend suite')
+    parser.add_argument('--stress', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--no-changelog', action='store_true',
                         help='Skip CHANGELOG archiving and all frontend announcement steps during prepare/publish')
     parser.add_argument('--dry-run', action='store_true')
     parser.add_argument('--yes', action='store_true', help='Explicit approval for production publication')
     args = parser.parse_args()
-    if args.status or args.publish:
+    if (args.confirm_incompatible and not args.publish) or (args.data_compatible and not args.prepare) or (
+            args.fingerprint and not (args.prepare or args.backend_config == 'apply')):
+        raise ValueError('unexpected approval options for this command')
+    if args.backend_status or args.backend_rollback or args.backend_config:
+        if args.dry_run or args.frontend or args.backend or args.stress or args.no_changelog:
+            raise ValueError('use a standalone backend operation')
+        backend_operation(args)
+    elif args.status or args.publish:
         if args.frontend or args.backend or args.stress or args.no_changelog:
             raise ValueError('status/publish use the frozen candidate; prepare again to change it')
         state = json.loads(STATE.read_text())
@@ -622,7 +664,9 @@ def main():
                 except (ValueError, OSError, subprocess.CalledProcessError) as error:
                     print(f'Client versions: unavailable ({error})')
             validate_preparation(state)
-            candidate_evidence(state, config)
+            evidence = candidate_evidence(state, config)
+            if evidence['versions']['backend']:
+                print('Rust ' + json.dumps(dict(evidence['rust'], fingerprint=evidence.get('fingerprint', ''))))
             print('This candidate passed; production publication still requires explicit approval.')
     elif args.dry_run and not args.prepare:
         print(json.dumps(plan(args.frontend, args.backend, command('git', 'rev-parse', 'HEAD')), indent=2))

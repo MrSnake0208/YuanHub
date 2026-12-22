@@ -48,7 +48,7 @@ def release_metadata_token():
         return None
 
 
-def deployed(config, component):
+def deployed(config, component, *, fingerprint=False):
     key = f'YUANHUB_{component.upper()}_URL'
     base = config.get(key, '').rstrip('/')
     if not base.startswith('https://'):
@@ -69,6 +69,10 @@ def deployed(config, component):
         if not commit:
             raise ValueError('backend build metadata unavailable; check YUANHUB_RELEASE_METADATA_TOKEN')
         result = dict(version=version(data['backend_version']), commit=commit)
+        if fingerprint:
+            result['fingerprint'] = data['feature_config']['input_fingerprint']
+            if not re.fullmatch('sha256:[0-9a-f]{64}', result['fingerprint']):
+                raise ValueError('missing backend feature fingerprint')
     else:
         result = dict(version=version(data['version']), commit=data['commit'])
     if not re.fullmatch('[0-9a-f]{40}', result['commit']):
@@ -121,6 +125,11 @@ def validate_manifest(manifest, run, sha, component=None, release_version=None, 
     for name in ('frontend', 'backend'):
         if versions.get(name):
             version(versions[name])
+    if versions.get('backend'):
+        rust = manifest.get('rust', {})
+        if (type(rust.get('dataCompatible')) is not bool or not re.fullmatch('[a-zA-Z0-9._+][a-zA-Z0-9._+-]*', rust.get('product', ''))
+                or any(not re.fullmatch('[a-f0-9]{64}', rust.get(k, '')) for k in ('archive', 'manifest'))):
+            raise ValueError('missing Rust compatibility, product or checksums')
     if component and (not release_version or versions.get(component) != release_version):
         raise ValueError('candidate component/version mismatch')
     if api_base is not None and manifest.get('frontend_api_base') != api_base:
@@ -146,10 +155,10 @@ def verify(run_id, sha, component=None, release_version=None, api_base=None, pha
     # Only the immutable file is reusable within a single publish invocation.
     # Always re-read live run status, expiry and artifact inventory above.
     artifact = matches[0]
-    jar_name = f'yuanhub-backend-jar-{sha}-{run["run_attempt"]}'
-    jars = [a for page in artifacts for a in page['artifacts'] if a['name'] == jar_name and not a['expired']]
+    rust_name = f'yuanhub-backend-rust-{sha}-{run["run_attempt"]}'
+    packages = [a for page in artifacts for a in page['artifacts'] if a['name'] == rust_name and not a['expired']]
     key = (sha, run['id'], run['run_attempt'], artifact.get('id'), artifact.get('digest'),
-           tuple((jar.get('id'), jar.get('digest')) for jar in jars))
+           tuple((package.get('id'), package.get('digest')) for package in packages))
     if manifest_cache:
         if key not in manifest_cache:
             raise ValueError('candidate attempt or evidence changed during publication')
@@ -161,7 +170,7 @@ def verify(run_id, sha, component=None, release_version=None, api_base=None, pha
             command('gh', 'run', 'download', str(run_id), '--repo', REPO, '--name', name, '--dir', folder)
             manifest = json.loads((Path(folder) / 'candidate.json').read_text())
     validate_manifest(manifest, run, sha, component, release_version, api_base)
-    if manifest['versions'].get('backend') and len(jars) != 1:
+    if manifest['versions'].get('backend') and len(packages) != 1:
         raise ValueError('verified backend artifact missing or expired; prepare again')
     if manifest_cache is not None and artifact.get('id'):
         manifest_cache[key] = manifest

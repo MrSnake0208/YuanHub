@@ -19,10 +19,21 @@ on:
   workflow_dispatch:
   workflow_call:
     inputs:
+      release_version:
+        type: string
+      data_compatible:
+        type: string
       release:
         description: Build the release binary
         type: boolean
         default: false
+    outputs:
+      archive:
+        value: ${{ jobs.release.outputs.archive }}
+      manifest:
+        value: ${{ jobs.release.outputs.manifest }}
+      product:
+        value: ${{ jobs.release.outputs.product }}
 
 permissions:
   contents: read
@@ -33,7 +44,7 @@ env:
   CARGO_PROFILE_TEST_DEBUG: line-tables-only
 
 concurrency:
-  group: backend-rs-ci-${{ github.event_name }}-${{ github.ref }}
+  group: backend-rs-ci-${{ inputs.release && github.run_id || github.ref }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 defaults:
@@ -76,16 +87,50 @@ jobs:
   release:
     name: Rust release build
     if: github.event_name == 'workflow_dispatch' || inputs.release
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    outputs:
+      archive: ${{ steps.package.outputs.archive }}
+      manifest: ${{ steps.package.outputs.manifest }}
+      product: ${{ steps.package.outputs.product }}
+    env:
+      TARGET: x86_64-unknown-linux-gnu
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0
           persist-credentials: false
       - name: Set up Rust
-        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target "$TARGET"
       - uses: Swatinem/rust-cache@v2.8.2
         with:
           workspaces: backend-rs
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo build --locked --release -p yuanhub-server --bin yuanhub-server
+      - name: Build standard release
+        run: |
+          cargo build --release --locked --no-default-features -p yuanhub-server --bin yuanhub-server \
+            --target "$TARGET" --message-format=json-render-diagnostics > "$RUNNER_TEMP/cargo.jsonl"
+      - uses: actions/setup-python@v5
+        if: inputs.release_version != ''
+        with:
+          python-version: '3.12'
+      - name: Package verified Rust archive
+        if: inputs.release_version != ''
+        id: package
+        env:
+          RELEASE_COMMIT: ${{ github.sha }}
+          RELEASE_VERSION: v${{ inputs.release_version }}
+          PRODUCT_VERSION: ${{ vars.YUANHUB_PRODUCT_VERSION }}
+          DATA_COMPATIBLE: ${{ inputs.data_compatible }}
+        run: |
+          python -m pip install --only-binary=:all: -r ../frontend/scripts/portraits/requirements.txt
+          python -I -B ../frontend/scripts/portraits/normalize.py --fetch-model --model "$RUNNER_TEMP/model.onnx"
+          python -I deploy/package-cutover.py --daily
+      - uses: actions/upload-artifact@v4
+        if: inputs.release_version != ''
+        with:
+          name: yuanhub-backend-rust-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/daily/yuanhub-rust.tar.gz
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7

@@ -1,0 +1,11 @@
+[Unit]
+Description=Reconcile the selected Rust slot before proxy and backend startup
+Before=nginx.service yuanhub-rust@blue.service yuanhub-rust@green.service
+ConditionPathExists=/var/lib/yuanhub-upgrade/transaction.json
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /usr/local/lib/yuanhub-upgrade/upgrade.py _boot
+
+[Install]
+WantedBy=multi-user.target

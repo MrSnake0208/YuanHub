@@ -134,9 +134,6 @@ impl Settings {
                     (value, source) = (core, "dependency");
                 }
             }
-            if controlled && key == "externalAnalysis" && value.enabled() {
-                return Err("external analysis forbidden in controlled mode");
-            }
             items.insert(key, FeatureValue { value, source });
             if visible == "true" {
                 features.insert(key, value);
@@ -180,8 +177,9 @@ mod tests {
         let settings = Settings::resolve(&env).unwrap();
         assert_eq!(settings.release.items["dataSync"].source, "dependency");
         assert_eq!(settings.release.items["shareStarBag"].source, "controlled-default");
+        assert_eq!(settings.public.features["externalAnalysis"], Value::Flag(false));
         env.insert("YUANHUB_FEATURE_EXTERNAL_ANALYSIS".into(), "true".into());
-        assert!(Settings::resolve(&env).is_err());
+        assert_eq!(Settings::resolve(&env).unwrap().public.features["externalAnalysis"], Value::Flag(true));
     }
 
     #[test]

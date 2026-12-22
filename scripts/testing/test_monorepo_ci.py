@@ -8,53 +8,34 @@ import re
 import textwrap
 import tempfile
 import unittest
-import zipfile
-from unittest.mock import patch
+from unittest.mock import Mock, patch
+
+from scripts.deploy import backend_release as rust
 
 ROOT=Path(__file__).resolve().parents[2]
 
 
 class MonorepoWorkflowTest(unittest.TestCase):
     def test_config_dispatch_binds_tag_sha_and_complete_fingerprint(self):
-        text = (ROOT / '.github/workflows/backend-release.yml').read_text()
-        block = text.split('      - name: Validate release request\n', 1)[1].split('      - name: Checkout', 1)[0]
-        script = textwrap.dedent(block.split('        run: |\n', 1)[1])
         tag, commit, digest = 'backend/v1.0.0', 'a' * 40, 'sha256:' + 'b' * 64
-        prefix = f'config {tag}@{commit} '
-        env = dict(os.environ, GITHUB_REF='refs/heads/main', CHECK_RUN='123', RELEASE_TAG=tag,
+        env = dict(GITHUB_REF='refs/heads/main', CHECK_RUN='', RELEASE_TAG=tag, PREPARE_REQUEST='1'*32,
                    DEPLOY_PHASE='config', REQUESTED_COMMIT=commit, TRANSFER_MODE='pull', REQUESTED_MODE='pull',
-                   FEATURE_FINGERPRINT=digest, CONFIRMATION=prefix + digest)
-        for valid, overrides in [
-            (True, {}), (True, dict(CONFIRMATION=prefix + 'empty', FEATURE_FINGERPRINT='empty')),
-            (False, dict(CONFIRMATION=f'deploy {tag}@{commit}')),
-            (False, dict(CONFIRMATION=prefix + 'empty')),
-            (False, dict(CONFIRMATION=prefix + 'abc', FEATURE_FINGERPRINT='abc')),
-            (False, dict(REQUESTED_COMMIT='c' * 40)), (False, dict(RELEASE_TAG='backend/v1.0.1')),
-            (False, dict(GITHUB_REF='refs/heads/dev')),
-            (False, dict(DEPLOY_PHASE='release', CONFIRMATION=f'deploy {tag}@{commit}')),
-        ]:
-            with self.subTest(overrides=overrides):
-                result = subprocess.run(['bash', '-c', script], env={**env, **overrides}, capture_output=True)
-                self.assertEqual(result.returncode == 0, valid, result.stderr)
+                   FEATURE_FINGERPRINT=digest, CONFIRMATION=f'config {tag}@{commit} {digest}')
+        rust.check_request(env)
+        for override in (dict(CONFIRMATION=f'deploy {tag}@{commit}'), dict(FEATURE_FINGERPRINT='empty'),
+                         dict(REQUESTED_COMMIT='c'*40), dict(RELEASE_TAG='backend/v1.0.1'),
+                         dict(GITHUB_REF='refs/heads/dev'), dict(DEPLOY_PHASE='release'), dict(CHANGES='{}')):
+            with self.subTest(override=override), self.assertRaises(ValueError):
+                rust.check_request(env | override)
 
     def test_config_public_check_compares_input_even_when_version_matches(self):
-        workflow = (ROOT / '.github/workflows/backend-release.yml').read_text()
-        block = workflow.split('      - name: Verify public deployment from GitHub runner\n', 1)[1]
-        script = textwrap.dedent(block.split('        run: |\n', 1)[1].split('      - name:', 1)[0])
-        script = 'curl() { printf "%s" "$FIXTURE"; }\nsleep() { :; }\n' + script
-        commit, digest = 'a' * 40, 'sha256:' + 'b' * 64
-        env = dict(os.environ, DEPLOY_PHASE='config', BACKEND_URL='https://example.invalid',
-                   BACKEND_RELEASE_VERSION='v1.0.0', BACKEND_RELEASE_COMMIT=commit,
-                   YUANHUB_RELEASE_METADATA_TOKEN='fixture', RELEASE_TAG='backend/v1.0.0')
-        for expected, actual, valid in [(digest, digest, True), ('empty', '', True),
-                                        (digest, '', False), ('empty', None, False)]:
-            data = dict(backend_version='v1.0.0', backend_commit=commit)
-            if actual is not None:
-                data['feature_config'] = dict(input_fingerprint=actual)
-            with self.subTest(expected=expected, actual=actual):
-                result = subprocess.run(['bash', '-c', script], capture_output=True, timeout=10,
-                                        env=dict(env, FEATURE_FINGERPRINT=expected, FIXTURE=json.dumps(dict(data=data))))
-                self.assertEqual(result.returncode == 0, valid, result.stderr)
+        live = dict(version='1.0.0', commit='a'*40, fingerprint='sha256:' + 'b'*64)
+        env = dict(BACKEND_URL='https://example.com')
+        with patch.object(rust, 'deployed', return_value=live):
+            rust.public(env, dict(live, version='v1.0.0'))
+            for key in live:
+                with self.assertRaises(ValueError):
+                    rust.public(env, dict(live, **{key: '1.0.1'}))
 
     def pr_script(self, step):
         text = (ROOT / '.github/workflows/pr-ci.yml').read_text()
@@ -164,6 +145,9 @@ class MonorepoWorkflowTest(unittest.TestCase):
                 push = re.split(r'(?m)^  \S', triggers.split('  push:\n', 1)[1], maxsplit=1)[0]
                 self.assertRegex(push, r'(?m)^    branches: \[main\]$', str(path))
                 self.assertNotRegex(push, r'(?m)^    (branches-ignore|tags|tags-ignore):', str(path))
+                if path.name == 'backend-rs-ci.yml':
+                    # This local packager lives under deploy/ and never contacts a deployment host.
+                    text = re.sub(r'(?m)^          python -I deploy/package-cutover\.py --daily$', '', text)
                 for forbidden in ('deploy', 'environment: production', 'secrets.'):
                     self.assertNotIn(forbidden, text.lower(), str(path))
         text = (ROOT / '.github/workflows/promo-site-deploy.yml').read_text()
@@ -177,7 +161,8 @@ class MonorepoWorkflowTest(unittest.TestCase):
         self.assertNotIn('\n  safety:\n', text)
         backend = text.split('\n  backend:\n', 1)[1].split('\n  gate:\n', 1)[0]
         self.assertIn("if: ${{ inputs.backend_version != '' }}", backend)
-        self.assertIn('      artifact-only: true', backend)
+        self.assertIn('uses: ./.github/workflows/backend-rs-ci.yml', backend)
+        self.assertIn('      release: true', backend)
         self.assertIn('needs: [candidate, backend]', text)
         block = text.split('      - name: Require all checks and record evidence\n', 1)[1].split('      - uses:', 1)[0]
         script = textwrap.dedent(block.split('        run: |\n', 1)[1])
@@ -187,11 +172,12 @@ class MonorepoWorkflowTest(unittest.TestCase):
             for backend_version, candidate_status, backend_status in itertools.product(
                     ('', '4.5.6'), ('success', 'failure', 'cancelled', 'skipped'),
                     ('success', 'failure', 'cancelled', 'skipped')):
-                needs = dict(candidate=dict(result=candidate_status), backend=dict(result=backend_status))
+                needs = dict(candidate=dict(result=candidate_status), backend=dict(
+                    result=backend_status, outputs=dict(archive='a'*64, manifest='b'*64, product='fixture')))
                 candidate = Path(directory)/'candidate.json'
                 candidate.unlink(missing_ok=True)
                 env = dict(os.environ, RESULTS=json.dumps(needs), SHA='a'*40,
-                           FRONTEND='' if backend_version else '1.2.3', BACKEND=backend_version,
+                           FRONTEND='' if backend_version else '1.2.3', BACKEND=backend_version, DATA_COMPATIBLE='false',
                            GITHUB_RUN_ID='12', GITHUB_RUN_ATTEMPT='1', STRESS='false', API_BASE='https://api.example',
                            GITHUB_STEP_SUMMARY=str(Path(directory)/'summary'),BASELINES='{}')
                 expected = candidate_status == 'success' and backend_status == ('success' if backend_version else 'skipped')
@@ -200,6 +186,8 @@ class MonorepoWorkflowTest(unittest.TestCase):
                 self.assertEqual(candidate.exists(), expected)
                 if expected:
                     self.assertEqual('artifact-only', json.loads(candidate.read_text())['checks'])
+                    if backend_version:
+                        self.assertIs(json.loads(candidate.read_text())['rust']['dataCompatible'], False)
 
     def test_release_checks_keep_infrastructure_regressions_and_artifact_only_backend(self):
         text = (ROOT / '.github/workflows/release-check.yml').read_text()
@@ -223,7 +211,7 @@ class MonorepoWorkflowTest(unittest.TestCase):
         self.assertIn('name: yuanhub-backend-jar-${{ inputs.commit || github.sha }}-${{ github.run_attempt }}', backend)
 
     def test_component_prepare_tags_are_validated_before_checkout(self):
-        for component in ['frontend','backend']:
+        for component in ['frontend']:
             text=(ROOT/'.github/workflows'/f'{component}-release.yml').read_text()
             block=text.split('      - name: Validate release request\n',1)[1].split('      - name: Checkout',1)[0]
             script=textwrap.dedent(block.split('        run: |\n',1)[1])
@@ -246,24 +234,32 @@ class MonorepoWorkflowTest(unittest.TestCase):
             text=(ROOT/'.github/workflows'/f'{component}-release.yml').read_text()
             self.assertIn("vars.YUANHUB_MONOREPO_DEPLOY_ENABLED == 'true'",text)
             self.assertIn('environment: '+component+'-production',text)
-            self.assertIn('scripts.release_gate',text)
+            if component == 'backend':
+                self.assertIn('scripts.deploy.backend_release', text)
+                self.assertIn('from scripts.release_gate import', (ROOT/'scripts/deploy/backend_release.py').read_text())
+            else:
+                self.assertIn('scripts.release_gate',text)
             self.assertIn('CHECK_RUN',text)
             self.assertIn('CONFIRMATION',text)
             self.assertNotIn('--workflow ci.yml',text)
 
     def test_backend_release_only_installs_successful_ci_artifacts(self):
-        for component in ['backend']:
-            text=(ROOT/'.github/workflows'/f'{component}-release.yml').read_text()
-            self.assertIn("vars.YUANHUB_KOTLIN_DEPLOY_ENABLED == 'true'", text)
-            gate=text.split('      - name: Require concentrated release evidence\n',1)[1].split('      - name:',1)[0]
-            self.assertNotIn("inputs.phase != 'prepare'", gate)
-            self.assertIn('gh run download "$CI_RUN_ID"', text)
-            self.assertIn('bash scripts/deploy/transfer-release.sh', text)
-            for forbidden in ['git clone', 'git fetch', 'npm ci', 'npm run build', './gradlew']:
-                self.assertNotIn(forbidden, text)
-        deploy=(ROOT/'backend/deploy/blue-green-deploy.sh').read_text()
-        self.assertNotIn('./gradlew', deploy)
-        self.assertIn('PREBUILT_JAR from successful CI is required', deploy)
+        text = (ROOT / '.github/workflows/backend-release.yml').read_text()
+        self.assertIn("vars.YUANHUB_RUST_DEPLOY_ENABLED == 'true'", text)
+        self.assertIn("vars.YUANHUB_BACKEND_TRANSFER_MODE || 'pull'", text)
+        self.assertIn('secrets.YUANHUB_RUST_VPS_KNOWN_HOSTS', text)
+        for forbidden in ('YUANHUB_KOTLIN', 'transfer-release.sh', 'ssh-keyscan', './gradlew'):
+            self.assertNotIn(forbidden, text)
+        tag, sha = 'backend/v1.0.0', 'a'*40
+        env = dict(DEPLOY_PHASE='prepare', GITHUB_REF='refs/heads/main', REQUESTED_COMMIT=sha,
+                   RELEASE_TAG=tag, PREPARE_REQUEST='2'*32, CHECK_RUN='12-1', TRANSFER_MODE='pull',
+                   REQUESTED_MODE='pull', DATA_COMPATIBLE='false', CONFIRMATION=f'deploy {tag}@{sha} false')
+        rust.check_request(env)
+        for override in (dict(RELEASE_TAG='v1.0.0'), dict(DATA_COMPATIBLE=''), dict(REQUESTED_MODE='push'),
+                         dict(CHECK_RUN='12'), dict(DEPLOY_PHASE='release')):
+            with self.assertRaises(ValueError):
+                rust.check_request(env | override)
+        rust.check_request(dict(env, DEPLOY_PHASE='release', CONFIRMATION=f'offline {tag}@{sha} false'))
 
     def test_frontend_cache_purge_is_serialized_and_blocks_release(self):
         release = (ROOT / '.github/workflows/frontend-release.yml').read_text()
@@ -295,20 +291,33 @@ class MonorepoWorkflowTest(unittest.TestCase):
         self.assertIn('echo "CI_RUN_ID=$CHECK_RUN" >> "$GITHUB_ENV"', gate)
         self.assertIn('echo "YUANHUB_VERSION=${RELEASE_TAG#frontend/v}" >> "$GITHUB_ENV"', text)
 
-    def test_backend_rejects_stale_or_missing_jar_commit_before_upload(self):
-        text=(ROOT/'.github/workflows/backend-release.yml').read_text()
-        block=text.split("<<'PY'\n",1)[1].split('\n          PY',1)[0]
-        script=textwrap.dedent(block)
-        artifacts=ROOT/'.test-artifacts'
-        artifacts.mkdir(exist_ok=True)
-        with tempfile.TemporaryDirectory(dir=artifacts) as directory:
-            jar=Path(directory)/'app.jar'
-            for content, build_version, expected in [('git.commit.id='+'a'*40,'0.1.2',0), ('git.commit.id='+'b'*40,'0.1.2',1), ('','0.1.2',1), ('git.commit.id='+'a'*40,'0.1.1',1)]:
-                with zipfile.ZipFile(jar,'w') as archive:
-                    archive.writestr('BOOT-INF/classes/git.properties',content+'\n')
-                    archive.writestr('META-INF/build-info.properties','build.version='+build_version+'\n')
-                result=subprocess.run(['python3','-c',script,str(jar),'a'*40,'0.1.2'],capture_output=True)
-                self.assertEqual(result.returncode,expected,result.stderr)
+    def test_backend_rejects_changed_attempt_or_compatibility_before_ssh(self):
+        sha = 'a'*40
+        env = dict(DEPLOY_PHASE='prepare', REQUESTED_COMMIT=sha, RELEASE_TAG='backend/v1.2.3',
+                   FEATURE_FINGERPRINT='', DATA_COMPATIBLE='true', CHECK_RUN='12-1', API_BASE='https://example.com')
+        for attempt, flag in ((2, True), (1, False)):
+            with patch.object(rust, 'command', return_value=''), patch.object(rust, 'verify', return_value=dict(
+                    attempt=attempt, rust=dict(dataCompatible=flag))), self.assertRaisesRegex(ValueError, 'Frozen'):
+                rust.deliver(env, None, None)
+
+
+    def test_backend_activated_once_then_reports_rollback_on_disconnect(self):
+        sha, fp = 'a'*40, 'sha256:' + 'b'*64
+        env = dict(DEPLOY_PHASE='release', REQUESTED_COMMIT=sha, RELEASE_TAG='backend/v1.2.3',
+                   FEATURE_FINGERPRINT=fp, DATA_COMPATIBLE='true', CHECK_RUN='12-1', API_BASE='https://example.com')
+        current = dict(version='v1.2.2', commit='d'*40, manifest='e'*64, fingerprint='sha256:' + 'c'*64)
+        evidence = dict(attempt=1, fingerprint=fp, rust=dict(dataCompatible=True, manifest='f'*64),
+                        baselines=dict(backend=dict(version='1.2.2', commit=current['commit'])))
+        result = dict(transaction=dict(step='rolled-back'))
+        send = Mock(side_effect=[current, subprocess.CalledProcessError(255, 'ssh'), result])
+        with patch.object(rust, 'command', return_value=sha), patch.object(rust, 'verify', return_value=evidence), \
+                patch.object(rust, 'public'), patch.object(rust, 'report') as report:
+            with self.assertRaises(subprocess.CalledProcessError):
+                rust.deliver(env, send, None)
+        self.assertEqual([c.args[0] for c in send.call_args_list], ['probe', 'activate', 'status'])
+        self.assertEqual(send.call_args_list[1].kwargs, dict(base=current['manifest'], current=current['fingerprint'],
+                         version='v1.2.3', manifest='f'*64, fingerprint=fp, dataCompatible=True))
+        report.assert_called_once_with(result)
 
 
 if __name__=='__main__':

@@ -1,14 +1,10 @@
 """Resolve Actions artifacts and construct the frontend forced-command request."""
-import io
 import json
 import os
 from pathlib import Path
 import re
-import shlex
 import subprocess
 import sys
-import tarfile
-import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 REPO = 'MrSnake0208/YuanHub'
@@ -21,7 +17,7 @@ def artifact(component, env):
         raise ValueError('Invalid release-check identity')
     if component == 'backend':
         run = check
-        name = f'yuanhub-backend-jar-{suffix}'
+        name = f'yuanhub-backend-rust-{suffix}'
     else:
         if env['DEPLOY_PHASE'] == 'prepare':
             run, attempt = env['GITHUB_RUN_ID'], env['GITHUB_RUN_ATTEMPT']
@@ -72,41 +68,7 @@ def frontend_request(env):
     return dict(mode=mode, source=source, tools=tools_digest(), settings={k: env.get(k, '') for k in fields})
 
 
-def send_backend(env):
-    source = pull_source('backend', env)
-    names = ('BACKEND_ROOT', 'BACKEND_URL', 'PRODUCT_VERSION', 'DRAIN_SECONDS', 'LEGACY_SERVICE')
-    # Explicit allowlist: never pass runner credentials or environment to the host.
-    settings = {k: env.get(k, '') for k in (*names, 'KEEP_RELEASES', 'DEPLOY_PHASE', 'REQUESTED_COMMIT', 'RELEASE_TAG')}
-    request = json.dumps(dict(component='backend', source=source, settings=settings))
-    receiver = 'backend/deploy/blue-green-deploy.sh'
-    payload = io.BytesIO()
-    with tarfile.open(fileobj=payload, mode='w:gz') as bundle:
-        for path in ('scripts/deploy/download_artifact.py', 'scripts/deploy/pull_receiver.py', receiver):
-            bundle.add(ROOT / path, arcname=Path(path).name, recursive=False)
-
-    host, user = env['DEPLOY_HOST'], env['DEPLOY_USER']
-    port = env.get('DEPLOY_PORT') or '22'
-    if not port.isdecimal() or not host or not user or user.startswith('-'):
-        raise ValueError('Invalid SSH configuration')
-    with tempfile.TemporaryDirectory() as tmp:
-        key, known = Path(tmp) / 'key', Path(tmp) / 'known_hosts'
-        key.write_text(env['DEPLOY_KEY'].strip() + '\n')
-        key.chmod(0o600)
-        known.write_bytes(subprocess.check_output(['ssh-keyscan', '-T', '10', '-p', port, host],
-                                                  stderr=subprocess.DEVNULL))
-        command = ('set -eu; work=$(mktemp -d); trap \'rm -rf -- "$work"\' EXIT; '
-                   'tar -xzf - -C "$work"; python3 -I -B "$work/pull_receiver.py" ' + shlex.quote(request))
-        subprocess.run(['ssh', '-F', '/dev/null', '-T', '-i', str(key), '-p', port, '-o', 'BatchMode=yes',
-                        '-o', 'IdentitiesOnly=yes', '-o', 'ConnectTimeout=15', '-o', 'ServerAliveInterval=10',
-                        '-o', 'ServerAliveCountMax=3', '-o', 'StrictHostKeyChecking=yes',
-                        '-o', f'UserKnownHostsFile={known}', f'{user}@{host}', command],
-                       input=payload.getvalue(), check=True)
-
-
 if __name__ == '__main__':
-    if sys.argv[1:] not in (['frontend'], ['backend']):
-        raise SystemExit('Expected frontend or backend')
-    if sys.argv[1] == 'frontend':
-        print(json.dumps(frontend_request(os.environ)))
-    else:
-        send_backend(os.environ)
+    if sys.argv[1:] != ['frontend']:
+        raise SystemExit('Expected frontend')
+    print(json.dumps(frontend_request(os.environ)))

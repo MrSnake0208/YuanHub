@@ -1,43 +1,38 @@
 name: Backend release
 run-name: Deploy ${{ inputs.tag }} [${{ inputs.request }}]
 
-# Production backend release:
-# Default push uploads the exact CI artifact. Pull stages it before activation.
-# Production servers never compile code; missing artifacts fail the release.
-# Traffic switches between blue:8080 and green:8081 only after the inactive slot passes
-# local readiness checks. Public verification failure automatically restores the old upstream.
-
 on:
   workflow_dispatch:
     inputs:
-      transfer_mode:
-        description: Frozen transfer mode (must match repository configuration)
-        type: choice
-        options: [push, pull]
-        default: push
-      check_run:
-        description: Successful concentrated release-check run ID
-        required: true
-      confirmation:
-        description: "deploy TAG@SHA 或 config TAG@SHA FINGERPRINT"
-        required: true
-      fingerprint:
-        description: "仅 config 使用，填写 feature-guard.py 输出的 sha256 摘要或 empty"
-        required: false
-      tag:
-        description: "Backend tag (prepare uses a new tag; release uses an existing tag)"
-        required: true
       phase:
-        description: "prepare 预装、release 发布、config 仅更新当前版本的功能配置"
+        description: Rust delivery phase or explicit operational command
         type: choice
-        options: [release, prepare, config]
-        default: release
+        options: [prepare, release, config, rollback, status]
+        required: true
+      tag:
+        description: backend/vX.Y.Z
       commit:
-        description: "Frozen full main commit SHA"
-        required: false
+        description: Full commit SHA
       request:
-        description: "Unique prepare request identifier"
-        required: false
+        description: Unique request identifier
+        required: true
+      check_run:
+        description: Successful release-check ID-attempt for prepare/release
+      data_compatible:
+        description: Explicit true or false for prepare/release
+        type: string
+      transfer_mode:
+        description: Frozen repository transport
+        type: choice
+        options: [pull, push]
+        default: pull
+      fingerprint:
+        description: Approved configuration fingerprint, or current fingerprint for rollback
+      changes:
+        description: Boolean feature overrides for preview only (JSON)
+      confirmation:
+        description: Exact approval string from the release command
+        required: true
 
 concurrency:
   group: yuanhub-backend-production
@@ -49,282 +44,51 @@ permissions:
 
 jobs:
   release:
-    if: ${{ vars.YUANHUB_MONOREPO_DEPLOY_ENABLED == 'true' && vars.YUANHUB_KOTLIN_DEPLOY_ENABLED == 'true' && github.actor == github.repository_owner }}
-    name: CI artifact blue/green release
+    if: ${{ vars.YUANHUB_MONOREPO_DEPLOY_ENABLED == 'true' && vars.YUANHUB_RUST_DEPLOY_ENABLED == 'true' && github.actor == github.repository_owner && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 45
     environment: backend-production
-
     env:
-      RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
-      DEPLOY_PHASE: ${{ inputs.phase || 'release' }}
+      RELEASE_TAG: ${{ inputs.tag }}
+      DEPLOY_PHASE: ${{ inputs.phase }}
       REQUESTED_COMMIT: ${{ inputs.commit }}
       CHECK_RUN: ${{ inputs.check_run }}
       CONFIRMATION: ${{ inputs.confirmation }}
       FEATURE_FINGERPRINT: ${{ inputs.fingerprint }}
+      CHANGES: ${{ inputs.changes }}
+      DATA_COMPATIBLE: ${{ inputs.data_compatible }}
       PREPARE_REQUEST: ${{ inputs.request }}
-      TRANSFER_MODE: ${{ vars.YUANHUB_BACKEND_TRANSFER_MODE || 'push' }}
-      REQUESTED_MODE: ${{ inputs.transfer_mode || 'push' }}
-
+      TRANSFER_MODE: ${{ vars.YUANHUB_BACKEND_TRANSFER_MODE || 'pull' }}
+      REQUESTED_MODE: ${{ inputs.transfer_mode }}
     steps:
-      - name: Validate release request
-        shell: bash
-        run: |
-          set -euo pipefail
-          [[ "$TRANSFER_MODE" == "$REQUESTED_MODE" && "$TRANSFER_MODE" =~ ^(push|pull)$ ]] || exit 1
-          [ "$GITHUB_REF" = refs/heads/main ] || { echo "Only main workflow dispatch is allowed"; exit 1; }
-          [[ "$REQUESTED_COMMIT" =~ ^[0-9a-f]{40}$ ]] || exit 1
-          [[ "$CHECK_RUN" =~ ^[0-9]+$ ]] || exit 1
-          [[ "$RELEASE_TAG" =~ ^backend/v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?$ ]] || exit 1
-          case "$DEPLOY_PHASE" in
-            config)
-              [[ "$FEATURE_FINGERPRINT" =~ ^(sha256:[0-9a-f]{64}|empty)$ ]] || exit 1
-              expected="config $RELEASE_TAG@$REQUESTED_COMMIT $FEATURE_FINGERPRINT"
-              ;;
-            prepare|release)
-              [ -z "${FEATURE_FINGERPRINT:-}" ] || exit 1
-              expected="deploy $RELEASE_TAG@$REQUESTED_COMMIT"
-              ;;
-            *) echo "::error::Invalid phase"; exit 1 ;;
-          esac
-          [ "$CONFIRMATION" = "$expected" ] || { echo "Explicit deployment confirmation required"; exit 1; }
-          if [ "$DEPLOY_PHASE" = prepare ]; then
-            [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::prepare must run from main"; exit 1; }
-            [[ "$REQUESTED_COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::prepare requires a full SHA"; exit 1; }
-            [[ "$RELEASE_TAG" =~ ^backend/v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?$ ]] || { echo "::error::Invalid prepare tag"; exit 1; }
-            [[ "$PREPARE_REQUEST" =~ ^[A-Za-z0-9._-]{1,100}$ ]] || { echo "::error::Invalid prepare request"; exit 1; }
-          fi
-
-      - name: Checkout release ref
+      - name: Checkout trusted main
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.commit }}
           fetch-depth: 0
-
-      - name: Validate prepared commit
-        if: ${{ inputs.phase == 'prepare' }}
-        run: |
-          set -eu
-          [ "$(git rev-parse HEAD)" = "$REQUESTED_COMMIT" ]
-          git merge-base --is-ancestor "$REQUESTED_COMMIT" origin/main || {
-            echo "::error::prepare commit must belong to main"; exit 1;
-          }
-          if git rev-parse -q --verify "refs/tags/$RELEASE_TAG" >/dev/null; then
-            echo "::error::prepare cannot overwrite an existing tag"; exit 1;
-          fi
-
-      - name: Resolve immutable release
-        shell: bash
-        run: |
-          set -euo pipefail
-          test -n "$RELEASE_TAG"
-          case "$RELEASE_TAG" in
-            backend/v*) ;;
-            *) echo "::error::backend release tag must start with v"; exit 1 ;;
-          esac
-          if [ "$DEPLOY_PHASE" = prepare ]; then
-            release_commit="$REQUESTED_COMMIT"
-          else
-            git rev-parse -q --verify "refs/tags/$RELEASE_TAG" >/dev/null || {
-              echo "::error::tag $RELEASE_TAG does not exist in this checkout"
-              exit 1
-            }
-            release_commit="$(git rev-list -n 1 "$RELEASE_TAG")"
-          fi
-          head_commit="$(git rev-parse HEAD)"
-          if [ "$release_commit" != "$head_commit" ] || [ "$head_commit" != "$REQUESTED_COMMIT" ]; then
-            echo "::error::checked out commit $head_commit does not match tag $RELEASE_TAG ($release_commit)"
-            exit 1
-          fi
-          echo "BACKEND_RELEASE_VERSION=${RELEASE_TAG#backend/}" >> "$GITHUB_ENV"
-          echo "BACKEND_RELEASE_COMMIT=$release_commit" >> "$GITHUB_ENV"
-          echo "Releasing $RELEASE_TAG (${release_commit::7})"
-
-      - name: Require concentrated release evidence
-        working-directory: .
-        env:
-          YUANHUB_RELEASE_METADATA_TOKEN: ${{ secrets.YUANHUB_RELEASE_METADATA_TOKEN }}
-          GH_TOKEN: ${{ github.token }}
-          API_BASE: ${{ vars.YUANHUB_FRONTEND_API_BASE }}
-          DEPLOYMENT_URL: ${{ vars.YUANHUB_BACKEND_URL }}
-        run: |
-          gate_phase=release
-          if [ "$DEPLOY_PHASE" = config ]; then gate_phase=config; fi
-          python3 -m scripts.release_gate --phase "$gate_phase" --run "$CHECK_RUN" --commit "$REQUESTED_COMMIT" \
-            --component backend --version "${RELEASE_TAG#backend/v}" --api-base "$API_BASE" --deployment-url "$DEPLOYMENT_URL"
-          echo "CI_RUN_ID=$CHECK_RUN" >> "$GITHUB_ENV"
-
-      - name: Resolve product version
-        if: inputs.phase != 'config'
-        id: product-version
-        env:
-          CONFIGURED_PRODUCT_VERSION: ${{ vars.YUANHUB_PRODUCT_VERSION }}
-          BACKEND_URL: ${{ vars.YUANHUB_BACKEND_URL }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          product_version="$CONFIGURED_PRODUCT_VERSION"
-
-          if [ -z "$product_version" ] && [ -n "$BACKEND_URL" ]; then
-            echo "YUANHUB_PRODUCT_VERSION is not visible in vars; falling back to the currently deployed backend."
-            payload="$(curl --fail --silent --show-error --location --max-time 10 "${BACKEND_URL%/}/version" || true)"
-            product_version="$(printf '%s' "$payload" | jq -r '.data.product_version // ""' 2>/dev/null || true)"
-          fi
-
-          test -n "$product_version" || {
-            echo "::error::Could not resolve YuanHub product version from GitHub Variables or the current /version endpoint."
-            exit 1
-          }
-
-          echo "Resolved product version: $product_version"
-          echo "value=$product_version" >> "$GITHUB_OUTPUT"
-
-      - name: Validate deployment configuration
-        env:
-          BACKEND_ROOT: ${{ vars.YUANHUB_BACKEND_DEPLOY_DIR }}
-          BACKEND_URL: ${{ vars.YUANHUB_BACKEND_URL }}
-          PRODUCT_VERSION: ${{ steps.product-version.outputs.value }}
-          DEPLOY_HOST: ${{ secrets.YUANHUB_BACKEND_VPS_HOST }}
-          DEPLOY_USER: ${{ secrets.YUANHUB_BACKEND_VPS_USER }}
-          DEPLOY_PORT: ${{ secrets.YUANHUB_BACKEND_VPS_PORT }}
-          DEPLOY_KEY: ${{ secrets.YUANHUB_BACKEND_VPS_SSH_KEY }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          test -n "$BACKEND_ROOT" || { echo "::error::YUANHUB_BACKEND_DEPLOY_DIR is not configured"; exit 1; }
-          case "$BACKEND_ROOT" in /*) ;; *) echo "::error::YUANHUB_BACKEND_DEPLOY_DIR must be absolute"; exit 1 ;; esac
-          test "$BACKEND_ROOT" != "/" || { echo "::error::YUANHUB_BACKEND_DEPLOY_DIR must not be /"; exit 1; }
-          test -n "$BACKEND_URL" || { echo "::error::YUANHUB_BACKEND_URL is not configured"; exit 1; }
-          case "$BACKEND_URL" in https://*) ;; *) echo "::error::YUANHUB_BACKEND_URL must use https://"; exit 1 ;; esac
-          [ "$DEPLOY_PHASE" = config ] || test -n "$PRODUCT_VERSION" || { echo "::error::YUANHUB_PRODUCT_VERSION is not configured"; exit 1; }
-          test -n "$DEPLOY_HOST" || { echo "::error::YUANHUB_BACKEND_VPS_HOST is not configured"; exit 1; }
-          test -n "$DEPLOY_USER" || { echo "::error::YUANHUB_BACKEND_VPS_USER is not configured"; exit 1; }
-          test -n "$DEPLOY_PORT" || { echo "::error::YUANHUB_BACKEND_VPS_PORT is not configured"; exit 1; }
-          test -n "$DEPLOY_KEY" || { echo "::error::YUANHUB_BACKEND_VPS_SSH_KEY is not configured"; exit 1; }
-
-          key_file="$(mktemp)"
-          trap 'rm -f -- "$key_file"' EXIT
-          chmod 600 "$key_file"
-          printf '%s\n' "$DEPLOY_KEY" > "$key_file"
-          ssh-keygen -y -f "$key_file" >/dev/null
-
-      - name: Download and package CI jar
-        if: env.TRANSFER_MODE == 'push' || inputs.phase == 'config'
+          persist-credentials: false
+      - name: Validate release request
+        run: python3 -c 'import os; from scripts.deploy.backend_release import check_request; check_request(os.environ)'
+      - name: Require concentrated release evidence and verify public deployment
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          input="$RUNNER_TEMP/release-input"
-          bundle="$RUNNER_TEMP/release-bundle"
-          gh run download "$CI_RUN_ID" --repo "$GITHUB_REPOSITORY" \
-            --name "yuanhub-backend-jar-$CI_ARTIFACT_SUFFIX" --dir "$input"
-          mapfile -t jars < <(find "$input" -type f -name '*.jar' ! -name '*-plain.jar')
-          [ "${#jars[@]}" = 1 ] || { echo "Expected exactly one CI bootJar"; exit 1; }
-          python3 - "${jars[0]}" "$BACKEND_RELEASE_COMMIT" "${RELEASE_TAG#backend/v}" <<'PY'
-          import sys, zipfile
-          with zipfile.ZipFile(sys.argv[1]) as jar:
-              properties = jar.read('BOOT-INF/classes/git.properties').decode().splitlines()
-              build = jar.read('META-INF/build-info.properties').decode().splitlines()
-          if 'git.commit.id=' + sys.argv[2] not in properties:
-              raise SystemExit('CI jar commit does not match the release commit')
-          if 'build.version=' + sys.argv[3] not in build:
-              raise SystemExit('CI jar version does not match the release version')
-          PY
-          if [ "$DEPLOY_PHASE" = config ]; then
-            test -f backend/deploy/feature-guard.py
-            echo "EXPECTED_JAR_SHA256=$(sha256sum "${jars[0]}" | cut -d' ' -f1)" >> "$GITHUB_ENV"
-            exit 0
-          fi
-          mkdir -p "$bundle/payload"
-          cp "${jars[0]}" "$bundle/payload/app.jar"
-          cp backend/deploy/blue-green-deploy.sh "$bundle/deploy.sh"
-
-      - name: Transfer and install CI artifact
-        env:
           REPO_VISIBILITY: ${{ github.event.repository.visibility }}
-          GH_TOKEN: ${{ github.token }}
-          COMPONENT: backend
-          BUNDLE_DIR: ${{ runner.temp }}/release-bundle
-          RELEASE_ROOT: ${{ vars.YUANHUB_BACKEND_DEPLOY_DIR }}
-          BACKEND_ROOT: ${{ vars.YUANHUB_BACKEND_DEPLOY_DIR }}
+          API_BASE: ${{ vars.YUANHUB_FRONTEND_API_BASE }}
           BACKEND_URL: ${{ vars.YUANHUB_BACKEND_URL }}
-          PRODUCT_VERSION: ${{ steps.product-version.outputs.value }}
-          KEEP_RELEASES: ${{ vars.YUANHUB_KEEP_RELEASES }}
-          DRAIN_SECONDS: ${{ vars.YUANHUB_BACKEND_DRAIN_SECONDS }}
-          LEGACY_SERVICE: ${{ vars.YUANHUB_BACKEND_LEGACY_SERVICE }}
-          RELEASE_VERSION: ${{ env.BACKEND_RELEASE_VERSION }}
-          RELEASE_COMMIT: ${{ env.BACKEND_RELEASE_COMMIT }}
-          DEPLOY_HOST: ${{ secrets.YUANHUB_BACKEND_VPS_HOST }}
-          DEPLOY_USER: ${{ secrets.YUANHUB_BACKEND_VPS_USER }}
-          DEPLOY_PORT: ${{ secrets.YUANHUB_BACKEND_VPS_PORT }}
-          DEPLOY_KEY: ${{ secrets.YUANHUB_BACKEND_VPS_SSH_KEY }}
-        run: |
-          if [ "$DEPLOY_PHASE" = config ]; then
-            unset GH_TOKEN
-            exec bash scripts/deploy/transfer-release.sh
-          fi
-          case "$TRANSFER_MODE" in
-            push) unset GH_TOKEN; bash scripts/deploy/transfer-release.sh ;;
-            pull) python3 scripts/deploy/pull_release.py backend ;;
-            *) exit 1 ;;
-          esac
-
-      - name: Verify public deployment from GitHub runner
-        if: ${{ inputs.phase != 'prepare' }}
-        env:
           YUANHUB_RELEASE_METADATA_TOKEN: ${{ secrets.YUANHUB_RELEASE_METADATA_TOKEN }}
-          BACKEND_URL: ${{ vars.YUANHUB_BACKEND_URL }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          base="${BACKEND_URL%/}"
-          for attempt in $(seq 1 10); do
-            payload="$(curl --fail --silent --show-error --max-time 10 \
-              -H 'Cache-Control: no-cache' -H "X-Release-Metadata: $YUANHUB_RELEASE_METADATA_TOKEN" \
-              "$base/version?deploy=$BACKEND_RELEASE_COMMIT" || true)"
-            version="$(printf '%s' "$payload" | jq -r '.data.backend_version // ""' 2>/dev/null || true)"
-            commit="$(printf '%s' "$payload" | jq -r '.data.git.commit_id // .data.backend_commit // ""' 2>/dev/null || true)"
-            if [ "$version" = "$BACKEND_RELEASE_VERSION" ] && [ "$commit" = "$BACKEND_RELEASE_COMMIT" ]; then
-              if [ "$DEPLOY_PHASE" = config ]; then
-                expected="$FEATURE_FINGERPRINT"
-                if [ "$expected" = empty ]; then expected=''; fi
-                if ! jq -e --arg fp "$expected" '.data.feature_config.input_fingerprint == $fp' <<<"$payload" >/dev/null; then
-                  echo "Attempt $attempt: public configuration has not converged"
-                  sleep 3
-                  continue
-                fi
-              fi
-              echo "Verified public backend: version=$version commit=$commit"
-              exit 0
-            fi
-            echo "Attempt $attempt: version='$version' commit='$commit'"
-            sleep 3
-          done
-          echo "::error::public backend did not converge to $RELEASE_TAG / $BACKEND_RELEASE_COMMIT"
-          exit 1
-
+          DEPLOY_HOST: ${{ secrets.YUANHUB_RUST_VPS_HOST }}
+          DEPLOY_PORT: ${{ secrets.YUANHUB_RUST_VPS_PORT }}
+          DEPLOY_USER: ${{ secrets.YUANHUB_RUST_VPS_USER }}
+          DEPLOY_KEY: ${{ secrets.YUANHUB_RUST_VPS_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.YUANHUB_RUST_VPS_KNOWN_HOSTS }}
+        run: python3 -m scripts.deploy.backend_release
       - name: Create or update GitHub Release
-        if: ${{ inputs.phase == 'release' }}
+        if: inputs.phase == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
-          BACKEND_URL: ${{ vars.YUANHUB_BACKEND_URL }}
-        shell: bash
         run: |
-          set -euo pipefail
-          notes="$(mktemp)"
-          {
-            echo "## Backend $RELEASE_TAG"
-            echo
-            echo "- backendVersion: $BACKEND_RELEASE_VERSION"
-            echo "- backendCommit: ${BACKEND_RELEASE_COMMIT::7}"
-            echo "- deployment: CI-artifact blue/green"
-            echo "- deployedTo: $BACKEND_URL"
-            echo
-            echo "The production jar comes from the successful CI run for the exact tagged commit; production servers do not compile code."
-          } > "$notes"
-
-          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --title "Backend $RELEASE_TAG" --notes-file "$notes"
+          notes="Rust $RELEASE_TAG ($REQUESTED_COMMIT)"
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release edit "$RELEASE_TAG" --title "Backend $RELEASE_TAG" --notes "$notes"
           else
-            gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --title "Backend $RELEASE_TAG" --notes-file "$notes" --verify-tag
+            gh release create "$RELEASE_TAG" --title "Backend $RELEASE_TAG" --notes "$notes" --verify-tag
           fi

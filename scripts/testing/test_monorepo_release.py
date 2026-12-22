@@ -26,6 +26,7 @@ def successful_run():
 
 def manifest():
     return dict(sha=SHA, run_id=12, attempt=1, checks='artifact-only',
+                rust=dict(archive='c'*64, manifest='d'*64, product='1.0', dataCompatible=True),
                 versions=dict(frontend='1.2.3', backend='4.5.6'), stress=False, frontend_api_base='https://api.example')
 
 
@@ -34,7 +35,7 @@ def local_tests(components=('frontend', 'backend'), stress=False):
                 started_at=1, finished_at=2,
                 commands=[dict(component=c, cwd=cwd, command=args, returncode=0, log='fixture.log',
                                started_at=1, finished_at=2)
-                          for c in components for cwd, args in release.local_test_commands(c, stress)])
+                          for c in components for cwd, args in release.local_test_commands(c)])
 
 
 def frontend_prepared():
@@ -93,6 +94,9 @@ class ReleaseGateTest(unittest.TestCase):
         for key, value in [('sha','b'*40),('attempt',2),('run_id',13),('checks','partial'),('checks','complete'),('checks',None)]:
             with self.subTest(key=key), self.assertRaises(ValueError):
                 gate.validate_manifest(dict(evidence, **{key:value}), run, SHA)
+        for override in (dict(dataCompatible=1), dict(manifest=''), dict(archive='a'*63)):
+            with self.assertRaises(ValueError):
+                gate.validate_manifest(dict(evidence, rust=evidence['rust'] | override), run, SHA)
         for component, version, api in [('frontend','1.2.4',None),('backend','1.2.3',None),('frontend','1.2.3','https://changed')]:
             with self.assertRaises(ValueError):
                 gate.validate_manifest(evidence, run, SHA, component, version, api)
@@ -111,7 +115,7 @@ class ReleaseGateTest(unittest.TestCase):
             for value in values:
                 with self.subTest(key=key, value=value), self.assertRaises(ValueError):
                     gate.validate_run(dict(run, **{key: value}), SHA, phase='prepare')
-        # Prebuild does not depend on evidence age, manifests, JARs or live baselines.
+        # Prebuild does not depend on evidence age, manifests, archives or live baselines.
         queued = dict(run, status='queued', conclusion=None, updated_at='unused')
         with patch.object(gate, 'command', return_value=json.dumps(queued)) as command:
             self.assertEqual(queued, gate.verify(12, SHA, phase='prepare'))
@@ -141,7 +145,7 @@ class ReleaseGateTest(unittest.TestCase):
         def gh(*args):
             if args[:2] == ('gh','api'):
                 if '--slurp' in args:
-                    return json.dumps([dict(artifacts=[dict(name='release-candidate-12-1',expired=False),dict(name='yuanhub-backend-jar-'+SHA+'-1',expired=False)])])
+                    return json.dumps([dict(artifacts=[dict(name='release-candidate-12-1',expired=False),dict(name='yuanhub-backend-rust-'+SHA+'-1',expired=False)])])
                 return json.dumps(successful_run())
             Path(args[-1], 'candidate.json').write_text(json.dumps(manifest()))
             return ''
@@ -149,10 +153,10 @@ class ReleaseGateTest(unittest.TestCase):
             self.assertEqual(gate.verify(12,SHA)['sha'],SHA)
         self.assertIn('release-candidate-12-1', calls.call_args.args)
 
-    def test_manifest_cache_rechecks_attempt_identity_expiration_and_jar(self):
+    def test_manifest_cache_rechecks_attempt_identity_expiration_and_archive(self):
         run = successful_run()
         evidence = dict(id=43, name='release-candidate-12-1', expired=False)
-        jar = dict(id=44, name='yuanhub-backend-jar-' + SHA + '-1', expired=False)
+        jar = dict(id=44, name='yuanhub-backend-rust-' + SHA + '-1', expired=False)
         cache = {}
         def gh(*args):
             if '--slurp' in args:
@@ -195,7 +199,7 @@ with (root/'calls').open('a') as stream:
     stream.write(json.dumps(args)+'\n')
 if args[0] == 'api':
     if '--slurp' in args:
-        print(json.dumps([dict(artifacts=[dict(name='release-candidate-12-1',expired=False),dict(name='yuanhub-backend-jar-'+fixture['manifest']['sha']+'-1',expired=False)])]))
+        print(json.dumps([dict(artifacts=[dict(name='release-candidate-12-1',expired=False),dict(name='yuanhub-backend-rust-'+fixture['manifest']['sha']+'-1',expired=False)])]))
     else:
         print(json.dumps(fixture['run']))
 elif args[:2] == ['run','download']:
@@ -221,24 +225,24 @@ else:
 
 
 class ReleasePlanTest(unittest.TestCase):
-    def test_kotlin_disabled_keeps_both_baselines_and_blocks_explicit_and_frozen_backend(self):
+    def test_rust_disabled_keeps_both_baselines_and_blocks_explicit_and_frozen_backend(self):
         args = argparse.Namespace(frontend=None, backend=None, stress=False, dry_run=True, no_changelog=True)
         with (patch.object(release, 'require_main', return_value=SHA),
               patch.object(release, 'variables', return_value={}),
               patch.object(release, 'deployed', return_value=dict(version='0.1.1', commit=SHA)) as baseline,
-              patch.object(release, 'changed', side_effect=[['frontend/src/App.vue'], ['backend/build.gradle.kts']]),
+              patch.object(release, 'changed', side_effect=[['frontend/src/App.vue'], ['backend-rs/server/src/main.rs']]),
               patch.object(release, 'ensure_tag'), patch.object(release, 'plan', wraps=release.plan) as plan):
             release.prepare(args)
             self.assertEqual({'frontend', 'backend'}, {c.args[1] for c in baseline.call_args_list})
             plan.assert_called_once_with('0.1.2', None, SHA)
             args.backend = 'auto'
-            with self.assertRaisesRegex(ValueError, 'YUANHUB_KOTLIN_DEPLOY_ENABLED'):
+            with self.assertRaisesRegex(ValueError, 'YUANHUB_RUST_DEPLOY_ENABLED'):
                 release.prepare(args)
-            with self.assertRaisesRegex(ValueError, 'YUANHUB_KOTLIN_DEPLOY_ENABLED'):
+            with self.assertRaisesRegex(ValueError, 'YUANHUB_RUST_DEPLOY_ENABLED'):
                 release.candidate_evidence(dict(rows=[dict(component='backend')]), {})
 
     def test_pull_is_per_component_and_pinned_to_preparation(self):
-        config = {'YUANHUB_BACKEND_TRANSFER_MODE': 'pull', 'YUANHUB_KOTLIN_DEPLOY_ENABLED': 'true'}
+        config = {'YUANHUB_BACKEND_TRANSFER_MODE': 'pull', 'YUANHUB_RUST_DEPLOY_ENABLED': 'true'}
         rows = release.plan('1.2.3', '4.5.6', SHA)
         modes = release.transfer_modes(config, ['frontend', 'backend'])
         self.assertEqual(modes, {'frontend': 'pull', 'backend': 'pull'})
@@ -257,11 +261,14 @@ class ReleasePlanTest(unittest.TestCase):
                 release.candidate_evidence(state, config)
 
     def test_pull_queues_backend_only_after_successful_release_check(self):
-        args = argparse.Namespace(backend='4.5.6', frontend='1.2.3', stress=False, dry_run=False, no_changelog=True)
+        args = argparse.Namespace(backend='4.5.6', data_compatible='true', frontend='1.2.3', stress=False, dry_run=False, no_changelog=True)
         for success in (False, True):
             events = []
             def dispatch(workflow, inputs, title):
                 events.append(workflow)
+                if workflow == 'backend-release.yml':
+                    self.assertEqual(inputs['check_run'], '12-1')
+                    self.assertEqual(inputs['data_compatible'], 'true')
                 if workflow != 'release-check.yml':
                     self.assertEqual(inputs['transfer_mode'], 'pull')
                     self.assertEqual(inputs['phase'], 'prepare')
@@ -277,7 +284,7 @@ class ReleasePlanTest(unittest.TestCase):
 
             with (patch.object(release, 'require_main', return_value=SHA),
                   patch.object(release, 'variables', return_value=dict(YUANHUB_FRONTEND_TRANSFER_MODE='pull',
-                                                                      YUANHUB_KOTLIN_DEPLOY_ENABLED='true',
+                                                                      YUANHUB_RUST_DEPLOY_ENABLED='true',
                                                                       YUANHUB_BACKEND_TRANSFER_MODE='pull')),
                   patch.object(release, 'deployed', return_value=dict(version='0.1.1', commit=SHA)),
                   patch.object(release, 'changed', return_value=[]), patch.object(release, 'write_state'),
@@ -322,11 +329,12 @@ class ReleasePlanTest(unittest.TestCase):
     def test_local_candidate_cannot_relabel_commit_tag_or_workflow(self):
         for field, value in [('commit','b'*40),('tag','frontend/v7.8.9'),('workflow','other.yml')]:
             state = dict(sha=SHA,run_id=12,rows=release.plan('1.2.3','4.5.6',SHA),stress=False,baselines={})
+            state.update(transfer_modes=dict(frontend='push', backend='pull'), check_run=dict(attempt=1))
             evidence = dict(manifest(),baselines={})
             state['rows'][1][field] = value
             with patch.object(release,'verify',return_value=evidence):
                 with self.assertRaisesRegex(ValueError,'frozen plan'):
-                    release.candidate_evidence(state, dict(YUANHUB_KOTLIN_DEPLOY_ENABLED='true',
+                    release.candidate_evidence(state, dict(YUANHUB_RUST_DEPLOY_ENABLED='true',
                                                            YUANHUB_FRONTEND_TRANSFER_MODE='push'))
 
     def test_versions_are_independent_and_need_no_version_file_edit(self):
@@ -445,15 +453,13 @@ class ReleasePlanTest(unittest.TestCase):
         self.assertEqual(selected('frontend/docs/standards/page-development.md'), set())
         self.assertEqual(selected('frontend/docs/developers/api.md'), {'frontend'})
         self.assertEqual(selected('frontend/scripts/portraits/normalize.py'), {'backend'})
-        self.assertEqual(selected('backend/build.gradle.kts'), {'backend'})
-        self.assertEqual(selected('backend-rs/api/src/system.rs'), set())
-        self.assertEqual(selected('backend/src/main/resources/star/wear-restrictions.json'), {'backend','frontend'})
+        self.assertEqual(selected('backend/build.gradle.kts', 'backend/src/main/kotlin/App.kt',
+                                  'backend/deploy/feature-guard.py', 'backend/docs/example.md'), set())
+        self.assertEqual(selected('backend-rs/api/src/system.rs'), {'backend'})
+        self.assertEqual(selected('backend/src/main/resources/ledger/catalog-v1.json'), {'backend'})
+        self.assertEqual(selected('backend/src/main/resources/star/wear-restrictions.json'), {'frontend', 'backend'})
         self.assertEqual(selected('future-shared-input'), {'backend','frontend'})
-        service = 'backend/src/main/kotlin/com/lhs/share/hub/service/recruitment/RecruitmentService.kt'
-        self.assertEqual(release.local_test_commands('backend', False, [service, *tools]),
-                         release.local_test_commands('backend', False, [service]))
-        self.assertEqual(release.local_test_commands('backend', False, tools),
-                         release.local_test_commands('backend', False, []))
+        self.assertEqual(selected('backend-rs/deploy/upgrade.py'), set())
 
     def test_prepare_runs_local_checks_and_both_actions_concurrently_and_rejects_failures(self):
         for failure in ('local', 'check', 'frontend', 'head', 'dirty', None):
@@ -517,21 +523,12 @@ class ReleasePlanTest(unittest.TestCase):
                 commands = [c.args[0] for c in run.call_args_list]
                 if components == ('frontend',):
                     self.assertEqual([['npm', 'run', 'test:static']], commands)
-                elif not stress:
-                    self.assertEqual([['./gradlew', 'test', 'criticalTest',
-                                       '--tests', 'com.lhs.share.hub.service.recruitment.*',
-                                       '--tests', '*OpenApiRecruitmentControllerContractTest',
-                                       '--console=plain']], commands)
                 else:
-                    self.assertEqual(['./gradlew', 'test', 'criticalTest', '--console=plain', 'stressTest'], commands[0])
-                    self.assertEqual(['node', '--test', 'scripts/migrations/20260907-level-catalog.test.js',
-                                      'scripts/migrations/20261015-recruitment-duplicate-pools.test.js'], commands[1])
-                    self.assertEqual([['npm', 'ci'], ['npm', 'test']], commands[2:])
-                    self.assertIn('127.0.0.1', run.call_args.kwargs['env']['BETA_TEST_MONGO_URI'])
+                    self.assertEqual([], commands)
                 for row in result['commands']:
                     self.assertTrue(Path(row['log']).is_file())
                     self.assertLessEqual(row['started_at'], row['finished_at'])
-            (root/'backend/scripts/beta/node_modules').mkdir(parents=True)
+            state['rows'] = [dict(component='frontend')]
             with patch.object(release, 'ROOT', root), \
                     patch.object(release.subprocess, 'run', return_value=subprocess.CompletedProcess([], 1)) as run:
                 result = release.run_local_tests(state)
@@ -610,6 +607,8 @@ class ReleasePlanTest(unittest.TestCase):
                          stress=False,local_tests=local_tests(),frontend_prepare_run=frontend_prepared(),
                          changelog=dict(announce=False),
                          baselines={c:dict(version='0.0.1',commit='b'*40) for c in ('backend','frontend')})
+            state.update(data_compatible='true', check_run=dict(attempt=1),
+                         backend_prepare_run=dict(frontend_prepared(), run_id=14, attempt=1))
             calls = []
             if pull:
                 state['transfer_modes'] = dict(frontend='pull', backend='pull')

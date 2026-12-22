@@ -1,10 +1,10 @@
 # 服务器主动拉取构建产物测速
 
-[`download_artifact.py`](download_artifact.py) 是独立的公开产物下载工具。仅访问 YuanHub 的 GitHub Actions 产物，不解压、不运行、不激活。前端 prepare 默认[由服务器主动拉取](../../docs/monorepo-operations.md#发布传输方式)，通过[固定入口](../../frontend/docs/deployment.md#前端固定-ssh-入口)调用预装的下载器。更新该文件须同步重装服务器工具。下载失败不会自动改为 SSH 推送。
+[`download_artifact.py`](download_artifact.py) 是独立的公开产物下载工具。仅访问 YuanHub 的 GitHub Actions 产物，不解压、不运行、不激活。前端和 Rust 后端 prepare 默认[由服务器主动拉取](../../docs/monorepo-operations.md#发布传输方式)，通过[前端](../../frontend/docs/deployment.md#前端固定-ssh-入口)或[后端固定入口](../../backend-rs/deploy/upgrade.md)调用预装的下载器。更新该文件须同步重装服务器工具。下载失败不会自动改为 SSH 推送。
 
 ## 输入与信任边界
 
-在可信的本机或 Actions 任务里从 GitHub 官方读取本次运行的元数据。先将 `RUN_ID` 设为对应工作流的数字编号，核对提交、版本、运行批次和产物名称，再取同一份 ZIP 的 ID、大小及 SHA-256，分别设为 `ARTIFACT_ID`、`SIZE` 和 `DIGEST`。摘要属于 Actions 外层 ZIP，不能用 JAR 文件的摘要代替。
+在可信的本机或 Actions 任务里从 GitHub 官方读取本次运行的元数据。先将 `RUN_ID` 设为对应工作流的数字编号，核对提交、版本、运行批次和产物名称，再取同一份 ZIP 的 ID、大小及 SHA-256，分别设为 `ARTIFACT_ID`、`SIZE` 和 `DIGEST`。摘要属于 Actions 外层 ZIP，不能用内部归档或清单的摘要代替。
 
 ```bash
 gh api "repos/MrSnake0208/YuanHub/actions/runs/$RUN_ID/artifacts" \
