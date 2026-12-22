@@ -33,11 +33,21 @@ def smoke(root):
         state = json.loads((root / "state.json").read_bytes())
         require((state["phase"], state["selected"]) == ("selected", "target"), "仅允许 selected target")
         cfg = json.loads(plan.read_bytes())
-        profiles = [digest(Path(cfg[side]["profile"])) for side in ("source", "target")]
-        require(state["inputs"] == digest(plan) + "".join(profiles), "批次输入已变化")
         target = cfg["target"]
+        inputs = digest(plan) + digest(Path(cfg["source"]["profile"]))
+        path = Path(target["profile"])
+        if "approvedTargetProfile" in state:
+            inputs += digest(path) + digest(root / "state.before-reapproval.json")
+            path = Path(state["approvedTargetProfile"])
+            require(path.is_absolute() and path.resolve() == path and not path.stat().st_mode & 0o077
+                    and path.stat().st_nlink == 1, "重新审批的配置路径或权限无效")
+            inputs += hashlib.sha256(str(path).encode()).hexdigest()
+        require(path.is_file() and not path.is_symlink(), "目标配置文件无效")
+        raw = path.read_bytes()
+        pin = hashlib.sha256(raw).hexdigest()
+        require(state["inputs"] == inputs + pin, "批次输入已变化")
         # The mover and service can have different hosts and credentials. Compare explicit DB roles.
-        profile = Path(target["profile"]).read_text().splitlines()
+        profile = raw.decode().splitlines()
         for role, key in (("identity", "SPRING_DATA_MONGODB_URI"), ("business", "SHARE_MONGO_HUB_URI")):
             paths = [urlsplit(line.partition("=")[2]).path for line in profile if line.startswith(key + "=")]
             require(paths == [urlsplit(target[role]).path], "目标配置与批次库名不符")
@@ -72,7 +82,7 @@ def smoke(root):
             require(path.resolve() == path and path.is_relative_to(media) and digest(path) == expected,
                     "私有附件校验失败")
         print(f"已核对两库集合和计数、{checked} 个子账号归属及 {len(state['media'])} 个附件")
-        print("TARGET_PROFILE_SHA256=" + profiles[1])
+        print("TARGET_PROFILE_SHA256=" + pin)
 
 
 if __name__ == "__main__":

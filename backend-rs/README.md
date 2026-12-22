@@ -236,7 +236,7 @@ Rust 限制原始请求为 2 MiB，草稿的 `draft` 和方案整份 JSON 压紧
 ## 部署与排查
 
 1. 首次切换用[手动打包工作流](../.github/workflows/backend-rs-cutover.yml)从同一提交生成 Rust 离线包和备用 Kotlin JAR。按[构建清单](deploy/build-manifest.md)核对版本、平台与摘要。日常 Rust CI 和复测镜像不生成交付包。
-2. [封存前只读核对](deploy/cutover-checklist.md#2-封存前只读核对)使用与程序共用的[索引清单](server/src/indexes.json)，分别核查目标数据和运行权限。
+2. [封存前只读核对](deploy/cutover-checklist.md#2-封存前只读核对)使用与程序共用的[索引清单](server/src/indexes.json)，分别核查目标数据和运行权限。若已[重新审批目标配置](../backend/deploy/offline-migration.md#一次性重新审批目标配置)，使用配套的 `stage-smoke.py` 核对新摘要并保留原始批次证据。
 3. [切换清单](deploy/cutover-checklist.md)说明候选暂停自动重启、代理验收、恢复和回退条件。切换前须安装新版候选助手。
 4. [故障排查](deploy/troubleshooting.md)说明如何按槽位查日志、定位启动失败、确认排空并处理未知提交。
 

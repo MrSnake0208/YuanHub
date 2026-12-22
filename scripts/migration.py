@@ -428,15 +428,69 @@ def transfer(root, uri, source, archive, target=None, reset_sessions=False):
 
 ROLES = ("identity", "business")
 STEPS = {"capture": "new", "restore": "captured", "verify": "restored",
-         "select": "verified", "seal": "selected"}
+         "select": "verified", "seal": "selected", "reapprove": "selected"}
 
 
-def run(root, action, stack):
+def approval_inputs(root, cfg, candidate, previous, approved):
+    original = Path(cfg["target"]["profile"])
+    require(candidate.is_absolute() and candidate == candidate.resolve()
+            and candidate not in (original, Path(cfg["source"]["profile"]))
+            and not candidate.is_relative_to(root)
+            and all(not candidate.is_relative_to(cfg[side]["media"]) for side in ("source", "target"))
+            and not re.search(r"[\x00-\x1f]", str(candidate)), "separate absolute candidate required")
+    for path in (original, candidate):
+        require(path.is_file() and not path.is_symlink() and not path.stat().st_mode & 0o077
+                and path.stat().st_nlink == 1, "private profile required")
+    before, after = original.read_bytes(), candidate.read_bytes()
+    require(hashlib.sha256(before).hexdigest() == previous and hashlib.sha256(after).hexdigest() == approved,
+            "profile approval digest mismatch")
+    require(before.endswith(b"\n") and after.startswith(before), "original profile must remain byte-identical")
+
+    def settings(raw):
+        result = {}
+        for line in raw.decode().split("\n"):
+            if not line.strip() or line.lstrip().startswith(("#", ";")):
+                continue
+            key, _, value = line.partition("=")
+            require(re.fullmatch("[A-Z_][A-Z_0-9]*", key) and key not in result and value
+                    and value.strip() == value and not re.search(r"""["'\\#\x00\r]""", value),
+                    "invalid or duplicate profile setting")
+            result[key] = value
+        return result
+
+    base = settings(before)
+    extra = settings(after[len(before):])
+    require(base.get("YUANHUB_INSTANCE_PROFILE") == "controlled" and base.get("SPRING_PROFILES_ACTIVE") == "prod"
+            and base.get("SHARE_PRIVATE_MEDIA_DIR") == cfg["target"]["media"]
+            and not any(key.startswith("SHARE_COS_") for key in base), "unexpected base profile")
+    for role, key in (("identity", "SPRING_DATA_MONGODB_URI"), ("business", "SHARE_MONGO_HUB_URI")):
+        require(urlsplit(base[key]).path == urlsplit(cfg["target"][role]).path, "profile database mismatch")
+    fixed = {"SHARE_MEDIA_CLEANUP_PAUSED": "true", "SHARE_COS_ENABLED": "true",
+             "SHARE_COS_PUT_URL_TTL_SECONDS": "600", "SHARE_COS_GET_URL_TTL_SECONDS": "300",
+             "SHARE_COS_CONTRIBUTION_DIRECT_UPLOAD": "true"}
+    fields = {"YUANHUB_DOCUMENTS_SHA256", "SHARE_COS_REGION", "SHARE_COS_BUCKET",
+              "SHARE_COS_SECRET_ID", "SHARE_COS_SECRET_KEY"}
+    require(not base.keys() & extra.keys() and extra.keys() == fixed.keys() | fields
+            and fixed.items() <= extra.items(), "only approved document, cleanup and COS additions allowed")
+    pin = extra["YUANHUB_DOCUMENTS_SHA256"]
+    require(re.fullmatch("[0-9a-f]{64}", pin), "invalid document pin")
+    bundle = candidate.parent / "documents" / (pin + ".json")
+    require(bundle.resolve() == bundle and bundle.is_file() and bundle.stat().st_size <= 4 * 1024 * 1024,
+            "invalid document bundle")
+    payload = bundle.read_bytes()
+    require(hashlib.sha256(payload).hexdigest() == pin and isinstance(doc := json.loads(payload), dict)
+            and doc.get("approved") is True, "invalid document bundle")
+    return hashlib.sha256(str(candidate).encode()).hexdigest() + approved
+
+
+def run(root, args, stack):
+    action = args.action
     require(root.is_dir() and root.stat().st_mode & 0o077 == 0, "private batch directory required")
     lock = stack.enter_context((root / ".lock").open("a"))
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     state = root / "state.json"
-    data = json.loads(state.read_text()) if state.exists() else {"phase": "new", "selected": "source"}
+    snapshot = state.read_bytes() if state.exists() else None
+    data = json.loads(snapshot) if snapshot is not None else {"phase": "new", "selected": "source"}
     phase = data["phase"]
     if action == "status":
         print(phase, data["selected"])
@@ -465,9 +519,26 @@ def run(root, action, stack):
         require(profile == profile.resolve() and not profile.is_relative_to(src)
                 and not profile.is_relative_to(dst), "separate absolute profile path required")
         fingerprint += digest(profile)
+    backup = root / "state.before-reapproval.json"
+
+    def bound_inputs(original):
+        if "approvedTargetProfile" not in data:
+            return original
+        require(action != "reapprove", "target profile already reapproved")
+        candidate = Path(data["approvedTargetProfile"])
+        # Extend rather than replace the original inputs. Older tools must fail closed.
+        return original + digest(backup) + approval_inputs(root, cfg, candidate, original[-64:], data["inputs"][-64:])
+
+    fingerprint = bound_inputs(fingerprint)
     require(phase == "new" or fingerprint == data["inputs"], "plan or deployment profile changed")
+    if action == "reapprove":
+        require(data["selected"] == "target" and args.original_sha256 == fingerprint[-64:],
+                "selected target and original approval digest required")
+        approval = approval_inputs(root, cfg, args.profile, args.original_sha256, args.approved_sha256)
+        prior = hashlib.sha256(snapshot).hexdigest()
     if action == "profile":
-        print(cfg[data["selected"]]["profile"])
+        print(data.get("approvedTargetProfile", cfg["target"]["profile"])
+              if data["selected"] == "target" else cfg["source"]["profile"])
         return
     dbs = {}
     names = set()
@@ -511,8 +582,8 @@ def run(root, action, stack):
 
     def save(new_phase, selected="source"):
         data.update(phase=new_phase, selected=selected, inputs=fingerprint)
-        tmp = root / ".state.next"
-        with tmp.open("w") as out:
+        with tempfile.NamedTemporaryFile(mode="w", dir=root, prefix=".state.", delete=False) as out:
+            tmp = Path(out.name)
             json.dump(data, out, ensure_ascii=True)
             out.flush()
             os.fsync(out.fileno())
@@ -539,16 +610,41 @@ def run(root, action, stack):
                 compare(data[role], actual, side + " " + role)
         compare(data["media"], media_index(media[side]), side + " media")
 
+    def verify_target():
+        if shared:
+            verify_shared(root, dbs["target"]["identity"], data["archives"])
+        verify_owners(dbs["target"], data["business"], proofs)
+
     # Once the candidate is selected, observed data drift is evidence that
     # write isolation may have failed, even if someone later undoes the write.
     if phase == "selected":
+        if action == "reapprove":
+            # Preserve the original inode even if verification blocks the batch.
+            # After a crash only the very same snapshot may be reused.
+            require(digest(state) == prior, "state changed before verification")
+            if not backup.exists():
+                os.link(state, backup)
+            require(backup.samefile(state) and digest(backup) == prior, "conflicting approval evidence")
         try:
             check("source")
             check("target")
+            if action == "reapprove":
+                verify_target()
         except Stop:
             save("blocked", "target")
             raise
-        if action == "seal":
+        if action == "reapprove" or "approvedTargetProfile" in data:
+            original = digest(plan) + digest(Path(source["profile"])) + digest(Path(cfg["target"]["profile"]))
+            require(bound_inputs(original) == fingerprint, "batch inputs changed during verification")
+        if action == "reapprove":
+            require(backup.samefile(state) and digest(backup) == prior, "state changed during verification")
+            require(approval_inputs(root, cfg, args.profile, args.original_sha256, args.approved_sha256) == approval,
+                    "candidate changed during verification")
+            data["approvedTargetProfile"] = str(args.profile)
+            fingerprint += prior + approval
+            save("selected", "target")
+            print("TARGET_PROFILE_SHA256=" + args.approved_sha256)
+        elif action == "seal":
             save("sealed", "target")
         else:
             save("rolled-back")
@@ -623,9 +719,7 @@ def run(root, action, stack):
     else:
         check("source")
         check("target")
-        if shared:
-            verify_shared(root, dbs["target"]["identity"], data["archives"])
-        verify_owners(dbs["target"], data["business"], proofs)
+        verify_target()
         save({"verify": "verified", "select": "selected"}[action],
              "source" if action == "verify" else "target")
 
@@ -634,14 +728,21 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=[*STEPS, "rollback", "status", "profile"])
     parser.add_argument("batch", type=Path)
-    parser.add_argument("--confirm", choices=["offline-independent", "no-writes", "before-first-write"])
+    parser.add_argument("--confirm", choices=["offline-independent", "no-writes", "before-first-write", "reapprove-no-writes"])
+    parser.add_argument("--profile", type=Path)
+    parser.add_argument("--original-sha256")
+    parser.add_argument("--approved-sha256")
     args = parser.parse_args()
     try:
         if args.action not in ("status", "profile"):
-            expected = {"rollback": "no-writes", "seal": "before-first-write"}.get(args.action, "offline-independent")
+            expected = {"rollback": "no-writes", "seal": "before-first-write",
+                        "reapprove": "reapprove-no-writes"}.get(args.action, "offline-independent")
             require(args.confirm == expected, "required --confirm " + expected)
+        approvals = (args.profile, args.original_sha256, args.approved_sha256)
+        require(all(approvals) if args.action == "reapprove" else not any(v is not None for v in approvals),
+                "profile and both approval digests required only for reapprove")
         with ExitStack() as stack:
-            run(args.batch.resolve(), args.action, stack)
+            run(args.batch.resolve(), args, stack)
     except (Stop, OSError, KeyError, TypeError, ValueError, PyMongoError, BSONError, EOFError,
             StopIteration, shutil.Error) as exc:
         sys.exit(str(exc) if isinstance(exc, Stop) else f"paused: {type(exc).__name__}")

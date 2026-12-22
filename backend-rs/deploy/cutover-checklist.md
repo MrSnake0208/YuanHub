@@ -35,7 +35,7 @@ Linux 上可用 `sha256sum -c` 代替 `shasum -a 256 -c`。目标机须支持 x8
 1. 按[安装与预检](#安装与预检)准备系统用户、权限和运行环境，设定 `BACKEND_ROOT`、`DEPLOY_USER`、`RUN_USER`、`RUN_GROUP`。另备 Java 21、GNU 工具和同一冻结提交的 Kotlin 部署目录 `KOTLIN_DEPLOY_DIR`。管理员预建空的部署根，导出上述变量，执行 `./bootstrap-blue-green.sh new-site`。只安装两套模板、守卫和目录，不启用服务或更改 sudo 权限。预先保护部署根，禁止运行用户写槽位或历史。新机 Kotlin 模板额外检查选中标记和封存的备用包。
 2. 部署账号按[构建清单](build-manifest.md)预置离线图像环境。在部署根的 `releases/$RELEASE_VERSION/` 放本批 `app.jar`、`deploy-meta.json` 和包中 `portrait-normalizer/` 的独立副本，为备用副本接好匹配的 `.venv`。两端版本、产品版本、完整提交一致。不要在新机启动 Kotlin 采集版本。
 3. 本路径约定搬迁计划的目标 profile 为已审核的环境文件。把完全相同的字节放入 `shared/backend.env`，从独立审批记录导出 `TARGET_PROFILE_SHA256`。配置仅部署账号和运行组可读，初期不授运行身份写入或外发权限。按下表核对，排除额外的配置文件、命令行和变量别名覆盖。禁止把导出或装载凭据给应用。
-   迁移冻结期间在审批配置中设置 `SHARE_MEDIA_CLEANUP_PAUSED=true`，核对 Rust 和 Kotlin 均支持该开关。槽位仍会启用其他调度，不能依靠关闭全局调度暂停清理。缺少保护时不得启动，已选定的配置须经重新审批与复核，不得原地改写。详见[自动清理说明](../../backend/private-retention.md#迁移时暂停自动清理)。
+   迁移冻结期间在审批配置中设置 `SHARE_MEDIA_CLEANUP_PAUSED=true`，核对 Rust 和 Kotlin 均支持该开关。槽位仍会启用其他调度，不能依靠关闭全局调度暂停清理。缺少保护时不得启动。若已选定的配置仅需追加正式文档、清理保护和 COS，按[一次性重新审批](../../backend/deploy/offline-migration.md#一次性重新审批目标配置)复核，禁止原地改写。以 `migration.sh profile` 返回的文件为准。详见[自动清理说明](../../backend/private-retention.md#迁移时暂停自动清理)。
 4. 准备批准的文档包、`shared/features.env.next`、`APPROVED_FINGERPRINT` 和经核验的 `SHARE_HANDOFF` 文件路径。按[实例配置手册](../../backend/deploy/instance-features.md)从停机的原站交接分享记录，核对历史摘要，禁止重置代次。旧系统无保护记录时，改用该手册认可的历史证据。部署账号逐行执行下方命令。首次初始化中断保留现场，禁止覆盖重建。
 5. 将目标 nginx upstream 接入部署根下的 `nginx/active.conf`，保持维护和受控探测。初始上游标为 down。按下文检查代理、模型、内存、Mongo 快照前提及独立管理端口。确认目标实例所有旧进程和自动拉起入口均已停用。
 
@@ -64,6 +64,8 @@ python3 -I "$BACKEND_ROOT/shared/bin/feature-guard.py" initialize "$BACKEND_ROOT
 ./migration.sh profile "$B"
 "$MIGRATION_PYTHON" -I backend-rs/deploy/stage-smoke.py "$B"
 ```
+
+重新审批后，使用支持同一审批记录的 `stage-smoke.py`。脚本同时检查原计划、原配置、原状态副本和新配置路径及摘要。输出的 `TARGET_PROFILE_SHA256` 须与独立批准的新摘要一致。旧脚本报输入变化时停止，不得删改证据或替换冻结包内文件。
 
 [搬迁工具](../../scripts/migration.py)比对原库与恢复库的集合选项、索引和数据，另查邮箱唯一性。[索引核对工具](check-indexes.py)按冻结提交的 [Rust 清单](../server/src/indexes.json)检查新程序会用到的定义。两项均须完成。核对命令从仓库根执行，使用上面的 PyMongo 环境。通过受保护的环境变量 `YH_INDEX_IDENTITY_URI`、`YH_INDEX_BUSINESS_URI` 分别显式传入两个不同的 `yuanhub_stage_` 暂存库连接。每次执行前核实库名、集群、身份与本批审批记录一致，工具不会读取应用配置或证明目标归属。
 

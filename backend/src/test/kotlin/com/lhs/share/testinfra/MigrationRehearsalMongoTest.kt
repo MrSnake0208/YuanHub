@@ -21,14 +21,20 @@ import java.util.concurrent.TimeUnit
 
 @Tag("integration")
 class MigrationRehearsalMongoTest {
-    private fun Path.runStep(action: String, expected: String, fails: Boolean = false): String {
+    private fun Path.runStep(action: String, expected: String, fails: Boolean = false, options: List<String> = emptyList()): String {
         val confirm = when (action) {
             "rollback" -> "no-writes"
             "seal" -> "before-first-write"
+            "reapprove" -> "reapprove-no-writes"
             else -> "offline-independent"
         }
         val log = resolve("step.log")
-        val process = ProcessBuilder("../migration.sh", action, toString(), "--confirm", confirm)
+        val command = if (action == "smoke") {
+            listOf(System.getenv("MIGRATION_PYTHON") ?: "python3", "-I", "../backend-rs/deploy/stage-smoke.py", toString())
+        } else {
+            listOf("../migration.sh", action, toString(), "--confirm", confirm) + options
+        }
+        val process = ProcessBuilder(command)
             .redirectErrorStream(true).redirectOutput(log.toFile()).start()
         if (!process.waitFor(90, TimeUnit.SECONDS)) {
             process.descendants().forEach { it.destroyForcibly() }
@@ -93,6 +99,137 @@ class MigrationRehearsalMongoTest {
         } finally {
             root.toFile().deleteRecursively()
         }
+    }
+
+    @Test
+    fun reapprovalKeepsTheSelectedBatchAndOriginalEvidence() {
+        fun sha(path: Path) = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(path)))
+        fun privateFile(path: Path, text: String) = Files.setPosixFilePermissions(
+            Files.writeString(path, text),
+            PosixFilePermissions.fromString("rw-------"),
+        )
+        val source = profile("legacy")
+        Files.createDirectory(root.resolve("legacy"))
+        val identity = database(source, "identity")
+        val uid = ObjectId()
+        val users = identity.getCollection("maa_user")
+        users.createIndex(Document("email", 1), IndexOptions().unique(true))
+        users.insertOne(Document("_id", uid).append("email", "account@example.com"))
+        val hub = database(source, "business")
+        hub.getCollection("sub_accounts").insertOne(Document("userId", uid.toHexString()))
+        val config = (source - "identity") + mapOf(
+            "sharedIdentity" to source.getValue("identity"),
+            "sharedIdentityDatabase" to identity.name,
+            "legacyIdentity" to true,
+        )
+        val docs = Files.createDirectory(root.resolve("documents"))
+        val bundle = Files.writeString(docs.resolve("bundle"), """{"approved":true}""")
+        val pin = sha(bundle)
+        val document = Files.move(bundle, docs.resolve("$pin.json"))
+        val additions = """
+            YUANHUB_DOCUMENTS_SHA256=$pin
+            SHARE_MEDIA_CLEANUP_PAUSED=true
+            SHARE_COS_ENABLED=true
+            SHARE_COS_REGION=ap-shanghai
+            SHARE_COS_BUCKET=example-1234567890
+            SHARE_COS_SECRET_ID=fixture-id
+            SHARE_COS_SECRET_KEY=fixture-key
+            SHARE_COS_PUT_URL_TTL_SECONDS=600
+            SHARE_COS_GET_URL_TTL_SECONDS=300
+            SHARE_COS_CONTRIBUTION_DIRECT_UPLOAD=true
+        """.trimIndent() + "\n"
+        for (name in listOf("forward", "return", "drift")) {
+            val target = profile(name)
+            val base = """
+                YUANHUB_INSTANCE_PROFILE=controlled
+                SPRING_PROFILES_ACTIVE=prod
+                SPRING_DATA_MONGODB_URI=${target.getValue("identity")}
+                SHARE_MONGO_HUB_URI=${target.getValue("business")}
+                SHARE_PRIVATE_MEDIA_DIR=${target.getValue("media")}
+            """.trimIndent() + "\n"
+            val original = privateFile(Path.of(target.getValue("profile")), base)
+            val candidate = privateFile(root.resolve("$name.env"), base + additions)
+            val copy = batch(name, config, target)
+            val plan = copy.resolve("plan.json")
+            val state = copy.resolve("state.json")
+            val backup = copy.resolve("state.before-reapproval.json")
+            val originalHash = sha(original)
+            val planHash = sha(plan)
+            val approved = sha(candidate)
+            fun approve(expected: String, fails: Boolean = true, hash: String = sha(candidate)) = copy.runStep(
+                "reapprove", expected, fails,
+                listOf("--profile", candidate.toString(), "--original-sha256", originalHash, "--approved-sha256", hash),
+            )
+            copy.runStep("capture", "captured source")
+            copy.runStep("restore", "restored source")
+            copy.runStep("verify", "verified source")
+            approve("cannot reapprove from verified")
+            copy.runStep("select", "selected target")
+            val snapshot = sha(state)
+            if (name == "drift") {
+                database(target, "business").getCollection("sub_accounts").insertOne(Document("userId", uid.toHexString()))
+                approve("target business mismatch")
+                copy.runStep("status", "blocked target")
+                approve("cannot reapprove from blocked")
+                copy.runStep("seal", "cannot seal", true)
+                assertEquals(snapshot, sha(backup))
+                continue
+            }
+            if (name == "forward") {
+                approve("approval digest mismatch", hash = originalHash)
+                Files.writeString(candidate, base.replace("prod", "dev") + additions)
+                approve("byte-identical")
+                Files.writeString(candidate, base + additions + "SHARE_JWT_SECRET=unexpected\n")
+                approve("only approved")
+                Files.writeString(candidate, base + additions.replace("PAUSED=true", "PAUSED=false"))
+                approve("only approved")
+                Files.writeString(candidate, base + additions + "SHARE_COS_ENABLED=true\n")
+                approve("duplicate")
+                Files.writeString(candidate, base + additions)
+                assertEquals(snapshot, sha(state))
+                assertTrue(Files.notExists(backup))
+                copy.runStep("profile", original.toString())
+                Files.writeString(backup, "unrelated")
+                approve("conflicting approval evidence")
+                assertEquals("unrelated", Files.readString(backup))
+                Files.delete(backup)
+                // Simulate a crash between linking the evidence and replacing state.json.
+                Files.createLink(backup, state)
+            }
+            approve("TARGET_PROFILE_SHA256=$approved", false)
+            assertEquals(snapshot, sha(backup))
+            assertEquals(planHash, sha(plan))
+            assertEquals(originalHash, sha(original))
+            copy.runStep("status", "selected target")
+            copy.runStep("profile", candidate.toString())
+            approve("already reapproved")
+            // The read-only guard accepts the new fingerprint, then refuses non-stage names.
+            copy.runStep("smoke", "只允许两个不同的暂存库", true)
+            if (name == "return") {
+                copy.runStep("rollback", "rolled-back source")
+                copy.runStep("profile", source.getValue("profile"))
+                approve("cannot reapprove from rolled-back")
+            } else {
+                Files.writeString(candidate, base)
+                copy.runStep("smoke", "批次输入已变化", true)
+                copy.runStep("seal", "approval digest mismatch", true)
+                Files.writeString(candidate, base + additions)
+                Files.writeString(document, "{}")
+                copy.runStep("seal", "invalid document bundle", true)
+                Files.writeString(document, """{"approved":true}""")
+                Files.writeString(original, base + "# changed\n")
+                copy.runStep("profile", "byte-identical", true)
+                Files.writeString(original, base)
+                copy.runStep("seal", "sealed target")
+                copy.runStep("profile", candidate.toString())
+                approve("cannot reapprove from sealed")
+                copy.runStep("rollback", "rollback blocked", true)
+            }
+            assertEquals(snapshot, sha(backup))
+            assertEquals(1L, database(target, "business").getCollection("sub_accounts").countDocuments())
+        }
+        assertEquals(1L, users.countDocuments())
+        assertEquals(1L, hub.getCollection("sub_accounts").countDocuments())
     }
 
     @Test
