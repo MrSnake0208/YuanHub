@@ -72,6 +72,8 @@ Web 版从入口 HTML 的 `yuanhub-build-info` JSON 数据块同步读取产品�
 
 两种长期策略只用于 200、206 和 304。CDN 按源站策略缓存静态资源，除上述 12 个精确入口外，绕过页面、更新检测、公告和服务状态。独立状态片段的 `no-store`、维护页 503 和 OCR 跳转沿用各自规则。
 
+切换版本前，接收脚本会为相对路径和内容都相同的普通文件沿用线上版本的修改时间，预压缩的 `.gz` 文件也单独比较。这样 Nginx 生成的 ETag 和 Last-Modified 保持不变，浏览器缓存到期后发起条件请求时可收到 304。
+
 刷新横幅比较 HTML 内的当前版本与发布时生成的 `/deploy-meta.json` 中的 `version`。缓存旧元数据会漏报更新，缓存旧 HTML 会让刷新后仍进入旧版。发布时确认该文件与入口属于同一版本，缺失时返回 404，不能用 HTML 或 `/build-info.json` 替代。
 
 启用 gzip 和 `gzip_vary on`，最小长度 512 字节，压缩 HTML、JS、CSS、JSON、SVG、WASM 和纯文本。保留 `Vary: Accept-Encoding`，不重复压缩 WebP、PNG 等已压缩图片。

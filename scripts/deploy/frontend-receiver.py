@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import stat
 import sys
 import tarfile
 import tempfile
@@ -66,6 +67,31 @@ def install(site, version, commit, api_base, digest, site_revision=''):
             meta.update(pullKey=os.environ['PULL_KEY'], siteSha256=site_digest(stage))
         (stage / 'deploy-meta.json').write_text(json.dumps(meta, separators=(',', ':')) + '\n')
         stage.rename(site)
+
+
+def keep_unchanged_mtimes(current, site, releases):
+    # Nginx derives ETag and Last-Modified from the file's mtime and size.
+    try:
+        previous = current.resolve()
+        if previous.parent != releases.resolve():
+            return
+        pending = [(site, previous)]
+        while pending:
+            directory, old_directory = pending.pop()
+            for path in directory.iterdir():
+                old = old_directory / path.name
+                try:
+                    before = old.lstat()
+                except FileNotFoundError:
+                    continue
+                after = path.lstat()
+                if stat.S_ISDIR(after.st_mode) and stat.S_ISDIR(before.st_mode):
+                    pending.append((path, old))
+                elif (stat.S_ISREG(after.st_mode) and stat.S_ISREG(before.st_mode)
+                      and after.st_size == before.st_size and path.read_bytes() == old.read_bytes()):
+                    os.utime(path, ns=(after.st_atime_ns, before.st_mtime_ns), follow_symlinks=False)
+    except OSError as error:
+        print(f'Warning: could not preserve frontend mtimes: {error}', file=sys.stderr)
 
 
 def keep_open_tab_assets(current, site, releases):
@@ -206,6 +232,7 @@ def run():
         # Keep the previous symlink for the existing rollback procedure.
         switch = Path(tempfile.mkdtemp(prefix='.switch.', dir=root))
         if current.is_symlink():
+            keep_unchanged_mtimes(current, site, releases)
             keep_open_tab_assets(current, site, releases)
             (switch / 'previous').symlink_to(os.readlink(current))
         (switch / 'current').symlink_to(site.relative_to(root))
