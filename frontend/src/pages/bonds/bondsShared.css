@@ -139,12 +139,19 @@
 .bonds-codex .bond-select-agent-mobile { display: none; }
 .bond-batch-toolbar, .bond-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin-block: 12px; font-size: 13px; }
 .bond-batch-toolbar { padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.bond-selected-count { width: min(100%, 24em); text-align: center; }
 .bond-secondary-panel { padding: 16px 18px; margin-top: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font-size: 13px; line-height: 1.7; overflow-wrap: anywhere; }
 .bond-secondary-panel h2 { margin: 0; font-size: 17px; }
 .bond-secondary-panel h3 { font-size: 15px; margin-block: 14px 6px; }
 .bond-secondary-panel p { margin-block: 8px; }
 .bond-settings-heading { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
 .bond-feedback { margin-block: 6px; font-size: 13px; line-height: 1.5; }
+.bond-save-toast {
+  position: fixed; z-index: var(--z-toast); inset: auto 0 calc(86px + env(safe-area-inset-bottom));
+  width: fit-content; max-width: 85vw; margin: auto; padding: 8px 14px; border: 1px solid var(--line);
+  border-radius: 10px; background: var(--surface); font-size: 14px; pointer-events: none;
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--ink) 12%, transparent);
+}
 .bond-public p { font-size: 13px; margin: 0; }
 .bonds-codex .is-flipped { transform: rotate(180deg); }
 @media (hover: hover) {
@@ -167,7 +174,4 @@
 .bonds-codex span.bond-mobile-copy { display: none; }
 .bonds-codex .bond-owned-stat small > span { font: inherit; }
 
-@media (prefers-reduced-motion: no-preference) {
-  .is-saving .bond-mobile-state { animation: bond-saving-spin 1s linear infinite; }
-}
 @keyframes bond-saving-spin { to { transform: rotate(360deg); } }

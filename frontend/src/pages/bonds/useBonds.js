@@ -1,5 +1,5 @@
 import { useCatalogUpdates } from '../../composables/useCatalogUpdates.js'
-import { computed, onScopeDispose, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onScopeDispose, reactive, ref, shallowRef, watch } from 'vue'
 import * as api from '../../api/bonds.js'
 import { useAccountList } from '../../composables/useAccountList.js'
 import { getOperatorCatalog, getOperatorCurrent } from '../../api/operator.js'
@@ -50,20 +50,45 @@ export function useBonds() {
   const writable = computed(() => available.value && !!state.archive && !!state.catalog && !state.loading && !state.busy && !state.catalogError && !state.error)
   const filters = reactive({ query: '', action: '', weather: '', effect: '', status: 'active', recorded: '', onlyOwned: false })
   const { operatorFilters, operatorFilterCount, operatorIds, sortOrder } = useBondOperatorFilters(() => state.operators)
-  const records = computed(() => available.value ? state.archive?.records || [] : [])
-  const filtered = computed(() => filterBonds(state.catalog?.entries || [], records.value, state.operators, filters, state.owned, operatorIds.value))
+  const pending = reactive(new Map())
+  const canSave = computed(() => writable.value && !pending.size)
+  const confirmed = computed(() => available.value ? state.archive?.records || [] : [])
+  const confirmedIds = computed(() => new Set(confirmed.value.filter(row => row.triggered).map(row => row.bond_id)))
+  const recorded = id => pending.get(id) ?? confirmedIds.value.has(id)
+  const records = computed(() => pending.size ? [
+    ...confirmed.value.filter(row => !pending.has(row.bond_id)),
+    ...Array.from(pending, ([bond_id, triggered]) => ({ bond_id, triggered }))
+  ] : confirmed.value)
+  // 只在重新筛选时取一次显示状态，连续录入和回退都不挪动格子。
+  const filterRecords = shallowRef([])
+  const filtered = computed(() => filterBonds(state.catalog?.entries || [], filterRecords.value, state.operators, filters, state.owned, operatorIds.value))
   const groups = computed(() => {
     const pairs = groupBonds(filtered.value)
     return sortOrder.value === 'roster' ? sortByRoster(pairs, pair => Math.min(...pair.members.map(operatorRosterPosition))) : pairs
   })
-  const selected = ref([]), page = ref(0)
+  const selected = ref([]), page = ref(0), batchMode = ref(false)
+  const view = useBondPreference('yuanhub:bonds:view', 'codex', 'find')
   const operatorGroups = computed(() => {
     const groups = groupBondsByOperator(filtered.value, state.catalog?.entries || [], records.value, operatorIds.value)
     return sortOrder.value === 'roster' ? sortByRoster(groups, group => operatorRosterPosition(group.id)) : groups
   })
   const pageGroups = computed(() => operatorGroups.value.slice(page.value * 20, (page.value + 1) * 20))
   const summary = computed(() => state.archive?.summary || null)
-  const recorded = id => records.value.some(r => r.bond_id === id && r.triggered)
+  function refilter() {
+    filterRecords.value = records.value
+    if (!page.value) return
+    const count = view.value === 'find' ? groups.value.length : operatorGroups.value.length
+    page.value = Math.min(page.value, Math.max(0, Math.ceil(count / 20) - 1))
+  }
+  const saveError = ref('')
+  let saving = null, errorTimer
+  const sending = new Set()
+  const waitForSaves = () => saving ?? true
+  function showSaveError(message) {
+    clearTimeout(errorTimer)
+    saveError.value = message
+    errorTimer = setTimeout(() => { saveError.value = '' }, 6000)
+  }
   let alive = true, read = 0
   const capture = () => ({ generation: state.generation, identity: identity.value, accountId: accountId.value, game: game.value })
   const matches = token => alive && token.generation === state.generation && token.identity === identity.value && token.accountId === accountId.value && token.game === game.value
@@ -76,13 +101,15 @@ export function useBonds() {
       : null
   })
   function reset() {
+    pending.clear(); sending.clear(); saving = null
+    clearTimeout(errorTimer); saveError.value = ''; filterRecords.value = []
     ownedEntries = []
     state.generation++; read++
     Object.assign(state, { catalog: null, archive: null, operators: [], owned: null, loading: false, busy: false, saveProgress: '', error: '', catalogError: '', operatorError: '', ownedError: '', notice: '', battleSavingId: '', battleError: null })
     selected.value = []; page.value = 0; filters.onlyOwned = false; filters.recorded = ''
   }
   async function refresh() {
-    if (state.busy) return false
+    if (state.busy || pending.size || auth.endingSession) return false
     const token = capture(), serial = ++read
     const acceptOperators = beginOperators(() => matches(token))
     state.loading = true; state.error = ''; state.catalogError = ''; state.operatorError = ''; state.ownedError = ''; state.battleError = null
@@ -102,6 +129,10 @@ export function useBonds() {
       if (state.archive && state.catalog && state.archive.catalog_version !== state.catalog.catalog_version) {
         state.archive = null; state.error = '目录正在更新，请刷新后继续；未显示旧版进度。'
       }
+      if (state.catalog && selected.value.length) {
+        const ids = new Set(state.catalog.entries.map(entry => entry.bond_id))
+        selected.value = selected.value.filter(id => ids.has(id))
+      }
       ownedEntries = []
       if (owned.status === 'fulfilled' && owned.value) {
         const documents = Array.isArray(owned.value) ? owned.value : [owned.value]
@@ -111,79 +142,147 @@ export function useBonds() {
       if (operators.status === 'rejected') state.operatorError = operators.reason?.message || '密探资料读取失败。'
       if (owned.status === 'rejected') state.ownedError = '密探拥有资料读取失败，已显示全部组合。'
       if (!state.owned) filters.onlyOwned = false
+      // 单格保存冲突时自动重读，保持当前筛选下的格子位置。
+      if (!saving) refilter()
       return !!state.catalog && (!available.value || !!state.archive)
     } catch (error) {
       if (matches(token) && serial === read) { state.archive = null; state.error = error.message }
       return false
     } finally { if (matches(token) && serial === read) state.loading = false }
   }
-  async function save(changes, batch = false, battle = false) {
-    if (!writable.value || !changes.length) return false
-    const token = capture(), version = state.catalog.catalog_version
+  async function write(token, chunk, battle = false) {
+    const version = state.catalog.catalog_version
+    const result = battle
+      ? await api.writeBattleBond(token.accountId, token.identity, state.archive.revision, version, chunk[0].bond_id, chunk[0].triggered)
+      : await api.writeBonds(token.accountId, token.identity, state.archive.revision, version, chunk)
+    if (result.account_id !== token.accountId || result.game !== token.game || result.catalog_version !== version) throw new Error('保存响应归属或目录不一致，请刷新核对。')
+    return result
+  }
+  function toggleEntry(id) {
+    if (!writable.value) return false
+    const triggered = !recorded(id)
+    // 已经发出的格子要等响应回来，才能判断反向点击是否还要写入。
+    if (!sending.has(id) && triggered === confirmedIds.value.has(id)) pending.delete(id)
+    else pending.set(id, triggered)
+    if (!saving) saving = drain(capture())
+    return saving
+  }
+  async function drain(token) {
+    try {
+      while (pending.size && matches(token)) {
+        const chunk = []
+        for (const [bond_id, triggered] of pending) {
+          sending.add(bond_id)
+          chunk.push({ bond_id, triggered })
+          if (chunk.length === 50) break
+        }
+        const result = await write(token, chunk)
+        if (!matches(token)) return false
+        state.archive = result
+        for (const [id, triggered] of pending) {
+          if (triggered === confirmedIds.value.has(id)) pending.delete(id)
+        }
+        // 只补写发送后改变的选择，不能重复提交服务器未确认的同一批。
+        if (chunk.some(row => pending.get(row.bond_id) === row.triggered)) throw new Error('档案未确认保存结果。')
+        sending.clear()
+      }
+      return true
+    } catch (error) {
+      if (!matches(token)) return false
+      const count = pending.size
+      pending.clear()
+      if (error.status === 409) {
+        const refreshed = await refresh()
+        if (matches(token)) showSaveError(`${count} 格未保存。` + (refreshed ? '档案或目录已更新，请核对后重试。' : '刷新失败，请重新读取后重试。'))
+      } else showSaveError(`${count} 格未保存，已恢复到上次保存的状态，请重试。`)
+      return false
+    } finally {
+      if (matches(token)) { sending.clear(); saving = null }
+    }
+  }
+  function saveSelected(triggered) {
+    return save(selected.value.map(bond_id => ({ bond_id, triggered })))
+  }
+  async function save(changes, battle = false) {
+    if (!canSave.value || !changes.length) return false
+    const token = capture()
     let saved = 0
     state.busy = true; state.notice = ''; state.error = ''; read++
     if (battle) { state.battleSavingId = changes[0].bond_id; state.battleError = null }
     try {
       for (let offset = 0; offset < changes.length; offset += 50) {
         if (!matches(token)) return false
-        if (batch) state.saveProgress = `正在保存 ${offset / 50 + 1} / ${Math.ceil(changes.length / 50)} 批…`
+        if (!battle) state.saveProgress = `正在保存 ${offset / 50 + 1} / ${Math.ceil(changes.length / 50)} 批…`
         const chunk = changes.slice(offset, offset + 50)
-        const result = battle
-          ? await api.writeBattleBond(token.accountId, token.identity, state.archive.revision, version, chunk[0].bond_id, chunk[0].triggered)
-          : await api.writeBonds(token.accountId, token.identity, state.archive.revision, version, chunk)
+        const result = await write(token, chunk, battle)
         if (!matches(token)) return false
-        if (result.account_id !== token.accountId || result.game !== token.game || result.catalog_version !== version) throw new Error('保存响应归属或目录不一致，请刷新核对。')
         state.archive = result; saved += chunk.length
         if (!battle) {
           const savedIds = new Set(chunk.map(change => change.bond_id))
           selected.value = selected.value.filter(id => !savedIds.has(id))
         }
       }
-      if (!battle) selected.value = []
-      if (batch) state.notice = `已保存 ${saved} 条`
+      if (!battle) state.notice = `已保存 ${saved} 条`
       return true
     } catch (error) {
       if (matches(token)) {
         const progress = `已保存 ${saved} 条，剩余 ${changes.length - saved} 条未保存，可重试。`
         if (error.status === 409) {
-          const remaining = [...selected.value]
           state.busy = false
           const refreshed = await refresh()
           if (matches(token)) {
-            if (batch) selected.value = remaining
             if (battle) {
               state.battleError = {
                 id: changes[0].bond_id,
                 message: refreshed ? '档案或目录已更新，已刷新。请核对后重试。' : '档案或目录版本冲突，刷新失败。请重新读取后重试。'
               }
-            } else state.error = '档案或目录版本冲突，已尝试刷新。请核对后重试。' + (batch ? progress : '')
+            } else state.notice = (refreshed ? '档案或目录已更新，请核对后重试。' : '刷新失败，请重新读取。') + progress
           }
         }
         else if (battle) state.battleError = { id: changes[0].bond_id, message: error.message || '保存失败，请重试。' }
-        else if (batch) state.notice = (error.message || '保存失败。') + ' ' + progress
-        else state.error = error.message || '保存失败，未显示为已保存；请刷新后重试。'
+        else state.notice = (error.message || '保存失败。') + ' ' + progress
       }
       return false
-    } finally { if (matches(token)) { state.busy = false; state.saveProgress = ''; state.battleSavingId = '' } }
+    } finally {
+      if (matches(token)) {
+        state.busy = false; state.saveProgress = ''; state.battleSavingId = ''
+        if (!battle) refilter()
+      }
+    }
   }
   function saveBattle(id) {
     const entry = state.catalog?.battle?.find(row => row.bond_id === id)
     const records = state.archive?.battle_records
     if (!entry || !Array.isArray(records) || missingBattleMembers(entry, state.owned).length) return false
-    return save([{ bond_id: id, triggered: !records.some(row => row.bond_id === id && row.triggered) }], false, true)
+    return save([{ bond_id: id, triggered: !records.some(row => row.bond_id === id && row.triggered) }], true)
   }
   function select(id) {
     if (!writable.value) return
     if (selected.value.includes(id)) selected.value = selected.value.filter(value => value !== id)
     else selected.value.push(id)
   }
-  watch([filters, operatorFilters], () => { selected.value = []; page.value = 0 }, { flush: 'sync' })
-  watch(page, () => { selected.value = [] }, { flush: 'sync' })
+  watch([filters, operatorFilters, view], () => { page.value = 0 }, { flush: 'sync' })
+  watch([filters, operatorFilters, sortOrder, view, batchMode], refilter, { flush: 'sync' })
+  watch(batchMode, active => { if (!active) selected.value = [] }, { flush: 'sync' })
   const loadAccounts = useAccountList(state, identity, {
     onStart() { state.accountsError = '' },
     onError(error) { state.accountsError = error.message }
   })
-  watch([identity, accountId, game, available], () => { reset(); refresh() }, { flush: 'sync', immediate: true })
-  onScopeDispose(() => { alive = false; state.generation++; read++ })
-  return { state, identity, accountId, account, available, game, publicGame, writable, filters, operatorFilters, operatorFilterCount, sortOrder, records, filtered, groups, operatorGroups, pageGroups, selected, page, summary, recorded, capture, matches, refresh, loadAccounts, save, saveBattle, select }
+  watch([identity, accountId, game, available], ([owner], [previousOwner]) => {
+    reset()
+    if (owner || !previousOwner) refresh()
+  }, { flush: 'sync', immediate: true })
+  watch(() => auth.endingSession, async ending => {
+    if (ending) return reset()
+    // 正常退出会在结束请求后同步清空身份，等它完成再判断是否需要恢复。
+    const token = capture()
+    await nextTick()
+    if (token.identity && matches(token)) await refresh()
+  }, { flush: 'sync' })
+  onScopeDispose(() => { alive = false; state.generation++; read++; clearTimeout(errorTimer) })
+  return {
+    state, identity, accountId, account, available, game, publicGame, writable, canSave, capture, matches, refresh, loadAccounts,
+    filters, operatorFilters, operatorFilterCount, sortOrder, view, records, filtered, groups, operatorGroups, pageGroups, page, summary, recorded, refilter,
+    batchMode, selected, select, saveSelected, saveBattle, pending, toggleEntry, waitForSaves, saveError
+  }
 }

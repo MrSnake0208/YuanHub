@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { DOMWrapper, flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
-import { defineComponent } from 'vue'
-import { routeLocationKey } from 'vue-router'
+import { defineComponent, shallowRef } from 'vue'
+import { matchedRouteKey, routeLocationKey } from 'vue-router'
 import { useBonds } from '../src/pages/bonds/useBonds.js'
 import BondPage from '../src/pages/bonds/index.vue'
 import BondExchange from '../src/pages/bonds/BondExchange.vue'
@@ -22,8 +22,8 @@ const deferred = () => { let resolve, reject; const promise = new Promise((a, b)
 const wrappers = []
 function model() { let result; const wrapper = mount(defineComponent({ setup() { result = useBonds(); return () => null } })); wrappers.push(wrapper); return result }
 const button = (w, text) => w.findAll('button').find(b => b.text().includes(text))
-function mountPage() {
-  const w = mount(BondPage, { attachTo: document.body, global: { provide: { [routeLocationKey]: { fullPath: '/bonds' } }, stubs: { IslandSidebar: true, SiteFooter: true, DataAccountContextBar: true, RouterLink: RouterLinkStub } } })
+function mountPage(leaveGuards = new Set()) {
+  const w = mount(BondPage, { attachTo: document.body, global: { provide: { [routeLocationKey]: { fullPath: '/bonds' }, [matchedRouteKey]: shallowRef({ leaveGuards }) }, stubs: { IslandSidebar: true, SiteFooter: true, DataAccountContextBar: true, RouterLink: RouterLinkStub } } })
   wrappers.push(w)
   return w
 }
@@ -54,12 +54,15 @@ it('匿名及无账号只读目录，账号切换和退出立即清除旧档案'
   auth.accessToken = ''; expect(m.state.archive).toBeNull(); expect(m.records.value).toEqual([])
 })
 it('迟到读取和保存不能覆盖新账号，旧用户账号列表不会回灌', async () => {
+  api.getBondCatalog.mockResolvedValue({ game: '代号鸢', catalog_version: 'fixture-v1', entries: [entry, { ...entry, bond_id: 'rain', weather: 'rain' }] })
   const late = deferred(); api.getBondArchive.mockImplementation(id => id === 'a' ? late.promise : Promise.resolve(archive(id, 7)))
   const m = model(); await flushPromises(); activeAccount.set('b'); await flushPromises()
   late.resolve(archive('a', 99)); await flushPromises(); expect(m.state.archive.account_id).toBe('b'); expect(m.state.archive.revision).toBe(7)
   const write = deferred(); api.writeBonds.mockReturnValueOnce(write.promise)
-  const saving = m.save([{ bond_id: entry.bond_id, triggered: true }]); activeAccount.set('a'); await flushPromises()
+  const saving = m.toggleEntry(entry.bond_id); m.toggleEntry('rain')
+  activeAccount.set('a'); expect(m.pending.size).toBe(0); await flushPromises()
   write.resolve(archive('b', 8)); await saving; expect(m.state.archive.account_id).toBe('a')
+  expect(api.writeBonds).toHaveBeenCalledTimes(1)
   const oldAccounts = deferred(); listAccounts.mockReturnValueOnce(oldAccounts.promise); const loading = m.loadAccounts()
   listAccounts.mockResolvedValue([]); auth.userInfo = { id: 'new-owner' }; await flushPromises()
   oldAccounts.resolve([{ id: 'private-old', game: '代号鸢' }]); await loading; expect(m.state.accounts).toEqual([])
@@ -71,17 +74,20 @@ it('读取失败不显示零，保存失败不伪造已记录，冲突重新读�
   api.getBondArchive.mockRejectedValueOnce(new Error('档案故障')); await m.refresh()
   expect(m.summary.value).toBeNull(); expect(m.state.error).toContain('档案故障'); expect(m.writable.value).toBe(false)
   await m.refresh(); api.writeBonds.mockRejectedValueOnce(new Error('网络故障'))
-  expect(await m.save([{ bond_id: entry.bond_id, triggered: true }])).toBe(false)
+  expect(await m.toggleEntry(entry.bond_id)).toBe(false)
   expect(m.recorded(entry.bond_id)).toBe(false); expect(m.state.notice).toBe('')
-  await m.refresh(); api.writeBonds.mockRejectedValueOnce(Object.assign(new Error('冲突'), { status: 409 })); api.getBondArchive.mockResolvedValue(archive('a', 9))
-  await m.save([{ bond_id: entry.bond_id, triggered: true }]); expect(m.state.archive.revision).toBe(9); expect(m.state.error).toContain('冲突')
+  expect(m.writable.value).toBe(true)
+  api.writeBonds.mockRejectedValueOnce(Object.assign(new Error('冲突'), { status: 409 })); api.getBondArchive.mockResolvedValue(archive('a', 9))
+  expect(await m.toggleEntry(entry.bond_id)).toBe(false)
+  expect(m.state.archive.revision).toBe(9); expect(m.state.error).toBe('')
+  expect(m.saveError.value).toContain('核对后重试'); expect(m.writable.value).toBe(true)
 })
 it('筛选不影响服务端累计，未填写拥有资料默认显示全部', async () => {
   api.getBondArchive.mockResolvedValue({ ...archive(), summary: { triggered_count: 20, available_total: 1, active_triggered_count: 0 } })
   const m = model(); await flushPromises(); m.filters.onlyOwned = true
   expect(m.filtered.value).toHaveLength(1); m.filters.query = '不存在'; expect(m.filtered.value).toHaveLength(0); expect(m.summary.value.triggered_count).toBe(20)
 })
-it('天气卡直接切换收录，两个密探同步且顶部不重复计数，成功后才更新状态', async () => {
+it('天气卡立即同步两个密探和分组进度，顶部只计入已保存的记录', async () => {
   const w = mountPage()
   await flushPromises(); await button(w, '按密探').trigger('click'); expect(w.text()).toContain('貌合神离')
   expect(button(w, '按密探').attributes('aria-pressed')).toBe('true')
@@ -92,9 +98,13 @@ it('天气卡直接切换收录，两个密探同步且顶部不重复计数，�
   expect(w.find('.bond-feedback').exists()).toBe(false)
   const saving = deferred(); api.writeBonds.mockReturnValueOnce(saving.promise)
   await w.find('.bond-condition').trigger('click')
-  expect(w.findAll('.bond-condition').every(b => b.attributes('aria-pressed') === 'false')).toBe(true)
-  expect(button(w, '设置').element.disabled).toBe(true)
-  expect(w.findAll('.bond-condition').every(b => b.classes().includes('has-compact-state') && b.element.disabled)).toBe(true)
+  expect(w.findAll('.bond-condition').every(b => b.attributes('aria-pressed') === 'true')).toBe(true)
+  expect(w.findAll('.bond-agent-progress').map(b => b.text())).toEqual(['1 / 1', '1 / 1'])
+  expect(w.get('[data-testid=collection-progress]').text()).toBe('0 / 1')
+  expect(button(w, '设置').element.disabled).toBe(false)
+  expect(button(w, '刷新资料').element.disabled).toBe(true)
+  expect(button(w, '导入/导出').element.disabled).toBe(true)
+  expect(w.findAll('.bond-condition').every(b => b.classes().includes('has-compact-state') && !b.element.disabled)).toBe(true)
   expect(w.get('.bond-condition').attributes('aria-busy')).toBe('true')
   expect(w.get('.bond-state-legend').element).toBe(hint)
   expect(w.find('.bond-feedback').exists()).toBe(false)
@@ -112,6 +122,84 @@ it('天气卡直接切换收录，两个密探同步且顶部不重复计数，�
   await w.findAll('.bond-condition')[1].trigger('click'); await flushPromises()
   expect(api.writeBonds).toHaveBeenLastCalledWith('a', 'owner', 1, 'fixture-v1', [{ bond_id: entry.bond_id, triggered: false }])
   expect(w.get('[data-testid=collection-progress]').text()).toBe('0 / 1')
+})
+it('未收录列表连点不挪位，后续格子合并使用新版本，保存失败时阻止离开并保留首批', async () => {
+  const entries = [entry, { ...entry, bond_id: 'rain', weather: 'rain' }, { ...entry, bond_id: 'fog', weather: 'fog' }]
+  api.getBondCatalog.mockResolvedValue({ game: '代号鸢', catalog_version: 'fixture-v1', entries })
+  const first = deferred(), second = deferred(), guards = new Set()
+  api.writeBonds.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+  const w = mountPage(guards); await flushPromises()
+  await button(w, '按配对').trigger('click')
+  await button(w.get('.bond-record-options'), '未收录').trigger('click')
+  const cells = w.findAll('.bond-find-record')
+  for (const cell of cells) await cell.trigger('click')
+  expect(api.writeBonds).toHaveBeenCalledTimes(1)
+  expect(cells.every(cell => cell.attributes('aria-pressed') === 'true')).toBe(true)
+  expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false)
+  const [leave] = guards
+  const leaving = leave()
+  first.resolve({ ...archive('a', 7), records: [{ bond_id: entry.bond_id, triggered: true }] }); await flushPromises()
+  expect(api.writeBonds).toHaveBeenLastCalledWith('a', 'owner', 7, 'fixture-v1', [
+    { bond_id: 'rain', triggered: true }, { bond_id: 'fog', triggered: true }
+  ])
+  second.reject(new Error('网络故障')); expect(await leaving).toBe(false); await flushPromises()
+  expect(w.get('[role=alert]').text()).toContain('2 格未保存')
+  expect(w.get('.bond-find-record').element).toBe(cells[0].element)
+  expect(w.findAll('.bond-find-record').map(cell => cell.attributes('aria-pressed'))).toEqual(['true', 'false', 'false'])
+  expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true)
+  await button(w, '按密探').trigger('click')
+  expect(w.get('.bond-agent-group').findAll('.bond-condition')).toHaveLength(2)
+})
+it('发送中的格子再次点击会补写最终状态，尚未发送的格子点回原状不提交', async () => {
+  api.getBondCatalog.mockResolvedValue({ game: '代号鸢', catalog_version: 'fixture-v1', entries: [entry, { ...entry, bond_id: 'rain', weather: 'rain' }] })
+  const m = model(); await flushPromises()
+  const first = deferred()
+  api.writeBonds.mockReturnValueOnce(first.promise).mockResolvedValueOnce(archive('a', 2))
+  m.toggleEntry(entry.bond_id); m.toggleEntry('rain'); m.toggleEntry('rain'); m.toggleEntry(entry.bond_id)
+  expect(m.recorded(entry.bond_id)).toBe(false)
+  expect(m.pending.size).toBe(1)
+  expect(api.writeBonds).toHaveBeenCalledTimes(1)
+  first.resolve({ ...archive('a', 1), records: [{ bond_id: entry.bond_id, triggered: true }] })
+  expect(await m.waitForSaves()).toBe(true)
+  expect(api.writeBonds).toHaveBeenCalledTimes(2)
+  expect(api.writeBonds).toHaveBeenLastCalledWith('a', 'owner', 1, 'fixture-v1', [{ bond_id: entry.bond_id, triggered: false }])
+  expect(m.pending.size).toBe(0); expect(m.recorded(entry.bond_id)).toBe(false)
+})
+it('未收录列表录完一位密探后翻页，不跳过原第二页首位', async () => {
+  const entries = Array.from({ length: 21 }, (_, i) => ({ ...entry, bond_id: 'pair_' + i, members: ['char_a', 'partner_' + i] }))
+  api.getBondCatalog.mockResolvedValue({ game: '代号鸢', catalog_version: 'fixture-v1', entries })
+  const m = model(); await flushPromises()
+  m.sortOrder.value = 'catalog'; m.filters.recorded = 'missing'
+  const next = m.operatorGroups.value[20].id
+  api.writeBonds.mockResolvedValueOnce({ ...archive('a', 1), records: [{ bond_id: 'pair_0', triggered: true }] })
+  await m.toggleEntry('pair_0')
+  m.page.value++
+  expect(m.pageGroups.value[0].id).toBe(next)
+})
+it('战斗羁绊页签显示排序、品质、属性和职业筛选', async () => {
+  const w = mountPage(); await flushPromises()
+  await w.get('#bond-tab-battle').trigger('click')
+  expect(w.findAll('#battle-bond-operator-filters select').filter(field => field.isVisible())).toHaveLength(4)
+})
+it('批量跨页和筛选保留勾选，全选与取消只影响当前页，提交包含不可见项', async () => {
+  const entries = Array.from({ length: 21 }, (_, i) => ({ ...entry, bond_id: 'pair_' + i, members: ['char_a', 'partner_' + i], weather: i === 20 ? 'rain' : 'sunny' }))
+  api.getBondCatalog.mockResolvedValue({ game: '代号鸢', catalog_version: 'fixture-v1', entries })
+  const w = mountPage(); await flushPromises()
+  await button(w, '按配对').trigger('click'); await button(w, '批量收录').trigger('click')
+  await w.get('.bond-find-record').trigger('click'); await button(w, '下一页').trigger('click')
+  expect(w.get('.bond-selected-count').text()).toContain('其中 1 条不在当前显示中')
+  const all = w.get('.bond-select-page input')
+  await all.setValue(true); await all.setValue(false)
+  expect(w.get('.bond-selected-count').text()).toContain('已选择 1 条')
+  await w.get('.bond-find-record').trigger('click'); await button(w, '雨天').trigger('click')
+  expect(w.get('.bond-selected-count').text()).toContain('已选择 2 条，其中 1 条不在当前显示中')
+  await button(w, '按密探').trigger('click')
+  api.writeBonds.mockResolvedValueOnce(archive('a', 1))
+  await button(w, '收录选中项').trigger('click'); await flushPromises()
+  expect(api.writeBonds).toHaveBeenCalledWith('a', 'owner', 0, 'fixture-v1', [
+    { bond_id: 'pair_0', triggered: true }, { bond_id: 'pair_20', triggered: true }
+  ])
+  expect(w.get('.bond-selected-count').text()).toContain('已选择 0 条')
 })
 it('查找配对不预设天气，备份保留设置，列表批量入口同条目只提交一次', async () => {
   const w = mountPage(); await flushPromises()
@@ -146,7 +234,10 @@ it('天气卡失败不高亮，账号切换清除状态，拥有统计读取真�
   api.writeBonds.mockRejectedValueOnce(new Error('网络故障'))
   await w.find('.bond-condition').trigger('click'); await flushPromises()
   expect(w.findAll('.bond-condition').every(b => b.attributes('aria-pressed') === 'false')).toBe(true)
-  expect(w.get('[role=alert]').text()).toContain('网络故障')
+  expect(w.get('[role=alert]').text()).toContain('1 格未保存')
+  api.writeBonds.mockResolvedValueOnce({ ...archive('a', 1), records: [{ bond_id: entry.bond_id, triggered: true }] })
+  await w.get('.bond-condition').trigger('click'); await flushPromises()
+  expect(w.get('.bond-condition').attributes('aria-pressed')).toBe('true')
   activeAccount.set('b'); await flushPromises()
   expect(w.get('[data-testid=collection-progress]').text()).toBe('0 / 1')
   expect(w.get('[data-testid=owned-progress]').text()).toBe('— / 2')

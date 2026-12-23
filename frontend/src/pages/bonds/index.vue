@@ -3,21 +3,22 @@
     <main v-if="canAccessArchive" id="main-content" class="bonds-main">
       <CompactToolHeader mobile-context mobile-description title="羁绊图鉴">
         <template #description>作者：线线&amp;<a href="https://yoyo-yuan.github.io/yuan-bonds/" target="_blank" rel="noopener noreferrer">悠扬</a> · 独立创作</template>
-        <template #account><DataAccountContextBar compact :accounts="state.accounts" :account-id="accountId" :game="game" :is-logged-in="!!identity" :loading="state.accountsLoading" :error="state.accountsError" :switch-disabled="state.busy" switch-disabled-reason="正在保存或处理文件，请等待完成。" /></template>
+        <template #account><DataAccountContextBar compact :accounts="state.accounts" :account-id="accountId" :game="game" :is-logged-in="!!identity" :loading="state.accountsLoading" :error="state.accountsError" :switch-disabled="state.busy || pending.size > 0" switch-disabled-reason="正在保存或处理文件，请等待完成。" /></template>
         <template #actions>
-          <button type="button" class="bond-header-action" :disabled="state.busy" aria-haspopup="dialog" @click="exchangeOpen = true"><Archive :size="15" aria-hidden="true" />导入/导出</button>
+          <button type="button" class="bond-header-action" :disabled="state.busy || pending.size > 0" aria-haspopup="dialog" @click="exchangeOpen = true"><Archive :size="15" aria-hidden="true" />导入/导出</button>
           <button type="button" class="bond-header-action" :disabled="state.busy" :aria-expanded="settingsOpen" aria-controls="bond-settings" @click="settingsOpen = !settingsOpen"><Settings :size="15" aria-hidden="true" />设置</button>
         </template>
       </CompactToolHeader>
       <div class="wrap bond-workspace">
-        <div v-if="!available" class="bond-toolbar bond-public"><label>浏览游戏<select v-model="publicGame" :disabled="state.busy"><option>代号鸢</option><option>如鸢</option></select></label><p>选择游戏账号后即可收录羁绊。</p><button v-if="state.accountsError" type="button" @click="loadAccounts">重读账号</button></div>
+        <div v-if="!available" class="bond-toolbar bond-public"><label>浏览游戏<select v-model="publicGame" :disabled="state.busy || pending.size > 0"><option>代号鸢</option><option>如鸢</option></select></label><p>选择游戏账号后即可收录羁绊。</p><button v-if="state.accountsError" type="button" @click="loadAccounts">重读账号</button></div>
         <nav class="bond-tabs" role="tablist" aria-label="羁绊图鉴分类" @keydown="onWorkspaceTabKeydown" @focusin="onWorkspaceTabFocus" @focusout="onWorkspaceTabFocus">
           <button v-for="(label, key) in bondTabs" :key="key" :id="'bond-tab-' + key" type="button" role="tab" :aria-controls="'bond-panel-' + key" :aria-selected="tab === key" :tabindex="tab === key ? 0 : -1" @click="tab = key">{{ label }}</button>
         </nav>
         <section v-show="settingsOpen" id="bond-settings" class="bond-secondary-panel" aria-label="羁绊设置">
-          <div class="bond-settings-heading"><h2>设置与更多操作</h2><button type="button" :disabled="state.loading || state.busy" @click="refresh"><RefreshCw :size="14" aria-hidden="true" />刷新资料</button></div>
+          <div class="bond-settings-heading"><h2>设置与更多操作</h2><button type="button" :disabled="state.loading || state.busy || pending.size > 0" @click="refresh"><RefreshCw :size="14" aria-hidden="true" />刷新资料</button></div>
         </section>
         <p v-if="state.notice" class="bond-feedback" role="status">{{ state.notice }}</p>
+        <p v-if="saveError" class="bond-save-toast bond-error" role="alert">{{ saveError }}</p>
         <p v-if="state.error" class="bond-error" role="alert">{{ state.error }} <button type="button" :disabled="state.busy || state.loading" @click="refresh">重新读取</button></p>
         <div v-show="tab === 'yuan'" id="bond-panel-yuan" role="tabpanel" aria-labelledby="bond-tab-yuan">
         <section class="bond-summary" aria-label="账号羁绊进度">
@@ -85,10 +86,10 @@
             </div>
             <div v-if="batchMode" id="bond-batch-toolbar" class="bond-batch-toolbar" role="group" aria-label="批量收录">
               <label class="bond-batch-check bond-select-page"><input type="checkbox" :checked="pageAllSelected" :indeterminate="pagePartSelected" :disabled="!writable || !pageEntryIds.length" @change="toggleSelection(pageEntryIds)">全选本页{{ view === 'codex' ? '已展开' : '' }}（{{ pageEntryIds.length }} 条）</label>
-              <span>已选择 {{ selected.length }} 条</span>
+              <span class="bond-selected-count" role="status">已选择 {{ selected.length }} 条<template v-if="hiddenSelected">，其中 {{ hiddenSelected }} 条不在当前显示中</template></span>
               <span v-if="state.saveProgress" role="status">{{ state.saveProgress }}</span>
-              <button type="button" :disabled="!writable || !selected.length || !selectedCanCollect" @click="saveSelected(true)">收录选中项</button>
-              <button type="button" :disabled="!writable || !selected.length" @click="saveSelected(false)">取消选中项收录</button>
+              <button type="button" :disabled="!canSave || !selected.length || !selectedCanCollect" @click="saveSelected(true)">收录选中项</button>
+              <button type="button" :disabled="!canSave || !selected.length" @click="saveSelected(false)">取消选中项收录</button>
             </div>
             <p v-if="!filtered.length" class="bond-empty">没有匹配的组合。</p>
             <div v-if="view === 'find'" class="bond-find-results">
@@ -99,12 +100,12 @@
                 </div>
                 <div class="bond-find-conditions bond-condition-grid">
                 <div v-for="entry in pair.entries" :key="entry.bond_id" class="bond-find-entry bond-condition-wrap">
-                  <button type="button" class="bond-condition bond-find-record" :aria-busy="savingId === entry.bond_id && state.busy" :class="{ 'is-recorded': recorded(entry.bond_id), 'is-selected': batchMode && selectedIds.has(entry.bond_id), 'is-saving': savingId === entry.bond_id && state.busy, 'has-compact-state': recorded(entry.bond_id) || (writable || state.busy) && entry.status === 'active' }" :aria-pressed="batchMode ? selectedIds.has(entry.bond_id) : recorded(entry.bond_id)" :disabled="!writable || !batchMode && entry.status !== 'active' && !recorded(entry.bond_id)" :aria-label="entryLabel(entry)" @click="batchMode ? select(entry.bond_id) : toggleEntry(entry)">
+                  <button type="button" class="bond-condition bond-find-record" :aria-busy="pending.has(entry.bond_id)" :class="{ 'is-recorded': recorded(entry.bond_id), 'is-selected': batchMode && selectedIds.has(entry.bond_id), 'has-compact-state': recorded(entry.bond_id) || state.archive && entry.status === 'active' }" :aria-pressed="batchMode ? selectedIds.has(entry.bond_id) : recorded(entry.bond_id)" :disabled="!writable || !batchMode && entry.status !== 'active' && !recorded(entry.bond_id)" :aria-label="entryLabel(entry)" @click="batchMode ? select(entry.bond_id) : toggleEntry(entry.bond_id)">
                     <img :src="weatherIconBase + entry.weather + '.webp'" class="bond-weather-icon" alt="" aria-hidden="true" />
-                    <component :is="batchMode ? selectionIcon(entry) : savingId === entry.bond_id && state.busy ? LoaderCircle : recorded(entry.bond_id) ? Check : Plus" class="bond-mobile-state" :size="16" aria-hidden="true" />
+                    <component :is="batchMode ? selectionIcon(entry) : recorded(entry.bond_id) ? Check : Plus" class="bond-mobile-state" :size="16" aria-hidden="true" />
                     <span class="bond-condition-copy bond-find-weather">{{ WEATHERS[entry.weather] }}</span>
                     <span v-if="entry.status !== 'active'" class="bond-condition-history">{{ STATUS[entry.status] }}</span>
-                    <span class="bond-condition-status"><component v-if="batchMode" :is="selectionIcon(entry)" :size="12" aria-hidden="true" />{{ savingId === entry.bond_id && state.busy ? '保存中…' : available && !state.archive ? '记录未读取' : recorded(entry.bond_id) ? '已收录' : '未收录' }}</span>
+                    <span class="bond-condition-status"><component v-if="batchMode" :is="selectionIcon(entry)" :size="12" aria-hidden="true" />{{ available && !state.archive ? '记录未读取' : recorded(entry.bond_id) ? '已收录' : '未收录' }}</span>
                   </button>
                   <span v-if="!pairEffect(pair)" class="bond-effect" :class="entry.effect">{{ entry.effect === 'positive' ? '一拍即合' : '貌合神离' }}</span>
                 </div>
@@ -135,12 +136,12 @@
                     </div>
                     <div class="bond-condition-grid">
                       <div v-for="entry in pair.entries" :key="entry.bond_id" class="bond-condition-wrap">
-                        <button type="button" class="bond-condition" :title="WEATHERS[entry.weather] + ' · ' + ACTIONS[entry.action]" :aria-busy="savingId === entry.bond_id && state.busy" :class="{ 'is-recorded': recorded(entry.bond_id), 'is-selected': batchMode && selectedIds.has(entry.bond_id), 'is-saving': savingId === entry.bond_id && state.busy, 'has-compact-state': recorded(entry.bond_id) || (writable || state.busy) && entry.status === 'active' }" :aria-pressed="batchMode ? selectedIds.has(entry.bond_id) : recorded(entry.bond_id)" :disabled="!writable || !batchMode && entry.status !== 'active' && !recorded(entry.bond_id)" :aria-label="entryLabel(entry)" @click="batchMode ? select(entry.bond_id) : toggleEntry(entry)">
+                        <button type="button" class="bond-condition" :title="WEATHERS[entry.weather] + ' · ' + ACTIONS[entry.action]" :aria-busy="pending.has(entry.bond_id)" :class="{ 'is-recorded': recorded(entry.bond_id), 'is-selected': batchMode && selectedIds.has(entry.bond_id), 'has-compact-state': recorded(entry.bond_id) || state.archive && entry.status === 'active' }" :aria-pressed="batchMode ? selectedIds.has(entry.bond_id) : recorded(entry.bond_id)" :disabled="!writable || !batchMode && entry.status !== 'active' && !recorded(entry.bond_id)" :aria-label="entryLabel(entry)" @click="batchMode ? select(entry.bond_id) : toggleEntry(entry.bond_id)">
                           <img :src="weatherIconBase + entry.weather + '.webp'" class="bond-weather-icon" alt="" aria-hidden="true" />
-                          <component :is="batchMode ? selectionIcon(entry) : savingId === entry.bond_id && state.busy ? LoaderCircle : recorded(entry.bond_id) ? Check : Plus" class="bond-mobile-state" :size="16" aria-hidden="true" />
+                          <component :is="batchMode ? selectionIcon(entry) : recorded(entry.bond_id) ? Check : Plus" class="bond-mobile-state" :size="16" aria-hidden="true" />
                           <span class="bond-condition-copy">{{ ACTIONS[entry.action] }}</span>
                           <span v-if="entry.status !== 'active'" class="bond-condition-history">{{ STATUS[entry.status] }}</span>
-                          <span class="bond-condition-status"><component v-if="batchMode" :is="selectionIcon(entry)" :size="12" aria-hidden="true" /><Check v-else-if="recorded(entry.bond_id)" :size="12" aria-hidden="true" />{{ savingId === entry.bond_id && state.busy ? '保存中…' : available && !state.archive ? '记录未读取' : recorded(entry.bond_id) ? '已收录' : !batchMode && writable && entry.status === 'active' ? '标记收录' : '未收录' }}</span>
+                          <span class="bond-condition-status"><component v-if="batchMode" :is="selectionIcon(entry)" :size="12" aria-hidden="true" /><Check v-else-if="recorded(entry.bond_id)" :size="12" aria-hidden="true" />{{ available && !state.archive ? '记录未读取' : recorded(entry.bond_id) ? '已收录' : !batchMode && writable && entry.status === 'active' ? '标记收录' : '未收录' }}</span>
                         </button>
                       </div>
                     </div>
@@ -152,9 +153,9 @@
           </template>
         </section>
         </div>
-        <BattleBondPanel v-show="tab === 'battle'" :state="state" :available="available" :writable="writable" :operator-for="operatorFor" @toggle="saveBattle" @refresh="refresh" />
+        <BattleBondPanel v-show="tab === 'battle'" :state="state" :available="available" :writable="canSave" :operator-for="operatorFor" @toggle="saveBattle" @refresh="refresh" />
       </div>
-      <BondExchange v-model:open="exchangeOpen" :identity="identity" :account-id="accountId" :account-name="account?.name || ''" :game="game" :revision="state.archive?.revision" :catalog-version="state.catalog?.catalog_version" :generation="state.generation" :accounts="state.accounts" :can-use="!state.busy && available && !!state.archive && !!state.catalog && !state.loading && !state.error && !state.catalogError" @busy="state.busy = $event" @target="activeAccount.set($event)" @committed="acceptImport" />
+      <BondExchange v-model:open="exchangeOpen" :identity="identity" :account-id="accountId" :account-name="account?.name || ''" :game="game" :revision="state.archive?.revision" :catalog-version="state.catalog?.catalog_version" :generation="state.generation" :accounts="state.accounts" :can-use="canSave" @busy="exchangeOpen && (state.busy = $event)" @target="activeAccount.set($event)" @committed="acceptImport" />
       <SiteFooter />
     </main>
     <main v-else id="main-content" class="bonds-main"><p class="wrap archive-access-state" role="status">请先登录并确认内测资格后使用羁绊图鉴。</p></main>
@@ -164,7 +165,8 @@
 <script setup>
 import BondsSkeleton from '@/components/skeleton/BondsSkeleton.vue'
 import { computed, ref, watch } from 'vue'
-import { Archive, Search, Settings, ChevronDown, RefreshCw, Check, Plus, Square, SquareCheck, LoaderCircle } from '@lucide/vue'
+import { onBeforeRouteLeave } from 'vue-router'
+import { Archive, Search, Settings, ChevronDown, RefreshCw, Check, Plus, Square, SquareCheck } from '@lucide/vue'
 import SiteFooter from '../../components/SiteFooter.vue'
 import CompactToolHeader from '../../components/CompactToolHeader.vue'
 import DataAccountContextBar from '../../components/DataAccountContextBar.vue'
@@ -184,14 +186,26 @@ import { useBondPreference, useBonds } from './useBonds.js'
 import { ACTIONS, STATUS, WEATHERS } from './rules.js'
 
 const canAccessArchive = computed(() => !!auth.accessToken && !!auth.userInfo && beta.canUseBetaFeatures)
-const { state, identity, accountId, account, available, game, publicGame, writable, filters, operatorFilters, operatorFilterCount, sortOrder, filtered, groups, operatorGroups, pageGroups, selected, page, summary, recorded, refresh, loadAccounts, save, saveBattle, select } = useBonds()
+const {
+  state, identity, accountId, account, available, game, publicGame, writable, canSave, refresh, loadAccounts,
+  filters, operatorFilters, operatorFilterCount, sortOrder, view, filtered, groups, operatorGroups, pageGroups, page, summary, recorded, refilter,
+  batchMode, selected, select, saveSelected, saveBattle, pending, toggleEntry, waitForSaves, saveError
+} = useBonds()
 const { isPhone } = useViewportTier()
 const bondTabs = { yuan: '鸢报羁绊', battle: '战斗羁绊' }
 const tab = useBondPreference('yuanhub:bonds:tab', 'yuan', 'battle')
-const view = useBondPreference('yuanhub:bonds:view', 'codex', 'find')
-const settingsOpen = ref(false), exchangeOpen = ref(false), filtersOpen = ref(false), batchMode = ref(false), savingId = ref('')
+const settingsOpen = ref(false), exchangeOpen = ref(false), filtersOpen = ref(false)
 const weatherIconBase = import.meta.env.BASE_URL + 'assets/bond-weather/'
-watch(view, () => { page.value = 0; selected.value = [] })
+onBeforeRouteLeave(waitForSaves)
+function beforeUnload(event) {
+  event.preventDefault()
+  event.returnValue = ''
+}
+watch(() => pending.size > 0, (hasPending, _, onCleanup) => {
+  if (!hasPending) return
+  window.addEventListener('beforeunload', beforeUnload)
+  onCleanup(() => window.removeEventListener('beforeunload', beforeUnload))
+}, { flush: 'sync' })
 const agentOpen = ref(new Map())
 const agentIsOpen = (group, index) => agentOpen.value.get(group.id) ?? (index === 0)
 watch([page, view, filters, operatorFilters, sortOrder, () => state.generation], () => { agentOpen.value = new Map() })
@@ -202,8 +216,8 @@ function clearFilters() {
   Object.assign(filters, { query: '', weather: '', action: '', effect: '', status: 'active', recorded: '', onlyOwned: false })
   Object.assign(operatorFilters, { quality: 'all', prof: '', subProf: '' })
 }
-watch(batchMode, () => { selected.value = [] })
-const activeTotal = computed(() => state.catalog?.entries.filter(e => e.status === 'active').length || 0)
+const activeIds = computed(() => new Set(state.catalog?.entries.filter(e => e.status === 'active').map(e => e.bond_id)))
+const activeTotal = computed(() => activeIds.value.size)
 const collectionCount = computed(() => available.value && summary.value ? summary.value.active_triggered_count : null)
 const collectionPercent = computed(() => activeTotal.value ? Math.round(collectionCount.value * 100 / activeTotal.value) : 0)
 const thresholds = computed(() => state.catalog?.achievement_targets || [])
@@ -213,7 +227,7 @@ const ownedCount = computed(() => available.value && state.owned && !state.loadi
 const operators = computed(() => new Map(state.operators.map(op => [op.id, op])))
 const operatorFor = id => operators.value.get(id) || { id }
 const operatorName = id => operatorFor(id).name || id
-const selectedCanCollect = computed(() => selected.value.every(id => state.catalog?.entries.some(entry => entry.bond_id === id && entry.status === 'active')))
+const selectedCanCollect = computed(() => selected.value.every(id => activeIds.value.has(id)))
 const selectedIds = computed(() => new Set(selected.value))
 const agentEntries = computed(() => new Map(pageGroups.value.map(group => [group.id, group.pairs.flatMap(pair => pair.entries)])))
 const pageEntryIds = computed(() => {
@@ -223,6 +237,7 @@ const pageEntryIds = computed(() => {
   return [...new Set(entries.map(entry => entry.bond_id))]
 })
 const pageSelectedCount = computed(() => pageEntryIds.value.filter(id => selectedIds.value.has(id)).length)
+const hiddenSelected = computed(() => selected.value.length - pageSelectedCount.value)
 const pageAllSelected = computed(() => pageEntryIds.value.length > 0 && pageSelectedCount.value === pageEntryIds.value.length)
 const pagePartSelected = computed(() => pageSelectedCount.value > 0 && !pageAllSelected.value)
 const entriesSelected = entries => entries.every(entry => selectedIds.value.has(entry.bond_id))
@@ -243,13 +258,11 @@ function entryLabel(entry) {
   if (batchMode.value) return (selectedIds.value.has(entry.bond_id) ? '已选择' : '批量选择') + '，' + description
   return description + (isRecorded ? '，点击取消' : '，点击收录')
 }
-async function toggleEntry(entry) {
-  savingId.value = entry.bond_id
-  await save([{ bond_id: entry.bond_id, triggered: !recorded(entry.bond_id) }])
-  savingId.value = ''
+function acceptImport(result) {
+  if (result.account_id !== accountId.value || result.game !== game.value) return
+  state.archive = result; state.busy = false; state.notice = '导入已保存到当前账号。'
+  refilter()
 }
-function saveSelected(triggered) { return save(selected.value.map(bond_id => ({ bond_id, triggered })), true) }
-function acceptImport(result) { if (result.account_id === accountId.value && result.game === game.value) { state.archive = result; state.busy = false; state.notice = '导入已保存到当前账号。' } }
 </script>
 
 <style src="./bondsShared.css"></style>

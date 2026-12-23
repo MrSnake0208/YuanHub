@@ -71,6 +71,7 @@ import { Check, ChevronDown, LoaderCircle, Plus, Search } from '@lucide/vue'
 import OperatorAvatar from '../../components/operator/OperatorAvatar.vue'
 import { useViewportTier } from '../../composables/useViewportTier.js'
 import { operatorRosterPosition } from '../../data/operatorRosterOrder.js'
+import BondOperatorFilters from './BondOperatorFilters.vue'
 import { BATTLE_TYPES, filterBonds, missingBattleMembers } from './rules.js'
 import { sortByRoster, useBondOperatorFilters } from './useBonds.js'
 
