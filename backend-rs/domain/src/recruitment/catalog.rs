@@ -234,13 +234,15 @@ impl Catalog {
         }
         pools
     }
-    pub fn event(&self, e: &mut Event, temp: &[Temporary]) {
-        let mapped = temp
+    pub fn event(&self, e: &mut Event, archive: &Archive) {
+        let mapped = archive
+            .temporary_agents
             .iter()
             .find(|t| t.agent_id == e.agent_snapshot.agent_id)
             .and_then(|t| t.mapped_agent_id.as_deref());
         let latest = self.latest(&e.pool_snapshot);
-        e.up_status = effective(e, latest, mapped).into();
+        let pool = archive.pools.iter().find(|p| p.pool_id == e.pool_id);
+        e.up_status = effective(e, latest, mapped, pool).into();
         if let Some(d) = latest {
             let mut snap = d.snapshot(Some(self));
             if e.pool_snapshot.allow_custom_up {
@@ -261,7 +263,12 @@ impl Catalog {
         }
     }
 }
-pub fn effective<'a>(e: &'a Event, latest: Option<&Definition>, mapped: Option<&str>) -> &'a str {
+pub fn effective<'a>(
+    e: &'a Event,
+    latest: Option<&Definition>,
+    mapped: Option<&str>,
+    pool: Option<&Pool>,
+) -> &'a str {
     let status = e.up_status.as_str();
     let id = &e.agent_snapshot.agent_id;
     if status != "unknown"
@@ -273,16 +280,17 @@ pub fn effective<'a>(e: &'a Event, latest: Option<&Definition>, mapped: Option<&
     let resolved = mapped.unwrap_or(id);
     let r = &e.pool_snapshot;
     if latest.map_or(r.allow_custom_up, |d| d.allow_custom_up) {
-        if r.up_agent_ids.len() != 2 || r.up_status != "verified" {
-            return status;
-        }
-        return if r.up_agents.iter().any(|x| &x.id == id)
-            || r.up_agent_ids.iter().any(|x| x == resolved)
-        {
-            "up"
+        let hit = if r.up_agent_ids.len() == 2 && r.up_status == "verified" {
+            r.up_agents.iter().any(|x| &x.id == id) || r.up_agent_ids.iter().any(|x| x == resolved)
         } else {
-            "non_up"
+            let Some(wishes) = pool.map(|p| &p.wish_agent_ids).filter(|ids| ids.len() == 2) else {
+                return status;
+            };
+            let slot = latest.and_then(|d| d.up_agents.iter().find(|x| &x.id == id));
+            wishes.iter().any(|x| x == resolved)
+                || slot.and_then(|x| x.operator_id.as_ref()).is_some_and(|op| wishes.contains(op))
         };
+        return if hit { "up" } else { "non_up" };
     }
     let Some(d) = latest else { return status };
     if !matches!(d.up_status.as_str(), "verified" | "partial")

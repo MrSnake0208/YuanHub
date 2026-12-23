@@ -224,10 +224,12 @@ impl<'a> Stats<'a> {
             .temporary_agents
             .iter()
             .find(|x| x.agent_id == agent.agent_id);
+        let pool = self.pools.get(&e.pool_id);
         let status = effective(
             &e,
             self.catalog.latest(&e.pool_snapshot),
             tmp.and_then(|x| x.mapped_agent_id.as_deref()),
+            pool,
         );
         let t = self.by_pool.entry(e.pool_id.clone()).or_default();
         *t.counts.entry(agent.agent_id.clone()).or_default() += 1;
@@ -236,7 +238,6 @@ impl<'a> Stats<'a> {
         if agent.rarity != 5 {
             return;
         }
-        let pool = self.pools.get(&e.pool_id);
         let (id, name) = identity(&e, pool, tmp);
         let id = id.unwrap_or(&agent.agent_id);
         self.obtained.add(id, name);

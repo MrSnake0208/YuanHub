@@ -7,14 +7,19 @@ internal fun effectiveRecruitmentUpStatus(
     event: RecruitmentStatisticEvent,
     currentPool: RecruitmentPoolSnapshot?,
     mappedAgentId: String?,
+    wishAgentIds: List<String>,
 ): String? {
     if (event.upStatus != null && event.upStatus != "unknown" || event.rarity != 5) return event.upStatus
     val agentId = event.agentId ?: return event.upStatus
     if (agentId.startsWith("tmp_") && mappedAgentId == null) return event.upStatus
     val resolved = mappedAgentId ?: agentId
     if (currentPool?.allowCustomUp ?: event.allowCustomUp) {
-        if (event.upAgentIds.size != 2 || event.poolUpStatus != "verified") return event.upStatus
-        return if (agentId in event.upAgentSlotIds || resolved in event.upAgentIds) "up" else "non_up"
+        if (event.upAgentIds.size == 2 && event.poolUpStatus == "verified") {
+            return if (agentId in event.upAgentSlotIds || resolved in event.upAgentIds) "up" else "non_up"
+        }
+        if (wishAgentIds.size != 2) return event.upStatus
+        val slotAgentId = currentPool?.upAgents?.firstOrNull { it.id == agentId }?.operatorId
+        return if (resolved in wishAgentIds || slotAgentId != null && slotAgentId in wishAgentIds) "up" else "non_up"
     }
     val snapshot = currentPool ?: return event.upStatus
     val active = snapshot.upAgents.filter { it.active }

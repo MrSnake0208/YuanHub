@@ -219,7 +219,11 @@ class RecruitmentCatalog(
         }
     }
 
-    fun projectEvents(events: List<RecruitmentEvent>, temporaryAgents: List<RecruitmentTemporaryAgent>): List<RecruitmentEvent> {
+    fun projectEvents(
+        events: List<RecruitmentEvent>,
+        temporaryAgents: List<RecruitmentTemporaryAgent>,
+        pools: Map<String, RecruitmentPool> = emptyMap(),
+    ): List<RecruitmentEvent> {
         if (events.isEmpty()) return events
         val names = operatorNames()
         val latest = all().associate { it.poolId to snapshotOf(it, names) }
@@ -240,6 +244,7 @@ class RecruitmentCatalog(
                 ),
                 latestSnapshot,
                 temporary[event.agentSnapshot.agentId]?.mappedAgentId,
+                pools[event.poolId]?.wishAgentIds.orEmpty(),
             ) ?: event.upStatus
             if (latestSnapshot == null) return@map event.copy(upStatus = upStatus)
             val snapshot = if (event.poolSnapshot.allowCustomUp) {
@@ -260,12 +265,19 @@ class RecruitmentCatalog(
     internal fun projectStatisticEvents(
         events: Stream<RecruitmentStatisticEvent>,
         temporaryAgents: List<RecruitmentTemporaryAgent>,
+        pools: Map<String, RecruitmentPool>,
     ): Stream<RecruitmentStatisticEvent> {
         val latest = all().associate { it.poolId to snapshotOf(it) }
         val temporary = temporaryAgents.associateBy { it.agentId }
         return events.map { event ->
             val snapshot = latest[event.catalogPoolId]?.takeIf { it.game == event.game }
-            event.copy(upStatus = effectiveRecruitmentUpStatus(event, snapshot, temporary[event.agentId]?.mappedAgentId))
+            val status = effectiveRecruitmentUpStatus(
+                event,
+                snapshot,
+                temporary[event.agentId]?.mappedAgentId,
+                pools[event.poolId]?.wishAgentIds.orEmpty(),
+            )
+            event.copy(upStatus = status)
         }
     }
 

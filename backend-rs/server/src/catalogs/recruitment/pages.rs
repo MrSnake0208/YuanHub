@@ -183,7 +183,7 @@ impl Catalogs {
                 json!(decode::<Batch>(d)?)
             } else {
                 let mut e = decode::<Event>(d)?;
-                c.event(&mut e, &a.temporary_agents);
+                c.event(&mut e, a);
                 json!(e)
             })
         }
@@ -291,7 +291,7 @@ impl Catalogs {
             catalog
                 .as_ref()
                 .ok_or_else(storage)?
-                .event(&mut e, &a.temporary_agents);
+                .event(&mut e, &a);
             let agent = &e.agent_snapshot.agent_id;
             let resolved = e
                 .pool_snapshot

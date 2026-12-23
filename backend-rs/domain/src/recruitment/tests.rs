@@ -77,6 +77,34 @@ fn run(a: &mut Archive, r: &mut Records, op: &str, data: Value) -> Result<Receip
     a.apply(&catalog(), c.action()?, r, NOW)
 }
 #[test]
+fn personal_wishes_fill_only_missing_event_wishes() {
+    let mut directory = catalog();
+    directory.pools["one"].allow_custom_up = true;
+    let event: Event = serde_json::from_value(json!({
+        "event_id":"e", "pool_id":"p", "sort_order":1, "created_at":NOW,
+        "pool_snapshot":{"name":"池","game":"如鸢","catalog_pool_id":"one","allow_custom_up":true},
+        "agent_snapshot":{"agent_id":"c","name":"丙"}
+    })).unwrap();
+    let mut archive = empty();
+    let mut pool = Pool::new("p".into(), event.pool_snapshot.clone(), None);
+    pool.wish_agent_ids = vec!["a".into(), "b".into()];
+    archive.pools.push(pool);
+    let status = |mut e: Event, a: &Archive| {
+        directory.event(&mut e, a);
+        e.up_status
+    };
+    assert_eq!(status(event.clone(), &archive), "non_up");
+    let mut hit = event.clone();
+    hit.agent_snapshot.agent_id = "a".into();
+    assert_eq!(status(hit, &archive), "up");
+    let mut saved = event.clone();
+    saved.pool_snapshot.up_agent_ids = vec!["b".into(), "c".into()];
+    saved.pool_snapshot.up_status = "verified".into();
+    assert_eq!(status(saved, &archive), "up");
+    archive.pools[0].wish_agent_ids.pop();
+    assert_eq!(status(event, &archive), "unknown");
+}
+#[test]
 fn early_record_batch_undo_and_year() {
     let mut a = empty();
     let mut r = Records::default();

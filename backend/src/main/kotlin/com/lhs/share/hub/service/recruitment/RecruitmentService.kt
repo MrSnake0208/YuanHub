@@ -47,14 +47,14 @@ class RecruitmentService(
             val goldStatistics = mutableMapOf<String, RecruitmentGoldStatistics>()
             val accountGoldStatistics = RecruitmentGoldStatistics()
             val agentStatistics = RecruitmentAgentStatistics(pools, current.temporaryAgents)
+            val archivedPools = current.pools.associateBy { it.poolId }
             store.statisticEvents(userId, accountId).use { records ->
-                mutation.projectStatisticEvents(records, current.temporaryAgents).forEach { record ->
+                mutation.projectStatisticEvents(records, current.temporaryAgents, archivedPools).forEach { record ->
                     goldStatistics.getOrPut(record.poolId) { RecruitmentGoldStatistics() }.add(record)
                     accountGoldStatistics.add(record)
                     agentStatistics.add(record)
                 }
             }
-            val archivedPools = current.pools.associateBy { it.poolId }
             val upStatistics = pools.filter { pool ->
                 !isUpStatisticsExcludedPool(pool.mappedSnapshot ?: pool.snapshot) &&
                     listOfNotNull(
@@ -185,7 +185,7 @@ class RecruitmentService(
             } else {
                 null
             }
-            RecruitmentEventPage(mutation.projectEvents(items, current?.temporaryAgents.orEmpty()), next, revision)
+            RecruitmentEventPage(mutation.projectEvents(items, current), next, revision)
         },
     )
 

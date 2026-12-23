@@ -453,12 +453,13 @@ class RecruitmentMutation(
     }
 
     internal fun projectPools(pools: List<RecruitmentPool>, game: String? = null): List<RecruitmentPool> = catalog.projectPools(pools, game)
-    internal fun projectEvents(events: List<RecruitmentEvent>, temporaryAgents: List<RecruitmentTemporaryAgent>): List<RecruitmentEvent> =
-        catalog.projectEvents(events, temporaryAgents)
+    internal fun projectEvents(events: List<RecruitmentEvent>, archive: RecruitmentArchive?): List<RecruitmentEvent> =
+        catalog.projectEvents(events, archive?.temporaryAgents.orEmpty(), archive?.pools.orEmpty().associateBy { it.poolId })
     internal fun projectStatisticEvents(
         events: Stream<RecruitmentStatisticEvent>,
         temporaryAgents: List<RecruitmentTemporaryAgent>,
-    ): Stream<RecruitmentStatisticEvent> = catalog.projectStatisticEvents(events, temporaryAgents)
+        pools: Map<String, RecruitmentPool>,
+    ): Stream<RecruitmentStatisticEvent> = catalog.projectStatisticEvents(events, temporaryAgents, pools)
     internal fun poolStates(pools: List<RecruitmentPool>): Map<String, String> = catalog.poolStates(pools)
 
     private fun pool(current: RecruitmentArchive, id: String) =

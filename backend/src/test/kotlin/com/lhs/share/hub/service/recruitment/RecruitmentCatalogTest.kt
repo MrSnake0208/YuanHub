@@ -7,8 +7,11 @@ import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.lhs.share.hub.controller.recruitment.request.RecruitmentCatalogWriteRequest
 import com.lhs.share.hub.repository.OperatorCatalogRepository
 import com.lhs.share.hub.repository.RecruitmentCatalogRepository
+import com.lhs.share.hub.repository.RecruitmentStatisticEvent
 import com.lhs.share.hub.repository.entity.OperatorCatalogEntity
+import com.lhs.share.hub.repository.entity.RecruitmentAgentSnapshot
 import com.lhs.share.hub.repository.entity.RecruitmentCatalogPool
+import com.lhs.share.hub.repository.entity.RecruitmentEvent
 import com.lhs.share.hub.repository.entity.RecruitmentPool
 import com.lhs.share.hub.repository.entity.RecruitmentPoolSnapshot
 import com.lhs.share.hub.repository.entity.RecruitmentUpAgent
@@ -73,6 +76,29 @@ class RecruitmentCatalogTest {
         val updated = catalog.update("admin", "wish", RecruitmentCatalogWriteRequest("wish", "如鸢", "新名", 0))
         assertTrue(updated.allowCustomUp)
         verify(exactly = 1) { repository.save(any(), any()) }
+    }
+
+    @Test fun `personal wishes fill only missing event wishes in pages and statistics`() {
+        saved["wish"] = RecruitmentCatalogPool("wish", "如鸢", "心愿池", allowCustomUp = true)
+        val snapshot = RecruitmentPoolSnapshot("心愿池", "如鸢", catalogPoolId = "wish", allowCustomUp = true)
+        val pool = RecruitmentPool("p", snapshot, wishAgentIds = listOf("a", "b"))
+        val event = RecruitmentEvent("id", "u", "account", "e", "p", snapshot, RecruitmentAgentSnapshot("c", "丙"), null, 1)
+        fun checkStatus(expected: String, record: RecruitmentEvent, current: RecruitmentPool = pool) {
+            val pools = mapOf(current.poolId to current)
+            val row = RecruitmentStatisticEvent(
+                record.poolId, 5, null, record.upStatus, record.agentSnapshot.agentId,
+                catalogPoolId = record.poolSnapshot.catalogPoolId,
+                game = record.poolSnapshot.game,
+                upAgentIds = record.poolSnapshot.upAgentIds,
+                poolUpStatus = record.poolSnapshot.upStatus,
+            )
+            assertEquals(expected, catalog.projectEvents(listOf(record), emptyList(), pools).single().upStatus)
+            assertEquals(expected, catalog.projectStatisticEvents(listOf(row).stream(), emptyList(), pools).findFirst().get().upStatus)
+        }
+        checkStatus("non_up", event)
+        checkStatus("up", event.copy(agentSnapshot = RecruitmentAgentSnapshot("a", "甲")))
+        checkStatus("up", event.copy(poolSnapshot = snapshot.copy(upAgentIds = listOf("b", "c"), upStatus = "verified")))
+        checkStatus("unknown", event, pool.copy(wishAgentIds = listOf("a")))
     }
 
     @Test fun `catalog import accepts explicit wishlist mode but rejects non-boolean mode`() {
