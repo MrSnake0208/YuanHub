@@ -7,9 +7,12 @@
           <input ref="searchInput" v-model="searchText" type="text" role="searchbox" aria-label="按 UP 密探搜索卡池" placeholder="搜索密探" />
           <button v-if="searchText" type="button" aria-label="清空搜索" @click="clearSearch"><X :size="16" aria-hidden="true" /></button>
         </div>
-        <div ref="overviewTools" class="overview-tools" role="group" aria-label="卡池明细显示">
+        <div ref="overviewTools" class="overview-tools" role="group" aria-label="卡池操作">
           <button type="button" class="sort-button" :aria-label="descending ? '按时间排序，当前最新优先，点击切换最早优先' : '按时间排序，当前最早优先，点击切换最新优先'" @click="descending = !descending">按时间<ArrowDownWideNarrow v-if="descending" :size="16" aria-hidden="true" /><ArrowUpWideNarrow v-else :size="16" aria-hidden="true" /></button>
           <button v-if="hasBatchToggle" ref="batchToggle" type="button" class="batch-toggle" :disabled="batchDisabled" :aria-label="batchLabel" @click="setAllExpanded(!allExpanded)">{{ batchAction }}明细<component :is="batchIcon" :size="15" aria-hidden="true" /></button>
+          <button v-if="showShare" type="button" class="share-all touch-target" aria-label="分享全部卡池" aria-haspopup="dialog" :disabled="busy || shareDisabled" @click="$emit('share')">
+            <Share2 :size="16" aria-hidden="true" /><span>分享全部</span>
+          </button>
         </div>
         <div v-if="years.length || year" class="year-filters" role="group" aria-label="卡池年份">
           <button type="button" :aria-pressed="year === ''" :disabled="!!searchKeyword" @click="year = ''">全部</button>
@@ -97,7 +100,7 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
-import { ArrowUpWideNarrow, Minimize2, Maximize2, ArrowDownWideNarrow, X } from '@lucide/vue'
+import { ArrowUpWideNarrow, Minimize2, Maximize2, ArrowDownWideNarrow, Share2, X } from '@lucide/vue'
 import RecruitmentRecordsPreview from './RecruitmentRecordsPreview.vue'
 import { usePersistedTab } from '../../utils/persistedTab.js'
 import OperatorAvatar from '../../components/operator/OperatorAvatar.vue'
@@ -110,8 +113,8 @@ import { matchesOperatorNameSearch } from '../../utils/operatorFilters.js'
 import { resolveOperatorPortrait } from '../../utils/operatorPortrait.js'
 
 const timelineId = 'recruitment-timeline-' + useId()
-const props = defineProps({ pools: { type: Array, default: () => [] }, catalog: { type: Array, default: () => [] }, agents: { type: Array, default: () => [] }, poolSummaries: { type: Object, default: () => ({}) }, previews: { type: Object, default: () => ({}) }, busy: Boolean, contextVersion: Number })
-defineEmits(['select', 'load-preview'])
+const props = defineProps({ pools: { type: Array, default: () => [] }, catalog: { type: Array, default: () => [] }, agents: { type: Array, default: () => [] }, poolSummaries: { type: Object, default: () => ({}) }, previews: { type: Object, default: () => ({}) }, busy: Boolean, contextVersion: Number, showShare: Boolean, shareDisabled: Boolean })
+defineEmits(['select', 'load-preview', 'share'])
 const year = ref(''), descending = ref(true)
 const searchText = ref(''), searchInput = ref(null)
 const searchKeyword = computed(() => searchText.value.trim())
@@ -422,7 +425,7 @@ watch(() => props.contextVersion, () => { year.value = ''; searchText.value = ''
 .banner-summary{display:contents}
 .banner-content .banner-metrics{border:0;border-radius:12px;background:var(--cream)}
 .pool-cumulative-choice{font-size:12px;line-height:1.7;color:var(--ink-60);overflow-wrap:anywhere}
-.batch-toggle{display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+.batch-toggle,.share-all{display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
 .overview-tools{display:flex;align-items:center;gap:8px}
 .overview-tools button,.floating-batch-toggle{border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:6px 10px;font:inherit;font-size:12px}
 .view-row { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }

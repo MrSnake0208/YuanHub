@@ -12,19 +12,23 @@ import { subscribeAccountEvents } from '../../store/accountEvents.js'
 import { operatorCatalogEntries } from './rules.js'
 import { useRecruitmentPreviews } from './useRecruitmentPreviews.js'
 
-function checkRecordPage(page, poolId, seen, revision) {
+function checkRecordPage(page, poolId, seen, revision, poolIds) {
   if (!Array.isArray(page.items) || !Number.isInteger(page.archive_revision)) throw new Error('记录分页不完整，请重新读取')
-  if (revision != null && page.archive_revision !== revision) throw new Error('档案已变化，请关闭后重新打开本池')
+  if (revision != null && page.archive_revision !== revision) {
+    if (poolIds) throw Object.assign(new Error('档案已变化'), { code: 'ARCHIVE_CHANGED' })
+    throw new Error('档案已变化，请关闭后重新打开本池')
+  }
   for (const event of page.items) {
-    if (!event.event_id || seen.has(event.event_id) || event.pool_id !== poolId || event.deleted_at) {
-      throw new Error('记录分页不完整或不属于本池，请重新读取')
+    const belongs = poolIds ? poolIds.has(event.pool_id) : event.pool_id === poolId
+    if (!event.event_id || seen.has(event.event_id) || !belongs || event.deleted_at) {
+      throw new Error(poolIds ? '档案记录不完整，请重新读取' : '记录分页不完整或不属于本池，请重新读取')
     }
     seen.add(event.event_id)
   }
 }
 
 export function useRecruitment() {
-  const state = reactive({ accounts: [], archive: null, catalog: [], operators: [], loading: false, accountsLoading: false, busy: false, error: '', catalogError: '', notice: '', contextVersion: 0, requestVersion: 0, records: [], recordsLoading: false, recordsError: '', recordsRevision: null, recordsCursor: null })
+  const state = reactive({ accounts: [], archive: null, catalog: [], operators: [], loading: false, refreshing: false, accountsLoading: false, busy: false, error: '', catalogError: '', notice: '', contextVersion: 0, requestVersion: 0, records: [], recordsLoading: false, recordsError: '', recordsRevision: null, recordsCursor: null })
   useAccountListUpdates(next => { state.accounts = next })
   const identity = computed(() => auth.accessToken && auth.userInfo?.id ? String(auth.userInfo.id) : '')
   const accountId = computed(() => activeAccount.id)
@@ -54,6 +58,7 @@ export function useRecruitment() {
   function reset() {
     generation++; readGeneration++; recordsGeneration++; pendingCommand = null
     refreshFlight = null
+    state.refreshing = false
     const keepCatalog = catalogGame === game.value
     if (!keepCatalog) { catalogGame = game.value; catalogLoaded = false; operatorsLoaded = false; catalogError = ''; operatorsError = '' }
     Object.assign(state, { archive: null, catalog: keepCatalog ? state.catalog : [], operators: keepCatalog ? state.operators : [], records: [], recordsLoading: false, recordsError: '', recordsRevision: null, recordsCursor: null, loading: false, busy: false, error: '', catalogError: keepCatalog ? state.catalogError : '', notice: '', contextVersion: state.contextVersion + 1, requestVersion: state.requestVersion + 1 })
@@ -69,13 +74,18 @@ export function useRecruitment() {
     }
     const flight = { ...capture(), revision: requestedRevision, rerun: false }
     refreshFlight = flight
+    state.refreshing = true
     flight.promise = (async () => {
       for (let attempt = 0; attempt < 2; attempt++) {
         flight.rerun = false
         if (!await readArchive(flight)) break
         if (!matches(flight) || !flight.rerun && (flight.revision == null || state.archive && state.archive.archive_revision >= flight.revision)) break
       }
-    })().finally(() => { if (refreshFlight === flight) refreshFlight = null })
+    })().finally(() => {
+      if (refreshFlight !== flight) return
+      refreshFlight = null
+      state.refreshing = false
+    })
     return flight.promise
   }
   async function readArchive(token) {
@@ -129,27 +139,32 @@ export function useRecruitment() {
   }
   // 分享独立续读，不改变编辑器的游标、筛选和已加载范围。
   async function readShareRecords(poolId, signal) {
-    const token = capture(), read = recordsGeneration, revision = state.recordsRevision
+    const all = poolId == null
+    const token = capture(), read = recordsGeneration, revision = all ? state.archive?.archive_revision : state.recordsRevision
     function checkContext() {
-      if (signal.aborted || !matches(token) || read !== recordsGeneration || state.busy || state.loading || state.recordsLoading ||
-        state.recordsError || !Number.isInteger(revision) || revision !== state.archive?.archive_revision) {
-        throw new Error('档案已变化或尚未就绪，请重新打开本池')
+      const editorChanged = !all && (read !== recordsGeneration || state.recordsLoading || state.recordsError)
+      if (signal.aborted || !matches(token) || editorChanged || state.busy || state.loading ||
+        !Number.isInteger(revision) || revision !== state.archive?.archive_revision) {
+        throw new Error(all ? '档案已变化或尚未就绪，请重新打开分享' : '档案已变化或尚未就绪，请重新打开本池')
       }
     }
     checkContext()
-    const count = state.archive.pool_summaries?.[poolId]?.event_count
-    const records = state.records.slice(), seen = new Set(), cursors = new Set()
-    const incomplete = '本池记录未读完整，请重新读取'
+    const count = all ? state.archive.summary.event_count : state.archive.pool_summaries?.[poolId]?.event_count
+    const records = all ? [] : state.records.slice(), seen = new Set(), cursors = new Set()
+    const incomplete = all ? '档案记录未读完整，请重新读取' : '本池记录未读完整，请重新读取'
     if (!Number.isInteger(count) || count < records.length) throw new Error(incomplete)
-    if (count > 20000) throw new Error('记录过多，请改用手动截图')
-    checkRecordPage({ items: records, archive_revision: revision }, poolId, seen, revision)
-    let cursor = state.recordsCursor
-    while (cursor) {
+    if (count > 20000) throw new Error(all ? '分享最多支持 20000 条记录' : '记录过多，请改用手动截图')
+    const poolIds = all ? new Set(state.archive.pools.map(pool => pool.pool_id)) : null
+    if (!all) checkRecordPage({ items: records, archive_revision: revision }, poolId, seen, revision)
+    let cursor = all ? null : state.recordsCursor
+    while (cursor || (all && !records.length && count)) {
       if (cursors.has(cursor) || records.length >= count) throw new Error(incomplete)
       cursors.add(cursor)
-      const page = await api.listRecruitmentEvents({ accountId: token.accountId, poolId, cursor, order: 'asc', limit: 100 })
+      const query = { accountId: token.accountId, cursor, order: 'asc', limit: 100 }
+      if (!all) query.poolId = poolId
+      const page = await api.listRecruitmentEvents(query)
       checkContext()
-      checkRecordPage(page, poolId, seen, revision)
+      checkRecordPage(page, poolId, seen, revision, poolIds)
       if (!page.items.length || records.length + page.items.length > count) throw new Error(incomplete)
       records.push(...page.items)
       cursor = page.next_cursor

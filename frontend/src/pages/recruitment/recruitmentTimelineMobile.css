@@ -28,6 +28,9 @@
   .timeline-heading h2 { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .overview-tools { gap: 6px; }
   .overview-tools .sort-button { gap: 4px; padding-inline: 10px; border-radius: 10px; }
+  .overview-tools .share-all { width: var(--control-h); padding-inline: 0; border-radius: 10px; }
+  .share-all span { display: none; }
+  .overview-tools:has(.share-all) :is(.sort-button, .batch-toggle) { padding-inline: 6px; gap: 4px; }
   .view-row { justify-content: space-between; margin-bottom: 12px; }
   .overview-views button { min-height: 28px; padding: 3px 12px; }
   .batch-toggle { border-radius: 10px; }

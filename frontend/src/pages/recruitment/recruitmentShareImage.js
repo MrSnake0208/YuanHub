@@ -25,7 +25,7 @@ function portrait(agent) {
 }
 
 // 只挑选出图所需的字段，金序号按保存顺序计算后再反转。
-export function recruitmentShareSnapshot(pool, stats, catalog, agents, records) {
+export function sharePoolDetails(pool, catalog, agents, records) {
   const definition = recruitmentPoolCatalog(pool, catalog) || pool.mapped_snapshot || pool.snapshot
   const options = poolAgentOptions(pool, catalog, agents)
   const byId = new Map(options.map(agent => [agent.id, agent]))
@@ -44,14 +44,21 @@ export function recruitmentShareSnapshot(pool, stats, catalog, agents, records) 
       pull_span: event.pull_span ?? '', up_status: event.up_status,
     }))
   }
+  return {
+    definition, name: definition.name || pool.mapped_snapshot?.name || pool.snapshot.name,
+    type: recruitmentPoolType(definition.pool_type).label,
+    hasSlots: upSlots.length > 0, upAgents, rows: Object.freeze(rows.reverse()),
+  }
+}
+
+export function recruitmentShareSnapshot(pool, stats, catalog, agents, records) {
+  const { definition, name, type, hasSlots, upAgents, rows } = sharePoolDetails(pool, catalog, agents, records)
   const permanent = normalizeRecruitmentPoolType(definition.pool_type) === 'permanent'
   const showUp = !permanent && stats.pity_status !== 'not_applicable' &&
-    (stats.pity_status === 'inferred' || stats.pity_status === 'no_samples' || upSlots.length > 0)
+    (stats.pity_status === 'inferred' || stats.pity_status === 'no_samples' || hasSlots)
   return Object.freeze({
     pool: Object.freeze({
-      name: definition.name || pool.mapped_snapshot?.name || pool.snapshot.name,
-      type: recruitmentPoolType(definition.pool_type).label,
-      dateLabel: recruitmentPoolDateLabel(definition), showUp,
+      name, type, dateLabel: recruitmentPoolDateLabel(definition), showUp,
       upAgents: Object.freeze(showUp ? upAgents : []),
     }),
     summary: Object.freeze({
@@ -61,7 +68,7 @@ export function recruitmentShareSnapshot(pool, stats, catalog, agents, records) 
       total_up_rate: stats.total_up_rate, small_pity_win_rate: stats.small_pity_win_rate,
       guaranteed_gold_count: stats.guaranteed_gold_count,
     }),
-    rows: Object.freeze(rows.reverse()),
+    rows,
     generatedAt: new Date().toLocaleDateString('sv-SE'),
   })
 }

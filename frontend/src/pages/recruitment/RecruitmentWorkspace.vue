@@ -25,7 +25,10 @@
             :help="recruitmentHelpTo ? { label: '怎么记抽卡', to: recruitmentHelpTo } : null"
             @primary="focusPoolChoices" />
           <RecruitmentOverview v-else :key="state.contextVersion" :summary="state.archive.summary" :agents="agents" />
-          <RecruitmentTimeline ref="timeline" tabindex="-1" :pools="state.archive.pools" :catalog="state.catalog || []" :agents="agents" :pool-summaries="state.archive.pool_summaries || {}" :previews="previews.pools" @load-preview="loadPreview" :busy="state.loading || state.busy" :context-version="state.contextVersion" @select="openPool" />
+          <RecruitmentTimeline ref="timeline" tabindex="-1" :pools="state.archive.pools" :catalog="state.catalog || []" :agents="agents" :pool-summaries="state.archive.pool_summaries || {}" :previews="previews.pools" @load-preview="loadPreview" :busy="state.loading || state.busy" :context-version="state.contextVersion" @select="openPool"
+            :show-share="showShare" :share-disabled="!available || state.refreshing || !!savingPool || editorOpen" @share="openShare" />
+          <RecruitmentShareImage v-if="showShare && shareOpen && RecruitmentShareImage" :archive="state.archive" :catalog="state.catalog" :agents="agents"
+            :read-records="model.readShareRecords" @close="shareOpen = false" @refresh="refresh" />
           <div v-if="!archiveEmpty && !state.archive.pools.length" class="actions"><button type="button" :disabled="!writable" @click="exchangePanel?.openImport()">导入备份</button></div>
         </template>
       </div>
@@ -36,10 +39,10 @@
         @busy="state.busy = $event" @refresh="refresh" @close="showSync = false" />
       <RecruitmentExchange v-if="enabled && state.archive" ref="exchangePanel" v-model:open="showArchive" :account-id="accountId" :account-name="state.accounts.find(account => account.id === accountId)?.name" :identity="identity" :revision="state.archive.archive_revision" :game="state.archive.game_snapshot" :read-only="state.archive.game_mismatch" :busy="state.busy" :context-version="state.contextVersion" :request-version="state.requestVersion" @busy="state.busy = $event" @committed="refresh" />
     </main>
-    <div v-if="editorOpen && !PoolEditor" class="card editor-load" :role="editorFailed ? 'alert' : 'status'" @keydown.esc="editorOpen = false">
-      <span>卡池编辑器{{ editorFailed ? '加载失败。' : '加载中…' }}</span>
-      <button v-if="editorFailed" type="button" @click="loadEditor">重试</button>
-      <button type="button" @click="editorOpen = false">取消</button>
+    <div v-if="pendingPanel" class="card editor-load" :role="pendingPanel.failed ? 'alert' : 'status'" @keydown.esc="pendingPanel.cancel">
+      <span>{{ pendingPanel.label }}{{ pendingPanel.failed ? '加载失败。' : '加载中…' }}</span>
+      <button v-if="pendingPanel.failed" type="button" @click="pendingPanel.retry">重试</button>
+      <button type="button" @click="pendingPanel.cancel">取消</button>
     </div>
     <PoolEditor v-if="PoolEditor" ref="poolEditor" :open="editorOpen" :pool="selectedPool"
       :available="available" :archive-revision="state.archive?.archive_revision" :context-version="state.contextVersion" :read-share-records="model?.readShareRecords"
@@ -114,6 +117,29 @@ watch([() => state.contextVersion, syncReady], async ([context, ready]) => {
 }, { immediate: true })
 const editorOpen = ref(false), selectedPoolId = ref(''), showArchive = ref(false)
 const { component: PoolEditor, load: loadEditor, failed: editorFailed } = useLazyComponent(() => import('./PoolEditor.vue'))
+const { component: RecruitmentShareImage, load: loadShare, failed: shareFailed } = useLazyComponent(() => import('./RecruitmentShareImage.vue'))
+const shareOpen = ref(false)
+const pendingPanel = computed(() => {
+  if (editorOpen.value && !PoolEditor.value) {
+    return { label: '卡池编辑器', failed: editorFailed.value, retry: loadEditor, cancel: () => { editorOpen.value = false } }
+  }
+  if (shareOpen.value && !RecruitmentShareImage.value) {
+    return { label: '分享图片', failed: shareFailed.value, retry: loadShare, cancel: () => { shareOpen.value = false } }
+  }
+  return null
+})
+function openShare() {
+  shareOpen.value = true
+  void loadShare()
+}
+const shareEnabled = isFeatureEnabled(FEATURE_KEYS.RECRUITMENT_SHARE_IMAGE)
+const showShare = computed(() => {
+  const summary = state.archive?.summary
+  return shareEnabled && summary && summary.event_count > summary.four_star_count
+})
+watch([accountId, available, () => state.contextVersion, () => state.archive?.archive_revision], () => {
+  shareOpen.value = false
+}, { flush: 'sync' })
 const saveReceipt = ref(null)
 const timeline = ref(null), exchangePanel = ref(null), poolEditor = ref(null)
 const savingPool = shallowRef(null), poolSaveError = ref('')
@@ -135,8 +161,9 @@ const canRecordPool = pool => {
 }
 watch(() => state.contextVersion, () => { clearRosterToast(); showArchive.value = false; editorOpen.value = false; selectedPoolId.value = ''; savingPool.value = null; rosterPrompt.value = null; saveReceipt.value = null; poolSaveError.value = '' })
 watch(() => state.archive?.game_mismatch, mismatch => { if (mismatch) rosterPrompt.value = null })
-watch([showArchive, showSync, selectedPool], ([archive, sync, pool]) => {
+watch([showArchive, showSync, selectedPool, editorOpen], ([archive, sync, pool, editing]) => {
   if (!PoolEditor.value && (archive || sync || !pool)) editorOpen.value = false
+  if (archive || sync || editing) shareOpen.value = false
 })
 async function beforeAccountSwitch() {
   if (state.busy || savingPool.value || exchangePanel.value?.isBusy?.()) return false;

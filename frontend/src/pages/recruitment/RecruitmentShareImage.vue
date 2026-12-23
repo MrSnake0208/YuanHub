@@ -4,15 +4,19 @@
       <header class="share-head">
         <div>
           <h2 id="share-title">分享图片</h2>
-          <p>{{ poolName }}<span v-if="snapshot"> · {{ snapshot.rows.length }} 条绝密记录</span></p>
+          <p>{{ title }}<span v-if="snapshot"> · {{ archive ? report.all.golds : snapshot.rows.length }} 条绝密记录</span></p>
         </div>
         <button type="button" ref="closeButton" class="share-close touch-target" aria-label="关闭" @click="close"><X :size="20" aria-hidden="true" /></button>
       </header>
 
       <div class="share-options">
-        <div class="record-view-switch" role="group" aria-label="图片样式">
+        <div v-if="!archive" class="record-view-switch" role="group" aria-label="图片样式">
           <button type="button" :class="{ 'is-selected': view === 'progress' }" :aria-pressed="view === 'progress'" @click="changeView('progress')">进度条</button>
           <button type="button" :class="{ 'is-selected': view === 'agents' }" :aria-pressed="view === 'agents'" @click="changeView('agents')">密探</button>
+        </div>
+        <div v-else-if="showYears" class="record-view-switch share-years" role="group" aria-label="分享范围">
+          <button v-for="item in ['', ...snapshot.years]" :key="item" type="button" :class="{ 'is-selected': year === item }"
+            :aria-pressed="year === item" @click="changeYear(item)">{{ item || '全部' }}</button>
         </div>
         <span v-if="phase === 'done'" class="share-meta">1 张长图 · {{ imageWidth }} 宽 PNG</span>
       </div>
@@ -20,20 +24,20 @@
         <div v-if="phase === 'reading' || phase === 'generating'" class="share-status" role="status">
           <strong>{{ phase === 'reading' ? '读取记录…' : '正在生成图片…' }}</strong>
           <span class="share-rail" aria-hidden="true"><b :style="{ width: phase === 'reading' ? '25%' : '70%' }"></b></span>
-          <p v-if="snapshot">已读完本池记录，图片明细只展示绝密密探。</p>
+          <p v-if="snapshot">已读完{{ archive ? '全部' : '本池' }}记录，图片明细只展示绝密密探。</p>
           <button type="button" class="btn ghost share-inline-btn" @click="close">取消</button>
         </div>
         <div v-else-if="phase === 'error'" class="share-status is-error" role="alert">
           <strong>{{ snapshot ? '图片没生成出来' : '记录没读完整' }}</strong>
           <p>{{ failure }}</p>
-          <button type="button" class="btn primary share-inline-btn" @click="generate">重试</button>
+          <button v-if="!tooLong" type="button" class="btn primary share-inline-btn" @click="generate">重试</button>
         </div>
         <figure v-else class="share-preview">
-          <img :src="previewUrl" :alt="poolName + '招募记录分享图'" @error="previewFailed" />
+          <img :src="previewUrl" :alt="title + '招募记录分享图'" @error="previewFailed" />
         </figure>
       </div>
 
-      <footer class="share-foot">
+      <footer v-if="!archive || phase === 'done'" class="share-foot">
         <template v-if="phase === 'done'">
           <p class="share-tip mobile-only">{{ shareFile ? '也可以长按图片保存到相册' : '长按图片保存到相册' }}</p>
           <div class="share-actions">
@@ -42,32 +46,43 @@
             <button type="button" class="btn primary desktop-only" @click="download"><Download :size="16" aria-hidden="true" />下载 PNG</button>
           </div>
         </template>
-        <button type="button" class="share-fallback" @click="emit('screenshot')">需要手动截图？改用截图模式</button>
+        <button v-if="!archive" type="button" class="share-fallback" @click="emit('screenshot')">需要手动截图？改用截图模式</button>
       </footer>
     </section>
   </div>
   <div v-if="phase === 'generating'" class="share-render" aria-hidden="true" inert>
-    <RecruitmentShareImageSheet ref="sheet" :key="view" v-bind="snapshot" :view="view" :columns="columns" />
+    <RecruitmentShareImageSheet v-if="archive" ref="sheet" :key="year" :report="report" view="progress" :generated-at="snapshot.generatedAt" />
+    <RecruitmentShareImageSheet v-else ref="sheet" :key="view" v-bind="snapshot" :view="view" :columns="columns" />
   </div>
 </template>
 
 <script setup>
-import { nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
-import { useShareImage } from '@/utils/shareImage.js'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { renderShareImage, useShareImage } from '@/utils/shareImage.js'
 import { Download, Share, X } from '@lucide/vue'
 import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { useModalFocus } from '@/composables/useModalFocus.js'
+import { useBodyScrollLock } from '@/composables/useBodyScrollLock.js'
 import RecruitmentShareImageSheet from './RecruitmentShareImageSheet.vue'
 import { checkShareSize, renderRecruitmentShare } from './recruitmentShareImage.js'
+import { archiveTooLong, checkArchiveSize, recruitmentArchiveSnapshot, recruitmentShareRange } from './recruitmentShareAll.js'
 
-const props = defineProps({ poolName: String, initialView: String, readSnapshot: Function })
-const emit = defineEmits(['close', 'screenshot'])
+const props = defineProps({
+  poolName: String, initialView: String, readSnapshot: Function,
+  archive: Object, catalog: Array, agents: Array, readRecords: Function,
+})
+const emit = defineEmits(['close', 'screenshot', 'refresh'])
 const panel = ref(null), closeButton = ref(null), sheet = ref(null)
 const snapshot = shallowRef(null), view = ref(props.initialView), columns = ref(5)
+const year = ref(''), tooLong = ref(false)
+const showYears = computed(() => snapshot.value?.years.length > 1)
+const report = computed(() => props.archive && snapshot.value ? recruitmentShareRange(snapshot.value, year.value) : null)
+const title = computed(() => props.archive ? report.value?.title || '全部卡池' : props.poolName)
 const phase = ref('reading'), failure = ref(''), imageWidth = ref(0)
 const { previewUrl, shareFile, preview, releaseImage, share, download } = useShareImage(filename)
 const close = () => emit('close')
 const backdropClose = useBackdropClose(close)
+useBodyScrollLock(() => !!props.archive)
 useModalFocus(() => true, panel, {
   initialFocus: () => closeButton.value, onEscape: close, preventScroll: true, preventRestoreScroll: true,
 })
@@ -82,42 +97,62 @@ function changeView(next) {
   view.value = next
   if (phase.value !== 'reading') generate()
 }
+function changeYear(next) {
+  if (year.value === next) return
+  year.value = next
+  generate()
+}
 async function generate() {
   release()
   operation = new AbortController()
   const { signal } = operation
   phase.value = 'reading'
+  tooLong.value = false
   try {
     if (!snapshot.value) {
-      const saved = await props.readSnapshot(signal)
+      const saved = props.archive ? await props.readRecords(null, signal) : await props.readSnapshot(signal)
       if (signal.aborted) return
-      snapshot.value = saved
+      snapshot.value = props.archive ? recruitmentArchiveSnapshot(props.archive, props.catalog, props.agents, saved) : saved
     }
-    checkShareSize(view.value, snapshot.value.rows.length)
+    if (props.archive) checkArchiveSize(report.value.pools)
+    else checkShareSize(view.value, snapshot.value.rows.length)
     columns.value = 5
     phase.value = 'generating'
     await nextTick()
     if (signal.aborted) return
-    const { blob, width } = await renderRecruitmentShare(sheet.value.$el, view.value, columns, signal)
+    const { blob, width } = props.archive
+      ? await renderShareImage(sheet.value.$el, signal, { layoutWidth: 432, tooLong: archiveTooLong, fit() {} })
+      : await renderRecruitmentShare(sheet.value.$el, view.value, columns, signal)
     if (signal.aborted) return
     imageWidth.value = width
     preview(blob)
     phase.value = 'done'
   } catch (error) {
     if (signal.aborted) return
-    failure.value = error?.name === 'Error' && error.message
-      ? error.message : '请检查网络或释放设备内存后重试，也可以改用手动截图。'
+    if (props.archive && error?.code === 'ARCHIVE_CHANGED') {
+      close()
+      emit('refresh')
+      return
+    }
+    tooLong.value = !!props.archive && error?.message === archiveTooLong
+    if (tooLong.value) {
+      failure.value = !year.value && showYears.value ? archiveTooLong + '，选一个年份导出吧。' : archiveTooLong
+    } else {
+      const fallback = props.archive ? '请检查网络或释放设备内存后重试。' : '请检查网络或释放设备内存后重试，也可以改用手动截图。'
+      failure.value = error?.name === 'Error' && error.message ? error.message : fallback
+    }
     phase.value = 'error'
   }
 }
 function previewFailed() {
   if (phase.value !== 'done') return
   release()
-  failure.value = '图片无法预览，请重试或改用手动截图。'
+  failure.value = props.archive ? '图片无法预览，请重试。' : '图片无法预览，请重试或改用手动截图。'
   phase.value = 'error'
 }
 function filename() {
-  return 'YuanHub-招募记录-' + snapshot.value.generatedAt + '.png'
+  const scope = props.archive ? (year.value ? year.value + '年-' : '全部卡池-') : ''
+  return 'YuanHub-招募记录-' + scope + snapshot.value.generatedAt + '.png'
 }
 onMounted(generate)
 onBeforeUnmount(release)
@@ -127,6 +162,10 @@ onBeforeUnmount(release)
 .record-view-switch { display: inline-flex; padding: 3px; border-radius: 999px; background: var(--cream); border: 1px solid var(--line); }
 .record-view-switch button { min-height: 30px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent; color: var(--ink); font: 700 12.5px var(--font-b); cursor: pointer; }
 .record-view-switch button.is-selected { background: var(--tea); color: var(--on-strong); }
+.share-years { min-width: 0; overflow-x: auto; white-space: nowrap; }
+.share-years button { flex: none; }
+.share-panel .share-years button:focus-visible { outline-offset: -2px; }
+.share-years + .share-meta { flex: none; }
 
 .share-render { position: fixed; top: 0; left: -10000px; width: max-content; pointer-events: none; }
 .share-preview img { display: block; width: 100%; height: auto; -webkit-touch-callout: default; }
