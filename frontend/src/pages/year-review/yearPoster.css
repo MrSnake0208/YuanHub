@@ -65,9 +65,10 @@
   letter-spacing: 0.04em;
 }
 
+/* 补偿分享图文字基线，不改变标签外框。 */
 .yp-span {
   flex: none;
-  padding: 4px 11px;
+  padding: 2.25px 11px 5.75px;
   border-radius: 999px;
   background: var(--surface);
   border: 1px solid var(--line);
@@ -139,7 +140,7 @@
 
 .yp-year-pill {
   display: inline-block;
-  padding: 3px 11px;
+  padding: 1.75px 11px 4.25px;
   border-radius: 999px;
   background: var(--tea);
   color: var(--on-strong);
@@ -512,7 +513,7 @@
 }
 
 .yp-balance-pill {
-  padding: 3px 10px;
+  padding: .5px 10px 5.5px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--yellow) 48%, var(--cream));
   font-size: 13px;
@@ -608,7 +609,7 @@
 
 .yp-count-badge {
   flex: none;
-  padding: 2px 9px;
+  padding: 0 9px 4px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--yellow) 62%, var(--surface));
   font-size: 13px;
@@ -681,6 +682,11 @@
   font-size: 12px;
   font-weight: 700;
   color: var(--accent-strong);
+}
+
+.yp-gf-tag > span {
+  position: relative;
+  top: -2px;
 }
 
 .yp-gf-meta {
@@ -767,6 +773,7 @@
   white-space: nowrap;
   width: 64px;
   height: 64px;
+  padding-bottom: 4px;
   border-radius: 12px;
   border: 1.5px dashed var(--line);
   background: var(--cream);
@@ -792,7 +799,7 @@
   display: flex;
   max-width: 100%;
   white-space: nowrap;
-  padding: 4px 11px;
+  padding: 2px 11px 6px;
   border-radius: 999px;
   background: var(--cream);
   border: 1px solid var(--line);
@@ -855,7 +862,7 @@
   justify-content: space-between;
   gap: 12px;
   margin-top: 12px;
-  padding: 10px 16px;
+  padding: 8px 16px 12px;
   border-radius: 14px;
   background: color-mix(in srgb, var(--surface) 82%, var(--cream));
   border: 1px solid var(--line);

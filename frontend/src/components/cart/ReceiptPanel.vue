@@ -18,7 +18,7 @@
         <p class="receipt-price-note">仅计含抽数礼包的支出</p>
       </div>
       <div class="initial-row">
-        <span class="lb"><Gift :size="14" class="ic" />已有初始积分</span>
+        <span class="lb"><Gift :size="14" class="ic" /><span>已有初始积分</span></span>
         <input v-if="!exportOnly" type="number" min="0" aria-label="已有初始积分" :value="initialPoints || ''" @input="onInitialInput" placeholder="0" />
         <span v-else>{{ initialPoints }} 分</span>
       </div>
@@ -150,6 +150,9 @@ function onInitialInput(e) {
 .receipt-pricing-details summary{cursor:pointer;color:var(--ink)}
 .share-image-fonts .receipt-pricing-details summary{display:block;list-style:none}
 .receipt-pricing-details summary:focus-visible{outline:2px solid var(--theme-focus, var(--accent));outline-offset:2px}
+.cart-export-view .milestone .cd{padding-block:.25px 3.75px}
+.cart-export-view .initial-row .lb > span{position:relative;top:-1.75px}
+.cart-export-view .initial-row > span:last-child{position:relative;top:-2.5px}
 .cart-actions .receipt-save{background:var(--accent-strong);border:1px solid var(--accent-strong);color:var(--on-surface)}
 .cart-actions .receipt-export,.cart-actions .receipt-clear{background:var(--surface);border:1px solid var(--line);color:var(--theme-strong-text, var(--tea))}
 .cart-actions .btn:hover:not(:disabled){filter:brightness(.96)}

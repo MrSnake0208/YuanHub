@@ -60,7 +60,7 @@
           </div>
         </div>
         <template v-else>
-          <div class="team-board-label" :style="{ gridRow: rowIndex + 2 }">{{ row.label }}</div>
+          <div class="team-board-label" :style="{ gridRow: rowIndex + 2 }"><span>{{ row.label }}</span></div>
           <div v-for="(operator, index) in model.operators" :key="index" class="team-card-cell" :class="[row.key, { 'is-alt': rowIndex % 2 }]" :style="{ gridColumn: index + 2, gridRow: rowIndex + 2 }" :data-slot="index" :data-stat="row.key"><strong class="team-card-value">{{ operator[row.key] }}</strong></div>
         </template>
       </template></template>
@@ -253,12 +253,14 @@ h1 { margin: 14px 0 0; font: 900 38px/1.4 var(--font-s, serif); overflow-wrap: a
 .team-stack-row > :is(.team-board-label, .team-card-cell) > * { grid-row: 2; }
 .team-stack-content { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
 .team-board-label { grid-column: 1; display: flex; align-items: center; justify-content: center; min-height: 72px; padding: 0 4px; border-top: 1px solid #e0cba2; font: 500 24px/30px var(--font-s, serif); letter-spacing: 2px; color: #5a4633; text-align: center; white-space: pre-line; }
+.is-team .team-board-label > span { position: relative; top: -2.75px; }
+.is-team .team-stack-row > .team-board-label > span { top: -1.75px; }
 .team-board-label.requiredDiscs, .team-board-label.forbiddenDiscs { font-size: 20px; letter-spacing: 1px; }
 .team-board-label.requiredDiscs { color: #315b32; } .team-board-label.forbiddenDiscs { color: #963f35; }
 .team-card-cell { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; min-height: 72px; margin: 0 4px; padding: 8px 4px; border-top: 1px solid #ead9b6; font-family: var(--font-s, serif); text-align: center; }
 .team-card-cell.is-alt { background: #f8efdc; }
 .team-card-cell.is-last { margin-bottom: 18px; }
-.team-card-value { font: 500 32px/1.1 var(--font-s, serif); color: #3e3023; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.team-card-value { position: relative; top: -3.75px; font: 500 32px/1.1 var(--font-s, serif); color: #3e3023; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 /* 化极在格中居中，觉醒与节点文字同字号同行高。 */
 .team-card-cell.huaji > .team-stack-content { align-self: center; }
 .team-card-stars { display: inline-flex; align-items: center; gap: 2px; height: 30px; } .team-card-stars svg { display: block; width: 22px; height: 22px; }
@@ -296,7 +298,7 @@ h1 { margin: 14px 0 0; font: 900 38px/1.4 var(--font-s, serif); overflow-wrap: a
 .team-card-head.is-idle .team-card-name { color: #8a7660; }
 .action-board.is-simple { grid-template-rows: 76px repeat(var(--rows), auto); }
 .is-simple .team-card-head { display: flex; align-items: center; justify-content: center; padding: 0 12px; background: var(--portrait-tone); border-bottom: 1px solid #e0cba2; }
-.action-card-name { margin: 0; min-width: 0; font: 600 28px/1.2 var(--font-s, serif); letter-spacing: 2px; color: #3e3023; text-align: center; overflow-wrap: anywhere; }
+.action-card-name { position: relative; top: -1.5px; margin: 0; min-width: 0; font: 600 28px/1.2 var(--font-s, serif); letter-spacing: 2px; color: #3e3023; text-align: center; overflow-wrap: anywhere; }
 .is-simple .team-card-head.is-empty .action-card-name { color: #a8957a; font-size: 22px; }
 .sheet-action-key { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 14px; font-size: 17px; color: #5d4a36; }
 .sheet-action-key > span { display: inline-flex; align-items: center; gap: 6px; }
@@ -305,7 +307,7 @@ h1 { margin: 14px 0 0; font: 900 38px/1.4 var(--font-s, serif); overflow-wrap: a
 .sheet-action-key > .sheet-action-sep { width: 1px; height: 36px; background: #c9ac79; }
 .sheet-target-ring { position: relative; flex: none; width: 216px; height: 98px; }
 .sheet-target { position: absolute; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 2px; border: 1.5px solid #c9ac79; border-radius: 50%; color: #3e3023; font: 600 15px/1 var(--font-b, sans-serif); text-align: center; }
-.sheet-target > span { min-width: 0; overflow-wrap: anywhere; }
+.sheet-target > span { position: relative; top: -2.25px; min-width: 0; overflow-wrap: anywhere; }
 .sheet-target[data-position="0"] { left: 49px; top: 2px; }
 .sheet-target[data-position="1"] { left: 4px; top: 33px; }
 .sheet-target[data-position="2"] { left: 81px; top: 42px; width: 54px; height: 54px; }
@@ -328,7 +330,7 @@ h1 { margin: 14px 0 0; font: 900 38px/1.4 var(--font-s, serif); overflow-wrap: a
 .action-board .team-card-cell.action-cell.is-alt { background: #f0e3c5; }
 .action-board .team-card-cell.action-cell.is-joined { border-top: 1px solid #e0cba2; }
 .action-board .team-card-cell.action-cell.is-last { margin-bottom: 1px; border-radius: 0 0 7px 7px; }
-.action-round-label strong { font: 600 32px/1.1 var(--font-s, serif); color: #3e3023; }
+.action-round-label > strong { position: relative; top: -3.5px; font: 600 32px/1.1 var(--font-s, serif); color: #3e3023; }
 /* 拆行回合：回合号左移给右缘编号签让位；两位数回合号略缩。 */
 .action-round-label.is-signed { position: relative; padding-right: 26px; }
 /* 回合号与右侧圈码之间一条浅竖线，免得「3 ②」读成一个词。 */
@@ -344,7 +346,7 @@ h1 { margin: 14px 0 0; font: 900 38px/1.4 var(--font-s, serif); overflow-wrap: a
 /* 动作块在格内水平、垂直居中换行：多数格只有一个动作，靠左会让每列右半空着。 */
 .team-card-cell.action-cell { flex-direction: row; flex-wrap: wrap; align-content: center; justify-content: center; gap: 8px 11px; min-height: 72px; padding: 12px 7px; }
 /* 主目标与场景交互只显示文字，其余目标的底色和描边与站位图一致。 */
-.action-chip { display: inline-flex; align-items: center; justify-content: center; gap: 1px; min-width: 52px; height: 40px; padding: 0 8px; border: 1.5px solid #c9ac79; border-radius: 6px; color: #3e3023; }
+.action-chip { display: inline-flex; align-items: center; justify-content: center; gap: 1px; min-width: 52px; height: 40px; padding: 0 8px 2px; border: 1.5px solid #c9ac79; border-radius: 6px; color: #3e3023; }
 .action-chip.is-plain { min-width: 0; padding: 0; border: 0; }
 /* 序号不加底色，直接写在符号前（如“5A”）；字重用导出预加载的 Archivo 700（满表 800 显得压），避免回退字体错位。 */
 .action-order { display: block; flex-shrink: 0; height: 28px; color: #3e3023; font: 700 24px/28px var(--font-d, sans-serif); }

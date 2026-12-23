@@ -165,8 +165,7 @@
           <div class="yp-gf-info">
             <div class="yp-gf-head">
               <strong class="yp-gf-name">{{ ev.name }}</strong>
-              <span v-if="ev.count > 1" class="yp-gf-tag duplicate">×{{ ev.count }}</span>
-              <span v-else class="yp-gf-tag">绝密</span>
+              <span class="yp-gf-tag" :class="{ duplicate: ev.count > 1 }"><span>{{ ev.count > 1 ? '×' + ev.count : '绝密' }}</span></span>
             </div>
             <span class="yp-gf-meta">
               <template v-if="poolNameOf(ev.pool)">{{ poolNameOf(ev.pool) }}</template>

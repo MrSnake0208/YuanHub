@@ -151,10 +151,11 @@ defineExpose({ sheet })
 .box-image-destiny-line { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: center; gap: 4px; min-height: 28px; }
 .box-image-term { display: flex; justify-content: center; align-items: center; min-width: 0; height: 28px; padding: 0; border: 1px solid #cfc1ac; border-radius: 3px; background: #faf6ed; color: #493b2c; font: 700 13px/1.4 var(--font-b, sans-serif); white-space: nowrap; }
 .box-image-term-placeholder { height: 28px; border: 1px solid #eee5d8; border-radius: 2px; }
-.box-image-term > span { flex: none; display: inline-block; transform-origin: center; }
+/* 长词条的导出缩放会覆盖短词的基线补偿。 */
+.box-image-term > span { flex: none; display: inline-block; transform: translateY(-1px); transform-origin: center; }
 .box-image-term.rarity-gold { border-color: #dfc287; background: #fbf3df; }
 .box-image-term.rarity-purple { border-color: #c4b0d1; background: #f4eef8; }
 .box-image-term.rarity-blue { border-color: #a9bfd0; background: #eef5f7; }
-.box-image-destiny-line > .empty { color: #695b4b; font-style: normal; }
+.box-image-destiny-line > .empty { padding-bottom: 5px; color: #695b4b; font-style: normal; }
 .box-image-footer { display: flex; justify-content: space-between; gap: 20px; margin-top: 18px; padding-top: 12px; border-top: 1px solid #d8c5a3; font: 12px var(--font-b, sans-serif); color: #695b4b; }
 </style>

@@ -67,10 +67,10 @@
                   <th scope="row">{{ row.name }}</th>
                   <td>{{ row.kind === 'main' ? '主星' : '辅星' }}</td>
                   <td>
-                    <span v-if="!sheet.grouped" class="image-quality" :data-quality="row.quality">{{ STAR_QUALITY_LABELS[row.quality] || '—' }}</span>
+                    <span v-if="!sheet.grouped" class="image-quality" :data-quality="row.quality"><span>{{ STAR_QUALITY_LABELS[row.quality] || '—' }}</span></span>
                     <span v-else class="image-table-qualities">
                       <span v-for="{ quality, count } in row.qualities" :key="quality" class="image-quality-count">
-                        <span class="image-quality" :data-quality="quality">{{ STAR_QUALITY_LABELS[quality] }}</span> ×{{ count }}
+                        <span class="image-quality" :data-quality="quality"><span>{{ STAR_QUALITY_LABELS[quality] }}</span></span> ×{{ count }}
                       </span>
                     </span>
                   </td>
@@ -284,13 +284,16 @@ async function generate(full) {
 .image-table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: auto; font: 700 30px/1.1 var(--font-b); }
 .image-table th, .image-table td { box-sizing: border-box; padding: 0 14px; border-bottom: 2px solid #dccdb1; text-align: left; white-space: nowrap; }
 .is-paired .image-table th, .is-paired .image-table td { padding-inline: 10px; }
-.image-table thead th { height: var(--image-tableHeader); background: #f0e5cd; }
+.image-table thead th { height: var(--image-tableHeader); padding-bottom: 3px; background: #f0e5cd; }
 .image-table td:last-child, .image-table thead th:last-child { text-align: right; }
 .image-tables.is-detail .image-table { table-layout: fixed; }
 .image-tables.is-detail .image-table :is(th, td) { width: 25%; text-align: center; }
 .image-table tbody tr { height: var(--image-tableRow); }
+.image-table tbody :is(th, td:nth-child(2)) { padding-bottom: 2.5px; }
+.image-table tbody td:last-child { padding-bottom: 3px; }
 .image-table-qualities { display: flex; gap: 12px; font-size: 25px; }
 .image-quality { display: inline-block; min-width: 1.55em; padding: 2px 5px; border: 2px solid #b7aba0; border-radius: 8px; background: #f7f3ed; text-align: center; font-size: 25px; }
+.image-quality > span { position: relative; top: -2.25px; }
 .image-quality[data-quality="orange"] { color: #825022; border-color: #c99360; background: #faead6; }
 .image-quality[data-quality="purple"] { color: #6d487c; border-color: #ae91ba; background: #f2e7f6; }
 .image-quality[data-quality="blue"] { color: #3b637b; border-color: #8bafc3; background: #e7f1f7; }
