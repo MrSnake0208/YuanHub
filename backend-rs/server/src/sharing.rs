@@ -50,14 +50,14 @@ impl Hub {
 
 #[async_trait]
 impl Revocations for Hub {
-    async fn verified(&self, id: String, owner: &str, targets: Vec<Target>, until: Time, expires: Time) -> Result<()> {
+    async fn verified(&self, id: String, user: &str, owner: &str, targets: Vec<Target>, until: Time, expires: Time) -> Result<()> {
         let collection = self.rows(FLOWS);
         self.revocation_indexes.get_or_try_init(|| async {
             collection.create_indexes(crate::indexes::models("revocations", FLOWS).map_err(storage)?).await.map_err(storage)?;
             Ok::<_, Error>(())
         }).await?;
         let choices = targets.iter().map(serialize_to_document).collect::<std::result::Result<Vec<_>,_>>().map_err(storage)?;
-        collection.insert_one(doc!{"_id":id,"binding":owner,"choices":choices,"verifiedUntil":date(until),
+        collection.insert_one(doc!{"_id":id,"userId":user,"binding":owner,"choices":choices,"verifiedUntil":date(until),
             "expires":date(expires),"status":"verified","_class":"com.lhs.share.hub.service.sharing.Revocation"})
             .await.map_err(storage)?;
         Ok(())

@@ -34,6 +34,7 @@ pub enum ApiError {
     IpLimit(u64),
     Consent(StatusCode, &'static str, &'static str),
     Gate(StatusCode, &'static str, String),
+    ClosureAdmin,
     Unauthorized,
     Forbidden,
     InventoryDenied(bool),
@@ -105,6 +106,11 @@ impl IntoResponse for ApiError {
                 StatusCode::TOO_MANY_REQUESTS,
                 [(header::RETRY_AFTER, seconds.to_string()), (header::CONTENT_TYPE, "application/json;charset=UTF-8".into())],
                 failure(429, "请求过于频繁"),
+            ).into_response(),
+            Self::ClosureAdmin => return (
+                StatusCode::CONFLICT, [(header::CACHE_CONTROL, "no-store")],
+                Json(ApiResult { status_code: 409, message: Some("请先移除管理权限，再申请注销".into()),
+                    data: Some(serde_json::json!({"blocked_reason":"admin_role"})) }),
             ).into_response(),
             Self::Forbidden => return (
                 StatusCode::FORBIDDEN,

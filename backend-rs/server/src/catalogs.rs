@@ -76,6 +76,12 @@ pub struct Catalogs {
     public_recruitment: crate::cache::Cache<Value>,
     public_ledger: crate::cache::Cache<Value>,
 }
+// Anonymous accepted facts have no submission detail or original images.
+pub(crate) fn attributed_submission(id: &str) -> Document {
+    doc! {"_id":crate::auth::user_id(id), "ownerUserId":{"$ne":""},
+        "$expr":{"$eq":[{"$type":"$ownerUserId"},"string"]}}
+}
+
 fn owner_filter(user: &str, account: &str) -> Document {
     doc! {"userId":user,"accountId":account,"$expr":{"$and":[
        {"$eq":["$userId",{"$literal":user}]},
@@ -335,42 +341,10 @@ impl OwnedRecords for crate::account::Hub {
         account: &str,
         tx: &mut ClientSession,
     ) -> yuanhub_application::account::Result<()> {
-        let tables: &[&str] = match step {
-            CascadeStep::Mailbox => inventory::MAIL_OWNED,
-            CascadeStep::Inventory => inventory::OWNED,
-            CascadeStep::OperatorCurrent => &[operator::CURRENT],
-            CascadeStep::OperatorRecords => &[operator::RECORDS],
-            CascadeStep::OperatorCorrections => &[operator::CORRECTIONS],
-            CascadeStep::OperatorImports => &[operator::IMPORTS],
-            CascadeStep::OperatorReviews => &[operator::REVIEWS],
-            CascadeStep::OperatorAnnotations => &[operator::ANNOTATIONS],
-            CascadeStep::OperatorGrowthTargets => &[operator::TARGETS],
-            CascadeStep::OperatorHeartTargets => &[operator::HEARTS],
-            CascadeStep::OperatorUpgrades => &[operator::UPGRADES],
-            CascadeStep::OperatorResets => &[operator::RESETS],
-            CascadeStep::OperatorTrainingWorkspace => &[operator::planning::WORKSPACE],
-            CascadeStep::OperatorReserveWorkspace => &[operator::planning::RESERVE],
-            CascadeStep::OperatorTrainingReceipts => &[operator::planning::RECEIPTS],
-            CascadeStep::OperatorStaminaSchedule => &[operator::planning::SCHEDULE],
-            CascadeStep::OperatorDailyTasks => &[operator::planning::TASKS],
-            CascadeStep::OperatorPlannerImports => &[operator::planning::MIGRATIONS],
-            CascadeStep::OperatorMilestones => &[operator::MILESTONES],
-            CascadeStep::OperatorRelationships => &[operator::RELATIONSHIPS],
-            CascadeStep::OperatorOrganization => &[operator::ORGANIZATION],
-            CascadeStep::StarReceipts => &[star::COMPLETION, star::SYNCS, star::PENDING],
-            CascadeStep::StarWorkspace => &[star::WEAR, star::STATE, star::POINTS],
-            CascadeStep::Recruitment => &["recruitment_archives","recruitment_events","recruitment_batches","recruitment_requests"],
-            CascadeStep::RecruitmentSync => return crate::account::clear_recruitment_sync(
-                &self.db, tx, owner_filter(user, account)).await,
-            CascadeStep::InventoryRevision => &[inventory::REV],
-            CascadeStep::Stronghold => &[STRONGHOLD],
-            CascadeStep::Ledger => &[PLAN, PURCHASE],
-            CascadeStep::Redeem => &[RECORD],
-            CascadeStep::Calendar => &[SUB, PRIVATE],
-            CascadeStep::Achievement => &[ACH],
-            CascadeStep::Bond => &[BOND],
-            CascadeStep::Connections => &["open_api_token"],
-        };
+        if matches!(step, CascadeStep::RecruitmentSync) {
+            return crate::account::clear_recruitment_sync(&self.db, tx, owner_filter(user, account)).await;
+        }
+        let tables = cascade_tables(step);
         for t in tables {
             self.rows(t)
                 .delete_many(owner_filter(user, account))
@@ -380,5 +354,43 @@ impl OwnedRecords for crate::account::Hub {
             clear_previews(t, user, account);
         }
         Ok(())
+    }
+}
+
+pub(crate) fn cascade_tables(step: CascadeStep) -> &'static [&'static str] {
+    match step {
+        CascadeStep::Mailbox => inventory::MAIL_OWNED,
+        CascadeStep::Inventory => inventory::OWNED,
+        CascadeStep::OperatorCurrent => &[operator::CURRENT],
+        CascadeStep::OperatorRecords => &[operator::RECORDS],
+        CascadeStep::OperatorCorrections => &[operator::CORRECTIONS],
+        CascadeStep::OperatorImports => &[operator::IMPORTS],
+        CascadeStep::OperatorReviews => &[operator::REVIEWS],
+        CascadeStep::OperatorAnnotations => &[operator::ANNOTATIONS],
+        CascadeStep::OperatorGrowthTargets => &[operator::TARGETS],
+        CascadeStep::OperatorHeartTargets => &[operator::HEARTS],
+        CascadeStep::OperatorUpgrades => &[operator::UPGRADES],
+        CascadeStep::OperatorResets => &[operator::RESETS],
+        CascadeStep::OperatorTrainingWorkspace => &[operator::planning::WORKSPACE],
+        CascadeStep::OperatorReserveWorkspace => &[operator::planning::RESERVE],
+        CascadeStep::OperatorTrainingReceipts => &[operator::planning::RECEIPTS],
+        CascadeStep::OperatorStaminaSchedule => &[operator::planning::SCHEDULE],
+        CascadeStep::OperatorDailyTasks => &[operator::planning::TASKS],
+        CascadeStep::OperatorPlannerImports => &[operator::planning::MIGRATIONS],
+        CascadeStep::OperatorMilestones => &[operator::MILESTONES],
+        CascadeStep::OperatorRelationships => &[operator::RELATIONSHIPS],
+        CascadeStep::OperatorOrganization => &[operator::ORGANIZATION],
+        CascadeStep::StarReceipts => &[star::COMPLETION, star::SYNCS, star::PENDING],
+        CascadeStep::StarWorkspace => &[star::WEAR, star::STATE, star::POINTS],
+        CascadeStep::Recruitment => &["recruitment_archives","recruitment_events","recruitment_batches","recruitment_requests"],
+        CascadeStep::RecruitmentSync => &[],
+        CascadeStep::InventoryRevision => &[inventory::REV],
+        CascadeStep::Stronghold => &[STRONGHOLD],
+        CascadeStep::Ledger => &[PLAN, PURCHASE],
+        CascadeStep::Redeem => &[RECORD],
+        CascadeStep::Calendar => &[SUB, PRIVATE],
+        CascadeStep::Achievement => &[ACH],
+        CascadeStep::Bond => &[BOND],
+        CascadeStep::Connections => &["open_api_token"],
     }
 }

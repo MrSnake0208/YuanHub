@@ -202,7 +202,7 @@ Authorization: Bearer <open-api-token>
 
 补充规则：
 
-- 邮箱不存在或重置验证码无效均返回 401。注册与重置校验共享邮箱预算，每 120 秒最多 16 次；登录另计，成功后清除该邮箱的登录计数。超限返回 429 和 Retry-After。
+- 邮箱不存在或重置验证码无效均返回 401。注册、重置与注销校验共享邮箱预算，每 120 秒最多 16 次；登录另计，成功后清除该邮箱的登录计数。超限返回 429 和 Retry-After。
 - `new_password` 长度 8..32。
 - 当前密码错误、缺少原密码或 10 分钟内修改过于频繁均返回业务错误。
 
@@ -218,6 +218,21 @@ Authorization: Bearer <open-api-token>
 - 用户名长度 4..24；重名返回 400 `用户名已存在,请重新取个名字吧`。
 
 关闭 `crossUserVisibility` 后，即使查询本人 ID，普通资料和搜索也不可用。本人私有资料、获权站务处理与持码查看各自校验。反馈继续支持本人提交和获权处理，禁止发布、更新公开状态和合并涉及公开工单的记录。可按权限取消公开。历史记录不批量改写。
+
+### 2.4 自助注销 YuanHub 账号
+
+以下接口仅 Rust 服务支持。使用本人 JWT，无需内测资格，不带查询参数。成功结果在 `ApiResult.data` 中，时间为 UTC RFC3339。
+
+| 方法与路径 | 请求 | 成功 data |
+|---|---|---|
+| `GET /user/closure` | 无 | `state` 为 `open` 或 `cooling`，另含 `email_masked`、`accounts:[{name,game}]`、`share_count`、`connection_count`。冷静期附 `requested_at` 和 `deadline`，两个计数均为 0 |
+| `POST /user/closure/code` | 无 | `{}`。只发往账号绑定邮箱，60 秒内重复申请返回 429。SES 未配置注销验证码模板时返回 HTTP 503 和 `error.code=closure_mail_unavailable`，提示「注销邮件暂未开通，请联系站务」，不占用限发时间 |
+| `POST /user/closure` | `{password,code}` | `{state:"cooling",requested_at,deadline}`。先验密码，再核销六位注销专用邮箱码 |
+| `DELETE /user/closure` | 无 | `{state:"open"}`。截止前可直接撤销，已撤销可重复调用 |
+
+有管理角色或反馈处理授权时，查询附 `blocked_reason:"admin_role"`，发码和申请返回 HTTP 409 和 `data.blocked_reason`，需先移除权限。申请成功后所有旧会话失效，分享码、普通连接码、作业匹配连接和集成令牌永久撤销。取消注销后需自行重新创建。
+
+冷静期固定 72 小时。重新登录和刷新仅在冷静期内附加 `data.closure_deadline`。登录后仅能查询和撤销注销、刷新、登出及匿名使用公开接口（含找回密码），其余受保护接口返回 HTTP 403 和 `error.code=account_closing`。到达截止时间即不能登录、刷新或撤销。清理完成后邮箱释放，同邮箱重新注册会分配新 ID。
 
 ## 3. 统一子账号（/v1/accounts）
 

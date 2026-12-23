@@ -46,7 +46,7 @@ impl Catalogs {
         self.contributions
             .directory
             .users
-            .find_one(doc! {"_id":user_id(id)})
+            .find_one(doc! {"_id":user_id(id),"closure":{"$exists":false}})
             .projection(doc! {"userName":1,"status":1})
             .await
             .map_err(mongo)
@@ -75,10 +75,10 @@ impl Catalogs {
         let users = &self.contributions.directory.users;
         let fields = doc! {"userName":1,"status":1,"email":1};
         let pattern = regex::escape(q);
-        if page==1&&q.contains('@')&&let Some(d)=users.find_one(doc!{"status":{"$gt":0},"email":{"$regex":format!("^{pattern}$"),"$options":"i"}}).projection(fields.clone()).await.map_err(mongo)?{return Ok(json!([candidate(d)?]))}
+        if page==1&&q.contains('@')&&let Some(d)=users.find_one(doc!{"closure":{"$exists":false},"status":{"$gt":0},"email":{"$regex":format!("^{pattern}$"),"$options":"i"}}).projection(fields.clone()).await.map_err(mongo)?{return Ok(json!([candidate(d)?]))}
         let pat = doc! {"$regex":pattern,"$options":"i"};
         let mut cur = users
-            .find(doc! {"status":{"$gte":1},"$or":[{"userName":pat.clone()},{"email":pat}]})
+            .find(doc! {"closure":{"$exists":false},"status":{"$gte":1},"$or":[{"userName":pat.clone()},{"email":pat}]})
             .projection(fields)
             .skip((page - 1) as u64 * size as u64)
             .limit(i64::from(size))

@@ -9,6 +9,7 @@ pub struct User {
     pub id: String,
     pub name: String,
     pub status: i32,
+    pub closure_deadline: Option<DateTime<Utc>>,
     pub password_changed: i64,
     pub following: i32,
     pub fans: i32,
@@ -16,7 +17,7 @@ pub struct User {
 
 impl User {
     fn enabled(&self) -> Result<()> {
-        if self.status <= 0 { Err(Failure::Disabled) } else { Ok(()) }
+        if self.status <= 0 || self.closure_deadline.is_some_and(|at| at <= Utc::now()) { Err(Failure::Disabled) } else { Ok(()) }
     }
 }
 
@@ -139,7 +140,7 @@ impl Auth {
         if session.needs_ack(&access) && !self.store.acknowledge(id, &access.sub, session.current).await? {
             session = self.store.active(id, &access.sub).await?;
         }
-        if user.status <= 0 || session.start < user.password_changed {
+        if user.enabled().is_err() || session.start < user.password_changed {
             return Err(Failure::Invalid);
         }
         Ok(Principal { user, access })
@@ -152,7 +153,7 @@ impl Auth {
         let session = self.store.active(id, &access.sub).await?;
         let user = self.store.user(&access.sub).await?;
         if !session.fresh(access, Utc::now().timestamp_millis())
-            || user.status <= 0 || user.id != access.sub || session.start < user.password_changed
+            || user.status <= 0 || user.closure_deadline.is_some() || user.id != access.sub || session.start < user.password_changed
         {
             return Err(Failure::Invalid);
         }

@@ -57,6 +57,7 @@ pub struct HttpOptions {
 }
 
 pub struct Content {
+    pub closure: Arc<dyn yuanhub_application::user::Closure>,
     pub openapi: Arc<dyn yuanhub_application::openapi::Store>,
     pub operator: Arc<dyn yuanhub_application::operator::Store>,
     pub star: Arc<dyn yuanhub_application::star::Store>,
@@ -97,6 +98,7 @@ pub fn router(app: Arc<System>, service: Arc<Service>, beta: Arc<yuanhub_applica
         .merge(battle::routes(content.battle, content.battle_panel_enabled))
         .merge(yearreview::routes((content.yearreview, content.statistics, beta.authorization.clone())))
         .merge(user::routes(service.clone()))
+        .merge(user::closure_routes(content.closure))
         .merge(operator::training::routes((content.operator.clone(), service.clone(), app.clone())))
         .merge(consent::routes(service))
         .merge(operator::routes((content.operator.clone(), beta.authorization.clone())))

@@ -31,6 +31,7 @@ async fn main() -> Result<(), &'static str> {
     let features = Settings::resolve(&env)?;
     let config = Properties::load(&env)?;
     let media_cleanup_paused = config.parse::<bool>("share.media.cleanup-paused")?;
+    let account_closure_paused = config.parse::<bool>("share.account-closure.paused")?;
     let battle_panel_enabled = config.parse::<bool>("share.battle-panel.enabled")?;
     let rules = config.get("share.battle-panel.rules");
     let rules_present = !rules.trim().is_empty() && std::path::Path::new(rules).is_file();
@@ -49,6 +50,9 @@ async fn main() -> Result<(), &'static str> {
         }
     }
     logging::init(&config)?;
+    if account_closure_paused {
+        tracing::info!("scheduled account closure deletion paused");
+    }
     let enabled_flags = features.release.items.values().filter(|v| v.value == Value::Flag(true)).count();
     tracing::info!(
         version = config.get("share.info.version"), commit = option_env!("YH_GIT_ID").unwrap_or("unknown"),
@@ -104,13 +108,13 @@ async fn main() -> Result<(), &'static str> {
     let store = Arc::new(MongoNotifications::new(&stores.hub, auto, events.clone(), directory.clone()).await?);
     let beta_store = MongoBeta::new(admin.clone(), campaign, config.parse("share.perf.beta-cache-ttl-seconds")?,
         auto, store.clone()).await?;
-    let notifications = Arc::new(notification::Service { store: store.clone(), events });
+    let notifications = Arc::new(notification::Service { store: store.clone(), events, users: service.clone() });
     let beta = Arc::new(beta::Service::new(Arc::new(Authorization::new(admin.clone())), Arc::new(beta_store)));
     let hub = Arc::new(yuanhub_server::account::Hub::new(&stores.hub, auto).await?);
     let panels = Arc::new(yuanhub_server::catalogs::Panels::new(stores.hub.clone()));
     let accounts = Arc::new(yuanhub_application::account::Service {
         store: hub.clone(), today: hub.clone(), users: service.clone(), beta: beta.clone(), system: app.clone(),
-        events: Arc::default(), cascade: hub,
+        events: Arc::default(), cascade: hub.clone(),
         projection: panels.clone(),
         versions: yuanhub_application::account::Versions::new(config.get("share.jwt.secret"),
             [config.get("share.info.public-base-url").into(), config.get("share.info.domain").into()],
@@ -139,7 +143,12 @@ async fn main() -> Result<(), &'static str> {
                 panels, media:media.clone(),directory:reports.directory.clone(),max_size:config.parse("share.media.max-size")?,
             }, accounts.clone(),
         ).await?);
+    let closure = Arc::new(yuanhub_server::closure::Lifecycle {
+        users: users.clone(), hub, media: media.clone(), service: service.clone(),
+        accounts: accounts.events.clone(), notifications: notifications.events.clone(),
+    });
     let content = yuanhub_api::Content {
+        closure: closure.clone(),
         openapi: catalogs.clone(),
         inventory: catalogs.clone(),
         star: catalogs.clone(),
@@ -178,6 +187,7 @@ async fn main() -> Result<(), &'static str> {
         }),
     };
     let jobs = scheduler::Scheduler {
+        closure, account_closure_paused,
         accounts: accounts.clone(), notifications: notifications.clone(),
         beta: beta.clone(), system: app.clone(), media, media_cleanup_paused,
     };

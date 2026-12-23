@@ -46,6 +46,8 @@ struct LoginResponse {
     refresh_token_valid_before: DateTime<Utc>,
     refresh_token_valid_after: DateTime<Utc>,
     user_info: UserInfo,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    closure_deadline: Option<DateTime<Utc>>,
 }
 
 impl From<Login> for LoginResponse {
@@ -58,6 +60,7 @@ impl From<Login> for LoginResponse {
             refresh_token: login.refresh.value,
             refresh_token_valid_before: login.refresh.before,
             refresh_token_valid_after: login.refresh.after,
+            closure_deadline: user.closure_deadline,
             user_info: user.into(),
         }
     }
@@ -270,23 +273,75 @@ async fn search(State(app): State<App>, _p: Authenticated, query: RawQuery)
     Ok(Json(ApiResult::success(users.into_iter().map(UserInfo::from).collect())))
 }
 
+use yuanhub_application::user::{Closure, ClosureError, ClosureResult};
+type Closures = Arc<dyn Closure>;
+type ClosureReply = Result<Json<ApiResult<Value>>, ApiError>;
+
+pub fn closure_routes<S: Clone + Send + Sync + 'static>(service: Closures) -> Router<S> {
+    Router::new()
+        .route("/user/closure", get(overview).post(apply).delete(cancel))
+        .route("/user/closure/code", post(code))
+        .with_state(service)
+}
+
+fn reply(result: ClosureResult) -> ClosureReply {
+    match result {
+        Ok(value) => Ok(Json(ApiResult::success(value))),
+        Err(ClosureError::MailUnavailable) => Err(ApiError::Consent(axum::http::StatusCode::SERVICE_UNAVAILABLE,
+            "closure_mail_unavailable", "注销邮件暂未开通，请联系站务")),
+        Err(ClosureError::Admin) => Err(ApiError::ClosureAdmin),
+        Err(ClosureError::Account(error)) => Err(error.into()),
+    }
+}
+
+async fn overview(State(app): State<Closures>, p: Authenticated) -> ClosureReply {
+    reply(app.overview(p.user_id()).await)
+}
+
+async fn code(State(app): State<Closures>, p: Authenticated) -> ClosureReply {
+    reply(app.code(p.user_id()).await)
+}
+
+async fn apply(State(app): State<Closures>, p: Authenticated, input: Body) -> ClosureReply {
+    let body = input.map_err(|_| ApiError::Validation("请提供密码和验证码".into()))?.0;
+    let password = body["password"].as_str().unwrap_or_default();
+    let code = body["code"].as_str().unwrap_or_default().trim();
+    validate(password, 1..=usize::MAX, "请输入用户密码")?;
+    validate(code, 6..=6, "请输入六位验证码")?;
+    reply(app.apply(p.principal().user(), password.into(), code.into()).await)
+}
+
+async fn cancel(State(app): State<Closures>, p: Authenticated) -> ClosureReply {
+    reply(app.cancel(p.user_id()).await)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use axum::response::IntoResponse;
 
     #[test]
-    fn login_response_uses_millisecond_utc_and_snake_case() {
+    fn closure_missing_mail_template_returns_service_unavailable() {
+        let error = reply(Err(ClosureError::MailUnavailable)).unwrap_err();
+        assert!(matches!(error, ApiError::Consent(_, "closure_mail_unavailable", "注销邮件暂未开通，请联系站务")));
+        assert_eq!(error.into_response().status(), axum::http::StatusCode::SERVICE_UNAVAILABLE);
+    }
+
+    #[test]
+    fn closure_login_response_uses_millisecond_utc_and_snake_case() {
         let at = DateTime::from_timestamp_millis(123).unwrap();
         let token = || yuanhub_application::auth::Token { value: "fixture".into(), before: at, after: at };
         let result = LoginResponse::from(Login {
             access: token(), refresh: token(),
             user: yuanhub_application::auth::User {
-                id: "u".into(), name: "player".into(), status: 1, password_changed: 0, following: 2, fans: 3,
+                id: "u".into(), name: "player".into(), status: 1, closure_deadline: None, password_changed: 0, following: 2, fans: 3,
             },
         });
-        assert_eq!(serde_json::to_string(&ApiResult::success(result)).unwrap(),
+        let mut result = result;
+        assert_eq!(serde_json::to_string(&ApiResult::success(&result)).unwrap(),
             r#"{"status_code":200,"data":{"token":"fixture","valid_before":"1970-01-01T00:00:00.123Z","valid_after":"1970-01-01T00:00:00.123Z","refresh_token":"fixture","refresh_token_valid_before":"1970-01-01T00:00:00.123Z","refresh_token_valid_after":"1970-01-01T00:00:00.123Z","user_info":{"id":"u","user_name":"player","activated":true,"following_count":2,"fans_count":3}}}"#);
+        result.closure_deadline = Some(at);
+        assert_eq!(serde_json::to_value(result).unwrap()["closure_deadline"], "1970-01-01T00:00:00.123Z");
     }
 
     #[test]

@@ -11,7 +11,7 @@ use mongodb::{
 };
 use std::{sync::Arc, time::Duration};
 use tokio::{sync::OnceCell, time::sleep};
-use yuanhub_application::{admin::{Grant, Store as AdminStore}, beta::*, notification::Created};
+use yuanhub_application::{admin::Grant, beta::*, notification::Created};
 
 const CAMPAIGNS: &str = "hub_beta_campaign";
 const ENROLLMENTS: &str = "hub_beta_enrollments";
@@ -212,7 +212,7 @@ impl Transaction for Work<'_> {
 
     async fn skip_reason(&mut self, user: &str) -> Result<Option<&'static str>> {
         let admin = &self.store.admin;
-        if !admin.active(user).await? { return Ok(Some("ACCOUNT_UNAVAILABLE")); }
+        if !admin.queue_eligible(user).await? { return Ok(Some("ACCOUNT_UNAVAILABLE")); }
         let roles = admin.transaction_roles(&mut self.session, user).await.map_err(mongo)?;
         if MongoAdmin::management_roles(roles)? { return Ok(Some("ADMIN_BYPASS")); }
         let grant = admin.transaction_grant(&mut self.session, user).await.map_err(mongo)?

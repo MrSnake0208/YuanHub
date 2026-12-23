@@ -126,6 +126,7 @@ pub trait Store: Send + Sync {
 pub struct Service {
     pub store: Arc<dyn Store>,
     pub events: Arc<Events>,
+    pub users: Arc<crate::consent::Service>,
 }
 
 impl Service {

@@ -35,7 +35,7 @@ pub struct Selection {
 
 #[async_trait]
 pub trait Revocations: Send + Sync {
-    async fn verified(&self, id: String, owner: &str, targets: Vec<Target>, until: Time, expires: Time) -> Result<()>;
+    async fn verified(&self, id: String, user: &str, owner: &str, targets: Vec<Target>, until: Time, expires: Time) -> Result<()>;
     async fn choices(&self, owner: &str, selection: &str) -> Result<Flow>;
     async fn select(&self, id: &str, owner: &str, selection: Selection) -> Result<()>;
     async fn claim(&self, owner: &str, confirmation: &str) -> Result<(Flow, bool)>;
@@ -112,7 +112,7 @@ impl Service {
             self.bound(p, &owner).await?;
             let now = Utc::now();
             let expiry = stamp(p.access.exp)?;
-            self.store.verified(random(), &owner, targets, expiry.min(now + TimeDelta::seconds(300)),
+            self.store.verified(random(), &p.user().id, &owner, targets, expiry.min(now + TimeDelta::seconds(300)),
                 expiry.min(now + TimeDelta::days(1))).await?;
         }
         Ok(Value::Array(choices))

@@ -156,7 +156,7 @@ impl UploadStore for Catalogs {
         let receipts = self.rows("open_api_upload_receipts");
         // This insert deliberately survives an aborted or interrupted business transaction.
         if let Err(e) = receipts
-            .insert_one(doc! {"_id":&claim.id,"hash":&claim.hash,"accepted":false})
+            .insert_one(doc! {"_id":&claim.id,"userId":&grant.user,"hash":&claim.hash,"accepted":false})
             .await
         {
             if mongo(e).1["code"] != "duplicate" {

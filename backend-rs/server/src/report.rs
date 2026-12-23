@@ -45,12 +45,19 @@ impl Directory {
     pub(crate) async fn names(&self,ids: Names) -> Result<Users> {
         let mut users=Users::new();
         if ids.is_empty() { return Ok(users); }
-        let mut cursor=self.users.find(doc!{"_id":{"$in":ids.iter().map(|v|user_id(v)).collect::<Vec<_>>()}})
+        let mut cursor=self.users.find(doc!{"closure":{"$exists":false},"_id":{"$in":ids.iter().map(|v|user_id(v)).collect::<Vec<_>>()}})
             .projection(doc!{"userName":1}).await.map_err(storage)?;
         while cursor.advance().await.map_err(storage)? {
             let row=cursor.deserialize_current().map_err(storage)?;
             let id=key(&row)?;
             if ids.contains(&id) { users.insert(id,row.get_str("userName").map_err(storage)?.into()); }
+        }
+        let missing: Vec<_> = ids.iter().filter(|id| !users.contains_key(*id)).map(|id| user_id(id)).collect();
+        if !missing.is_empty() {
+            let mut closed = self.admin.collection("account_closures").find(doc!{"_id":{"$in":missing}}).await.map_err(storage)?;
+            while closed.advance().await.map_err(storage)? {
+                users.insert(key(&closed.deserialize_current().map_err(storage)?)?, "已注销用户".into());
+            }
         }
         Ok(users)
     }

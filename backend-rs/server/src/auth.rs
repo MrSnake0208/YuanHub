@@ -31,7 +31,7 @@ pub(crate) fn account(row: &Document) -> Result<User> {
         Some(Bson::ObjectId(oid)) => oid.to_hex(),
         // Spring reads 24-hex @Id values as ObjectId. Never issue a session for
         // a distinct string row which would resolve to another account on read.
-        Some(Bson::String(id)) if !id.is_empty() && ObjectId::parse_str(id).is_err() => id.clone(),
+        Some(Bson::String(id)) if !id.trim().is_empty() && ObjectId::parse_str(id).is_err() => id.clone(),
         _ => return Err(Failure::Storage),
     };
     let integer = |key: &str| match row.get(key) {
@@ -43,6 +43,7 @@ pub(crate) fn account(row: &Document) -> Result<User> {
         id,
         name: row.get_str("userName").map_err(storage)?.into(),
         status: integer("status")?,
+        closure_deadline: crate::closure::state(row).map_err(storage)?.map(|s| s.deadline),
         password_changed: match row.get("pwdUpdateTime") {
             None | Some(Bson::Null) => i64::MIN,
             Some(Bson::DateTime(date)) => date.timestamp_millis(),
@@ -202,6 +203,8 @@ impl IdentityStore for MongoIdentity {
     }
 
     async fn revoke(&self, id: &str, owner: &str, expires: i64) -> Result<()> {
+        if self.users.find_one(doc!{"_id":user_id(owner)}).projection(doc!{"_id":1})
+            .await.map_err(storage)?.is_none() { return Ok(()); }
         let changes = doc! {
             "$set": { "revoked": true }, "$setOnInsert": { "user": owner },
             "$max": { "expires": DateTime::from_millis(expires) },

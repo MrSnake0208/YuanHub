@@ -5,6 +5,8 @@ use yuanhub_application::{account, beta, notification, system::System};
 use yuanhub_server::media::Storage;
 
 pub struct Scheduler {
+    pub closure: Arc<yuanhub_server::closure::Lifecycle>,
+    pub account_closure_paused: bool,
     pub accounts: Arc<account::Service>,
     pub notifications: Arc<notification::Service>,
     pub beta: Arc<beta::Service>,
@@ -19,6 +21,7 @@ enum Job {
     Notification,
     Beta,
     Versions,
+    Closure,
     Diagnostics,
     Contributions,
 }
@@ -45,6 +48,7 @@ impl Scheduler {
             (Job::Notification, start, 15),
             (Job::Beta, start + delay(30), 30),
             (Job::Versions, start + delay(60), 60),
+            (Job::Closure, start + delay(60), 60),
             (Job::Diagnostics, start + delay(60), 3600),
             (Job::Contributions, start + delay(60), 3600),
         ];
@@ -64,6 +68,7 @@ impl Scheduler {
                 Job::Notification => self.notifications.events.keep_alive(),
                 Job::Beta => self.beta.maintain().await,
                 Job::Versions => self.system.clients.flush(Utc::now()).await,
+                Job::Closure => self.closure.sweep(self.account_closure_paused).await,
                 Job::Diagnostics => {
                     if self.media.cleanup_diagnostics(Utc::now()).await.is_err() {
                         tracing::warn!("diagnostic cleanup failed, will retry");
@@ -91,7 +96,7 @@ mod tests {
             assert!(job.enabled(false));
             assert!(!job.enabled(true));
         }
-        for job in [Job::Account, Job::Notification, Job::Beta, Job::Versions] {
+        for job in [Job::Account, Job::Notification, Job::Beta, Job::Versions, Job::Closure] {
             assert!(job.enabled(false) && job.enabled(true));
         }
     }

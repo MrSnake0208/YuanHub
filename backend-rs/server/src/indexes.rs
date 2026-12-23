@@ -119,7 +119,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(names.len(), 185);
+        assert_eq!(names.len(), 187);
         let old = users(&["email_1".into()])?;
         assert_eq!(old[1].options.as_ref().and_then(|o| o.name.as_deref()), Some("email_1"));
         let legacy = "state.idx_star_state_owner";

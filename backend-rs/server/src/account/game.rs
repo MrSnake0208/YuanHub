@@ -112,19 +112,26 @@ impl Session {
 }
 
 pub(crate) async fn clear_recruitment_sync(db: &Database, tx: &mut ClientSession, q: Document) -> Result<()> {
+    let user = q.get_str("userId").ok().filter(|s| !s.trim().is_empty()).ok_or(STORAGE)?;
     let mut pairs = db.collection::<Document>("recruitment_sync_pairs").find(q.clone()).projection(doc!{"_id":1})
         .limit(33).session(&mut *tx).await.map_err(write)?;
     let mut ids = vec![];
     while let Some(pair) = pairs.next(&mut *tx).await {
         let pair = pair.map_err(write)?;
         let id = pair.get_str("_id").map_err(storage)?;
-        if ids.len() >= 32 || id.is_empty() || ObjectId::parse_str(id).is_ok() { return Err(STORAGE); }
+        if ids.len() >= 32 || id.trim().is_empty() || ObjectId::parse_str(id).is_ok() { return Err(STORAGE); }
         ids.push(id.to_owned());
     }
     if !ids.is_empty() {
         for name in ["recruitment_sync_bases", "recruitment_sync_results"] {
-            db.collection::<Document>(name).delete_many(doc!{"pairId":{"$in":&ids},"$expr":{"$eq":[{"$type":"$pairId"},"string"]}})
+            // Legacy children only carry pairId. Bind them within this transaction before deleting.
+            let rows = db.collection::<Document>(name);
+            let pair = doc!{"$in":&ids,"$not":{"$type":"array"}};
+            rows.update_many(doc!{"pairId":&pair,"userId":{"$exists":false}},doc!{"$set":{"userId":user}})
                 .session(&mut *tx).await.map_err(write)?;
+            let mut filter = crate::closure::owned("userId",user).map_err(storage)?;
+            filter.insert("pairId",pair);
+            rows.delete_many(filter).session(&mut *tx).await.map_err(write)?;
         }
     }
     for name in ["recruitment_sync_previews", "recruitment_sync_receipts", "recruitment_sync_batches",

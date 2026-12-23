@@ -46,13 +46,33 @@ SPRING_PROFILES_ACTIVE=local SERVER_ADDRESS=127.0.0.1 \
 - 设置 YUANHUB_DOCUMENTS_SHA256 后，启动时读取工作目录下的 `shared/documents/<摘要>.json`。受控实例必须设置。摘要、包结构或当前生效版本无效时拒绝启动。非受控实例省略该变量可使用旧注册流程。[文档包](../backend/deploy/document-bundle.md)中的联系方式支持邮箱或带 `qq-group:` 前缀的 QQ 群号。群号以纯文本展示，使用前须同步更新前端和 Kotlin 备用端。
 - share.vcode.expire 默认 600 秒。debug.email.no-send 为 true 时仍签发验证码，跳过外部投递。启用投递后 SHARE_EMAIL_PROVIDER 默认 smtp，按 share.mails 顺序轮询，复用 Kotlin 的两份邮件模板。tencent-ses 使用 SHARE_SES_REGION、SHARE_SES_SECRET_ID、SHARE_SES_SECRET_KEY、SHARE_SES_FROM_ADDRESS、SHARE_SES_FROM_NAME、SHARE_SES_REGISTER_TEMPLATE_ID 和 SHARE_SES_RESET_PASSWORD_TEMPLATE_ID。两个模板编号必须为不同正数。异步投递失败不切换供应商，不记录地址、验证码和上游正文。
 
+### 腾讯 SES 注销邮件
+
+将以下示例合入 `shared/backend.env`，模板编号换成同地域已审核的值。凭据通过服务端私有环境注入。注册与找回模板必填，三个注销模板可以分别配置。所有已配置的模板编号必须是互不相同的正整数。
+
+```dotenv
+SHARE_EMAIL_PROVIDER=tencent-ses
+SHARE_SES_REGION=ap-guangzhou
+SHARE_SES_FROM_ADDRESS=noreply@notice.example.com
+SHARE_SES_FROM_NAME=YuanHub
+SHARE_SES_REGISTER_TEMPLATE_ID=101
+SHARE_SES_RESET_PASSWORD_TEMPLATE_ID=202
+SHARE_SES_CLOSURE_CODE_TEMPLATE_ID=303
+SHARE_SES_CLOSURE_REQUESTED_TEMPLATE_ID=404
+SHARE_SES_CLOSURE_COMPLETED_TEMPLATE_ID=505
+```
+
+- 注销验证码模板只用 `{{code}}`，有效期文案应与 `share.vcode.expire` 一致。未配置时发码接口返回 HTTP 503，不占用 60 秒限发。注册和找回仍可用。
+- 申请通知模板只用 `{{deadline}}`，与 SMTP 共用北京时间格式，如「12 月 26 日 15:20（北京时间）」。完成通知模板无变量。任一通知模板缺失时只记对应邮件的投递失败日志。
+- 注销模板编号缺省、留空或设为 0 均表示未配置。部署环境文件不接受空值，未配置时省略该项或填 0。
+
 ### HTTP、探针与调度
 
 - HTTP 使用 server.address、server.port（SERVER_ADDRESS、SERVER_PORT），缺省绑定所有 IPv4 接口的 8080 端口。仅本机使用时显式设置 localhost。前端表单 30 KiB，multipart 总量 50 MiB、单文件 12 MiB、最多 50 个 part。业务媒体另有 10 MiB 配置。请求日志记录方法、路由模板、耗时、状态、请求号、慢请求标志及适用的错误分类，不回显请求号。收到停机信号后默认最多等待 30 秒。
 - 管理口 management.server.port 默认与应用同端口，-1 关闭，独立端口可另设 management.server.address。槽位使用 MANAGEMENT_SERVER_PORT 和 MANAGEMENT_SERVER_ADDRESS 并限制回环。仅公开 /actuator/health 及 probes.enabled 控制的 /liveness、/readiness 子路径。存活不查依赖，就绪默认检查服务状态、两个 Mongo 库、Redis 与工作目录可用空间。成功返回 HTTP 200 和 `{"status":"UP"}`，失败返回 503，不暴露细节。
 - logging.file.name 默认 ./logs/latest.log，留空仅输出控制台。logging.logback.rollingpolicy 下 max-file-size 默认 10 MB，按本地自然日或大小滚动，max-history 默认 30 天，clean-history-on-start 默认 true。各槽位单独设置 LOGGING_FILE_NAME。JSON 同时写 stdout。`YUANHUB_LOG_LEVEL` 支持 info（默认）、warn、error，启动时读取。筛选命令与故障处理见[日志与排查](deploy/troubleshooting.md)。
 - springdoc.api-docs.enabled 控制 /v3/api-docs，另开 springdoc.swagger-ui.enabled 提供 /swagger-ui 和 /swagger-ui.html。两者默认关闭，local 和 template 开启。Swagger UI 静态资源随包交付，规范仅包含现有系统接口注解。
-- share.scheduling.enabled（SHARE_SCHEDULING_ENABLED）默认开启，测试配置关闭。每个进程串行运行 6 项任务，关闭时同时停用 Beta 启动维护、两类 SSE 心跳和版本统计定时刷写。停止时不再领取任务，关闭订阅，等待在途操作。HTTP、当前维护任务和邮件共用默认 30 秒排空时限。正常 TERM 退出 0，超时报错退出 1。启动维护完成前和停止接收连接后，管理口可能无响应，发布方只接受就绪 200 UP。
+- share.scheduling.enabled（SHARE_SCHEDULING_ENABLED）默认开启，测试配置关闭。每个进程串行运行 7 项任务，关闭时同时停用 Beta 启动维护、两类 SSE 心跳和版本统计定时刷写。停止时不再领取任务，关闭订阅，等待在途操作。HTTP、当前维护任务和邮件共用默认 30 秒排空时限。正常 TERM 退出 0，超时报错退出 1。启动维护完成前和停止接收连接后，管理口可能无响应，发布方只接受就绪 200 UP。
 
 ### 媒体存储
 
@@ -67,6 +87,15 @@ SPRING_PROFILES_ACTIVE=local SERVER_ADDRESS=127.0.0.1 \
 
 - POST /user/login 接收 email、password，仅匿名可用。POST /user/refresh 和 /user/logout 接收 refresh_token。主库读 maa_user，Hub 库写 login_session 并按需建 expires TTL 索引，Redis 执行固定窗口限流。路由用 Authenticated 或 `Option<Authenticated>` 读取已经验证的主体。GET 请求的 Beta 检查复用该请求已核验的账号状态。非 GET、外部令牌和 SSE 后续复查仍重新查询账号。高风险操作须额外调用 fresh_user。
 - server/build.rs 只读取本地 Git 的分支、提交和时间。GET /version 仅在 X-Release-Metadata 匹配 YUANHUB_RELEASE_METADATA_TOKEN 时输出构建信息。GET /version/clients 还要求登录并通过账号选择检查。
+
+### 账号注销与恢复
+
+- 仅 Rust 提供[注销接口](../frontend/docs/api-contract.md#24-自助注销-yuanhub-账号)。先让全部流量切到支持注销的 Rust 实例，再开放前端入口。旧 Rust 与 Kotlin 不识别冷静期，存在待处理账号时不能回切或混用。回退应用前保留支持注销的鉴权与清理服务，避免旧版本重新开放访问。
+- 身份库 `maa_user.closure` 缺失表示正常。自动建索引时创建稀疏索引 `closure_state`（`closure.state` 升序）。申请会使旧会话失效。业务库必须支持事务，启动时始终创建 `account_closure_guards.expiresAt` 的 TTL 索引（`closure_guard_expiry`），让管理授权与注销申请使用同一个已存在的集合互斥。授权记录的互斥键一天后过期。撤销注销前重查并永久撤销全部连接与分享。注销邮件使用 SMTP 或[腾讯 SES 模板](#腾讯-ses-注销邮件)。申请和完成通知失败不回滚状态。
+- 调度开启时每 60 秒补做凭据撤销并认领到期账号。`share.account-closure.paused`（`SHARE_ACCOUNT_CLOSURE_PAUSED`）默认 `false`。设为 `true` 时仍补做凭据撤销，暂停认领和删除。关闭调度时两项都停止，注销截止时间始终生效。恢复调度及存储访问后自动续跑，认领租约为 5 分钟。失败按用户 ID 和步骤排查，不手动清除状态或提前释放邮箱。
+- `SHARE_MEDIA_CLEANUP_PAUSED` 只暂停诊断和共建上传的定时清理。注销仍会按归属清理申请人本人的诊断附件和投稿原图。[迁移期间](../backend/private-retention.md#迁移时暂停自动清理)须将两个开关都设为 `true`。
+- 按档案级联删除，归还内测名额，清理偏好、凭据、诊断和未绑定上传。共建只保留采纳事实。私密反馈及其附件沿用结单后一年留存和独立清理流程，管理审计、协议选择事件及退役分享摘要保留。旧版仅有摘要的上传回执不按猜测关联。Redis 验证码与限流键自然过期。
+- 业务库 `account_closures` 在删除身份行前写入，只有旧用户主键 `_id`、`requestedAt`、`completedAt`。备份恢复前保全最新记录，在隔离环境按原主键核对两库和媒体，重放相同申请并核实清理结果后再恢复访问。若备份早于申请或只恢复了部分数据，先隔离并人工核对原主键及申请时间，普通调度不会自动识别丢失的申请。禁止按邮箱、昵称或同名档案匹配。
 
 ### 注册与文档确认
 
@@ -120,7 +149,7 @@ SPRING_PROFILES_ACTIVE=local SERVER_ADDRESS=127.0.0.1 \
 
 - 登录后向 POST /v1/media/upload 提交 multipart 的 file，业务上限由 share.media.max-size 控制。普通上传受 publicMediaUpload 开关限制，更新日志编辑者可用。feedback=true 强制私有，purpose=help 优先，需帮助编辑权，只收图片，articleId 可省略。仅公开图片返回完整 URL。
 - GET /v1/help/articles、/v1/help/articles/{id}、/v1/help/pages/{pageKey} 和 /v1/help/search?q= 仅返回未删除的公开版本。/v1/admin/help 下文章、历史、分类和选项都要求 help_center:write。修改文章传 expected_version，历史恢复只更新草稿。发布前检查 Markdown 图片网址、代码块和原始 HTML。
-- 迁移时可通过 [SHARE_MEDIA_CLEANUP_PAUSED](../backend/private-retention.md#迁移时暂停自动清理) 单独暂停诊断及共建上传的定时清理，默认不暂停。诊断清理首次延迟 60 秒，后续固定延迟一小时，包含过期媒体、旧事件、旧诊断工单和本地孤儿文件。feedback_retention 是独立离线程序，仅在整体切换后单独使用。默认或 inspect 输出计数，apply 只处理指定动作和单个对象。必须显式指定 RETENTION_HUB_MONGO_URI、RETENTION_EXPECTED_DATABASE 和两个媒体绝对目录。写入额外核对 RETENTION_OBJECT_ID 及 RETENTION_CONFIRM 与库、动作和对象的一致性。HTTP 服务不执行该程序。
+- [SHARE_MEDIA_CLEANUP_PAUSED](../backend/private-retention.md#迁移时暂停自动清理) 默认 `false`，设为 `true` 可单独暂停诊断及共建上传的定时清理。诊断清理首次延迟 60 秒，后续固定延迟一小时，包含过期媒体、旧事件、旧诊断工单和本地孤儿文件。feedback_retention 是独立离线程序，仅在整体切换后单独使用。默认或 inspect 输出计数，apply 只处理指定动作和单个对象。必须显式指定 RETENTION_HUB_MONGO_URI、RETENTION_EXPECTED_DATABASE 和两个媒体绝对目录。写入额外核对 RETENTION_OBJECT_ID 及 RETENTION_CONFIRM 与库、动作和对象的一致性。HTTP 服务不执行该程序。
 
 ### 关卡、账房与兑换码
 

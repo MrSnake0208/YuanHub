@@ -86,7 +86,7 @@ impl Work<'_> {
         };
         let escaped=regex::escape(q);
         if page==1 && (scoped || q.contains('@')) {
-            let mut filter=doc!{"status":{"$gt":0}};
+            let mut filter=doc!{"closure":{"$exists":false},"status":{"$gt":0}};
             if q.contains('@') { filter.insert("email",doc!{"$regex":format!("^{escaped}$"),"$options":"i"}); }
             else { filter.insert("_id",user_id(q)); }
             if let Some(row)=users.find_one(filter).projection(fields.clone()).await.map_err(storage)? {
@@ -97,7 +97,7 @@ impl Work<'_> {
             if scoped { return Ok(json!([])); }
         }
         let pattern=doc!{"$regex":escaped,"$options":"i"};
-        let mut cursor=users.find(doc!{"status":{"$gte":1},"$or":[{"userName":pattern.clone()},{"email":pattern}]})
+        let mut cursor=users.find(doc!{"closure":{"$exists":false},"status":{"$gte":1},"$or":[{"userName":pattern.clone()},{"email":pattern}]})
             .projection(fields).skip((page-1) as u64*size as u64).limit(size as i64).await.map_err(storage)?;
         let mut out=vec![];
         while cursor.advance().await.map_err(storage)? { out.push(candidate(cursor.deserialize_current().map_err(storage)?)?); }
@@ -108,6 +108,7 @@ impl Work<'_> {
         if let Some(req)=&request {
             let owned=self.ctx.viewer.scope()?.cloned();
             req.authorize(owned.as_ref(),self.user==id || self.root(id).await?)?;
+            crate::closure::guard_access(&admin.db,&mut self.tx,id).await.map_err(storage)?;
             if !admin.active(id).await.map_err(storage)? {
                 if self.app.directory.names([id.into()].into()).await?.is_empty() { return Err(err(404,format!("用户不存在: {id}"))); }
                 return Err(bad("只能为已激活用户配置反馈权限"));

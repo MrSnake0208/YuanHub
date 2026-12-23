@@ -1,4 +1,4 @@
-use crate::{auth::user_id, cache::Cache, evidence::date, store::Stores};
+use crate::{auth::user_id, evidence::date, store::Stores};
 use async_trait::async_trait;
 use chrono::{DateTime,Utc};
 use mongodb::{Collection,bson::{Bson,Document,doc,oid::ObjectId}};
@@ -8,7 +8,6 @@ use yuanhub_application::post::*;
 pub struct Posts {
     posts: Collection<Document>,
     users: Collection<Document>,
-    cache: Cache<Option<String>>,
 }
 
 impl Posts {
@@ -19,7 +18,7 @@ impl Posts {
             posts.create_index(index).await
                 .map_err(|_| "cannot initialize post index")?;
         }
-        Ok(Self { posts, users:stores.maa.collection("maa_user"), cache:Cache::new(300,500) })
+        Ok(Self { posts, users:stores.maa.collection("maa_user") })
     }
 }
 
@@ -61,7 +60,7 @@ impl Store for Posts {
     }
     async fn names(&self, ids: &[&str]) -> Result<HashMap<String,String>> {
         let keys = ids.iter().map(|s|user_id(s)).collect::<Vec<_>>();
-        let mut rows = self.users.find(doc!{"_id":{"$in":keys}}).projection(doc!{"userName":1}).await.map_err(storage)?;
+        let mut rows = self.users.find(doc!{"closure":{"$exists":false},"_id":{"$in":keys}}).projection(doc!{"userName":1}).await.map_err(storage)?;
         let mut out = HashMap::new();
         while rows.advance().await.map_err(storage)? {
             let row = rows.deserialize_current().map_err(storage)?;
@@ -70,7 +69,7 @@ impl Store for Posts {
         Ok(out)
     }
     async fn name(&self, user: &str) -> Result<Option<String>> {
-        self.cache.get(user,async { Ok(self.names(&[user]).await?.remove(user)) }).await
+        Ok(self.names(&[user]).await?.remove(user))
     }
 }
 

@@ -522,7 +522,7 @@ impl Diagnostics {
             }
         }
         self.record(&mut tx, p, m, assets, now).await?;
-        self.rows(RECEIPTS).insert_one(doc!{"_id":event,"requestHash":digest,
+        self.rows(RECEIPTS).insert_one(doc!{"_id":event,"userId":&p.user,"requestHash":digest,
             "_class":"com.lhs.share.openapi.diagnostics.DiagnosticEventReceipt"})
             .session(&mut tx).await.map_err(unavailable)?;
         tx.commit_transaction().await.map_err(unavailable)

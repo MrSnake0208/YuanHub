@@ -31,11 +31,7 @@ impl Storage {
             "diagnosticExpiresAt":{"$lte":date(now)}};
         if let Some(row) = self.collection(MEDIA).find_one_and_delete(filter).session(&mut tx).await.map_err(storage)? {
             let removed = rows::asset(row)?;
-            if (removed.kind.as_deref()==Some("IMAGE") || removed.mime=="application/gzip")
-                && !matches!(removed.status.as_str(),"missing"|"invalid") {
-                self.collection("maayuan_diagnostic_storage").update_one(doc!{"_id":"images"},
-                    doc!{"$inc":{"bytes":-removed.size}}).session(&mut tx).await.map_err(storage)?;
-            }
+            self.release_budget(&removed,&mut tx).await?;
             let reference = doc!{"$or":[{"id":&a.id},{"_id":&a.id}]};
             self.collection(TICKETS).update_many(doc!{"source":SOURCE},
                 doc!{"$pull":{"messages.$[].images":reference.clone(),"messages.$[].files":reference}})
@@ -86,6 +82,86 @@ impl Storage {
         }
         if self.delete_diagnostic_orphans(now-Duration::hours(1)).await.is_err() {
             tracing::warn!("diagnostic orphan cleanup will retry");
+        }
+        Ok(())
+    }
+}
+
+impl Storage {
+    async fn referenced(&self, a: &Asset) -> Result<bool> {
+        let id = &a.id;
+        let refs = doc!{"$or":[{"messages.images.id":id},{"messages.files.id":id},
+            {"messages.images._id":id},{"messages.files._id":id}]};
+        if self.collection(TICKETS).find_one(refs).await.map_err(storage)?.is_some() { return Ok(true); }
+        let foreign = doc!{"mediaIds":id,"$expr":{"$ne":["$ownerUserId",{"$literal":&a.owner}]}};
+        if self.collection("operator_panel_contribution_submission").find_one(foreign).await.map_err(storage)?.is_some() {
+            return Err(Error::Storage);
+        }
+        if !a.public_image() { return Ok(false); }
+        let contains = doc!{"$regex":regex::escape(&a.path)};
+        for (table, query) in [
+            ("changelog_entries",doc!{"$or":[{"workingRevision.mediaIds":id},{"publishedRevision.mediaIds":id}]}),
+            ("help_articles",doc!{"$or":[{"working.markdown":&contains},{"published.content.markdown":&contains}]}),
+            ("help_article_revisions",doc!{"content.markdown":&contains}),
+            ("hub_post",doc!{"content":&contains}),
+        ] {
+            if self.collection(table).find_one(query).projection(doc!{"_id":1}).await.map_err(storage)?.is_some() {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    pub(crate) async fn erase_owned(&self, user: &str) -> Result<()> {
+        let media = self.collection(MEDIA);
+        let owned = crate::closure::owned("ownerUserId", user).map_err(storage)?;
+        let mut cursor = media.find(owned.clone()).await.map_err(storage)?;
+        while cursor.advance().await.map_err(storage)? {
+            let a = rows::asset(cursor.deserialize_current().map_err(storage)?)?;
+            if a.owner != user || a.id.trim().is_empty() || a.size < 0 { return Err(Error::Storage); }
+            if a.ticket.is_some() || (a.diagnostic.is_none() && self.referenced(&a).await?) { continue; }
+            if media.count_documents(doc!{"storagePath":&a.path}).await.map_err(storage)? != 1 {
+                return Err(Error::Storage);
+            }
+            if a.diagnostic.is_some() {
+                self.delete_diagnostic_file(&a).await?;
+            } else if diagnostic::contribution(&a) {
+                self.config.cos.as_ref().ok_or_else(unavailable)?.delete(&a.path).await?;
+            } else {
+                let (root, name) = if a.public_image() {
+                    (&self.config.public, a.path.strip_prefix("/media/").ok_or(Error::Storage)?)
+                } else { (&self.config.private, a.path.as_str()) };
+                if a.backend.is_some() || !generated(&a.id) || !leaf(name) || !name.starts_with(&format!("{}.",a.id)) {
+                    return Err(Error::Storage);
+                }
+                self.remove_local(root,name).await?;
+            }
+            let mut filter = owned.clone();
+            filter.extend(doc!{"_id":&a.id,"storagePath":&a.path,"feedbackTicketId":null});
+            let mut tx = self.db.client().start_session().await.map_err(storage)?;
+            tx.start_transaction().await.map_err(storage)?;
+            if media.delete_one(filter).session(&mut tx).await.map_err(storage)?.deleted_count != 1 {
+                return Err(Error::Storage);
+            }
+            if a.diagnostic.is_some() {
+                self.release_budget(&a,&mut tx).await?;
+                let reference = doc!{"$or":[{"id":&a.id},{"_id":&a.id}]};
+                let mut ticket = crate::closure::owned("reporterUserId", user).map_err(storage)?;
+                ticket.insert("source",SOURCE);
+                self.collection(TICKETS).update_many(ticket,
+                    doc!{"$pull":{"messages.$[].images":reference.clone(),"messages.$[].files":reference}})
+                    .session(&mut tx).await.map_err(storage)?;
+            }
+            tx.commit_transaction().await.map_err(storage)?;
+        }
+        Ok(())
+    }
+
+    async fn release_budget(&self, removed: &Asset, tx: &mut ClientSession) -> Result<()> {
+        if (removed.kind.as_deref()==Some("IMAGE") || removed.mime=="application/gzip")
+            && !matches!(removed.status.as_str(),"missing"|"invalid") {
+            self.collection("maayuan_diagnostic_storage").update_one(doc!{"_id":"images"},
+                doc!{"$inc":{"bytes":-removed.size}}).session(tx).await.map_err(storage)?;
         }
         Ok(())
     }

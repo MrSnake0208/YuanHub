@@ -323,7 +323,7 @@ impl Diagnostics {
         let missing = || err(404, "截图不存在");
         let rows = self.rows("operator_panel_contribution_submission");
         let row = rows
-            .find_one(doc! {"_id":user_id(id)})
+            .find_one(crate::catalogs::attributed_submission(id))
             .await
             .map_err(storage)?
             .ok_or_else(missing)?;

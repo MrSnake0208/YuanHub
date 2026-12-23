@@ -2,11 +2,11 @@ use crate::{auth::User, consent::{Error, Result, Service, Work}};
 use chrono::Utc;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Purpose { Register, Reset }
+pub enum Purpose { Register, Reset, Closure }
 
 impl Purpose {
     pub fn key(self) -> &'static str {
-        match self { Self::Register => "REGISTER", Self::Reset => "RESET_PASSWORD" }
+        match self { Self::Register => "REGISTER", Self::Reset => "RESET_PASSWORD", Self::Closure => "ACCOUNT_CLOSURE" }
     }
 }
 
@@ -80,4 +80,25 @@ impl Service {
         }
         self.store.search(term, (page as u64 - 1) * size as u64, size.into()).await
     }
+}
+
+#[derive(Debug)]
+pub enum ClosureError {
+    MailUnavailable,
+    Admin,
+    Account(Error),
+}
+
+impl From<Error> for ClosureError {
+    fn from(error: Error) -> Self { Self::Account(error) }
+}
+
+pub type ClosureResult = std::result::Result<serde_json::Value, ClosureError>;
+
+#[async_trait::async_trait]
+pub trait Closure: Send + Sync {
+    async fn overview(&self, user: &str) -> ClosureResult;
+    async fn code(&self, user: &str) -> ClosureResult;
+    async fn apply(&self, user: &User, password: String, code: String) -> ClosureResult;
+    async fn cancel(&self, user: &str) -> ClosureResult;
 }

@@ -111,7 +111,7 @@ async fn events(State(app): State<App>, p: Authenticated) -> Response {
     let deadline = Instant::now() + ROTATION;
     let heartbeat = app.events.heartbeats();
     // The response body owns the subscription. No detached writer survives cancellation.
-    let frames = stream::unfold((subscription, heartbeat, true), move |(mut sub, mut beat, first)| async move {
+    let frames = stream::unfold((subscription, heartbeat, true, app, p), move |(mut sub, mut beat, first, app, p)| async move {
         let frame = if first { CONNECTED.to_owned() } else {
             tokio::select! {
                 biased;
@@ -120,7 +120,9 @@ async fn events(State(app): State<App>, p: Authenticated) -> Response {
                 id = sub.recv() => created(&id?)?,
             }
         };
-        Some((Ok::<_, Infallible>(frame), (sub, beat, false)))
+        let user = app.users.store.profile(p.user_id()).await.ok()??;
+        if user.status <= 0 || user.password_changed != p.principal().user().password_changed { return None; }
+        Some((Ok::<_, Infallible>(frame), (sub, beat, false, app, p)))
     });
     ([(header::CONTENT_TYPE, "text/event-stream"), (header::CACHE_CONTROL, "no-store"),
         (header::HeaderName::from_static("x-accel-buffering"), "no")], Body::from_stream(frames)).into_response()

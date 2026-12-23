@@ -127,9 +127,9 @@ fn grant_query(row: &Account) -> Result<Document> {
     Ok(q)
 }
 
-struct Session {
-    db: Database,
-    session: ClientSession,
+pub(crate) struct Session {
+    pub(crate) db: Database,
+    pub(crate) session: ClientSession,
 }
 
 impl Session {

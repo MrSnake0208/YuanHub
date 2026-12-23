@@ -35,8 +35,8 @@ pub fn load_catalog(checksum: Option<&str>, controlled: bool) -> std::result::Re
 }
 
 pub struct MongoAccounts {
-    identity: Arc<MongoIdentity>,
-    db: Database,
+    pub(crate) identity: Arc<MongoIdentity>,
+    pub(crate) db: Database,
     flows: Collection<Document>,
     registration_indexes: OnceCell<()>,
     owner_index: OnceCell<()>,
@@ -45,7 +45,7 @@ pub struct MongoAccounts {
     ttl: u64,
 }
 
-fn code_key(email: &str, purpose: Purpose, registration: Option<String>) -> String {
+pub(crate) fn code_key(email: &str, purpose: Purpose, registration: Option<String>) -> String {
     let mut hash = Sha256::new();
     hash.update(email.as_bytes());
     if let Some(value) = registration {
@@ -72,6 +72,19 @@ async fn exact(identity: &MongoIdentity, email: &str) -> Result<Option<User>> {
 }
 
 impl MongoAccounts {
+    pub(crate) fn closure_code_available(&self) -> bool { self.sender.closure_code_available() }
+
+    pub(crate) fn notify(&self, email: String, message: crate::mail::ClosureNotice) {
+        let sender = self.sender.clone();
+        let pending = self.deliveries.subscribe();
+        tokio::spawn(async move {
+            let _pending = pending;
+            if sender.notice(&email, &message).await.is_err() {
+                tracing::warn!("account closure notice delivery failed");
+            }
+        });
+    }
+
     /// Wait after the HTTP server stops accepting work. Each delivery owns one receiver.
     pub async fn drain_mail(&self) {
         self.deliveries.closed().await;
@@ -252,13 +265,13 @@ impl Accounts for MongoAccounts {
     }
 
     async fn profile(&self, id: &str) -> Result<Option<User>> {
-        self.identity.users.find_one(doc! { "_id": user_id(id) }).projection(doc! { "password": 0, "email": 0 })
+        self.identity.users.find_one(doc! { "_id": user_id(id), "closure": {"$exists":false} }).projection(doc! { "password": 0, "email": 0 })
             .await.map_err(storage)?.map(|row| account(&row).map_err(storage)).transpose()
     }
 
     async fn search(&self, name: &str, skip: u64, limit: i64) -> Result<Vec<User>> {
         let escaped = format!(r"\Q{}\E", name.replace(r"\E", r"\E\\E\Q"));
-        let filter = doc! { "userName": { "$regex": escaped, "$options": "i" }, "status": 1 };
+        let filter = doc! { "userName": { "$regex": escaped, "$options": "i" }, "status": 1, "closure": {"$exists":false} };
         let mut cursor = self.identity.users.find(filter).projection(doc! { "password": 0, "email": 0 })
             .skip(skip).limit(limit).await.map_err(storage)?;
         let mut users = Vec::new();

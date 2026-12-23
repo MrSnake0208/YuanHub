@@ -52,7 +52,21 @@ impl Cascade for Hub {
     }
 }
 impl Hub {
+    pub(crate) async fn clear_orphans(&self, user: &str) -> Result<()> {
+        let q = crate::closure::owned("userId", user).map_err(storage)?;
+        for &step in ORDER {
+            for table in crate::catalogs::cascade_tables(step) {
+                self.rows(table).delete_many(q.clone()).await.map_err(write)?;
+            }
+        }
+        let mut tx = self.db.client().start_session().await.map_err(write)?;
+        tx.start_transaction().await.map_err(write)?;
+        clear_recruitment_sync(&self.db, &mut tx, q).await?;
+        tx.commit_transaction().await.map_err(write)
+    }
+
     async fn remove_account(&self, user: &str, account: &str) -> Result<Account> {
+        if user.trim().is_empty() || account.trim().is_empty() { return Err(STORAGE); }
         let mut tx = Session {
             db: self.db.clone(),
             session: self.db.client().start_session().await.map_err(write)?,

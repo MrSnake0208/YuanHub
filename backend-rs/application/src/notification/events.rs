@@ -27,6 +27,10 @@ pub struct Subscription {
 }
 
 impl Events {
+    pub fn disconnect(&self, user: &str) {
+        if let Ok(mut registry) = self.0.lock() { registry.senders.remove(user); }
+    }
+
     pub fn close(&self) {
         if let Ok(mut registry) = self.0.lock() {
             registry.closed = true;

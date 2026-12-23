@@ -147,7 +147,7 @@ impl Properties {
         Self::build(env, cli, external)
     }
 
-    fn build(env: &Map, mut cli: Map, read: impl Fn(&str) -> Result<Option<String>>) -> Result<Self> {
+    pub(crate) fn build(env: &Map, mut cli: Map, read: impl Fn(&str) -> Result<Option<String>>) -> Result<Self> {
         let mut packaged = Map::new();
         yaml(&mut packaged, BASE)?;
         packaged.entry("share.growth.export-users".to_owned()).or_default();
@@ -341,15 +341,22 @@ mod tests {
     }
 
     #[test]
-    fn media_cleanup_pause_is_independent_and_rejects_invalid_values() {
+    fn cleanup_pauses_are_independent_and_reject_invalid_values() {
         let load = |env: Map| Properties::build(&env, Map::new(), |_| Ok(None)).unwrap();
-        let key = "share.media.cleanup-paused";
-        assert!(!load(Map::new()).parse::<bool>(key).unwrap());
-        let env = |value: &str| Map::from([("SHARE_MEDIA_CLEANUP_PAUSED".into(), value.into())]);
-        let paused = load(env("true"));
-        assert!(paused.parse::<bool>(key).unwrap());
-        assert!(paused.parse::<bool>("share.scheduling.enabled").unwrap());
-        assert!(load(env("invalid")).parse::<bool>(key).is_err());
+        let media = "share.media.cleanup-paused";
+        let closure = "share.account-closure.paused";
+        for (name, key, other) in [
+            ("SHARE_MEDIA_CLEANUP_PAUSED", media, closure),
+            ("SHARE_ACCOUNT_CLOSURE_PAUSED", closure, media),
+        ] {
+            assert!(!load(Map::new()).parse::<bool>(key).unwrap());
+            let env = |value: &str| Map::from([(name.into(), value.into())]);
+            let paused = load(env("true"));
+            assert!(paused.parse::<bool>(key).unwrap());
+            assert!(!paused.parse::<bool>(other).unwrap());
+            assert!(paused.parse::<bool>("share.scheduling.enabled").unwrap());
+            assert!(load(env("invalid")).parse::<bool>(key).is_err());
+        }
     }
 
     #[test]

@@ -6,6 +6,7 @@ pub mod store;
 mod indexes;
 pub mod auth;
 pub mod accounts;
+pub mod closure;
 pub mod mail;
 mod evidence;
 pub mod admin;

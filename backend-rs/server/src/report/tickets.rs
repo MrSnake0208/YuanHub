@@ -121,7 +121,7 @@ impl Work<'_> {
             let mut email=None;
             if mode.email(self.ctx.viewer.root) {
                 let reporter=&t.reporter_user_id;
-                if let Some(d)=self.app.directory.users.find_one(doc!{"_id":user_id(reporter)})
+                if let Some(d)=self.app.directory.users.find_one(doc!{"_id":user_id(reporter),"closure":{"$exists":false}})
                     .projection(doc!{"email":1}).await.map_err(storage)? && key(&d)?==*reporter {
                     email=d.get_str("email").ok().filter(|v|!v.trim().is_empty()).map(String::from);
                 }

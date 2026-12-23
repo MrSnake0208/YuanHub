@@ -104,8 +104,8 @@ impl Catalogs {
         owner: Option<&str>,
         tx: Option<&mut Tx>,
     ) -> Result<Option<Value>> {
-        let mut q = owner.map(owned).unwrap_or_default();
-        q.insert("_id", user_id(id));
+        let mut q = crate::catalogs::attributed_submission(id);
+        if let Some(user) = owner { q.extend(owned(user)); }
         self.contribution_row(SUBMISSIONS, q, tx).await
     }
     async fn save_version(&self, table: &str, mut row: Value, tx: Option<&mut Tx>) -> Result<()> {

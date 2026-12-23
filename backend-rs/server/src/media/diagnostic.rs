@@ -134,7 +134,9 @@ impl Storage {
         self.remove_private(&a.path).await
     }
     pub(super) async fn remove_private(&self,name: &str) -> Result<()> {
-        let root = &self.config.private;
+        self.remove_local(&self.config.private,name).await
+    }
+    pub(super) async fn remove_local(&self,root: &Path,name: &str) -> Result<()> {
         if !leaf(name) || fs::canonicalize(root).await.map_err(io)?!=*root { return Err(missing()); }
         let path = root.join(name);
         match fs::symlink_metadata(&path).await {

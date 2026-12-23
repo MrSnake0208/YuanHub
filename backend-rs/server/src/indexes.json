@@ -4,13 +4,17 @@
     "collections": {
       "maa_user": [
         {"name":"userName","key":{"userName":1},"alias":"userName_1"},
-        {"name":"email","key":{"email":1},"unique":true,"alias":"email_1"}
+        {"name":"email","key":{"email":1},"unique":true,"alias":"email_1"},
+        {"name":"closure_state","key":{"closure.state":1},"sparse":true}
       ]
     }
   },
   "accounts": {
     "database": "business", "phase": "startup", "action": "createIndex",
     "collections": {
+      "account_closure_guards": [
+        {"name":"closure_guard_expiry","key":{"expiresAt":1},"expireAfterSeconds":0,"always":true}
+      ],
       "sub_accounts": [
         {"name":"idx_sub_user_game_account_name_unique","key":{"userId":1,"game":1,"name":1},"unique":true,"always":true},
         {"name":"idx_sub_user_account_unique","key":{"userId":1,"accountId":1},"unique":true},

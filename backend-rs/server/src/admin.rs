@@ -100,12 +100,19 @@ impl MongoAdmin {
 
     pub(crate) fn collection(&self, name: &str) -> Collection<Document> { self.db.collection(name) }
 
+    // Queue allocation must not withdraw a waiting player just because they are cooling.
+    pub(crate) async fn queue_eligible(&self, key: &str) -> Result<bool> {
+        let Some(row) = self.users.find_one(doc!{"_id":user_id(key)}).await.map_err(storage)? else { return Ok(false); };
+        let user = account(&row).map_err(storage)?;
+        Ok(user.id == key && user.status > 0 && user.closure_deadline.is_none_or(|at| at > Utc::now()))
+    }
+
     async fn user(&self, key: &str) -> Result<Option<(String, bool)>> {
         let Some(row) = self.users.find_one(doc! { "_id": user_id(key) }).await.map_err(storage)?
             else { return Ok(None); };
         let user = account(&row).map_err(storage)?;
         if user.id != key { return Err(Error::Storage); }
-        Ok(Some((user.name, user.status > 0)))
+        Ok(Some((user.name, user.status > 0 && user.closure_deadline.is_none())))
     }
 
     pub(crate) async fn transaction_roles(&self, session: &mut ClientSession, user: &str)
@@ -135,6 +142,9 @@ impl MongoAdmin {
         let actor_roles = self.active_transaction_roles(session, actor).await?;
         Permission::Roles.require(&actor_roles)?;
         let roles = parse_roles(values)?;
+        if !roles.is_empty() {
+            crate::closure::guard_access(&self.db, session, target).await.map_err(storage)?;
+        }
         let (name, active) = self.user(target).await?
             .ok_or_else(|| Error::Business(404, format!("用户不存在: {target}")))?;
         if !active && !roles.is_empty() {

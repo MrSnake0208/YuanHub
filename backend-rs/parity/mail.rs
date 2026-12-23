@@ -15,6 +15,9 @@ fn parity_mail_vectors() {
         key: data["key"].as_str().unwrap().into(),
         register: 101,
         reset: 202,
+        closure_code: 0,
+        closure_requested: 0,
+        closure_completed: 0,
     };
     let mut rows = vec![];
     for sample in data["cases"].as_array().unwrap() {

@@ -28,7 +28,7 @@ impl AutomationReports for Reports {
             && let Some(d) = self
                 .directory
                 .users
-                .find_one(doc! {"_id":user_id(&t.reporter_user_id)})
+                .find_one(doc! {"_id":user_id(&t.reporter_user_id),"closure":{"$exists":false}})
                 .projection(doc! {"email":1})
                 .await
                 .map_err(storage)?

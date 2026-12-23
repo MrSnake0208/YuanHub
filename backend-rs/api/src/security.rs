@@ -119,6 +119,12 @@ fn denied(path: &str, authenticated: bool) -> ApiError {
     }
 }
 
+fn cooling_access(access: &Access, method: &Method, path: &str) -> Result<bool, ApiError> {
+    if *access == Access::Public { return Ok(false); }
+    if matches!((method.as_str(), path), ("GET" | "DELETE", "/user/closure")) { return Ok(true); }
+    Err(ApiError::Gate(StatusCode::FORBIDDEN, "account_closing", "账号正在注销，撤销后可继续使用".into()))
+}
+
 pub(crate) async fn filter(State(chain): State<Security>, mut req: Request, next: Next) -> Response {
     req.extensions_mut().remove::<Authenticated>();
     let path = req.uri().path();
@@ -136,6 +142,14 @@ pub(crate) async fn filter(State(chain): State<Security>, mut req: Request, next
     };
     let access = policy(req.method(), path, chain.local);
     let public = access == Access::Public;
+    // Public handlers must see a cooling caller as anonymous, including optional personalization.
+    let principal = if principal.as_ref().is_some_and(|p| p.principal().user().closure_deadline.is_some()) {
+        match cooling_access(&access, req.method(), path) {
+            Ok(true) => principal,
+            Ok(false) => None,
+            Err(error) => return error.into_response(),
+        }
+    } else { principal };
     match (access, principal) {
         (Access::Required, None) => return denied(path, false).into_response(),
         (Access::Anonymous, Some(_)) => return denied(path, true).into_response(),
@@ -293,6 +307,7 @@ fn business_allowed(route: &str) -> bool {
         | "/v1/operator/panel-contribution/submissions/{id}/images/{index}/url" | "/" | "/ready" | "/version" | "/version/clients" | "/v1/public/config"
         | "/user/login" | "/user/refresh" | "/user/logout" | "/user/register" | "/user/sendRegistrationToken"
         | "/user/password/reset" | "/user/password/reset_request" | "/user/update/password" | "/user/update/info"
+        | "/user/closure" | "/user/closure/code"
         | "/user/info" | "/user/search" | "/user/choices" | "/user/choices/decisions"
         | "/user/notice/start" | "/user/notice/display" | "/user/registration/start"
         | "/user/registration/display" | "/user/registration/result" | "/user/registration/cancel"
@@ -342,6 +357,7 @@ fn public_catalog_head(method: &Method, route: &str) -> bool {
 }
 
 fn essential(method: &Method, route: &str) -> bool {
+    if matches!(route, "/user/closure" | "/user/closure/code") { return true; }
     if public_catalog_head(method, route) { return true; }
     matches!((method.as_str(), route),
         ("GET", "/version" | "/v1/public/config" | "/user/choices" | "/user/open-api/tokens"
@@ -386,7 +402,7 @@ fn limit(method: &Method, route: &str) -> Option<(bool, i64, u64)> {
         | ("PATCH" | "DELETE", "/v1/inventory/records/{recordId}/entries/{entryId}") => Some((false, 100, 60)),
         ("POST", "/hub/ledger/plan") | ("PUT" | "DELETE", "/hub/ledger/plan/{id}") | ("PUT", "/hub/ledger/purchases") => Some((false, 100, 60)),
         ("POST", "/user/login") => Some((true, 240, 60)),
-        ("POST", "/user/share-revocation/verify") => Some((false, 16, 120)),
+        ("POST", "/user/closure" | "/user/closure/code" | "/user/share-revocation/verify") => Some((false, 16, 120)),
         ("POST", "/user/share-revocation/prepare" | "/user/share-revocation/confirm"
             | "/user/share-revocation/receipt") => Some((false, 30, 10)),
         ("POST", "/user/register" | "/user/sendRegistrationToken" | "/user/password/reset"
@@ -557,7 +573,7 @@ pub(crate) async fn intercept(State(chain): State<Security>, mut req: Request, n
         && !req.headers().get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok())
             .is_some_and(|s| s.split(';').next().unwrap_or("").trim().eq_ignore_ascii_case("application/json"))
     { return Err(ApiError::Internal { share: false }); }
-    let private = form || matches!(route, "/user/register" | "/user/sendRegistrationToken");
+    let private = form || subtree(route, "/user/closure") || matches!(route, "/user/register" | "/user/sendRegistrationToken");
     let profiles = matches!(route, "/user/info" | "/user/search"
         | "/v1/accounts/{accountId}/game" | "/v1/accounts/{accountId}/game-check")
         || subtree(route, "/v1/accounts/share") || subtree(route, "/v1/operator/share") || subtree(route, "/v1/star/share") || subtree(route, "/user/share-revocation")
@@ -601,6 +617,23 @@ pub(crate) async fn intercept(State(chain): State<Security>, mut req: Request, n
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn closure_only_allows_status_cancel_and_anonymous_access() {
+        for (method, path) in [(Method::GET, "/user/closure"), (Method::DELETE, "/user/closure"),
+            (Method::POST, "/user/closure"), (Method::POST, "/user/closure/code")] {
+            assert!(business_allowed(path) && essential(&method, path) && !requires_beta(&method, path));
+            assert_eq!(policy(&method, path, false), Access::Required);
+            assert_eq!(matches!(cooling_access(&Access::Required, &method, path), Ok(true)), method != Method::POST);
+        }
+        for path in ["/user/refresh", "/user/logout", "/user/password/reset", "/user/password/reset_request"] {
+            assert!(matches!(cooling_access(&policy(&Method::POST,path,false), &Method::POST, path), Ok(false)));
+        }
+        for path in ["/user/search", "/v1/notifications/events", "/v1/accounts", "/user/future"] {
+            assert!(matches!(cooling_access(&policy(&Method::GET,path,false), &Method::GET, path),
+                Err(ApiError::Gate(StatusCode::FORBIDDEN, "account_closing", _))));
+        }
+    }
 
     #[test]
     fn recruitment_gates() {

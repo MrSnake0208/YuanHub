@@ -127,6 +127,8 @@ share:
     normalizer-dir: ${SHARE_PORTRAIT_NORMALIZER_DIR:../frontend/scripts/portraits}
   xinzhi:
     dir: ${SHARE_XINZHI_DIR:./data/xinzhi}
+  account-closure:
+    paused: ${SHARE_ACCOUNT_CLOSURE_PAUSED:false}
   media:
     cleanup-paused: ${SHARE_MEDIA_CLEANUP_PAUSED:false}
     dir: ${SHARE_MEDIA_DIR:./data/media}
@@ -152,6 +154,9 @@ share:
       from-name: ${SHARE_SES_FROM_NAME:}
       register-template-id: ${SHARE_SES_REGISTER_TEMPLATE_ID:0}
       reset-password-template-id: ${SHARE_SES_RESET_PASSWORD_TEMPLATE_ID:0}
+      closure-code-template-id: ${SHARE_SES_CLOSURE_CODE_TEMPLATE_ID:0}
+      closure-requested-template-id: ${SHARE_SES_CLOSURE_REQUESTED_TEMPLATE_ID:0}
+      closure-completed-template-id: ${SHARE_SES_CLOSURE_COMPLETED_TEMPLATE_ID:0}
   mails: []
 
 debug:
