@@ -115,8 +115,9 @@
 | 排序 | 密探按 ID 稳定排序；命盘严格保持存储顺序，自动编队依赖该顺序；`discs=[]` 草稿不输出 |
 | 字段 | `name_en`、`alt_name` 均派生自 `name`；`alias/abbreviation/color/desp` 的 null 输出空字符串；`aliases`、`desp_aliases` 均仅在非空时输出，`desp_aliases` 为字符串数组，放在 `aliases` 之后；`subProf` 大小写固定 |
 | 头像 | 路径和非空摘要齐备时同时输出 `avatar_url` 与 `avatar_sha256`。URL 的 `v` 参数取摘要前 16 位；完整摘要是 64 位小写十六进制 SHA-256，可用于检测同路径的内容替换。头像字段变化会更新正文和 `ETag`，同步时以 `ETag` 判断目录变化。已有文件的摘要在服务首次初始化目录时回填。 |
-| 缓存 | `Content-Type: application/json; charset=utf-8`、`Cache-Control: public, no-cache`；强 `ETag` 为完整响应序列化字节的 SHA-256（带双引号） |
-| 条件读取 | 带 `If-None-Match`，命中返回 HTTP 304、相同 ETag 和缓存头、无正文；内容变化返回 HTTP 200 和新完整文档 |
+| 传输 | `Content-Type: application/json; charset=utf-8`。支持 gzip 的客户端可发送 `Accept-Encoding: gzip`，按 `Content-Encoding` 解压后读取 JSON。未声明支持或指定 `gzip;q=0` 时返回未压缩正文。 |
+| 缓存 | 应用返回 `Cache-Control: public, no-cache`，网关可追加 `no-store`。未压缩正文的强 `ETag` 为完整序列化字节的 SHA-256（带双引号）。网关压缩时保留标签值并添加 `W/` 弱标签前缀。 |
+| 条件读取 | 原样回传 `ETag`（含引号和可能的 `W/` 前缀）至 `If-None-Match`。命中返回 HTTP 304、对应编码的 ETag 和缓存头，无正文。内容变化返回 HTTP 200 和新完整文档。 |
 | 失败与限流 | 数据库读取、空库或组装失败为真实 HTTP 503，正文 `{"error":"operator_catalog_unavailable"}`、`Cache-Control: no-store`，不返回部分目录；匿名 IP 每 60 秒最多 600 次，超限 HTTP 429、`Retry-After: 60` |
 
 客户端应在扫描前发起条件读取，收到 304 复用上次完整目录；503 或网络失败时保留可用缓存，不能用错误响应覆盖缓存。管理员提交修改后，下一次请求即可读取新内容；不提供实时推送。MaaYuan 需已接入此端点，且新密探仍符合客户端既有 OCR 与界面规则。

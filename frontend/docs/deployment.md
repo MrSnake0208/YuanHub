@@ -80,6 +80,40 @@ Web 版从入口 HTML 的 `yuanhub-build-info` JSON 数据块同步读取产品�
 
 启用 gzip 和 `gzip_vary on`，最小长度 512 字节，压缩 HTML、JS、CSS、JSON、SVG、WASM 和纯文本。保留 `Vary: Accept-Encoding`，不重复压缩 WebP、PNG 等已压缩图片。
 
+## 公开目录的 gzip 传输
+
+在 API 网关对公开密探、网页密探和招募目录协商 gzip。保留普通代理对上游的 `proxy_set_header Accept-Encoding ""`，由面向客户端的 Nginx 执行一次压缩。入口若有前置代理，须透传客户端的 `Accept-Encoding`、`If-None-Match` 和响应的 `Content-Encoding`、`ETag`、`Vary`。保持登录接口、事件流和图片的现有规则。
+
+在 `http` 层声明以下映射。Nginx 会把压缩正文的强 ETag 转成弱标签，但无正文的 304 跳过 gzip 过滤器。映射让 304 使用与所选编码一致的标签，保留上游已有的弱标签。
+
+```nginx
+map "$status:$upstream_http_etag:$http_accept_encoding" $yh_catalog_etag {
+    default $upstream_http_etag;
+    '~*^304:"[0-9a-f]+":(?:[^,]*,)*\s*gzip\s*(?:;\s*q=(?:1(?:\.0*)?|0\.0*[1-9][0-9]*)\s*)?(?:,|$)' W/$upstream_http_etag;
+}
+```
+
+将下面的子位置放入 API 的普通 `location /` 内，将 `api_upstream` 替换为父位置使用的上游组。子位置继承父位置的代理请求头、超时和禁用重试等设置。配置 `add_header` 时需同时保留站点原有的响应头，示例沿用禁止索引和禁止存储策略。
+
+```nginx
+location ~ ^/(?:open-api/operator|v1/(?:operator|recruitment))/catalog$ {
+    proxy_pass http://api_upstream;
+    gzip on;
+    gzip_types application/json;
+    gzip_min_length 1024;
+    gzip_comp_level 5;
+    gzip_proxied any;
+    gzip_vary off;
+    add_header Vary Accept-Encoding always;
+    proxy_hide_header ETag;
+    add_header ETag $yh_catalog_etag always;
+    add_header X-Robots-Tag "noindex" always;
+    add_header Cache-Control "no-store" always;
+}
+```
+
+修改前备份生效配置。运行 `nginx -t` 通过后平滑重载，分别从直连入口和客户端代理入口验证。对同一版目录，gzip 解压后的字节应与原文一致，省略编码或声明 `gzip;q=0` 应返回原文。用各自的 ETag 再请求，确认 304 无正文并保留对应标签和 `Vary: Accept-Encoding`。同时核对浏览器跨域响应头和非目标资源。检查失败时恢复备份，重新检查配置并平滑重载。
+
 ## 密探上传图片
 
 密探名册使用图鉴中的头像摘要，库存心纸使用对应的心纸摘要。本站图片有可用摘要时，地址带上前 16 位作为 `v`，换图后随图鉴更新切换地址。缺少摘要时沿用普通缓存，外链不附加本站版本参数。心纸从外链回退到本站图时同样使用版本地址。
