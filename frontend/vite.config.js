@@ -222,8 +222,8 @@ export default defineConfig(({ mode, command }) => {
         ],
         manifest: {
           id: '/',
-          name: site?.title || 'YuanHub · 鸢鸢相抱',
-          short_name: site?.name || 'YuanHub',
+          name: 'YuanHub · 鸢鸢相抱',
+          short_name: 'YuanHub',
           description: '代号鸢 / 如鸢礼包计算、库存清点与密探工具。',
           lang: 'zh-CN',
           start_url: '/',

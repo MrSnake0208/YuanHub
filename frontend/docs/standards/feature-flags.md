@@ -50,7 +50,7 @@ For the new site, use one public repository variable named `YUANHUB_SITE_CONFIG`
 | --- | --- |
 | `origin` | Exact lowercase HTTPS origin for the main website. It must match `YUANHUB_FRONTEND_URL`, with a single optional trailing slash in the deployment URL. Configure any alternate hostname to redirect to this origin at the gateway. |
 | `apiOrigin` | Exact HTTPS API origin, matching `VITE_API_BASE`. The workflows map `YUANHUB_FRONTEND_API_BASE` to that value. Keep both origins free of paths, ports, credentials and query strings. |
-| `name`, `brand` | The full registered name and product title. Initial HTML and the PWA name use both. Route titles and developer reference titles retain the registered name. The installed short name uses `name`. |
+| `name`, `brand` | The full registered name and product title. The initial HTML title uses both. Route titles and developer reference titles retain the registered name. Installed app names are fixed and do not depend on this configuration. |
 | `icp` | Full website ICP number including the site suffix. The footer links to the [MIIT filing system](https://beian.miit.gov.cn/). |
 | `police` | Omit this entire object until approval. After approval set `number` to the exact displayed registration number and `url` to the HTTPS query link from the platform. Put the issued PNG at `frontend/public/icons/police-beian.png`. The build requires a matching 14-digit number in the official link and a local PNG. |
 

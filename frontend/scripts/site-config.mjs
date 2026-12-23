@@ -66,10 +66,8 @@ export function siteHtml(site) {
     name: 'yuanhub-site-identity',
     transformIndexHtml(html) {
       const title = /<title>[^<]*<\/title>/
-      const apple = /<meta name="apple-mobile-web-app-title" content="[^"]*">/
-      if (!title.test(html) || !apple.test(html)) throw new Error('Expected the site title and app name in index.html')
+      if (!title.test(html)) throw new Error('Expected the site title in index.html')
       return html.replace(title, () => '<title>' + site.title + '</title>')
-        .replace(apple, () => '<meta name="apple-mobile-web-app-title" content="' + site.name + '">')
         .replace('</body>', () => fallback + '</body>')
     }
   }
