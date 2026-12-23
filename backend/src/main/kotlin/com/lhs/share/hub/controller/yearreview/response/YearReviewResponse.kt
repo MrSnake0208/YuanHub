@@ -65,6 +65,7 @@ data class ReviewPulls(
     val unknownSpanCount: Int,
     val incomplete: Boolean,
     val pools: List<ReviewDrawPool>,
+    val averageGoldPulls: Double?,
 )
 data class ReviewDrawPool(
     val id: String,

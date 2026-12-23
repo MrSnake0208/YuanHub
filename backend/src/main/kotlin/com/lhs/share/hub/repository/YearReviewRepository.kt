@@ -46,6 +46,28 @@ class YearReviewRepository(@param:Qualifier("hubMongoTemplate") private val mong
         fun daily(target: MutableMap<LocalDate, Long>, collection: String, time: String, filter: Criteria) {
             val day = Document("\$dateToString", Document("date", "\$$time").append("format", "%Y-%m-%d").append("timezone", zone.id))
             val match = filter.and(time).gte(from).lt(until).criteriaObject
+            val gap = when (collection) {
+                "operator_v3_import_records" -> 30 * 60 * 1000L
+                "operator_records", "operator_correction_records", "inventory_records" -> 10_000L
+                else -> null
+            }
+            if (gap != null) {
+                var previous: Instant? = null
+                mongo.getCollection(collection).aggregate(
+                    listOf(
+                        Document("\$match", match),
+                        Document("\$project", Document("_id", 0).append(time, 1)),
+                        Document("\$sort", Document(time, 1)),
+                    ),
+                ).allowDiskUse(true).batchSize(256).forEach { row ->
+                    val at = row.getDate(time).toInstant()
+                    if (previous?.plusMillis(gap)?.isBefore(at) != false) {
+                        target.merge(at.atZone(zone).toLocalDate(), 1L, Math::addExact)
+                    }
+                    previous = at
+                }
+                return
+            }
             mongo.getCollection(collection).aggregate(
                 listOf(
                     Document("\$match", match),
@@ -114,26 +136,41 @@ class YearReviewRepository(@param:Qualifier("hubMongoTemplate") private val mong
     }
 
     fun latestCoinSnapshot(account: SubAccount, until: Instant): InventoryRecord? {
-        // full 快照缺项即为零，listed 快照只覆盖明确列出的物品。
         val filter = owner(account).and("entityType").`is`("item").and("recordType").`is`("stock_snapshot")
             .and("effectiveAt").lt(until)
-            .orOperator(Criteria.where("snapshotScope").`is`("full"), Criteria.where("entries.id").`is`("baijinbi"))
+            .and("entries.id").`is`("baijinbi")
         val query = Query.query(filter).with(Sort.by(Sort.Direction.DESC, "effectiveAt", "recordId")).limit(1)
         return mongo.findOne(query, InventoryRecord::class.java)
     }
 
-    fun coinChanges(account: SubAccount, from: Instant, until: Instant): Stream<InventoryRecord> {
-        val filter = owner(account).and("entityType").`is`("item").and("effectiveAt").gte(from).lt(until)
+    fun coinMovements(account: SubAccount, after: Instant, until: Instant): Stream<InventoryRecord> {
+        val filter = owner(account).and("entityType").`is`("item").and("entries.id").`is`("baijinbi")
+            .and("effectiveAt").gt(after).lt(until)
+            .and("recordType").`in`("reward_delta", "resource_delta", "consumption_delta")
+        val query = Query.query(filter).cursorBatchSize(256)
+        query.fields().include("userId", "accountId", "recordId", "recordType", "entityType", "effectiveAt", "producer")
+            .elemMatch("entries", Criteria.where("id").`is`("baijinbi"))
+        return mongo.stream(query, InventoryRecord::class.java)
+    }
+
+    fun stockChanges(account: SubAccount, entity: String, from: Instant, until: Instant): Stream<InventoryRecord> {
+        val filter = owner(account).and("entityType").`is`(entity).and("effectiveAt").gte(from).lt(until)
             .and("recordType").`in`("reward_delta", "consumption_delta", "resource_delta", "stock_snapshot")
-            .and("entries.id").`is`("baijinbi")
         val items = Document("input", "\$entries").append("as", "entry")
-            .append("cond", Document("\$in", listOf("\$\$entry.id", listOf("baijinbi", "fuchuan", "tianjifuchuan"))))
+        val entries = if (entity == "item") {
+            filter.and("entries.id").`is`("baijinbi")
+            items.append("cond", Document("\$in", listOf("\$\$entry.id", listOf("baijinbi", "fuchuan", "tianjifuchuan"))))
+            Document("\$filter", items)
+        } else {
+            items.append("in", Document("id", "\$\$entry.id").append("count", "\$\$entry.count"))
+            Document("\$map", items)
+        }
         val projection = Document("_id", 0).append("userId", 1).append("accountId", 1).append("entityType", 1)
             .append("producer", 1).append("recordId", 1).append("recordType", 1).append("transactionId", 1)
             .append("acquisitionChannel", 1).append("resourceRequestIdentity", 1).append("effectiveAt", 1).append("receivedAt", 1)
             .append("snapshot", Document("\$eq", listOf("\$recordType", "stock_snapshot")))
             .append("revision", Document("\$ifNull", listOf("\$resourceRevision", 0)))
-            .append("entries", Document("\$filter", items))
+            .append("entries", entries)
         val order = Document("effectiveAt", 1).append("snapshot", 1).append("revision", 1).append("receivedAt", 1).append("recordId", 1)
         val pipeline = Aggregation.newAggregation(
             Aggregation.match(filter),

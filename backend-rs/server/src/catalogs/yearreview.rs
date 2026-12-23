@@ -13,40 +13,21 @@ impl Statistics for Catalogs {
             .map_err(unavailable)
     }
     async fn hearts(&self, s: &Scope<'_>) -> Read<Value> {
-        use yuanhub_application::inventory::{Command, Op};
-        let request = Command {
-            op: Op::ByDay,
-            user: s.user.into(),
-            id: String::new(),
-            entry: String::new(),
-            items: vec![],
-            body: Value::Null,
-            file: None,
-            query: HashMap::from([
-                ("entity_type".into(), "agent".into()),
-                ("from_date".into(), s.period.from.to_string()),
-                (
-                    "to_date".into(),
-                    s.period.through.succ_opt().ok_or(Unavailable)?.to_string(),
-                ),
-                ("timezone".into(), "Asia/Shanghai".into()),
-            ]),
-        };
-        let result = self.acquired(&request, s.id).await.map_err(unavailable)?;
-        let mut top = vec![];
-        for (id, item) in result["items"].as_object().ok_or(Unavailable)? {
-            top.push((id, safe(item["acquired"].as_i64().ok_or(Unavailable)?)?));
+        let mut rows = self.rows("operator_catalog")
+            .find(doc! {})
+            .projection(doc! {"_id":0,"operatorId":1,"rarity":1})
+            .await
+            .map_err(unavailable)?;
+        let mut catalog = Vec::new();
+        while rows.advance().await.map_err(unavailable)? {
+            let row = rows.deserialize_current().map_err(unavailable)?;
+            if let (Ok(id), Ok(rarity)) = (row.get_str("operatorId"), number(&row, "rarity")) {
+                catalog.push((id.to_owned(), rarity));
+            }
         }
-        top.sort_by(|(a, n), (b, m)| {
-            m.cmp(n)
-                .then_with(|| a.encode_utf16().cmp(b.encode_utf16()))
-        });
-        Ok(Value::Array(
-            top.into_iter()
-                .take(3)
-                .map(|(id, n)| json!({"operator_id":id,"count":n}))
-                .collect(),
-        ))
+        let mut hearts = Hearts::new(catalog.into_iter());
+        self.replay_inventory(s, "agent", |c, undo| hearts.push(c, undo)).await?;
+        Ok(hearts.finish())
     }
     async fn draws(&self, s: &Scope<'_>) -> Read<(Value, Read<Value>)> {
         self.annual_draws(s).await
@@ -110,7 +91,56 @@ fn change(row: Document) -> Read<Change> {
     })
 }
 impl Catalogs {
-    async fn apply_changes(&self, s: &Scope<'_>, coins: &mut Coins, batch: &[Change]) -> Read<()> {
+    async fn replay_inventory(
+        &self,
+        s: &Scope<'_>,
+        entity: &str,
+        mut apply: impl FnMut(&Change, Option<i64>) -> Read<()>,
+    ) -> Read<()> {
+        let mut q = owner(s, doc! {
+            "entityType":entity, "effectiveAt":range(s),
+            "recordType":{"$in":["reward_delta","consumption_delta","resource_delta","stock_snapshot"]}
+        });
+        let entries = if entity == "item" {
+            q.insert("entries.id", "baijinbi");
+            doc! {"$filter":{"input":"$entries","as":"entry",
+                "cond":{"$in":["$$entry.id",["baijinbi","fuchuan","tianjifuchuan"]]}}}
+        } else {
+            doc! {"$map":{"input":"$entries","as":"entry",
+                "in":{"id":"$$entry.id","count":"$$entry.count"}}}
+        };
+        let mut cursor = self.rows("inventory_records")
+            .aggregate([
+                doc! {"$match":q},
+                doc! {"$project":{
+                    "_id":0,"recordId":1,"recordType":1,"transactionId":1,"acquisitionChannel":1,
+                    "resourceRequestIdentity":1,"effectiveAt":1,"receivedAt":1,
+                    "snapshot":{"$eq":["$recordType","stock_snapshot"]},
+                    "revision":{"$ifNull":["$resourceRevision",0]},
+                    "entries":entries
+                }},
+                doc! {"$sort":{"effectiveAt":1,"snapshot":1,"revision":1,"receivedAt":1,"recordId":1}},
+            ])
+            .allow_disk_use(true)
+            .batch_size(256)
+            .await
+            .map_err(unavailable)?;
+        let mut batch = Vec::with_capacity(256);
+        loop {
+            batch.clear();
+            while batch.len() < 256 && cursor.advance().await.map_err(unavailable)? {
+                batch.push(change(cursor.deserialize_current().map_err(unavailable)?)?);
+            }
+            if batch.is_empty() {
+                return Ok(());
+            }
+            let undone = self.undone_upgrades(s, &batch).await?;
+            for c in &batch {
+                apply(c, c.transaction.as_ref().and_then(|tx| undone.get(tx)).copied())?;
+            }
+        }
+    }
+    async fn undone_upgrades(&self, s: &Scope<'_>, batch: &[Change]) -> Read<HashMap<String, i64>> {
         let ids: Vec<_> = batch
             .iter()
             .filter(|c| c.kind == "consumption_delta")
@@ -138,14 +168,7 @@ impl Catalogs {
                 );
             }
         }
-        for c in batch {
-            coins.push(
-                s.id,
-                c,
-                c.transaction.as_ref().and_then(|tx| undone.get(tx)).copied(),
-            )?
-        }
-        Ok(())
+        Ok(undone)
     }
     async fn pool_ids(&self, s: &Scope<'_>) -> Read<Vec<String>> {
         let mut ids = vec![];
@@ -191,6 +214,25 @@ impl Catalogs {
         mut filter: Document,
     ) -> Read<()> {
         filter.insert(time, range(s));
+        if let Some(mut operations) = Operations::for_collection(table) {
+            let mut cursor = self.rows(table)
+                .aggregate([
+                    doc! {"$match":owner(s, filter)},
+                    doc! {"$project":{"_id":0, (time):1}},
+                    doc! {"$sort":{(time):1}},
+                ])
+                .allow_disk_use(true)
+                .batch_size(256)
+                .await
+                .map_err(unavailable)?;
+            while cursor.advance().await.map_err(unavailable)? {
+                let at = instant(&cursor.deserialize_current().map_err(unavailable)?, time)?;
+                if operations.starts(at) {
+                    records.push(module, date(at), 1)?;
+                }
+            }
+            return Ok(());
+        }
         let key = doc! {"$dateToString":{"date":format!("${time}"),"format":"%Y-%m-%d","timezone":"Asia/Shanghai"}};
         let mut cursor = self
             .rows(table)
@@ -340,62 +382,43 @@ impl Store for Catalogs {
     async fn snapshot(&self, s: &Scope<'_>) -> Read<Value> {
         let q = owner(
             s,
-            doc! {"entityType":"item","recordType":"stock_snapshot","effectiveAt":{"$lt":DateTime::from_millis(s.period.until)},"$or":[{"snapshotScope":"full"},{"entries.id":"baijinbi"}]},
+            doc! {"entityType":"item","recordType":"stock_snapshot","effectiveAt":{"$lt":DateTime::from_millis(s.period.until)},"entries.id":"baijinbi"},
         );
         let Some(row) = self
             .rows("inventory_records")
             .find_one(q)
             .sort(doc! {"effectiveAt":-1,"recordId":-1})
-            .projection(doc! {"effectiveAt":1,"entries":1})
+            .projection(doc! {"effectiveAt":1,"entries":{"$elemMatch":{"id":"baijinbi"}}})
             .await
             .map_err(unavailable)?
         else {
             return Ok(Value::Null);
         };
-        let n = safe(
-            entries(&row)?
-                .into_iter()
-                .find(|(id, _)| id == "baijinbi")
-                .map_or(0, |(_, n)| n),
-        )?;
-        Ok(json!({"snapshot_date":day(&row,"effectiveAt")?,"baijinbi":n,"tickets":n/200}))
-    }
-    async fn coins(&self, s: &Scope<'_>) -> Read<Value> {
-        let q = owner(
-            s,
-            doc! {
-                "entityType":"item", "effectiveAt":range(s),
-                "recordType":{"$in":["reward_delta","consumption_delta","resource_delta","stock_snapshot"]},
-                "entries.id":"baijinbi"
-            },
-        );
+        let at = instant(&row, "effectiveAt")?;
+        let mut balance = CoinBalance::new(at, entries(&row)?.first().ok_or(Unavailable)?.1)?;
         let mut cursor = self.rows("inventory_records")
-            .aggregate([
-                doc! {"$match":q},
-                doc! {"$project":{
-                    "_id":0,"recordId":1,"recordType":1,"transactionId":1,"acquisitionChannel":1,
-                    "resourceRequestIdentity":1,"effectiveAt":1,"receivedAt":1,
-                    "snapshot":{"$eq":["$recordType","stock_snapshot"]},
-                    "revision":{"$ifNull":["$resourceRevision",0]},
-                    "entries":{"$filter":{"input":"$entries","as":"entry",
-                        "cond":{"$in":["$$entry.id",["baijinbi","fuchuan","tianjifuchuan"]]}}}
-                }},
-                doc! {"$sort":{"effectiveAt":1,"snapshot":1,"revision":1,"receivedAt":1,"recordId":1}},
-            ])
-            .allow_disk_use(true)
+            .find(owner(s, doc! {
+                "entityType":"item","entries.id":"baijinbi",
+                "recordType":{"$in":["reward_delta","resource_delta","consumption_delta"]},
+                "effectiveAt":{"$gt":DateTime::from_millis(at.timestamp_millis()),"$lt":DateTime::from_millis(s.period.until)}
+            }))
+            .projection(doc! {"effectiveAt":1,"recordType":1,"entries":{"$elemMatch":{"id":"baijinbi"}}})
             .batch_size(256)
             .await
             .map_err(unavailable)?;
-        let mut totals = Coins::default();
-        let mut batch = Vec::with_capacity(256);
         while cursor.advance().await.map_err(unavailable)? {
-            batch.push(change(cursor.deserialize_current().map_err(unavailable)?)?);
-            if batch.len() == 256 {
-                self.apply_changes(s, &mut totals, &batch).await?;
-                batch.clear();
-            }
+            let row = cursor.deserialize_current().map_err(unavailable)?;
+            balance.apply(
+                instant(&row, "effectiveAt")?,
+                row.get_str("recordType").map_err(unavailable)?,
+                entries(&row)?.first().ok_or(Unavailable)?.1,
+            )?;
         }
-        self.apply_changes(s, &mut totals, &batch).await?;
+        balance.finish()
+    }
+    async fn coins(&self, s: &Scope<'_>) -> Read<Value> {
+        let mut totals = Coins::default();
+        self.replay_inventory(s, "item", |c, undo| totals.push(s.id, c, undo)).await?;
         totals.finish()
     }
 }

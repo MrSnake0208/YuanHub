@@ -13,6 +13,7 @@ import com.lhs.share.hub.repository.entity.RecruitmentTemporaryAgent
 import com.lhs.share.hub.service.recruitment.isPermanentRecruitmentPool
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.math.roundToLong
 
 // 一个请求内共用归年结果。批次里的事件只贡献出货，不能再累加抽数。
 internal class YearReviewDraws(
@@ -20,11 +21,12 @@ internal class YearReviewDraws(
     agents: List<RecruitmentTemporaryAgent>,
     private val dates: ClosedRange<LocalDate>,
     private val zone: ZoneId,
+    currentYear: Boolean,
 ) {
-    private class Pool(val source: RecruitmentPool) {
+    private class Pool(val source: RecruitmentPool, currentYear: Boolean) {
         val snapshot = source.mappedSnapshot ?: source.snapshot
         val permanent = isPermanentRecruitmentPool(snapshot)
-        var pulls = if (permanent) 0L else source.progress ?: 0L
+        var pulls = if (permanent && !currentYear) 0L else source.progress ?: 0L
         var unknown = 0
         var fourStars = 0
         var golds = 0
@@ -32,12 +34,14 @@ internal class YearReviewDraws(
 
     private data class Gold(val event: ReviewGoldEvent, val order: Long)
 
-    private val pools = projected.map(::Pool).filter { pool ->
+    private val pools = projected.map { Pool(it, currentYear) }.filter { pool ->
         pool.permanent || pool.snapshot.startDate?.let { it in dates } == true
     }.associateBy { it.source.poolId }
     val poolIds get() = pools.keys
     private val temporary = agents.associateBy { it.agentId }
     private val batches = mutableMapOf<String, String>()
+    private var knownPulls = 0L
+    private var knownGolds = 0L
     private val golds = mutableListOf<Gold>()
 
     fun addBatch(batch: RecruitmentBatch) {
@@ -60,6 +64,10 @@ internal class YearReviewDraws(
         }
         if (event.agentSnapshot.rarity != 5) return
         pool.golds++
+        if (event.pullSpan != null && event.pullSpan > 0) {
+            knownPulls = Math.addExact(knownPulls, event.pullSpan)
+            knownGolds++
+        }
         if (event.pullSpan == null) {
             pool.unknown++
         } else if (event.batchId == null) {
@@ -88,7 +96,8 @@ internal class YearReviewDraws(
             }
         val unknown = rows.sumOf { it.unknownSpanCount }
         val total = rows.fold(0L) { n, row -> safeCount(Math.addExact(n, row.pulls)) }
-        return ReviewPulls(total, golds.size, pools.values.sumOf { it.fourStars }, unknown, unknown > 0, rows)
+        val average = if (knownGolds == 0L) null else (knownPulls.toDouble() / knownGolds * 100).roundToLong() / 100.0
+        return ReviewPulls(total, golds.size, pools.values.sumOf { it.fourStars }, unknown, unknown > 0, rows, average)
     }
 
     fun recruitment(): ReviewRecruitment {

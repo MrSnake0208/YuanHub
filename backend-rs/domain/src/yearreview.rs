@@ -13,6 +13,7 @@ pub fn player_window_open(year: i32, now: DateTime<Utc>) -> bool {
     today.year() == year && today.month() == 12 && today.day() >= 24
 }
 pub struct Period {
+    pub current: bool,
     pub from: NaiveDate,
     pub through: NaiveDate,
     pub start: i64,
@@ -35,6 +36,7 @@ impl Period {
             )
         };
         Some(Self {
+            current: year == today.year(),
             from,
             through,
             start: midnight(from)?,
@@ -52,6 +54,56 @@ fn add(total: &mut i64, n: i64) -> Read<()> {
     *total = safe(total.checked_add(safe(n)?).ok_or(Unavailable)?)?;
     Ok(())
 }
+pub struct Operations {
+    gap_ms: i64,
+    last: Option<i64>,
+}
+impl Operations {
+    pub fn for_collection(table: &str) -> Option<Self> {
+        let gap_ms = match table {
+            "operator_v3_import_records" => 30 * 60 * 1000,
+            "operator_records" | "operator_correction_records" | "inventory_records" => 10_000,
+            _ => return None,
+        };
+        Some(Self { gap_ms, last: None })
+    }
+
+    pub fn starts(&mut self, at: DateTime<Utc>) -> bool {
+        let ms = at.timestamp_millis();
+        self.last.replace(ms).is_none_or(|last| ms - last > self.gap_ms)
+    }
+}
+
+pub struct CoinBalance {
+    baseline: DateTime<Utc>,
+    latest: DateTime<Utc>,
+    count: i64,
+}
+impl CoinBalance {
+    pub fn new(at: DateTime<Utc>, count: i64) -> Read<Self> {
+        Ok(Self { baseline: at, latest: at, count: safe(count)? })
+    }
+
+    pub fn apply(&mut self, at: DateTime<Utc>, kind: &str, count: i64) -> Read<()> {
+        if at <= self.baseline {
+            return Ok(());
+        }
+        safe(count.checked_abs().ok_or(Unavailable)?)?;
+        let delta = if kind == "consumption_delta" { -count } else { count };
+        self.count = self.count.checked_add(delta).ok_or(Unavailable)?;
+        self.latest = self.latest.max(at);
+        Ok(())
+    }
+
+    pub fn finish(self) -> Read<Value> {
+        if self.count < 0 {
+            return Ok(Value::Null);
+        }
+        let n = safe(self.count)?;
+        Ok(json!({"snapshot_date":date(self.latest),"baijinbi":n,"tickets":n/200}))
+    }
+}
+
 #[derive(Default)]
 pub struct Records {
     days: BTreeMap<NaiveDate, i64>,
@@ -88,8 +140,7 @@ pub struct Coins {
     spent: [i64; 12],
     parts: [i64; 4],
     adjusted_in: i64,
-    balance: Option<i64>,
-    pending_refunds: BTreeMap<String, i64>,
+    stock: StockReplay,
     tickets: i64,
 }
 pub struct Change {
@@ -131,15 +182,14 @@ impl Change {
         }
     }
 }
-impl Coins {
-    pub fn push(&mut self, id: &str, c: &Change, undone_at: Option<i64>) -> Read<()> {
-        let n = c
-            .entries
-            .iter()
-            .find(|(key, _)| key == "baijinbi")
-            .ok_or(Unavailable)?
-            .1;
-        let m = date(c.effective_at).month0() as usize;
+#[derive(Default)]
+struct StockReplay {
+    balance: Option<i64>,
+    pending_refunds: BTreeMap<String, i64>,
+}
+impl StockReplay {
+    // Return only the difference observed at a comparable snapshot.
+    fn apply(&mut self, c: &Change, n: i64, undone_at: Option<i64>) -> Read<i64> {
         if c.kind == "stock_snapshot" {
             let actual = safe(n)?;
             let at = c.effective_at.timestamp_millis();
@@ -147,20 +197,13 @@ impl Coins {
             self.pending_refunds.retain(|_, undo| *undo > at);
             let previous = self.balance.replace(actual);
             // A missing refund makes the interval unreliable, not extra income.
-            if pending == self.pending_refunds.len()
-                && let Some(expected) = previous
-            {
-                if actual >= expected {
-                    add(&mut self.income[m], actual - expected)?;
-                    add(&mut self.adjusted_in, actual - expected)?;
-                } else {
-                    add(&mut self.spent[m], expected - actual)?;
-                    add(&mut self.parts[3], expected - actual)?;
-                }
-            }
-            return Ok(());
+            return Ok(if pending == self.pending_refunds.len() {
+                previous.map_or(0, |expected| actual - expected)
+            } else {
+                0
+            });
         }
-        let amount = safe(n.checked_abs().ok_or(Unavailable)?)?;
+        safe(n.checked_abs().ok_or(Unavailable)?)?;
         let tx = c.transaction.as_deref().unwrap_or_default();
         if c.kind == "consumption_delta" {
             if let Some(at) = undone_at {
@@ -177,6 +220,67 @@ impl Coins {
             };
             self.balance = if next < 0 { None } else { Some(safe(next)?) };
         }
+        Ok(0)
+    }
+}
+
+pub struct Hearts(BTreeMap<String, (StockReplay, i64)>);
+
+impl Hearts {
+    pub fn new(catalog: impl Iterator<Item = (String, i64)>) -> Self {
+        Self(catalog
+            .filter(|(_, rarity)| *rarity == 5)
+            .map(|(id, _)| (id, (StockReplay::default(), 0)))
+            .collect())
+    }
+
+    pub fn push(&mut self, c: &Change, undone_at: Option<i64>) -> Read<()> {
+        for (id, count) in &c.entries {
+            let Some((stock, total)) = self.0.get_mut(id) else {
+                continue;
+            };
+            let adjustment = stock.apply(c, *count, undone_at)?;
+            let gain = if c.kind == "reward_delta" { *count } else { adjustment };
+            add(total, gain.max(0))?;
+        }
+        Ok(())
+    }
+
+    pub fn finish(self) -> Value {
+        let mut top: Vec<_> = self.0.into_iter()
+            .filter_map(|(id, (_, n))| (n > 0).then_some((id, n)))
+            .collect();
+        top.sort_by(|(a, n), (b, m)| {
+            m.cmp(n).then_with(|| a.encode_utf16().cmp(b.encode_utf16()))
+        });
+        Value::Array(top.into_iter().take(3)
+            .map(|(id, n)| json!({"operator_id":id,"count":n}))
+            .collect())
+    }
+}
+
+impl Coins {
+    pub fn push(&mut self, id: &str, c: &Change, undone_at: Option<i64>) -> Read<()> {
+        let n = c
+            .entries
+            .iter()
+            .find(|(key, _)| key == "baijinbi")
+            .ok_or(Unavailable)?
+            .1;
+        let m = date(c.effective_at).month0() as usize;
+        let adjustment = self.stock.apply(c, n, undone_at)?;
+        if c.kind == "stock_snapshot" {
+            if adjustment >= 0 {
+                add(&mut self.income[m], adjustment)?;
+                add(&mut self.adjusted_in, adjustment)?;
+            } else {
+                add(&mut self.spent[m], -adjustment)?;
+                add(&mut self.parts[3], -adjustment)?;
+            }
+            return Ok(());
+        }
+        let amount = n.abs();
+        let tx = c.transaction.as_deref().unwrap_or_default();
         if c.kind == "reward_delta"
             || (n > 0 && c.channel == "茱萸兑换白金币" && c.draw_matches(id))
         {
@@ -351,5 +455,79 @@ mod tests {
         assert_eq!(result["adjusted_in"], 0);
         assert_eq!(result["adjusted_out"], 0);
         assert_eq!(result["spent_parts"], json!([]));
+    }
+
+    #[test]
+    fn operations_chain_across_midnight_and_split_only_after_threshold() {
+        let start: DateTime<Utc> = "2026-01-31T15:59:59Z".parse().unwrap();
+        for (table, gap) in [("inventory_records", 10_000), ("operator_v3_import_records", 1_800_000)] {
+            let mut operations = Operations::for_collection(table).unwrap();
+            let mut records = Records::default();
+            for ms in [0, gap, gap * 2, gap * 3 + 1] {
+                let at = start + chrono::Duration::milliseconds(ms);
+                if operations.starts(at) {
+                    records.push(0, date(at), 1).unwrap();
+                }
+            }
+            let result = records.finish();
+            assert_eq!(result["total"], 2);
+            assert_eq!(result["days"], 2);
+            assert_eq!(result["months"][0], 1);
+            assert_eq!(result["months"][1], 1);
+        }
+        assert!(Operations::for_collection("operator_upgrade_transaction").is_none());
+    }
+
+    #[test]
+    fn inventory_uses_only_later_movements_and_dates_the_last_one() {
+        let at: DateTime<Utc> = "2025-12-31T15:59:59Z".parse().unwrap();
+        let mut balance = CoinBalance::new(at, 500).unwrap();
+        balance.apply(at, "reward_delta", 500).unwrap();
+        balance.apply(at + chrono::Duration::days(2), "consumption_delta", 100).unwrap();
+        balance.apply(at + chrono::Duration::days(1), "reward_delta", 50).unwrap();
+        balance.apply(at + chrono::Duration::days(1), "resource_delta", -25).unwrap();
+        assert_eq!(balance.finish().unwrap(), json!({"snapshot_date":"2026-01-02","baijinbi":425,"tickets":2}));
+        let mut negative = CoinBalance::new(at, 1).unwrap();
+        negative.apply(at + chrono::Duration::seconds(1), "consumption_delta", 2).unwrap();
+        assert!(negative.finish().unwrap().is_null());
+    }
+
+    fn papers(kind: &str, second: i64, entries: &[(&str, i64)]) -> Change {
+        Change {
+            entries: entries.iter().map(|(id, n)| (id.to_string(), *n)).collect(),
+            ..change(kind, 0, second)
+        }
+    }
+
+    #[test]
+    fn hearts_replay_each_explicit_balance_and_only_add_unrecorded_gains() {
+        let mut hearts = Hearts::new([("a".into(), 5), ("sp".into(), 5)].into_iter());
+        for row in [
+            papers("stock_snapshot", 0, &[("a", 100)]),
+            papers("reward_delta", 1, &[("a", 10), ("sp", 2)]),
+            papers("stock_snapshot", 2, &[("a", 110), ("sp", 50)]),
+            papers("consumption_delta", 3, &[("sp", 20)]),
+            papers("stock_snapshot", 4, &[("a", 115)]),
+            papers("stock_snapshot", 5, &[("sp", 40)]),
+        ] {
+            hearts.push(&row, None).unwrap();
+        }
+        assert_eq!(hearts.finish(), json!([
+            {"operator_id":"a","count":15}, {"operator_id":"sp","count":12}
+        ]));
+    }
+
+    #[test]
+    fn hearts_rank_only_known_five_stars_with_positive_gains() {
+        let mut hearts = Hearts::new([
+            ("low", 4), ("a", 5), ("b", 5), ("c", 5), ("d", 5), ("empty", 5),
+        ].into_iter().map(|(id, rarity)| (id.into(), rarity)));
+        let rewards = papers("reward_delta", 0, &[
+            ("low", 200), ("unknown", 100), ("d", 3), ("b", 4), ("a", 4), ("c", 5),
+        ]);
+        hearts.push(&rewards, None).unwrap();
+        assert_eq!(hearts.finish(), json!([
+            {"operator_id":"c","count":5}, {"operator_id":"a","count":4}, {"operator_id":"b","count":4}
+        ]));
     }
 }

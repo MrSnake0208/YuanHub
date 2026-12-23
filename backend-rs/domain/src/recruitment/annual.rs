@@ -30,6 +30,8 @@ pub struct Draws<'a> {
     period: &'a Period,
     batches: HashMap<String, String>,
     golds: Vec<Gold>,
+    known_pulls: i64,
+    known_golds: i64,
 }
 impl<'a> Draws<'a> {
     pub fn new(pools: Vec<Pool>, temporary: &'a [Temporary], period: &'a Period) -> Self {
@@ -46,7 +48,7 @@ impl<'a> Draws<'a> {
             {
                 continue;
             }
-            let pulls = if regular {
+            let pulls = if regular && !period.current {
                 0
             } else {
                 pool.progress.unwrap_or(0)
@@ -69,6 +71,8 @@ impl<'a> Draws<'a> {
             period,
             batches: HashMap::new(),
             golds: vec![],
+            known_pulls: 0,
+            known_golds: 0,
         }
     }
     pub fn ids(&self) -> Vec<String> {
@@ -114,6 +118,10 @@ impl<'a> Draws<'a> {
             _ => return Ok(()),
         }
         if let Some(span) = e.pull_span {
+            if span > 0 {
+                self.known_pulls = self.known_pulls.checked_add(span).ok_or(Unavailable)?;
+                self.known_golds += 1;
+            }
             if e.batch_id.is_none() {
                 r.pulls = r.pulls.checked_add(span).ok_or(Unavailable)?
             }
@@ -178,8 +186,53 @@ impl<'a> Draws<'a> {
             fours += r.fours;
             pools.push(json!({"id":r.pool.pool_id,"name":p.name,"start":p.start_date,"end":p.end_date,"type":if r.regular{Some("permanent")}else{p.pool_type.as_deref()},"pulls":r.pulls,"unknown_span_count":r.unknown}))
         }
+        let average = (self.known_golds > 0).then(|| {
+            (self.known_pulls as f64 / self.known_golds as f64 * 100.0).round() / 100.0
+        });
         Ok(
-            json!({"total":total,"golds":self.golds.len(),"four_stars":fours,"unknown_span_count":unknown,"incomplete":unknown>0,"pools":pools}),
+            json!({"average_gold_pulls":average,"total":total,"golds":self.golds.len(),"four_stars":fours,"unknown_span_count":unknown,"incomplete":unknown>0,"pools":pools}),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pool() -> Pool {
+        serde_json::from_value(json!({
+            "pool_id":"p","progress":17,"snapshot":{"name":"常驻","game":"如鸢","pool_type":"permanent"}
+        })).unwrap()
+    }
+
+    #[test]
+    fn annual_average_uses_only_positive_five_star_spans() {
+        let period = Period::new(2026, "2026-12-31T00:00:00Z".parse().unwrap()).unwrap();
+        let mut draws = Draws::new(vec![pool()], &[], &period);
+        for (i, (rarity, span)) in [(5, Some(20)), (5, None), (5, Some(0)), (4, Some(70)),
+            (5, Some(21)), (5, Some(21))].into_iter().enumerate()
+        {
+            draws.event(serde_json::from_value(json!({
+                "event_id":i.to_string(),"pool_id":"p","pool_snapshot":pool().snapshot,
+                "agent_snapshot":{"agent_id":"a","name":"甲","rarity":rarity},
+                "pull_span":span,"sort_order":i,"created_at":"2026-03-01T00:00:00Z"
+            })).unwrap()).unwrap();
+        }
+        let result = draws.finish().1.unwrap();
+        assert_eq!(result["average_gold_pulls"], 20.67);
+        assert_eq!(result["total"], 79);
+    }
+
+    #[test]
+    fn annual_progress_only_counts_in_current_shanghai_year() {
+        for (year, expected) in [(2026, 0), (2027, 17)] {
+            let period = Period::new(year, "2026-12-31T16:00:00Z".parse().unwrap()).unwrap();
+            let result = Draws::new(vec![pool()], &[], &period).finish().1.unwrap();
+            assert_eq!(result["total"], expected);
+            assert!(result["average_gold_pulls"].is_null());
+            if expected > 0 {
+                assert_eq!(result["pools"][0]["pulls"], expected);
+            }
+        }
     }
 }

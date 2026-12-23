@@ -288,7 +288,7 @@ pub fn tags(tags: &Value, members: &Map<String, Value>) -> Option<(Value, String
     Some((Value::Array(data), hash))
 }
 
-pub fn annual(entries: &Map<String, Value>, catalog: &HashMap<String, Value>) -> Result<Value> {
+pub fn annual(entries: &Map<String, Value>, catalog: &HashMap<String, Value>, game: &str) -> Result<Value> {
     let mut ids: Vec<_> = entries.keys().collect();
     ids.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
     let mut owned = vec![];
@@ -297,7 +297,14 @@ pub fn annual(entries: &Map<String, Value>, catalog: &HashMap<String, Value>) ->
     let mut times = HashMap::new();
     for &id in &ids {
         let e = &entries[id];
-        let h = current::display_facts(e, catalog.get(id).unwrap_or(&Value::Null));
+        if !e["updated_at"].is_null() {
+            times.insert(id, crate::catalogs::instant(&e["updated_at"])?);
+        }
+        let Some(operator) = catalog.get(id) else { continue };
+        if !array(&operator["games"]).iter().any(|g| g == game) {
+            continue;
+        }
+        let h = current::display_facts(e, operator);
         if h["owned"] == true {
             owned.push(id);
             if h["awakened"] == true {
@@ -307,22 +314,17 @@ pub fn annual(entries: &Map<String, Value>, catalog: &HashMap<String, Value>) ->
                 five += 1
             }
         }
-        if !e["updated_at"].is_null() {
-            times.insert(id, crate::catalogs::instant(&e["updated_at"])?);
-        }
     }
+    let by_rarity = |id: &&String| {
+        std::cmp::Reverse(catalog.get(*id).and_then(|v| v["rarity"].as_i64()).unwrap_or(0))
+    };
+    owned.sort_by_key(by_rarity);
+    awake.sort_by_key(by_rarity);
     let recent = times.len() == ids.len();
     if recent {
         ids.sort_by_key(|id| std::cmp::Reverse(times[id]))
     } else {
-        ids.sort_by_key(|id| {
-            std::cmp::Reverse(
-                catalog
-                    .get(*id)
-                    .and_then(|v| v["rarity"].as_i64())
-                    .unwrap_or(0),
-            )
-        })
+        ids.sort_by_key(by_rarity)
     }
 
     let counts = (ids.len(), owned.len(), awake.len());
@@ -337,6 +339,24 @@ pub fn annual(entries: &Map<String, Value>, catalog: &HashMap<String, Value>) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn annual_ownership_requires_current_game_and_features_high_rarity_first() {
+        let entry = json!({"huaji":{"owned":true,"stage":25,"awakened":true}});
+        let entries = json!({"a":entry,"b":entry,"z":entry,"unknown":entry,"other":entry});
+        let catalog = HashMap::from([
+            ("a".into(), json!({"games":["如鸢"],"rarity":4})),
+            ("b".into(), json!({"games":["如鸢"],"rarity":5})),
+            ("z".into(), json!({"games":["如鸢"],"rarity":5})),
+            ("other".into(), json!({"games":["代号鸢"],"rarity":5})),
+        ]);
+        let result = annual(entries.as_object().unwrap(), &catalog, "如鸢").unwrap();
+        assert_eq!(result["owned"], 3);
+        assert_eq!(result["awakened"], 3);
+        assert_eq!(result["five_plus"], 3);
+        assert_eq!(result["owned_ids"], json!(["b","z","a"]));
+        assert_eq!(result["awakened_ids"], result["owned_ids"]);
+    }
+
     #[test]
     fn public_snapshot_drops_generic_after_switch_and_skips_ambiguous_rows() {
         let mut rows = vec![

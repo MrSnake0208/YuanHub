@@ -363,6 +363,7 @@ impl Catalogs {
         projection::annual(
             row["entries"].as_object().unwrap_or(&Default::default()),
             &catalog,
+            game,
         )
     }
 }

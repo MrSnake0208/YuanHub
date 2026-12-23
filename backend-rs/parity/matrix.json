@@ -5,9 +5,9 @@
     "journey": ["find", "sub_accounts", "sort"],
     "records": ["aggregate", "operator_records", "receivedAt"],
     "operators": ["find", "operator_current", "accountId"],
-    "baijinbi": ["aggregate", "inventory_records", "consumption_delta"],
+    "baijinbi": ["aggregate", "inventory_records", "tianjifuchuan"],
     "inventory": ["find", "inventory_records", "stock_snapshot"],
-    "hearts": ["aggregate", "inventory_records", "$unwind"],
+    "hearts": ["aggregate", "inventory_records", "$$entry.count"],
     "records recruitment pulls": ["find", "recruitment_archives", "accountId"]
   }
 }
