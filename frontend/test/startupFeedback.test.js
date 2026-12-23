@@ -63,7 +63,19 @@ test('removeStartupSplash 幂等，缺失节点或无 document 时不抛错', fu
   assert.equal(removeStartupSplash(doc), false)
 })
 
-test('首次导航完成后立即移除启动反馈（不遮挡已渲染页面）', async function () {
+test('首次挂载在 afterEach 同步调用栈退出后执行一次', async function () {
+  const router = fakeRouter()
+  let mounts = 0
+  const dispose = watchStartupReadiness(router, fakeDocument(), () => { mounts++ })
+  router.emitAfterEach()
+  assert.equal(mounts, 0)
+  router.resolveReady()
+  await Promise.resolve()
+  assert.equal(mounts, 1)
+  dispose()
+})
+
+test('首次挂载完成后立即移除启动反馈（不遮挡已渲染页面）', async function () {
   const doc = fakeDocument()
   doc.add(STARTUP_SPLASH_ID)
   const router = fakeRouter()
@@ -76,20 +88,23 @@ test('首次导航完成后立即移除启动反馈（不遮挡已渲染页面�
   assert.equal(doc.has(STARTUP_SPLASH_ID), true, '导航完成前保留启动反馈')
   assert.equal(mounted, false)
   router.emitAfterEach()
+  await Promise.resolve()
   assert.equal(mounted, true)
-  assert.equal(doc.has(STARTUP_SPLASH_ID), false, '首次导航确认后必须立即移除')
+  assert.equal(doc.has(STARTUP_SPLASH_ID), false, '首次挂载后必须立即移除')
   dispose()
 })
 
-test('首次导航被守卫中止时保留启动反馈，而不是回到空白背景', function () {
+test('首次导航被守卫中止时保留启动反馈，而不是回到空白背景', async function () {
   const doc = fakeDocument()
   doc.add(STARTUP_SPLASH_ID)
   const router = fakeRouter()
   const dispose = watchStartupReadiness(router, doc)
 
   router.emitAfterEach(new Error('navigation aborted'))
+  await Promise.resolve()
   assert.equal(doc.has(STARTUP_SPLASH_ID), true)
   router.emitAfterEach()
+  await Promise.resolve()
   assert.equal(doc.has(STARTUP_SPLASH_ID), false)
   dispose()
 })
@@ -110,14 +125,18 @@ test('isReady 兜底结束反馈，且重复结束不会重复移除', async fun
   dispose()
 })
 
-test('dispose 之后不再响应导航事件', function () {
+test('dispose 之后不再响应导航事件或执行已排队的挂载', async function () {
   const doc = fakeDocument()
   doc.add(STARTUP_SPLASH_ID)
   const router = fakeRouter()
-  const dispose = watchStartupReadiness(router, doc)
+  let mounted = false
+  const dispose = watchStartupReadiness(router, doc, () => { mounted = true })
   expectNoHandlers(router, 1)
+  router.emitAfterEach()
   dispose()
+  await Promise.resolve()
   expectNoHandlers(router, 0)
+  assert.equal(mounted, false)
   assert.equal(doc.has(STARTUP_SPLASH_ID), true)
 })
 

@@ -94,8 +94,9 @@ export function watchStartupReadiness(router, doc, mount) {
 
   const stopAfterEach = router.afterEach(function (_to, _from, failure) {
     if (failure) return
-    if (settled) markReady()
-    else settle()
+    if (settled) return markReady()
+    // 等路由守卫的应用上下文退出，首屏组件才能注入 RouterView 提供的路由记录。
+    Promise.resolve().then(settle)
   })
 
   if (typeof router.isReady === 'function') {
