@@ -33,6 +33,7 @@ function loadSaved() {
     const parsed = JSON.parse(raw)
     return {
       userInfo: parsed.userInfo || null,
+      closureDeadline: parsed.closureDeadline || '',
       accessToken: parsed.accessToken || '',
       refreshToken: parsed.refreshToken || ''
     }
@@ -73,6 +74,7 @@ function adoptNewerRefresh() {
   const after = refreshIdentity(latest.refreshToken)
   if (!before || !after || before.session !== after.session || after.issued < before.issued) return false
   auth.accessToken = latest.accessToken
+  auth.setClosure(latest.closureDeadline, false)
   auth.refreshToken = latest.refreshToken
   auth.refreshRejected = false
   void syncAndroidWidgetSession(auth)
@@ -88,6 +90,7 @@ function adoptNativeSession(data) {
   if (after.issued === before.issued &&
       !(refreshIdentity(data.token)?.issued > refreshIdentity(auth.accessToken)?.issued)) return
   auth.accessToken = data.token
+  auth.setClosure(data.closure_deadline, false)
   auth.refreshToken = data.refresh_token
   auth.refreshRejected = false
   persist()
@@ -99,6 +102,7 @@ function persist() {
       STORAGE_KEY,
       JSON.stringify({
         userInfo: auth.userInfo,
+        closureDeadline: auth.closureDeadline || undefined,
         accessToken: auth.accessToken,
         refreshToken: auth.refreshToken
       })
@@ -112,6 +116,14 @@ export const auth = reactive({
   get sessionGeneration() { return sessionGeneration.value },
   get endingSession() { return endingGeneration.value === sessionGeneration.value },
   userInfo: saved.userInfo,
+  closureDeadline: saved.closureDeadline || '',
+  closurePending: false,
+  get isClosing() { return !!auth.accessToken && (auth.closurePending || !!auth.closureDeadline) },
+  setClosure(deadline, save = true) {
+    auth.closureDeadline = deadline || ''
+    auth.closurePending = false
+    if (save && auth.refreshToken && loadSaved().refreshToken === auth.refreshToken) persist()
+  },
   accessToken: saved.accessToken,
   refreshToken: saved.refreshToken,
   adminAccess: null,
@@ -136,7 +148,7 @@ export const auth = reactive({
     setTokens(data, true, true)
     auth.refreshRejected = false
     // 登录是「刚建立会话」的确定时刻，此时显式同步管理权限，不存在并发刷新。
-    await auth.refreshAdminAccess({ suppressErrors: true })
+    if (!auth.isClosing) await auth.refreshAdminAccess({ suppressErrors: true })
     return data
   },
 
@@ -180,7 +192,7 @@ export const auth = reactive({
   },
 
   async refreshAdminAccess({ suppressErrors = false } = {}) {
-    if (!auth.accessToken) {
+    if (!auth.accessToken || auth.isClosing) {
       clearAdminAccess()
       return null
     }
@@ -214,7 +226,7 @@ export const auth = reactive({
     return pending
   },
 
-  // 登出：清空状态并跳转登录页
+  // 注销结果页传 null，仅清理本机会话并保留当前页面。
   async logout(destination = '/login', revoke = true) {
     const generation = ++sessionGeneration.value
     clearAllReadCache()
@@ -230,6 +242,7 @@ export const auth = reactive({
     }
     clearAllReadCache()
     auth.accessToken = ''
+    auth.setClosure('', false)
     auth.refreshToken = ''
     auth.userInfo = null
     auth.refreshRejected = false
@@ -246,7 +259,7 @@ export const auth = reactive({
       await widgetSync
       if (sessionGeneration.value !== generation) return
     }
-    if (typeof location !== 'undefined') {
+    if (destination && typeof location !== 'undefined') {
       location.href = destination
     }
   }
@@ -280,6 +293,7 @@ export function setTokens(payload, save = true, login = false) {
     sessionGeneration.value++
     clearAdminAccess()
   }
+  auth.setClosure(payload.closure_deadline, false)
   auth.accessToken = token || ''
   auth.refreshToken = refresh_token || ''
   auth.userInfo = user_info || auth.userInfo || null

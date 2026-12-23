@@ -1,4 +1,4 @@
-import { reactive } from 'vue'
+import { reactive, watch } from 'vue'
 import { beta } from '../store/beta.js'
 import { betaLandingFor, safeBetaRedirect } from '../utils/betaAccess.js'
 import { createRouter, createWebHistory, isNavigationFailure, NavigationFailureType, START_LOCATION } from 'vue-router'
@@ -22,6 +22,13 @@ const router = createRouter({
   history: createWebHistory(),
   routes: routes.map(withPrefetch),
   scrollBehavior,
+})
+
+watch(() => auth.isClosing, closing => {
+  const current = router.currentRoute.value
+  if (closing && current.name !== 'login' && current.name !== 'account-closure') {
+    void router.replace('/account/closure')
+  }
 })
 
 // 全站路由加载状态：仅真实路径切换时展示，初次进入及 query/hash 更新不打断用户。
@@ -97,6 +104,7 @@ export async function authGuard(to, from, next) {
   }
   if (isNavigationCancelled(to)) return next(false)
   const authed = !!(auth.accessToken && auth.userInfo)
+  if (authed && auth.isClosing && to.name !== 'account-closure') return next('/account/closure')
   const navigationUserId = authed ? auth.userInfo.id : null
   const requiresAuth = to.meta && to.meta.requiresAuth
   const feature = to.meta && to.meta.feature

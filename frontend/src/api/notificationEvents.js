@@ -1,5 +1,6 @@
 import { API_BASE } from './base.js'
 import { auth } from '../store/auth.js'
+import { accountClosing } from '../store/authSession.js'
 
 function identity() {
   const user = auth.userInfo
@@ -26,13 +27,18 @@ export function openNotificationEventStream({ onEvent, onOpen, onError } = {}) {
     controller = new AbortController()
     touch()
     let reader
+    const token = auth.accessToken
     try {
       const response = await fetch(API_BASE + '/v1/notifications/events', {
-        headers: { Authorization: 'Bearer ' + auth.accessToken, Accept: 'text/event-stream' },
+        headers: { Authorization: 'Bearer ' + token, Accept: 'text/event-stream' },
         cache: 'no-store',
         signal: controller.signal
       })
       if (!active()) return
+      if (response.status === 403) {
+        const payload = await response.json().catch(() => null)
+        if (accountClosing(response.status, payload?.error?.code, token)) { closed = true; return }
+      }
       if (response.status === 401 && auth.refreshToken) {
         if (await auth.refresh() && active()) return
       }

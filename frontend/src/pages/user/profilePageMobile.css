@@ -1,4 +1,6 @@
 @media (max-width: 767px) {
+  .closure-entry { justify-content: center; padding-inline: 16px; }
+  .closure-entry-link { min-height: 44px; }
   .page-profile .page-header { padding-block: 12px 8px; }
   .page-profile .game-account-summary { column-gap: 8px; }
   .page-profile .profile-title-row .account-switcher { width: 100%; }

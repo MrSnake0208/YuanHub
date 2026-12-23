@@ -10,7 +10,7 @@ import { FALLBACK_PRODUCT_VERSION, productVersion } from '../config/buildInfo.js
 import { markDisabled } from '../config/instanceFeatures.js'
 import { API_BASE } from './base.js'
 import { rememberedAccess } from './readSnapshots.js'
-import { captureAuthSession, currentAuthStore } from '../store/authSession.js'
+import { accountClosing, captureAuthSession, currentAuthStore } from '../store/authSession.js'
 
 // 统一的 fetch 请求封装
 // - 统一 baseURL（VITE_API_BASE，未配置时使用当前站点）
@@ -74,15 +74,18 @@ function buildGetDedupeKey({ path, auth, token, expectedUserId, raw, cache, time
 
 export async function request(
   path,
-  { method = "GET", body, auth = false, expectedUserId, betaPrompt = false, raw = false, multipart = false, responseType = "json", headers: extraHeaders, timeoutMs, signal, cache, dedupe, fresh = false, joinPending = false, onRevalidated, select } = {},
+  { method = "GET", body, auth = false, expectedUserId, betaPrompt = false, raw = false, multipart = false, responseType = "json", headers: extraHeaders, timeoutMs, signal, cache, dedupe, fresh = false, joinPending = false, onRevalidated, select, refreshOn401 = true } = {},
 ) {
   const gameChange = /^\/v1\/accounts\/[^/]+\/game(?:-check)?$/.test(path)
-  const sensitive = gameChange || /^\/(?:user\/(?:open-api\/tokens?|operator-match\/connections|integration-tokens)|v1\/operator\/training-run)(?:\/|\?|$)/.test(path)
-  // 只有绑定本人、没有明文密钥的只读列表允许在同一会话内续期一次。
+  const closure = path === '/user/closure' || path === '/user/closure/code'
+  const sensitive = closure || gameChange || /^\/(?:user\/(?:open-api\/tokens?|operator-match\/connections|integration-tokens)|v1\/operator\/training-run)(?:\/|\?|$)/.test(path)
+  // 连接管理里只有绑定本人、没有明文密钥的只读列表允许在同一会话内续期一次。
   const connectionList = auth && expectedUserId && method === 'GET' && body === undefined &&
     ['/user/open-api/tokens', '/user/operator-match/connections', '/user/integration-tokens'].includes(path)
-  const allowRefresh = !sensitive || connectionList
-  let listSession
+  // 注销提交不重放，验证码错误也会返回业务码 401。结果核对只查一次旧会话。
+  const allowRefresh = refreshOn401 && (!sensitive || connectionList || (closure && method !== 'POST'))
+  const bindSession = connectionList || closure
+  let boundGeneration = bindSession ? currentAuthStore()?.sessionGeneration : undefined
   let refreshed = false
   const session = readSession
   const read = !sensitive && !signal && auth && method === 'GET' && !raw && !multipart && body === undefined && responseType === 'json' && readScope(path)
@@ -99,14 +102,14 @@ export async function request(
 
   function assertIdentity(store) {
     if (bindWrite) writeSession ??= captureAuthSession(store)
-    if (connectionList) listSession ??= store.sessionGeneration
+    if (bindSession) boundGeneration ??= store.sessionGeneration
     // 续期可暂缺用户资料，代次和登录状态仍须一致。
     const changedWriter = writeSession && (store.endingSession ||
       writeSession.generation !== store.sessionGeneration || writeSession.authenticated !== !!store.accessToken ||
       (writeSession.userId && store.userInfo?.id && String(writeSession.userId) !== String(store.userInfo.id)))
     const changedSession = (read && session !== readSession) ||
       changedWriter ||
-      (connectionList && (store.endingSession || listSession !== store.sessionGeneration))
+      (bindSession && (store.endingSession || boundGeneration !== store.sessionGeneration))
     const boundUser = expectedUserId === undefined ? cacheOwner : expectedUserId
     if (changedSession || (boundUser !== undefined && (!store?.accessToken || !boundUser || String(store.userInfo?.id || '') !== String(boundUser)))) {
       throw requestError('登录身份已变化，请刷新后重试。', 401, { error: { code: 'request_identity_changed' } })
@@ -258,8 +261,8 @@ export async function request(
       timeout.cancel()
     }
 
-    if (bindWrite || connectionList) assertIdentity(store)
-    if (sensitive && !connectionList && (store?.endingSession || store?.accessToken !== usedToken)) throw requestError('登录身份已变化，请重新检查。', 401)
+    if (bindWrite || bindSession) assertIdentity(store)
+    if (sensitive && !bindSession && (store?.endingSession || store?.accessToken !== usedToken)) throw requestError('登录身份已变化，请重新检查。', 401)
     if (blobResult) return blobResult
 
     // 统一提取业务状态码与错误信息：
@@ -278,6 +281,7 @@ export async function request(
           : res.statusText || "请求失败";
 
     const betaFailure = requestError(message, statusCode, payload)
+    if (auth && accountClosing(statusCode, betaFailure.code, usedToken)) throw betaFailure
     if (res.status === 404 && payload?.error?.code === 'feature_disabled') {
       void markDisabled(payload.error.feature)
       throw betaFailure
@@ -316,6 +320,8 @@ export async function request(
       const mod = await import("../store/auth.js");
       store = mod.auth;
       assertIdentity(store);
+      // 已退出的旧页面请求不能再把注销结果页带去登录。
+      if (usedToken && !store.accessToken) return 'expired'
       // token 已被其他并发请求换新：直接重放，不再消耗 refresh token。
       if (store && store.accessToken && usedToken && store.accessToken !== usedToken) {
         return 'replay';
@@ -326,6 +332,8 @@ export async function request(
         if (ok) return 'replay';
         if (!store.refreshRejected) return 'transient';
       }
+      // 注销页自行区分到期、登录失效和提交结果未知，保留对应提示。
+      if (closure) return 'expired'
       // 刷新失败或明确无 refreshToken：清登录态并跳转登录页
       await store.logout('/login', false);
       if (!store.accessToken && typeof location !== "undefined") {
@@ -338,6 +346,7 @@ export async function request(
       const outcome = await recoverFromUnauthorized();
       if (outcome === 'replay') return doRequest(); // 用新 token 重放原请求（仅此一次）
       if (outcome === 'transient') {
+        if (closure) throw requestError('暂时无法确认登录状态，请稍后重试。', 503)
         throw requestError(message || "登录态刷新失败，请检查网络后重试", statusCode, payload);
       }
       throw requestError(message || "未认证，请重新登录", statusCode, payload);

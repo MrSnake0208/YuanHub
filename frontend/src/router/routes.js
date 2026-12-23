@@ -426,6 +426,11 @@ export const routes = [
         }
     },
     {
+        path: '/account/closure', name: 'account-closure', text: '注销 YuanHub 账号', display: false, module: 'user',
+        component: () => import('/src/pages/user/closure.vue'),
+        meta: { title: '注销账号 — YuanHub', requiresAuth: true, sidebar: false }
+    },
+    {
         path: '/user/profile',
         text: '账号与连接码',
         name: 'profile',

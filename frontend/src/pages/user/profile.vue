@@ -199,6 +199,10 @@
           <IntegrationReaderConnection v-if="canReadDiagnostics" :key="'diagnostics-' + auth.userInfo.id"
             scope="diagnostics:read" :user-id="auth.userInfo.id" />
         </section>
+        <p class="closure-entry">
+          <span>不再使用 YuanHub？</span>
+          <router-link class="closure-entry-link" to="/account/closure">注销 YuanHub 账号<ChevronRight :size="14" aria-hidden="true" /></router-link>
+        </p>
       </div>
 
       <ProfileConnectionDialog :open="!!dialogMode" :grants-ready="grantsReady || !!scopeEditor" :mode="dialogMode" :accounts="accounts"
@@ -238,7 +242,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
-import { AlertCircle, Check, ChevronDown, Copy, ExternalLink, KeyRound, Plus, RefreshCw, ShieldCheck, X } from "@lucide/vue";
+import { AlertCircle, Check, ChevronDown, ChevronRight, Copy, ExternalLink, KeyRound, Plus, RefreshCw, ShieldCheck, X } from "@lucide/vue";
 import AccountBackupCard from "../../components/account/AccountBackupCard.vue";
 import AccountChoices from "../../components/account/AccountChoices.vue";
 import { connectionsDisabled, instanceAllows } from "../../config/instanceFeatures.js";
@@ -980,6 +984,10 @@ watch([() => route.query.connect, syncAllowed], () => {
   if (!initialTokenLoad.value && !accountsLoading.value) openMaaYuanFromRoute();
 }, { flush: "post" });
 onMounted(async () => {
+  if (window.history.state?.closureCancelled) {
+    window.history.replaceState({ ...window.history.state, closureCancelled: false }, "");
+    toast("已撤销注销");
+  }
   window.addEventListener("click", closePermissions);
   void loadPermissions();
   const listLoad = loadTokens();

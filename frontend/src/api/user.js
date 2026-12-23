@@ -68,6 +68,13 @@ export function endSession(refreshToken, accessToken) {
   })
 }
 
+export const getClosure = (recheck = false) => request('/user/closure', { auth: true, refreshOn401: !recheck })
+export const sendClosureCode = () => request('/user/closure/code', { auth: true, method: 'POST' })
+export const submitClosure = (password, code) => request('/user/closure', {
+  auth: true, method: 'POST', body: { password, code }
+})
+export const cancelClosure = () => request('/user/closure', { auth: true, method: 'DELETE' })
+
 // 用户公开信息（公开）
 export async function getUserInfo(userId) {
   if (!instanceAllows('crossUserVisibility')) throw new Error('当前站点未开放用户公开资料')

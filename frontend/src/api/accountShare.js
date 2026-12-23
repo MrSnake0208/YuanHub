@@ -1,4 +1,5 @@
 import { auth } from '../store/auth.js'
+import { accountClosing } from '../store/authSession.js'
 import { isShareVersion } from '../utils/shareLink.js'
 import { markDisabled } from '../config/instanceFeatures.js'
 import { createTimeoutSignal, DEFAULT_REQUEST_TIMEOUT_MS } from '../utils/requestTimeout.js'
@@ -27,6 +28,7 @@ async function settings(accountId, method, version, body, suffix = '') {
     if (auth.accessToken !== token || auth.endingSession) throw Object.assign(new Error(), { status: 401 })
     if (!response.ok || result?.status_code !== 200 || !result.data) {
       const error = result?.error
+      accountClosing(response.status, error?.code, token)
       if (error?.code === 'feature_disabled') void markDisabled(error.feature)
       throw Object.assign(new Error(), { status: response.ok ? result?.status_code : response.status, code: error?.code })
     }

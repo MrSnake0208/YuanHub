@@ -1,4 +1,5 @@
 import { API_BASE } from './base.js'
+import { accountClosing } from '../store/authSession.js'
 import { createTimeoutSignal, DEFAULT_REQUEST_TIMEOUT_MS } from '../utils/requestTimeout.js'
 
 // Notices, registration and decisions have distinct identities. Never refresh or replay a decision.
@@ -16,6 +17,7 @@ async function send(path, body, token = '', version) {
     const result = await response.json().catch(() => null)
     if (!response.ok || result?.status_code !== 200) {
       const error = result?.error
+      accountClosing(response.status, error?.code, token)
       throw Object.assign(new Error(error?.message || result?.message || '暂时无法核对，请稍后重试。'),
         { status: response.ok ? result?.status_code : response.status, code: error?.code })
     }

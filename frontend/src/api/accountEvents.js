@@ -1,5 +1,6 @@
 import { API_BASE } from './base.js'
 import { auth } from '../store/auth.js'
+import { accountClosing } from '../store/authSession.js'
 import { beta } from '../store/beta.js'
 import { isBetaAccessError } from '../utils/betaAccess.js'
 
@@ -26,11 +27,12 @@ export function openAccountEventStream({ accountId, onEvent, onError, onOpen } =
     await beta.refresh()
     if (closed || !beta.canUseBetaFeatures) { close(); return }
     controller = new AbortController()
+    const token = auth.accessToken
     try {
       const response = await fetch(API_BASE + '/v1/accounts/' + encodeURIComponent(accountId) + '/events', {
         method: 'GET',
         headers: {
-          Authorization: 'Bearer ' + auth.accessToken,
+          Authorization: 'Bearer ' + token,
           Accept: 'text/event-stream',
           'Cache-Control': 'no-cache'
         },
@@ -49,6 +51,7 @@ export function openAccountEventStream({ accountId, onEvent, onError, onOpen } =
         const error = new Error('账号事件连接失败')
         error.status = response.status
         try { const payload = await response.json(); error.code = payload?.error?.code; error.message = payload?.error?.message || error.message } catch (_) { /* Not JSON. */ }
+        if (accountClosing(error.status, error.code, token)) return close()
         if (isBetaAccessError(error)) { beta.invalidate(error.status === 503 ? error.message : ''); close() }
         throw error
       }

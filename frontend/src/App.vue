@@ -2,7 +2,7 @@
   <VersionUpdateBanner v-if="isWebBuild" />
   <SiteNoticeBanner v-if="isWebBuild" />
   <BrowserCompatBanner v-if="isWebBuild" />
-  <CalendarReminderDialog v-if="isFeatureEnabled(FEATURE_KEYS.ACTIVITY_CALENDAR)" />
+  <CalendarReminderDialog v-if="!closureView && isFeatureEnabled(FEATURE_KEYS.ACTIVITY_CALENDAR)" />
   <a class="skip-link" href="#main-content" @click="skipShareHeader">跳到主要内容</a>
   <Transition name="route-loader">
     <div
@@ -31,7 +31,7 @@
     </Transition>
   </RouterView>
   <BackToTop />
-  <AccountEventToasts v-if="eventPreview || auth.isLoggedIn"
+  <AccountEventToasts v-if="!closureView && (eventPreview || auth.isLoggedIn)"
     :key="JSON.stringify([auth.userInfo?.id || auth.userInfo?.userId || auth.userInfo?.user_id, activeAccount.id])" :preview-enabled="eventPreview" />
   <ServiceSlowNotice v-if="isWebBuild" />
   <BetaCommunityDialog v-if="BetaCommunityDialog" />
@@ -98,6 +98,7 @@ const MONITOR_DISMISSED_KEY = 'yuanhub:operator-monitor-prompt-dismissed:v1'
 const BETA_ACCESS_PROMPT_COOLDOWN_MS = 3_000
 const router = useRouter()
 const route = useRoute()
+const closureView = computed(() => auth.isClosing || route.name === 'account-closure')
 const catalogWarning = shallowRef(null)
 function reportCatalogWarning(warning) {
   catalogWarning.value = warning
@@ -137,7 +138,7 @@ const CHOICES_DISMISSED_KEY = 'yuanhub:choices-dismissed:v1'
 let choicesDismissed = false
 try { choicesDismissed = sessionStorage.getItem(CHOICES_DISMISSED_KEY) === '1' } catch { /* 存储不可用时仅在当前页面记住选择。 */ }
 
-function checkChoices() { if (!document.hidden) void refreshChoices(auth) }
+function checkChoices() { if (!document.hidden && !closureView.value) void refreshChoices(auth) }
 
 async function onChoicesRequired(event) {
   checkChoices()
@@ -158,7 +159,7 @@ async function onChoicesRequired(event) {
   }
 }
 
-watch([() => auth.userInfo?.id, () => auth.accessToken, () => auth.endingSession], () => {
+watch([() => auth.userInfo?.id, () => auth.accessToken, () => auth.endingSession, closureView], () => {
   clearChoices()
   checkChoices()
 }, { immediate: true })
@@ -251,8 +252,10 @@ onMounted(function () {
   document.addEventListener('visibilitychange', checkChoices)
   resetMonitorPromptForFreshNavigation()
   stopBetaAccessPrompt = subscribeBetaAccessBlocked(promptBetaAccess)
-  stopNotificationUnread = startNotificationRealtime()
-  stopIdentityWatch = watch(() => auth.userInfo?.id || '', (userId) => {
+  stopNotificationUnread = watch(closureView, (paused, _, onCleanup) => {
+    if (!paused) onCleanup(startNotificationRealtime())
+  }, { immediate: true, flush: 'sync' })
+  stopIdentityWatch = watch(() => auth.isClosing ? '' : auth.userInfo?.id || '', (userId) => {
     beta.setIdentity(userId)
     if (stopBetaSubscription) stopBetaSubscription()
     stopBetaSubscription = userId ? beta.subscribe() : null
@@ -269,7 +272,7 @@ onMounted(function () {
       dialog._state.visible
     ],
     () => {
-      if (dialog._state.visible) return
+      if (closureView.value || dialog._state.visible) return
       betaCommunity.tryAutoOpen({
         userId: auth.userInfo?.id || '',
         campaign: beta.campaign,
@@ -297,8 +300,8 @@ onMounted(function () {
     { immediate: true }
   )
   stopWatch = watch(
-    function () { return [auth.accessToken, activeAccount.id, beta.canUseBetaFeatures, accountChoices.value?.state?.restricted] },
-    () => accountChoices.value?.state?.restricted ? stopAccountEventStream() : syncAccountEventStream(),
+    function () { return [auth.accessToken, activeAccount.id, beta.canUseBetaFeatures, accountChoices.value?.state?.restricted, closureView.value] },
+    () => closureView.value || accountChoices.value?.state?.restricted ? stopAccountEventStream() : syncAccountEventStream(),
     { immediate: true }
   )
   stopEventPrompt = subscribeAccountEvents(promptOperatorMonitor)

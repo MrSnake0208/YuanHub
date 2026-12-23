@@ -1,3 +1,7 @@
+.closure-entry { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 0 8px; margin: 20px 0 0; padding-inline: 24px; font-size: 13px; color: var(--ink-60); }
+.closure-entry-link { display: inline-flex; align-items: center; gap: 2px; min-height: var(--control-h); color: var(--theme-danger-text, var(--rouge)); font: 700 13px/1 var(--font-b); text-decoration: none; }
+.closure-entry-link:focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px; border-radius: 8px; }
+
 .page-profile .page-header { padding-block: 26px 18px; }
 .page-profile .page-header-title { font: 900 28px/1.25 var(--font-s); letter-spacing: .02em; }
 .page-profile .game-account-summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 16px; position: relative; padding: 0; }

@@ -87,7 +87,7 @@ async function onSubmit() {
   try {
     await auth.login(form.email, form.password)
     // 回到原页面或首页，由目标路由核对本人资格。
-    router.push(safeBetaRedirect(route.query.redirect))
+    router.push(auth.isClosing ? '/account/closure' : safeBetaRedirect(route.query.redirect))
   } catch (e) {
     serverMsg.value = (e && e.message) || '登录失败，请稍后再试'
   } finally {
