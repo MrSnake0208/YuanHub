@@ -82,7 +82,7 @@ class BondContractTest {
 
     @Test
     fun `battle catalog filters by game and keeps published fields`() {
-        val battleLists = listOf("代号鸢" to 21, "如鸢" to 20).map { (game, total) ->
+        val battleLists = listOf("代号鸢", "如鸢").map { game ->
             val entry = bondEntry(game = game)
             every { catalog.catalog(game) } returns BondPublication("v-$game", game, listOf(entry), achievementTargets = listOf(5L))
             val response = mvc.perform(get("/v1/bonds/catalog").param("game", game)).andExpect(status().isOk)
@@ -90,7 +90,7 @@ class BondContractTest {
                 .andExpect(jsonPath("$.data.game").value(game))
                 .andExpect(jsonPath("$.data.entries[0].bond_id").value(entry.bondId))
                 .andExpect(jsonPath("$.data.achievement_targets[0]").value(5))
-                .andExpect(jsonPath("$.data.battle.length()").value(total))
+                .andExpect(jsonPath("$.data.battle.length()").value(20))
                 .andExpect(jsonPath("$.data.battle[0].bond_id").value(battleId))
                 .andExpect(jsonPath("$.data.battle[0].members.length()").value(1))
                 .andExpect(jsonPath("$.data.battle[0].members[0]").value("char_004_guojia"))
@@ -101,7 +101,8 @@ class BondContractTest {
             mapper.readTree(response.contentAsByteArray).path("data").path("battle")
         }
         val emergencyId = "battle:char_069_zhangmiao+char_070_dongfeng:emergency"
-        assertEquals(battleLists[0].filter { it.path("bond_id").asText() != emergencyId }, battleLists[1].toList())
+        assertEquals(battleLists[0], battleLists[1])
+        assertEquals(0, battleLists[0].count { it.path("bond_id").asText() == emergencyId })
     }
 
     @Test
@@ -115,7 +116,7 @@ class BondContractTest {
             emptyList(),
             BondSummary(0, 1, 0),
             listOf(record),
-            BattleBondSummary(1, 21),
+            BattleBondSummary(1, 20),
         )
         val secondId = "battle:char_029_xiuqiu+char_030_feiyun:combo"
         val changes = listOf(battleId to false, secondId to true)
@@ -142,7 +143,7 @@ class BondContractTest {
             .andExpect(jsonPath("$.data.battle_records[1].bond_id").value(secondId))
             .andExpect(jsonPath("$.data.battle_records[1].triggered").value(true))
             .andExpect(jsonPath("$.data.battle_summary.triggered_count").value(1))
-            .andExpect(jsonPath("$.data.battle_summary.available_total").value(21))
+            .andExpect(jsonPath("$.data.battle_summary.available_total").value(20))
     }
 
     @Test

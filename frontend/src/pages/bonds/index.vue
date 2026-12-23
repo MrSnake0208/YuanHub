@@ -78,8 +78,8 @@
           <template v-else-if="state.catalog?.entries.length">
             <div class="bond-results-toolbar">
               <p class="bond-find-count" role="status"><span class="bond-result-conditions">{{ filters.action ? ACTIONS[filters.action] : '全部行动' }} · {{ filters.weather ? WEATHERS[filters.weather] : '全部天气' }}｜</span>找到 {{ resultGroupCount }} {{ view === 'find' ? '组配对' : '位密探' }}<template v-if="filtered.length !== resultGroupCount"> · {{ filtered.length }} 个天气条目</template></p>
-              <p v-if="batchMode" class="bond-state-legend"><Square :size="14" aria-hidden="true" />未选择 <SquareCheck :size="14" aria-hidden="true" />已选择 · 点击天气切换选择</p>
-              <p v-else class="bond-state-legend"><Plus :size="14" aria-hidden="true" />未收录 <Check :size="14" aria-hidden="true" />已收录 · 点击天气切换</p>
+              <p v-if="batchMode" class="bond-state-legend"><Square :size="14" aria-hidden="true" />未选择 <SquareCheck :size="14" aria-hidden="true" />已选择 · 点击格子切换选择</p>
+              <p v-else class="bond-state-legend"><Plus :size="14" aria-hidden="true" />未收录 <Check :size="14" aria-hidden="true" />已收录 · 点击格子切换</p>
               <button v-if="hasFilters" type="button" class="bond-clear-filters" :disabled="state.busy" @click="clearFilters">清空筛选</button>
               <button type="button" class="bond-batch-toggle" :disabled="state.busy || !batchMode && !writable" :aria-pressed="batchMode" aria-controls="bond-batch-toolbar" @click="batchMode = !batchMode">{{ batchMode ? '退出批量' : '批量收录' }}</button>
             </div>
@@ -130,26 +130,19 @@
                 <div class="bond-agent-pairs">
                   <button v-if="batchMode" type="button" class="bond-select-group bond-select-agent-mobile" :disabled="!writable" :aria-pressed="entriesSelected(agentEntries.get(group.id))" :aria-label="selectionText(agentEntries.get(group.id)) + ' ' + operatorName(group.id) + '的全部天气'" @click="selectEntries(agentEntries.get(group.id))">{{ selectionText(agentEntries.get(group.id)) }}</button>
                   <section v-for="pair in group.pairs" :key="pair.key" class="bond-pair" :aria-label="operatorName(group.id) + '与' + pair.members.map(operatorName).join('、')">
-                    <div class="bond-pair-heading"><span>与</span><h3>{{ pair.members.map(operatorName).join('、') }}</h3><span class="bond-effect" :class="pair.effect">{{ pair.effect === 'positive' ? '一拍即合' : '貌合神离' }}</span><span v-if="pairAction(pair)" class="bond-pair-action">行动：{{ ACTIONS[pairAction(pair)] }}</span>
-                      <button v-if="batchMode && pairAction(pair)" type="button" class="bond-select-group" :disabled="!writable" :aria-pressed="entriesSelected(pair.entries)" :aria-label="selectionText(pair.entries) + ' ' + [operatorName(group.id), ...pair.members.map(operatorName)].join('与') + ' · ' + ACTIONS[pairAction(pair)]" @click="selectEntries(pair.entries)">{{ selectionText(pair.entries) }}</button>
+                    <div class="bond-pair-heading"><span>与</span><h3>{{ pair.members.map(operatorName).join('、') }}</h3><span class="bond-effect" :class="pair.effect">{{ pair.effect === 'positive' ? '一拍即合' : '貌合神离' }}</span>
+                      <button v-if="batchMode" type="button" class="bond-select-group" :disabled="!writable" :aria-pressed="entriesSelected(pair.entries)" :aria-label="selectionText(pair.entries) + ' ' + [operatorName(group.id), ...pair.members.map(operatorName)].join('与')" @click="selectEntries(pair.entries)">{{ selectionText(pair.entries) }}</button>
                     </div>
-                    <div v-for="actionGroup in groupBonds(pair.entries)" :key="actionGroup.key" class="bond-action-group">
-                      <div v-if="!pairAction(pair) && batchMode" class="bond-action-heading-row">
-                        <h4 class="bond-action-heading">行动：{{ ACTIONS[actionGroup.action] }}</h4>
-                        <button type="button" class="bond-select-group" :disabled="!writable" :aria-pressed="entriesSelected(actionGroup.entries)" :aria-label="selectionText(actionGroup.entries) + ' ' + [operatorName(group.id), ...pair.members.map(operatorName)].join('与') + ' · ' + ACTIONS[actionGroup.action]" @click="selectEntries(actionGroup.entries)">{{ selectionText(actionGroup.entries) }}</button>
-                      </div>
-                      <h4 v-else-if="!pairAction(pair)" class="bond-action-heading">行动：{{ ACTIONS[actionGroup.action] }}</h4>
                     <div class="bond-condition-grid">
-                      <div v-for="entry in actionGroup.entries" :key="entry.bond_id" class="bond-condition-wrap">
-                        <button type="button" class="bond-condition" :aria-busy="savingId === entry.bond_id && state.busy" :class="{ 'is-recorded': recorded(entry.bond_id), 'is-selected': batchMode && selectedIds.has(entry.bond_id), 'is-saving': savingId === entry.bond_id && state.busy, 'has-compact-state': recorded(entry.bond_id) || (writable || state.busy) && entry.status === 'active' }" :aria-pressed="batchMode ? selectedIds.has(entry.bond_id) : recorded(entry.bond_id)" :disabled="!writable || !batchMode && entry.status !== 'active' && !recorded(entry.bond_id)" :aria-label="entryLabel(entry)" @click="batchMode ? select(entry.bond_id) : toggleEntry(entry)">
+                      <div v-for="entry in pair.entries" :key="entry.bond_id" class="bond-condition-wrap">
+                        <button type="button" class="bond-condition" :title="WEATHERS[entry.weather] + ' · ' + ACTIONS[entry.action]" :aria-busy="savingId === entry.bond_id && state.busy" :class="{ 'is-recorded': recorded(entry.bond_id), 'is-selected': batchMode && selectedIds.has(entry.bond_id), 'is-saving': savingId === entry.bond_id && state.busy, 'has-compact-state': recorded(entry.bond_id) || (writable || state.busy) && entry.status === 'active' }" :aria-pressed="batchMode ? selectedIds.has(entry.bond_id) : recorded(entry.bond_id)" :disabled="!writable || !batchMode && entry.status !== 'active' && !recorded(entry.bond_id)" :aria-label="entryLabel(entry)" @click="batchMode ? select(entry.bond_id) : toggleEntry(entry)">
                           <img :src="weatherIconBase + entry.weather + '.webp'" class="bond-weather-icon" alt="" aria-hidden="true" />
                           <component :is="batchMode ? selectionIcon(entry) : savingId === entry.bond_id && state.busy ? LoaderCircle : recorded(entry.bond_id) ? Check : Plus" class="bond-mobile-state" :size="16" aria-hidden="true" />
-                          <span class="bond-condition-copy"><span>{{ WEATHERS[entry.weather] }}</span></span>
+                          <span class="bond-condition-copy">{{ ACTIONS[entry.action] }}</span>
                           <span v-if="entry.status !== 'active'" class="bond-condition-history">{{ STATUS[entry.status] }}</span>
                           <span class="bond-condition-status"><component v-if="batchMode" :is="selectionIcon(entry)" :size="12" aria-hidden="true" /><Check v-else-if="recorded(entry.bond_id)" :size="12" aria-hidden="true" />{{ savingId === entry.bond_id && state.busy ? '保存中…' : available && !state.archive ? '记录未读取' : recorded(entry.bond_id) ? '已收录' : !batchMode && writable && entry.status === 'active' ? '标记收录' : '未收录' }}</span>
                         </button>
                       </div>
-                    </div>
                     </div>
                   </section>
                 </div>
@@ -188,7 +181,7 @@ import BondExchange from './BondExchange.vue'
 import BattleBondPanel from './BattleBondPanel.vue'
 import BondOperatorFilters from './BondOperatorFilters.vue'
 import { useBondPreference, useBonds } from './useBonds.js'
-import { ACTIONS, STATUS, WEATHERS, groupBonds } from './rules.js'
+import { ACTIONS, STATUS, WEATHERS } from './rules.js'
 
 const canAccessArchive = computed(() => !!auth.accessToken && !!auth.userInfo && beta.canUseBetaFeatures)
 const { state, identity, accountId, account, available, game, publicGame, writable, filters, operatorFilters, operatorFilterCount, sortOrder, filtered, groups, operatorGroups, pageGroups, selected, page, summary, recorded, refresh, loadAccounts, save, saveBattle, select } = useBonds()
@@ -243,8 +236,6 @@ function toggleSelection(ids) {
     ? selected.value.filter(id => !scope.has(id))
     : [...new Set([...selected.value, ...scope])]
 }
-// 同一配对可能包含多种行动，只合并完全一致的展示。
-const pairAction = pair => pair.entries.length && pair.entries.every(entry => entry.action === pair.entries[0].action) ? pair.entries[0].action : ''
 const pairEffect = pair => pair.entries.length && pair.entries.every(entry => entry.effect === pair.entries[0].effect) ? pair.entries[0].effect : ''
 function entryLabel(entry) {
   const isRecorded = recorded(entry.bond_id)

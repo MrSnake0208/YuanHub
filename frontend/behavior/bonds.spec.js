@@ -219,14 +219,15 @@ it('按天气和行动直接找到唯一配对，切换视图保留条件，收�
   expect(w.findAll('.bond-find-pair h2 small').map(node => node.text())).toEqual(['纵火', '下毒'])
 })
 
-it('按密探将不同行动分组，收录状态按钮筛选不写档案', async () => {
+it('按密探按目录顺序平铺不同行动，收录状态按钮筛选不写档案', async () => {
   const poison = { ...entry, bond_id: 'poison_fixture', action: 'poison' }
   api.getBondCatalog.mockResolvedValue({ game: '代号鸢', catalog_version: 'fixture-v1', entries: [entry, poison] })
   api.getBondArchive.mockResolvedValue({ ...archive(), records: [{ bond_id: entry.bond_id, triggered: true }] })
   const w = mountPage(); await flushPromises()
   const first = w.get('.bond-agent-group')
-  expect(first.findAll('.bond-action-heading').map(n => n.text())).toEqual(['行动：纵火', '行动：下毒'])
-  expect(first.findAll('.bond-action-group').map(n => n.findAll('.bond-condition').length)).toEqual([1, 1])
+  expect(first.findAll('.bond-condition-grid')).toHaveLength(1)
+  expect(first.findAll('.bond-condition-copy').map(n => n.text())).toEqual(['纵火', '下毒'])
+  expect(first.findAll('.bond-condition').map(n => n.attributes('title'))).toEqual(['晴天 · 纵火', '晴天 · 下毒'])
   await button(w.get('.bond-record-options'), '未收录').trigger('click')
   expect(w.findAll('.bond-condition')).toHaveLength(2)
   expect(w.findAll('.bond-condition').every(n => n.attributes('aria-label').includes('下毒'))).toBe(true)

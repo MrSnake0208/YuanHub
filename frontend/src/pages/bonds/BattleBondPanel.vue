@@ -100,7 +100,7 @@ const operatorName = id => props.operatorFor(id).name || id
 const rows = computed(() => {
   const activeFilters = hasRecords.value ? filters : { ...filters, recorded: '' }
   const result = filterBonds(entries.value || [], records.value, props.state.operators, activeFilters, props.state.owned, operatorIds.value)
-  if (sortOrder.value === 'roster') sortByRoster(result, row => Math.min(...row.members.map(operatorRosterPosition)))
+  if (sortOrder.value === 'roster') sortByRoster(result, row => operatorRosterPosition(row.members[0]))
   return result.map(row => ({
     ...row,
     name: row.display_name || row.members.map(operatorName).join(' × '),

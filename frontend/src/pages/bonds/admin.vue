@@ -497,15 +497,23 @@ async function readImport(event) {
 function acceptLocalImport() {
   if (!importCandidate.value || busy.value) return
   const next = [...draft.value]
+  const fileOrder = new Map()
   for (const entry of importCandidate.value) {
     if (!entry || !Array.isArray(entry.members) || !ACTIONS[entry.action] || !WEATHERS[entry.weather] || entry.game !== game.value) { error.value = '文件存在非法条目，未合并。'; return }
     const old = next.find(e => e.bond_id && e.bond_id === entry.bond_id)
     const same = next.find(e => [...e.members].sort().join('|') === [...entry.members].sort().join('|') && e.action === entry.action && e.weather === entry.weather)
     if (old && old !== same || same && old !== same) { error.value = '文件稳定ID与身份冲突，未合并。请使用当前目录重新转换。'; return }
-    if (old) next[next.indexOf(old)] = entry
-    else next.push(entry)
+    const index = old ? next.indexOf(old) : next.length
+    next[index] = entry
+    fileOrder.set(index, entry)
   }
-  draft.value = JSON.parse(JSON.stringify(next)); publication.value = null; closeDialog()
+  if (fileOrder.size === next.length) {
+    if (editing.value) selected.value = [...fileOrder.keys()].indexOf(selected.value)
+    draft.value = [...fileOrder.values()]
+  } else {
+    draft.value = next
+  }
+  publication.value = null; closeDialog()
   if (!editing.value) selected.value = shownEntries.value[0]?.index ?? null
   showNotice('预览已合并到本地草稿；尚未保存或发布。')
 }

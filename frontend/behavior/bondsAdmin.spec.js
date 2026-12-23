@@ -6,6 +6,17 @@ import { getBondAdminCatalog, bondAdminAction } from '../src/api/bonds.js'
 import { getOperatorCatalog } from '../src/api/operator.js'
 import { dialog } from '../src/utils/dialog.js'
 
+it('完整文件只调整顺序也能保存草稿', async () => {
+  const second = { ...row, bond_id: 'bond_second', weather: 'rain' }
+  getBondAdminCatalog.mockResolvedValueOnce(catalog(2, [row, second]))
+  await open()
+  const entries = [second, row]
+  await read({ format: 'yuanhub-bond-catalog', schema_version: 1, game: row.game, entries })
+  await button('将预览合并').trigger('click')
+  bondAdminAction.mockResolvedValueOnce(catalog(3, entries))
+  await button('保存草稿').trigger('click'); await flushPromises()
+  expect(bondAdminAction).toHaveBeenCalledWith(row.game, 'owner', 'draft', { expected_revision: 2, entries })
+})
 vi.mock('../src/store/auth.js', async () => ({ auth: (await import('vue')).reactive({ accessToken: 'synthetic', userInfo: { id: 'owner' }, adminAccess: { permissions: ['bond_catalog:write'] } }) }))
 vi.mock('../src/api/bonds.js', () => ({ getBondAdminCatalog: vi.fn(), bondAdminAction: vi.fn() }))
 vi.mock('../src/api/operator.js', () => ({ getOperatorCatalog: vi.fn() }))
