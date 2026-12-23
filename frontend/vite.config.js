@@ -298,10 +298,14 @@ export default defineConfig(({ mode, command }) => {
           onlyExplicitManualChunks: true,
           manualChunks(id, graph) {
             if (/\/node_modules\/(?:vue|vue-router|pinia|@vue\/[^/]+)\//.test(id)) return 'vendor-vue'
-            // 只提取图标的公共渲染逻辑，各页专用图标仍由 Rollup 按需拆分。
+            // 图标渲染逻辑独立缓存，启动组件所用图标优先保留在 app-core。
             if (/\/node_modules\/@lucide\/vue\/dist\/esm\/(?!icons\/|lucide-vue\.mjs)/.test(id)) return 'vendor-lucide'
             coreModules ??= startupModules(graph)
             if (coreModules.has(id)) return 'app-core'
+            // 只合并今日、密探、库存和账房共用的图标，随使用它们的页面加载。
+            if (/\/node_modules\/@lucide\/vue\/dist\/esm\/icons\/(arrow-left|loader-circle|pencil|plus|search|trash-2|users)\.mjs$/.test(id)) {
+              return 'shared-icons'
+            }
           }
         }
       }

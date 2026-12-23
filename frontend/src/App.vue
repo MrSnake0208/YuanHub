@@ -33,7 +33,7 @@
   <BackToTop />
   <AccountEventToasts v-if="!closureView && (eventPreview || auth.isLoggedIn)"
     :key="JSON.stringify([auth.userInfo?.id || auth.userInfo?.userId || auth.userInfo?.user_id, activeAccount.id])" :preview-enabled="eventPreview" />
-  <ServiceSlowNotice v-if="isWebBuild" />
+  <ServiceSlowNotice v-if="isWebBuild && isFeatureEnabled(FEATURE_KEYS.SERVICE_SLOW_NOTICE)" />
   <BetaCommunityDialog v-if="BetaCommunityDialog" />
   <div v-else-if="betaCommunity.visible" class="route-load-error" :role="communityFailed ? 'alert' : 'status'" @keydown.esc="betaCommunity.close()">
     <span>内测交流群{{ communityFailed ? '加载失败。' : '加载中…' }}</span>

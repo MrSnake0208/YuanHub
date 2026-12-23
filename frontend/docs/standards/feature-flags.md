@@ -92,6 +92,12 @@ components. Unknown keys are disabled by default.
 
 ## Integration rules
 
+`serviceSlowNotice` defaults to off. Only a production web build with
+`VITE_SERVICE_SLOW_NOTICE=true` reads the same-origin status file. The frontend
+workflows pass through the `YUANHUB_SERVICE_SLOW_NOTICE` repository variable.
+Follow the [status publisher deployment steps](../deployment.md#站内服务慢提示)
+before enabling it.
+
 `yearReview` is enabled in development and production. Signed-in players with
 Beta access can view the current year's review from December 24 through
 December 31 inclusive, in Shanghai time. Both `PLATFORM_ADMIN` and `SUPER_ADMIN`

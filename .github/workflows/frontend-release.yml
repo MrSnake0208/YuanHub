@@ -235,6 +235,7 @@ jobs:
           YUANHUB_FRONTEND_URL: ${{ vars.YUANHUB_FRONTEND_URL }}
           YUANHUB_SITE_CONFIG: ${{ vars.YUANHUB_SITE_CONFIG }}
           VITE_LEGACY_SHARE_ORIGIN: ${{ vars.YUANHUB_LEGACY_SHARE_ORIGIN }}
+          VITE_SERVICE_SLOW_NOTICE: ${{ vars.YUANHUB_SERVICE_SLOW_NOTICE }}
           VITE_TOOL_ENTRIES: ${{ vars.YUANHUB_TOOL_ENTRIES || 'downloads,externalNavigation' }}
           VITE_API_BASE: ${{ vars.YUANHUB_FRONTEND_API_BASE }}
         run: |

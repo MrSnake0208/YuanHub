@@ -7,7 +7,6 @@ import { onReadSessionRevoked } from '@/api/readSnapshots.js'
 import { auth, init as authInit } from '@/store/auth.js'
 import { initPwaInstall } from '@/utils/pwaInstall.js'
 import { watchStartupReadiness } from '@/utils/startupFeedback.js'
-import { commonPages } from '@/router/prefetch.js'
 import './styles/main.css'
 import { initTheme } from '@/store/theme.js'
 import { refreshInstanceFeatures } from '@/config/instanceFeatures.js'
@@ -91,11 +90,13 @@ const app = createApp(App)
 app.directive('reveal', reveal)
 window.yuanhubStartup?.setStage?.('正在确认账号状态')
 if (window.__YUANHUB_BROWSER_COMPAT__?.level !== 'unsupported') {
+  // 首次进入这些页面时等待本机快照，独立于侧栏的代码预加载策略。
+  const snapshotPages = ['operator', 'today', 'inventory', 'cart']
   const preloaded = preloadReads(auth.accessToken && auth.userInfo?.id)
   onReadSessionRevoked(clearAllReadCache)
   const stopPreload = router.beforeResolve(async to => {
     stopPreload()
-    if (commonPages.includes(to.name)) await preloaded
+    if (snapshotPages.includes(to.name)) await preloaded
   })
   app.use(router)
   watchStartupReadiness(router, document, () => app.mount('#app'))

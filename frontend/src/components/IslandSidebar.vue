@@ -408,7 +408,8 @@ const shownNavGroups = computed(() => navGroups.value.map(group => ({
     ? !item.id || item.active || navPreferences.shown(item.id)
     : item.id === 'cart' || item.id === 'stronghold'),
 })).filter(group => group.items.length));
-const linkIntent = useSidebarPrefetch(useRouter(), route, shownNavGroups);
+const prefetchOwner = computed(() => beta.canUseBetaFeatures && beta.userId === identity.value ? identity.value : "");
+const linkIntent = useSidebarPrefetch(useRouter(), route, shownNavGroups, prefetchOwner);
 const editableNavGroups = computed(() => navGroups.value.map(group => ({
   ...group, items: group.items.filter(item => item.id),
 })).filter(group => group.items.length));

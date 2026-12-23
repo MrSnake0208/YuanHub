@@ -1,4 +1,5 @@
 export const FEATURE_KEYS = Object.freeze({
+  SERVICE_SLOW_NOTICE: 'serviceSlowNotice',
   BATTLE_IMAGES: 'battleImages',
   YEAR_REVIEW: 'yearReview',
   BATTLE_PANEL: 'battlePanel',
@@ -18,6 +19,8 @@ export const FEATURE_KEYS = Object.freeze({
 const isViteDev = import.meta.env?.DEV === true
 
 export const FEATURE_FLAGS = Object.freeze({
+  // 仅在前端站点已接入状态发布服务时开启。
+  [FEATURE_KEYS.SERVICE_SLOW_NOTICE]: import.meta.env?.VITE_SERVICE_SLOW_NOTICE === 'true',
   [FEATURE_KEYS.BATTLE_IMAGES]: true,
   // 开放日期和年份由年度回顾模块控制。
   [FEATURE_KEYS.YEAR_REVIEW]: true,

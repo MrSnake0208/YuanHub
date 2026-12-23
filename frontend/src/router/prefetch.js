@@ -1,10 +1,10 @@
-import { shallowRef, watch } from 'vue'
+import { watch } from 'vue'
 import { activeRequests } from '../api/request.js'
 import { loadRouteModule } from '../utils/assetLoadError.js'
-import { readActiveOperatorTab } from '../utils/operatorTabs.js'
 import { startupReady } from '../utils/startupFeedback.js'
 
-export const commonPages = ['operator', 'today', 'inventory', 'cart']
+const recentTools = ['operator', 'inventory']
+const lastToolKey = user => `yuanhub:last-tool:v1:${user}`
 
 // Vite 会记住已尝试的样式地址。真正打开时需要重新插入下载失败的样式。
 function retryStyle(link, index, styles) {
@@ -53,26 +53,41 @@ export const operatorTabLoaders = {
   tracking: prefetchable(() => import('../components/operator/OperatorGrowthTracker.vue'))
 }
 
-export function useSidebarPrefetch(router, route, shownGroups) {
-  const remaining = new Set(commonPages)
-  const busy = shallowRef(false)
-  async function preload(target) {
-    if (!target || target.name === route.name) return
-    remaining.delete(target.name)
+export function useSidebarPrefetch(router, route, shownGroups, owner) {
+  // 只记真正进入的工具。悬停、取消导航和后台下载都不改变偏好。
+  watch([() => route.name, owner], ([name, user]) => {
+    if (!user || !recentTools.includes(name)) return
+    try { localStorage.setItem(lastToolKey(user), name) } catch { /* 存储不可用时跳过记忆。 */ }
+  }, { immediate: true })
+
+  function idlePage() {
+    if (route.name !== 'today') return 'today'
+    if (!owner.value) return
+    let name
+    try { name = localStorage.getItem(lastToolKey(owner.value)) } catch { return }
+    if (recentTools.includes(name) && shownGroups.value.some(group => group.items.some(item => item.id === name))) return name
+  }
+
+  async function preload(to) {
+    const target = router.resolve(to)
+    if (target.name === route.name) return
     const loader = target.matched.at(-1)?.components?.default
-    const page = await loader?.prefetch?.()
-    if (page && target.name === 'operator') await operatorTabLoaders[readActiveOperatorTab()]?.prefetch()
+    await loader?.prefetch?.()
   }
 
   function intent(event) {
     const link = event.target.closest?.('a[href]')
     if (!link || link.origin !== location.origin || (event.relatedTarget && link.contains(event.relatedTarget))) return
-    void preload(router.resolve(link.pathname + link.search)).catch(() => {})
+    void preload(link.pathname + link.search).catch(() => {})
   }
 
-  const stop = watch(() => startupReady.value && !busy.value && !activeRequests.value, (idle, _, cleanup) => {
+  const listeners = { pointerover: intent, focusin: intent, pointerdown: intent }
+  // 启动完成后侧栏重新挂载时，只响应导航意图。
+  if (startupReady.value) return listeners
+
+  const stop = watch(() => startupReady.value && !activeRequests.value, (idle, _, cleanup) => {
     if (!idle) return
-    const run = async () => {
+    const run = () => {
       const connection = navigator.connection
       if (connection?.saveData || ['slow-2g', '2g'].includes(connection?.effectiveType)) return stop()
       if (activeRequests.value) return
@@ -80,14 +95,10 @@ export function useSidebarPrefetch(router, route, shownGroups) {
         document.addEventListener('visibilitychange', schedule, { once: true })
         return
       }
-      const name = [...remaining].find(name => name !== route.name &&
-        (name === 'today' || shownGroups.value.some(group => group.items.some(item => item.id === name))))
-      if (!name) return stop()
-      busy.value = true
-      try {
-        await preload(router.resolve({ name }))
-      } catch { /* 真正导航时再重试。 */ }
-      finally { busy.value = false }
+      // 每次启动只预取一页，后续切页和接口完成不再触发下一轮。
+      stop()
+      const name = idlePage()
+      if (name) void preload({ name }).catch(() => {})
     }
     let id
     function schedule() {
@@ -99,7 +110,7 @@ export function useSidebarPrefetch(router, route, shownGroups) {
       if (window.requestIdleCallback) window.cancelIdleCallback(id)
       else clearTimeout(id)
     })
-  }, { immediate: true, flush: 'post' })
+  }, { flush: 'post' })
 
-  return { pointerover: intent, focusin: intent, pointerdown: intent }
+  return listeners
 }

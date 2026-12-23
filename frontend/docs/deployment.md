@@ -44,13 +44,15 @@ python3 scripts/deploy/purge-html
 
 清除或核对失败时，先查控制台与 JobId，避免重复提交。确认线上版本与 SW 正确，排除配额、凭据和回源异常，再由仓库所有者从 main 手动运行 `frontend-purge.yml`。回滚确认后同样操作。补清与发布共用并发组，不切换版本，也不写 Release 或公告。不要扩大到目录、域名或全站。
 
+固定路径的立绘、背景和安装图标不在上述 12 个入口中。需要立即更新时，用 `git diff --name-only --diff-filter=M <原版本> <目标版本> -- frontend/public/assets/operator-portraits/ frontend/public/maayuan/ frontend/public/pwa/` 核对同名变更图片。切换后先确认源站文件已更新，经授权仅刷新这些图片在前端站点的完整 URL，再核对边缘响应。回滚时按同样范围处理。浏览器里仍有效的本地缓存会按原期限过期。
+
 ## 页面资源按需加载
 
 Web 版 Service Worker 安装时预缓存入口、静态依赖和安装图标。访问其他页面时再缓存同源带哈希的 JS/CSS。HTML 继续从网络读取，账号 API 沿用原有读取策略。
 
 Web 版从入口 HTML 的 `yuanhub-build-info` JSON 数据块同步读取产品版本、前端提交和构建时间。发布时保留该数据块，并让 HTML 与独立的 `build-info.json` 来自同一构建。Android 仍使用构建常量。补字字体按字形和字重加载。
 
-入口保留启动逻辑和路由表。启动时静态加载的应用公共代码与全站组件放入 `app-core`，Vue 运行时与图标渲染逻辑分别缓存。页面按路由加载，页面专用图标随使用位置拆分。调整分块时检查入口和公共分块的导入方向，避免公共代码引用含页面文件名的入口。
+入口保留启动逻辑和路由表。启动时静态加载的应用公共代码与全站组件放入 `app-core`，Vue 运行时与图标渲染逻辑分别缓存。今日一览、密探、库存和账房共用的七个 Lucide 图标合入按需加载的 `shared-icons`，启动组件已使用的图标优先留在 `app-core`。其他页面图标仍按使用位置拆分。调整分块时检查入口和公共分块的导入方向，避免公共代码引用含页面文件名的入口。
 
 正式发布前，接收脚本将当前版本独有的带哈希文件链接到候选的 `assets/` 中。链接直达仍保留的原始 release，已打开的标签页可以继续打开旧版弹窗或切换页面。清除历史 release 后，该版本独有的文件随之失效。跨版本验收时，保留一个旧标签页，切换版本后从中打开一个此前未访问过的页面，再确认新标签页加载新版本。
 
@@ -67,7 +69,7 @@ Web 版从入口 HTML 的 `yuanhub-build-info` JSON 数据块同步读取产品�
 | 资源 | 缓存策略 |
 | --- | --- |
 | `/assets/` 直属文件中以 `-<8 位内容哈希>.<扩展名>` 结尾的 JS、CSS、字体、图片、WASM、JSON 和 Markdown | `public, max-age=31536000, immutable` |
-| 不带哈希的公开图片，包括 `/assets/operator-portraits/`、`/inventory-icons/`、`/achievement/`、`/stronghold-icons/`、`/icons/`、`/tutorial/`、`/maayuan/` 和 `/yuanstar-embed/` 下的图片 | `public, max-age=604800`，保留 ETag 和 Last-Modified |
+| 不带哈希的公开图片，包括 `/assets/operator-portraits/`、`/inventory-icons/`、`/achievement/`、`/stronghold-icons/`、`/icons/`、`/tutorial/`、`/maayuan/`、`/pwa/` 和 `/yuanstar-embed/` 下的图片 | `public, max-age=604800`，保留 ETag 和 Last-Modified |
 | HTML、SPA 回退、`/sw.js` 及其依赖、`/manifest.webmanifest`、`/deploy-meta.json`、`/build-info.json`、`/site-notice.json` 和其他固定名称的运行时 JSON | 默认 `no-cache`，每次复用前向源站确认 |
 
 两种长期策略只用于 200、206 和 304。CDN 按源站策略缓存静态资源，除上述 12 个精确入口外，绕过页面、更新检测、公告和服务状态。独立状态片段的 `no-store`、维护页 503 和 OCR 跳转沿用各自规则。
@@ -88,14 +90,14 @@ Web 版从入口 HTML 的 `yuanhub-build-info` JSON 数据块同步读取产品�
 
 ## 站内服务慢提示
 
-Web 版构建从当前站点读取 `/service-status.json`，不走业务 API 或 Service Worker 缓存，也不携带凭据。页面可见时，打开页面和成功切页后按需检查，至少间隔 30 秒。只显示 60 秒内的 `degraded` 状态，状态未知、过期或读取失败不显示。提示可收起，恢复后撤下，不刷新页面或重试业务请求。手机配队与操作图的提示让开底部工具栏，录入面板、养成规划保存提示等活动时让位给原有操作。
+默认关闭，未启用的站点不会请求 `/service-status.json`。启用后，生产 Web 版从当前站点读取该文件，不走业务 API 或 Service Worker 缓存，也不携带凭据。页面可见时，打开页面和成功切页后按需检查，至少间隔 30 秒。只显示 60 秒内的 `degraded` 状态，状态未知、过期或读取失败不显示。提示可收起，恢复后撤下，不刷新页面或重试业务请求。手机配队与操作图的提示让开底部工具栏，录入面板、养成规划保存提示等活动时让位给原有操作。
 
-先启用状态发布服务，再发布前端。生产操作须另行授权。
+先启用状态发布服务，再发布前端。开关在构建时生效，切换开关后使用新构建的候选，避免复用旧产物。生产操作须另行授权。
 
 1. 在代理主机上将 [`publish-service-status.py`](../../tools/api-fast-proxy/publish-service-status.py) 安装到 `/opt/yuanhub-fast-proxy/`，将 [`yuanhub-fast-proxy-status.service`](../../tools/api-fast-proxy/yuanhub-fast-proxy-status.service) 安装到 `/etc/systemd/system/`。执行 `systemctl daemon-reload` 后启用该独立单元，确认 `/run/yuanhub-fast-proxy-status/status.json` 在持续更新。采样及判定见[快池文档](../../tools/api-fast-proxy/README.md#站内服务慢提示)。
 2. 将 [`nginx-status.conf`](../../tools/api-fast-proxy/nginx-status.conf) 安装到前端 Nginx 的独立配置路径，在玩家实际使用的**前端 HTTPS 站点**中引入，勿引入后端 API 或快池 location。预留原配置的回退方式，`nginx -t` 通过后平滑 reload。从公网前端域名读取该文件，核对返回 JSON、只有 `status` / `checkedAt`、时间持续更新且 边缘节点不缓存该路径。文件不放进 release 的 `current`，前端切版不会替换它。
-3. 正式发布走根发布流程。人工验收桌面与 390px 手机：正常无提示，波动时可展开或收起、恢复后撤下；手机切到配队与操作图及养成规划，底栏和保存操作仍可用。用隔离入口切换状态，不主动清空生产快池。
-4. 只撤下提示时，停用独立发布单元并撤回前端 Nginx 的状态 include；确认原站健康检查正常。前端读取失败会隐藏提示，无需改回源配置或重启快池。
+3. 确认状态文件可用后，将仓库变量 `YUANHUB_SERVICE_SLOW_NOTICE` 设为 `true`（独立构建使用 `VITE_SERVICE_SLOW_NOTICE=true`），按根发布流程重新准备并发布前端。桌面和 390px 手机在正常状态下无提示，波动时可展开或收起，恢复后撤下。确认底栏和保存操作仍可用。用隔离入口切换状态，不主动清空生产快池。
+4. 关闭时清除该变量，重新构建并发布，确认新版打开与切页均不再发起状态请求，再停用独立发布单元并撤回前端 Nginx 的状态 include。旧版读取失败时会隐藏提示，无需改回源配置或重启快池。
 
 ## 站点公告横幅
 
