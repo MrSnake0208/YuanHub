@@ -27,6 +27,15 @@ curl --fail-with-body -H "Authorization: Bearer $OPENAPI_TOKEN" \
 
 401 无效 Token；403 缺少 Scope；404 账号不存在；400/422 日期、类别或窗口不合法。
 
+## 活动播报快照
+
+`GET /open-api/calendar/broadcast` 供获授权的播报服务使用，携带单个 `Authorization: Bearer <CALENDAR_BROADCAST_KEY>`。不接收账号参数，玩家连接码、JWT 和成就目录 Key 均不能替代。每个 IP 每分钟最多 60 次。未启用返回 503，缺失或无效凭据返回 401。
+
+成功响应使用 `Cache-Control: no-store`，`data` 含快照生成时间 `generated_at`、完整标志 `complete` 和双服活动数组 `items`。仅 HTTP 200、`status_code=200` 且 `complete=true` 的完整结果可以替换本地快照。活动按 `game` 和 `id` 区分。
+
+- 启用项含 `enabled=true`、`title`、`category`、`source_type`、`start_date`、`time_zone` 以及可空的 `subtype`、`end_date`、`start_at`、`end_at`。时间戳为带时区的绝对时间，只有日期时不要虚构具体时刻。快照包含未来活动，客户端应等到实际开启再通知。
+- 明确停用的手工项仅含 `game`、`id`、`enabled=false`。目录派生项可能缺席，不能将缺席当作取消。快照不含个人订阅、私人事项、账号或站务记录。
+
 ## 每日养成待办读取
 
 `GET /open-api/operator/daily-tasks?date=YYYY-MM-DD`，需 Token，`operator:read` 或 `operator:daily-tasks:write` 任意其一。date 默认上海时区今天；只读取绑定账号的当前方案，缺少 active 时选择第一方案，没有可用方案仍返回 HTTP200、空 tasks、`source_status=no_schedule`。

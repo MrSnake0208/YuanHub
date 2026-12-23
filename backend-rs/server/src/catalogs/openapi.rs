@@ -36,6 +36,7 @@ fn time(row: &Document, key: &str) -> Result<Time> {
 }
 pub(super) struct Settings {
     catalog: String,
+    calendar_broadcast: String,
     cipher: cipher::Cipher,
     policy: Policy,
 }
@@ -43,6 +44,7 @@ impl Settings {
     pub fn new(c: &crate::config::Properties) -> std::result::Result<Self, &'static str> {
         Ok(Self {
             catalog: c.get("openapi.catalog-read-key").into(),
+            calendar_broadcast: c.get("openapi.calendar-broadcast-key").into(),
             cipher: cipher::Cipher::new(c.get("share.openapi.storage-key"))
                 .ok_or("Configure a 32-byte OpenAPI storage key")?,
             policy: Policy {
@@ -51,6 +53,19 @@ impl Settings {
             },
         })
     }
+}
+fn check_read_key(key: &str, header: &str, name: &str) -> Result<()> {
+    if key.trim().is_empty() {
+        return Err(business(503, format!("{name}开放接口未启用")));
+    }
+    let supplied = header
+        .split_once(' ')
+        .filter(|(prefix, _)| prefix.eq_ignore_ascii_case("Bearer"))
+        .map(|(_, s)| s.as_bytes());
+    if !yuanhub_application::system::ReleaseToken::new(key.into()).accepts(supplied) {
+        return Err(business(401, format!("{name}读取 Key 缺失或无效")));
+    }
+    Ok(())
 }
 struct Token {
     id: String,
@@ -327,18 +342,12 @@ impl Store for Catalogs {
         self.run_tool(&p.grant, call).await.map_err(Error::Operator)
     }
     async fn achievements(&self, h: &str, game: &str) -> Result<Value> {
-        let key = &self.tokens.catalog;
-        if key.trim().is_empty() {
-            return Err(business(503, "成就目录开放接口未启用"));
-        }
-        let supplied = h
-            .split_once(' ')
-            .filter(|(prefix, _)| prefix.eq_ignore_ascii_case("Bearer"))
-            .map(|(_, s)| s.as_bytes());
-        if !yuanhub_application::system::ReleaseToken::new(key.clone()).accepts(supplied) {
-            return Err(business(401, "成就目录读取 Key 缺失或无效"));
-        }
+        check_read_key(&self.tokens.catalog, h, "成就目录")?;
         self.player(game, false).await.map_err(Error::Catalog)
+    }
+    async fn calendar_broadcast(&self, h: &str) -> Result<Value> {
+        check_read_key(&self.tokens.calendar_broadcast, h, "活动播报")?;
+        self.broadcast_snapshot().await.map_err(storage)
     }
     async fn calendar(
         &self,
@@ -422,6 +431,15 @@ impl Store for Catalogs {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn calendar_broadcast_read_key_is_separate_and_fail_closed() {
+        let check = |key, header| check_read_key(key, header, "活动播报");
+        assert!(matches!(check(" ", "Bearer key"), Err(Error::Business(503, _))));
+        for header in ["", "Bearer catalog", "Basic key", "Bearer key ", "Bearer  key"] {
+            assert!(matches!(check("key", header), Err(Error::Business(401, _))));
+        }
+        assert!(check("key", "bearer key").is_ok());
+    }
     #[test]
     fn kotlin_grant_keeps_long_version_and_nullable_evidence() {
         let mut row = doc! {"_id":"c","userId":"u","accountId":"a","token":digest("test"),"createTime":DateTime::from_millis(123),"scope":[10002],"authorizationVersion":4_000_000_001_i64,"grantedScopes":[10002],"grantEvidence":"confirmed-v1"};

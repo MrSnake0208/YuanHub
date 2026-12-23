@@ -73,6 +73,7 @@ logging:
       clean-history-on-start: true
 
 openapi:
+  calendar-broadcast-key: ${YUANHUB_CALENDAR_BROADCAST_KEY:}
   catalog-read-key: ${YUANHUB_CATALOG_READ_KEY:}
 
 share:

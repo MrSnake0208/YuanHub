@@ -100,6 +100,7 @@ endpoints! {
     "/open-api/operator/catalog" => get(catalog),
     "/open-api/achievements/catalog" => get(achievements),
     "/open-api/calendar/events" => get(calendar),
+    "/open-api/calendar/broadcast" => get(calendar_broadcast),
     "/open-api/calendar/subscriptions" => get(calendar),
     "/user/operator-match/connections" => get(connection).post(connection),
     "/user/operator-match/connections/{id}" => delete(connection),
@@ -675,14 +676,25 @@ async fn roster(
 
 async fn achievements(State(a): State<App>, req: Request) -> Response {
     let q = query(&req);
-    match a
+    let result = a
         .store
         .achievements(
             bearer(req.headers()),
             q.get("game").map(String::as_str).unwrap_or_default(),
         )
-        .await
-    {
+        .await;
+    catalog_response(result)
+}
+async fn calendar_broadcast(State(a): State<App>, headers: HeaderMap) -> Response {
+    let authorization = if headers.get_all(header::AUTHORIZATION).iter().count() == 1 {
+        bearer(&headers)
+    } else {
+        ""
+    };
+    catalog_response(a.store.calendar_broadcast(authorization).await)
+}
+fn catalog_response(result: Result<Value>) -> Response {
+    match result {
         Ok(v) => private(ok(v)),
         Err(Error::Business(401, m)) => (
             StatusCode::UNAUTHORIZED,

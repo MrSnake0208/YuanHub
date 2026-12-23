@@ -1,0 +1,33 @@
+{
+  "platform_id": {"type": "string", "description": "QQ 官方机器人平台 ID", "default": ""},
+  "api_base": {"type": "string", "description": "YuanHub API 的 HTTPS 基址", "hint": "留空只使用进膳提醒。播报密钥从容器环境 YUANHUB_CALENDAR_BROADCAST_KEY 读取。", "default": ""},
+  "font_path": {"type": "string", "description": "早报中文字体路径", "hint": "留空自动查找 Noto Sans CJK 或文泉驿。缺少字体时发文字。", "default": ""},
+  "markdown": {"type": "bool", "description": "活动消息使用 QQ 原生 Markdown", "hint": "需要 QQ 主动 Markdown 权限。进膳始终使用文字。", "default": false},
+  "groups": {
+    "type": "template_list",
+    "description": "群播报设置",
+    "hint": "按群添加。所有时间均为北京时间，单个时间留空可关闭该提醒。",
+    "default": [],
+    "templates": {
+      "group": {
+        "name": "QQ群",
+        "display_item": "name",
+        "items": {
+          "name": {"type": "string", "description": "群别名（指令使用，不含空格）", "default": ""},
+          "openid": {"type": "string", "description": "群 OpenID", "default": ""},
+          "enabled": {"type": "bool", "description": "开启群播报与查询", "default": false},
+          "game": {"type": "string", "description": "游戏范围", "options": ["双服","如鸢","代号鸢"], "default": "双服"},
+          "categories": {"type": "list", "description": "活动类别", "hint": "活动 ACTIVITY、招募 RECRUITMENT、签到 LOGIN、商店 SHOP、维护 MAINTENANCE、其他 OTHER", "default": ["ACTIVITY","RECRUITMENT","LOGIN","SHOP","MAINTENANCE","OTHER"]},
+          "morning": {"type": "string", "description": "活动早报", "default": "09:00"},
+          "first": {"type": "string", "description": "第一次进膳", "default": "11:00"},
+          "second": {"type": "string", "description": "第二次进膳", "default": "16:00"},
+          "evening": {"type": "string", "description": "活动截止提醒", "default": "20:00"},
+          "last": {"type": "string", "description": "进膳截止提醒", "default": "23:30"},
+          "openings": {"type": "bool", "description": "活动开启提醒", "default": true},
+          "changes": {"type": "bool", "description": "活动时间变更与取消提醒", "default": true},
+          "permanent": {"type": "bool", "description": "无截止日期的活动开启时也提醒", "default": false}
+        }
+      }
+    }
+  }
+}

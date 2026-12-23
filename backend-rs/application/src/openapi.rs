@@ -78,6 +78,7 @@ pub trait Store: Send + Sync {
     async fn training(&self, h: &str, call: Call) -> Result<Value>;
     async fn operator_catalog(&self) -> Result<Value>;
     async fn achievements(&self, header: &str, game: &str) -> Result<Value>;
+    async fn calendar_broadcast(&self, header: &str) -> Result<Value>;
     async fn calendar(
         &self,
         grant: &upload::Grant,

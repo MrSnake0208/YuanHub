@@ -90,7 +90,37 @@ pub(super) fn create_event(mut v: Value, id: &str, actor: &str, old: &Value) -> 
     v["created_by"] = old.get("created_by").cloned().unwrap_or(json!(actor));
     Ok(v)
 }
+fn broadcast_item(row: &Value) -> Value {
+    let keys = if row["enabled"] == true {
+        "id game source_type title category subtype start_date end_date start_at end_at time_zone"
+    } else {
+        "id game"
+    };
+    let mut item = fields(&row["item"], keys);
+    item["enabled"] = row["enabled"].clone();
+    item
+}
+
+#[test]
+fn calendar_broadcast_only_exports_schedule_and_explicit_tombstones() {
+    let mut row = json!({"enabled":true,"created_by":"private","item":{
+        "id":"x","game":"如鸢","title":"公开","description":"internal","source_url":"url"
+    }});
+    let item = broadcast_item(&row);
+    assert_eq!(item["title"], "公开");
+    for field in ["description", "source_url", "created_by"] {
+        assert!(item.get(field).is_none());
+    }
+    row["enabled"] = json!(false);
+    assert_eq!(broadcast_item(&row), json!({"id":"x","game":"如鸢","enabled":false}));
+}
+
 impl Catalogs {
+    pub(super) async fn broadcast_snapshot(&self) -> Result<Value> {
+        let items: Vec<_> = self.events(None).await?.iter().map(broadcast_item).collect();
+        Ok(json!({"generated_at":Utc::now(),"complete":true,"items":items}))
+    }
+
     async fn events(&self, g: Option<&str>) -> Result<Vec<Value>> {
         if let Some(game) = g {
             validate_game(game)?

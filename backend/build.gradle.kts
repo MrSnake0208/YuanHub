@@ -171,6 +171,7 @@ tasks.withType<Test>().configureEach {
                 "JAVA_TOOL_OPTIONS",
                 "JDK_JAVA_OPTIONS",
                 "YUANHUB_OPENAPI_STORAGE_KEY",
+                "YUANHUB_CALENDAR_BROADCAST_KEY",
                 "YUANHUB_RELEASE_METADATA_TOKEN",
                 "YUANHUB_CHANGELOG_DRAFT_TOKEN",
             )
@@ -210,6 +211,7 @@ val criticalTestClasses = listOf(
     "OperatorTrainingRunMongoTest",
     "StarInventorySyncMongoTest",
     "RecruitmentMongoTest",
+    "OpenApiCalendarBroadcastContractTest",
     "OpenApiOperatorPanelControllerContractTest",
     "OpenApiRecruitmentControllerContractTest",
     "OpenApiRecruitmentSyncControllerContractTest",

@@ -9,6 +9,7 @@
 | 公共 | 不带 Authorization | 公共目录与公开协议文档 |
 | OpenAPI Token | `Authorization: Bearer <OPENAPI_TOKEN>` | `/open-api/` 数据接口；绑定单一账号 |
 | 成就目录只读 Key | `Authorization: Bearer <CATALOG_READ_KEY>` | 读取全站已发布成就目录 |
+| 活动播报只读 Key | `Authorization: Bearer <CALENDAR_BROADCAST_KEY>` | 仅供授权服务读取[双服播报快照](./api-calendar.md#活动播报快照) |
 | 普通 JWT | `Authorization: Bearer <USER_JWT>` | 站内账号、Token 管理与完整备份恢复 |
 | Integration Token | `Authorization: Bearer <INTEGRATION_TOKEN>` | 管理员授权的诊断读取与 AI 分析；须有独立 scope 及 MAAYUAN 板块范围 |
 

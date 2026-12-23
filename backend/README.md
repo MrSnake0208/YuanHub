@@ -14,6 +14,10 @@ Git 统一在 Monorepo 根，仍可只发布本组件。从根执行 `./release.
 
 `GET /open-api/achievements/catalog?game=如鸢` 接受 `Authorization: Bearer <KEY>`，只读取全站已发布成就目录。未配置 Key 时返回 HTTP 503。详见[开发者 API 参考](../frontend/docs/developers/api.md#已发布成就目录)。
 
+### 活动播报只读 Key
+
+`GET /open-api/calendar/broadcast` 通过 `openapi.calendar-broadcast-key` 读取专用环境变量 `YUANHUB_CALENDAR_BROADCAST_KEY`，留空返回 503。备用后端单独启用时与 Rust 使用相同的[播报契约和接入方式](../tools/astrbot_plugin_yuanhub_calendar/README.md)。
+
 ## 技术栈
 
 - Kotlin 2.2 (JDK 21)
