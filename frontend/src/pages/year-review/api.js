@@ -1,14 +1,13 @@
 import { request } from '@/api/request.js'
-import { getOperator, operatorAgents, readOperatorCatalog, xinzhiIconUrl } from '@/store/operatorCatalog.js'
+import { getOperator, operatorAgents, readOperatorCatalog } from '@/store/operatorCatalog.js'
 import { resolveOperatorPortrait } from '@/utils/operatorPortrait.js'
 import { resolveRecruitmentAgent } from '../recruitment/rules.js'
 
 const labels = {
   journey: '第一次记录', records: '记录志', operators: '密探', baijinbi: '白金币',
-  inventory: '盘点余额', hearts: '心纸', recruitment: '出金记录', pulls: '卡池抽数',
+  inventory: '白金币余额', hearts: '心纸', recruitment: '出金记录', pulls: '卡池抽数',
 }
 const moduleLabels = { inventory: '库存', recruitment: '招募', operators: '密探' }
-const spendingLabels = { exchange: '兑换符传', growth: '密探养成', other: '其他使用', unspecified: '未注明去向' }
 
 function operator(id) {
   const entry = getOperator(id)
@@ -41,7 +40,10 @@ export async function getYearReview(owner, accountId, game, year, signal) {
   const pulls = section('pulls')
   const operators = section('operators')
   const coins = section('baijinbi')
-  const hearts = section('hearts')
+  const hearts = (section('hearts') || [])
+    .map(({ operator_id, count }) => ({ ...operator(operator_id), count }))
+    .filter(entry => entry.rarity === 5)
+    .slice(0, 3)
   const draws = section('recruitment')
   const pool = draws?.top_pool
   const golds = draws?.golds.map(gold) || []
@@ -55,6 +57,7 @@ export async function getYearReview(owner, accountId, game, year, signal) {
     balance: inventory && { value: inventory.baijinbi, tickets: inventory.tickets, date: inventory.snapshot_date },
     pulls: pulls?.pools?.length ? {
       total: pulls.total, golds: pulls.golds, fourStars: pulls.four_stars,
+      averageGoldPulls: pulls.average_gold_pulls?.toFixed(1),
       incomplete: pulls.incomplete || pulls.unknown_span_count > 0,
       pools: pulls.pools.map(({ id, name, type, start, end, pulls, unknown_span_count }) => ({
         id, name, type, start, end, pulls, incomplete: unknown_span_count > 0,
@@ -72,11 +75,8 @@ export async function getYearReview(owner, accountId, game, year, signal) {
       collected: coins.reward_acquired, spent: coins.recorded_spent,
       estimated: (coins.adjusted_in ?? 0) > 0 || (coins.adjusted_out ?? 0) > 0,
       monthsIn: coins.months_in || [], monthsOut: coins.months_out || [],
-      spentParts: (coins.spent_parts || []).map(({ key, value, tickets }) => ({ key, value, tickets, label: spendingLabels[key] })),
     } : null,
-    xinzhi: hearts?.length ? {
-      top: hearts.map(({ operator_id: id, count }, i) => ({ ...operator(id), count, rank: i + 1, xinzhiIcon: xinzhiIconUrl(id) })),
-    } : null,
+    xinzhi: hearts.length ? { top: hearts } : null,
     recruitment: draws?.gold_count ? {
       goldCount: draws.gold_count, golds,
       events: (draws.gold_events || []).map(gold),

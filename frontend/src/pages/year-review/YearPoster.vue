@@ -101,13 +101,13 @@
             <span>涉及卡池</span>
             <strong>{{ m.pools.length }}<small>个</small></strong>
           </div>
-          <div v-if="m.perGold" class="yp-pf-item">
+          <div v-if="m.pulls.averageGoldPulls" class="yp-pf-item">
             <span>平均出金</span>
-            <strong>{{ m.perGold }}<small>抽</small></strong>
+            <strong>{{ m.pulls.averageGoldPulls }}<small>抽</small></strong>
           </div>
           <div v-else-if="m.pulls.fourStars" class="yp-pf-item">
             <span>机密密探</span>
-            <strong>{{ m.pulls.fourStars }}<small>位</small></strong>
+            <strong>{{ m.pulls.fourStars }}<small>次</small></strong>
           </div>
         </div>
       </div>
@@ -143,15 +143,6 @@
             </div>
           </div>
         </div>
-
-        <div v-if="m.coin.spentParts.length || m.coin.estimated" class="yp-coin-foot">
-          <div v-if="m.coin.spentParts.length" class="yp-coin-parts">
-            <span v-for="(part, i) in m.coin.spentParts" :key="part.key" class="yp-nowrap">
-              <template v-if="i === 0">消耗去向 · </template>{{ spentLabel(part) }}
-            </span>
-          </div>
-          <div v-if="m.coin.estimated">收支含按库存变化估算的部分</div>
-        </div>
       </div>
     </section>
 
@@ -168,7 +159,7 @@
         </span>
       </div>
 
-      <div v-if="posterGoldMode === 'feature'" class="yp-gold-features" :class="'count-' + posterGoldItems.length">
+      <div v-if="posterGoldItems.length <= 3" class="yp-gold-features" :class="'count-' + posterGoldItems.length">
         <div v-for="ev in posterGoldItems" :key="ev.id + '-' + ev.date" class="yp-gold-feature-card">
           <YrAvatar class="yp-gf-avatar" :avatar="ev.avatar" :name="ev.name" :rarity="5" />
           <div class="yp-gf-info">
@@ -186,27 +177,22 @@
         </div>
       </div>
 
-      <div v-else-if="posterGoldMode === 'medium'" class="yp-gold-grid is-cols-5">
+      <div
+        v-else
+        class="yp-gold-grid"
+        :class="{ 'is-compact': posterGoldColumns === 6 || posterGoldItems.length > 10 }"
+        :style="{ '--gold-cols': posterGoldColumns }"
+      >
         <div v-for="g in posterGoldItems" :key="g.id" class="yp-gold-cell">
           <div class="yp-gold-av-wrap">
-            <YrAvatar class="yp-gold-av-lg" :avatar="g.avatar" :name="g.name" :rarity="5" />
+            <YrAvatar class="yp-gold-av" :avatar="g.avatar" :name="g.name" :rarity="5" />
             <span v-if="g.count > 1" class="yp-gold-dup">×{{ g.count }}</span>
           </div>
           <span class="yp-gold-name">{{ g.name }}</span>
-          <span v-if="g.date && !m.hasRepeatGolds" class="yp-gold-date">{{ dot(g.date) }}</span>
-        </div>
-      </div>
-
-      <div v-else class="yp-gold-grid is-cols-6">
-        <div v-for="g in posterGoldItems" :key="g.id" class="yp-gold-cell">
-          <div class="yp-gold-av-wrap">
-            <YrAvatar class="yp-gold-av-md" :avatar="g.avatar" :name="g.name" :rarity="5" />
-            <span v-if="g.count > 1" class="yp-gold-dup">×{{ g.count }}</span>
-          </div>
-          <span class="yp-gold-name">{{ g.name }}</span>
+          <span v-if="posterGoldItems.length <= 10 && g.date && !m.hasRepeatGolds" class="yp-gold-date">{{ dot(g.date) }}</span>
         </div>
         <div v-if="posterGoldOverflow > 0" class="yp-gold-cell">
-          <div class="yp-gold-more">还有 {{ posterGoldOverflow }} 位</div>
+          <div class="yp-gold-more"><span>还有</span><span>{{ posterGoldOverflow }} 位</span></div>
         </div>
       </div>
 
@@ -218,7 +204,7 @@
         </span>
       </div>
       <p v-else-if="m.pulls" class="yp-showcase-foot">
-        涵盖 {{ m.pools.length }} 个卡池<template v-if="m.pulls.fourStars"> · 机密 {{ m.pulls.fourStars }} 位</template><template v-if="m.rec?.busiestDay"> · 单日最多记下 {{ m.rec.busiestDay.n }} 次（{{ dot(m.rec.busiestDay.date) }}）</template>
+        涵盖 {{ m.pools.length }} 个卡池<template v-if="m.pulls.fourStars"> · 机密 {{ m.pulls.fourStars }} 次</template><template v-if="m.rec?.busiestDay"> · 单日最多记下 {{ m.rec.busiestDay.n }} 次（{{ dot(m.rec.busiestDay.date) }}）</template>
       </p>
     </section>
 
@@ -231,7 +217,7 @@
       </div>
       <div class="yp-roster-grid" :class="{ 'is-row': rosterFaces.length <= 4 }">
         <div v-for="op in rosterFaces" :key="op.id" class="yp-roster-cell">
-          <YrAvatar class="yp-roster-av" :avatar="op.avatar" :name="op.name" :rarity="op.rarity || 5" />
+          <YrAvatar class="yp-roster-av" :avatar="op.avatar" :name="op.name" :rarity="op.rarity" />
           <span class="yp-roster-name">{{ op.name }}</span>
         </div>
       </div>
@@ -321,11 +307,6 @@ const coverAnchor = computed(() => {
   return null
 })
 
-function spentLabel(part) {
-  if (part.key === 'exchange' && part.tickets) return `${part.label} ${num(part.tickets)} 张（${num(part.value)}）`
-  return `${part.label} ${num(part.value)}`
-}
-
 const poolNameOf = id => m.value.pools.find(pool => pool.id === id)?.name
 
 // 觉醒的密探太少时改列名册里的密探，与翻页里的名册页一致
@@ -338,13 +319,6 @@ const posterGoldSource = computed(() => m.value.hasRepeatGolds || !m.value.goldE
   ? m.value.uniqueGolds
   : m.value.goldEvents)
 
-const posterGoldMode = computed(() => {
-  const len = posterGoldSource.value.length
-  if (len <= 3) return 'feature'
-  if (len <= 10) return 'medium'
-  return 'dense'
-})
-
 const posterGoldItems = computed(() => {
   const list = posterGoldSource.value
   if (list.length <= 24) return list
@@ -354,6 +328,13 @@ const posterGoldItems = computed(() => {
 const posterGoldOverflow = computed(() => {
   const list = posterGoldSource.value
   return list.length > 24 ? list.length - 23 : 0
+})
+
+const posterGoldColumns = computed(() => {
+  // 每行最多六格，先确定最少行数，再把「还有 N 位」一起均摊。
+  const cells = posterGoldItems.value.length + (posterGoldOverflow.value ? 1 : 0)
+  const rows = Math.ceil(cells / 6)
+  return Math.ceil(cells / rows)
 })
 </script>
 

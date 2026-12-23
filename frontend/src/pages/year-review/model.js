@@ -70,9 +70,6 @@ export function buildReviewModel(data) {
     goldOps: byPool.get(p.id) || [],
   }))
   const poolPeak = Math.max(1, ...pools.map(p => p.pulls || 0))
-  const perGold = pulls?.golds && pulls.total && !pulls.incomplete
-    ? Math.round(pulls.total / pulls.golds)
-    : null
 
   const rosterSummary = roster
     ? [
@@ -104,7 +101,6 @@ export function buildReviewModel(data) {
     pulls,
     pools,
     poolPeak,
-    perGold,
     recruitment,
     goldEvents,
     uniqueGolds,

@@ -89,11 +89,11 @@ a.st-note { position: relative; display: inline-block; margin-top: 12px; }
 .is-pulls .fig { color: var(--em); }
 
 /* 出金、名册 */
-.wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 20px 18px; }
-.wall.many { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px 20px; }
+.wall { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 20px 18px; }
+.wall.many { gap: 12px 20px; }
 .wall.small { grid-template-columns: repeat(auto-fill, 78px); gap: 14px; }
 .wall li { min-width: 0; text-align: center; }
-.wall .av { max-width: 88px; }
+.wall .av { max-width: 88px; margin-inline: auto; }
 .wall.many .av { max-width: 74px; }
 .av-w { position: relative; display: inline-block; width: 100%; max-width: 88px; }
 .many .av-w { max-width: 74px; }
@@ -140,9 +140,14 @@ a.st-note { position: relative; display: inline-block; margin-top: 12px; }
 .one u { position: absolute; left: 50%; bottom: 100%; padding-bottom: 7px; transform: translateX(-50%); font: 800 20px/1 var(--font-d); text-decoration: none; }
 .tall { padding: 30px 34px; }
 .dense { gap: 7px; } .dense u { font-size: 15px; } .dense .st-col > i { border-radius: 6px 6px 0 0; } .dense .st-col { gap: 2px; }
-.parts { display: flex; flex-wrap: wrap; gap: 8px 34px; margin-top: 24px !important; padding-top: 20px !important; border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent); font-size: 15px; font-weight: 600; }
-.parts b { margin-left: 8px; font: 900 21px/1 var(--font-d); }
-.parts small { margin-left: 8px; font-size: 13px; opacity: .7; }
+.rec-modules { display: flex; flex-wrap: wrap; gap: 8px 34px; margin-top: 24px !important; padding-top: 20px !important; border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent); font-size: 15px; font-weight: 600; }
+.rec-modules b { margin-left: 8px; font: 900 21px/1 var(--font-d); }
+@media (min-width: 1024px) {
+  .pg-coin .cols { height: min(50vh, 440px); }
+}
+@media (max-width: 767px) and (orientation: portrait) {
+  .pg-coin .cols { height: min(42vh, 330px); }
+}
 
 /* 名册 + 心纸 */
 .rx { display: grid; gap: 18px; }
@@ -250,7 +255,7 @@ a.st-note { position: relative; display: inline-block; margin-top: 12px; }
   .rest { padding-top: 10px !important; font-size: 13px; }
   .cols { height: min(34vh, 270px); gap: 10px; } .dense { gap: 4px; } .cols em { padding-top: 7px; font-size: 14px; } .dense em small { display: none; }
   .one u { font-size: 16px; padding-bottom: 5px; } .dense u { font-size: 11px; } .tall { padding: 16px 18px; }
-  .parts { gap: 7px 20px; margin-top: 14px !important; padding-top: 13px !important; font-size: 13px; } .parts b { margin-left: 5px; font-size: 17px; }
+  .rec-modules { gap: 7px 20px; margin-top: 14px !important; padding-top: 13px !important; font-size: 13px; } .rec-modules b { margin-left: 5px; font-size: 17px; }
   .rx { gap: 12px; } .xz { gap: 9px; } .xz li { grid-template-columns: 44px 62px minmax(0, 1fr) auto; gap: 9px; } .xz strong { font-size: 15px; } .xz b { font-size: 18px; }
   .xz .bar { margin: 0 !important; }
   .pg-share { gap: 8px; } .pg-share h1 { text-align: center; font-size: min(25px, 7vw); } .fit { padding: 0 0 4px; }

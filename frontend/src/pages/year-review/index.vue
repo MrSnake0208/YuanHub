@@ -67,8 +67,8 @@
               <div class="pg-l">
                 <h1>记下 <b><span class="st-sr">{{ num(m.recruitment.goldCount) }}</span><span aria-hidden="true">{{ n(m.recruitment.goldCount) }}</span></b> 次出金</h1>
                 <dl class="facts">
-                  <div v-if="m.perGold"><dt>平均一次</dt><dd>{{ m.perGold }}<small>抽</small></dd></div>
-                  <div v-if="m.pulls?.fourStars"><dt>另有机密</dt><dd>{{ m.pulls.fourStars }}<small>位</small></dd></div>
+                  <div v-if="m.pulls?.averageGoldPulls"><dt>平均一次</dt><dd>{{ m.pulls.averageGoldPulls }}<small>抽</small></dd></div>
+                  <div v-if="m.pulls?.fourStars"><dt>另有机密</dt><dd>{{ m.pulls.fourStars }}<small>次</small></dd></div>
                   <div v-if="m.recruitment.topGold"><dt>抽到最多</dt><dd class="zh"><span>{{ m.recruitment.topGold.name }}</span><small>{{ m.recruitment.topGold.count }} 次</small></dd></div>
                   <div v-else-if="m.recruitment.topPool?.count > 1"><dt>出金最多的卡池</dt><dd class="zh"><span>{{ m.recruitment.topPool.name }}</span><small>{{ m.recruitment.topPool.count }} 次</small></dd></div>
                 </dl>
@@ -79,7 +79,7 @@
                     <span class="av-w"><YrAvatar class="av" :avatar="g.avatar" :name="g.name" :rarity="5" /><em v-if="g.count > 1">×{{ g.count }}</em></span>
                     <div><b>{{ g.name }}</b><span>{{ [poolName(g.pool), g.date && dot(g.date)].filter(Boolean).join('，') }}</span></div></li>
                 </ul>
-                <ul v-else class="wall" :class="{ many: golds.length > 12 }" :style="{ '--mc': golds.length % 5 === 0 || (golds.length % 4 && golds.length % 5 > golds.length % 4) ? 5 : 4 }">
+                <ul v-else class="wall" :class="{ many: golds.length > 12 }" :style="{ '--mc': mobileWallColumns(golds.length) }">
                   <li v-for="(g, i) in golds" :key="i" class="in" :style="{ '--i': i * .35 }"><span class="av-w"><YrAvatar class="av" :avatar="g.avatar" :name="g.name" :rarity="5" /><em v-if="g.count > 1">×{{ g.count }}</em></span><b>{{ g.name }}</b><small v-if="g.date && !m.hasRepeatGolds">{{ dot(g.date) }}</small></li>
                 </ul>
                 <p v-if="goldRest" class="rest">还有 {{ goldRest }} 位</p>
@@ -114,14 +114,13 @@
                   <div class="c-out"><dt><i></i>消耗</dt><dd><span class="st-sr">{{ num(m.coin.spent) }}</span><span aria-hidden="true">{{ n(m.coin.spent) }}</span></dd></div>
                 </dl>
                 <p v-if="m.balance || m.coin.estimated" class="lead">
-                  <template v-if="m.balance">{{ dot(m.balance.date) }} 盘点余额 {{ num(m.balance.value) }}</template>
+                  <template v-if="m.balance">{{ dot(m.balance.date) }} 余额 {{ num(m.balance.value) }}</template>
                   <br v-if="m.balance && m.coin.estimated" />
                   <template v-if="m.coin.estimated">收支含按库存变化估算的部分</template>
                 </p>
               </div>
               <div class="pg-r card">
                 <ol class="cols" :class="{ dense: m.coinMonths.length > 6 }"><li v-for="r in m.coinMonths" :key="r.m" :aria-label="`${r.m} 月收进 ${r.in}，消耗 ${r.out}`"><span class="st-col"><i class="c-in" :style="{ height: h(r.in, m.coinPeak, 2) }"></i><i class="c-out" :style="{ height: h(r.out, m.coinPeak, 2) }"></i></span><em>{{ r.m }}<small>月</small></em></li></ol>
-                <ul v-if="m.coin.spentParts?.length" class="parts"><li v-for="p in m.coin.spentParts" :key="p.key"><span>{{ p.label }}</span><b>{{ num(p.value) }}</b><small v-if="p.tickets">{{ num(p.tickets) }} 张符传</small></li></ul>
               </div>
             </template>
 
@@ -136,7 +135,7 @@
               </div>
               <div class="pg-r tea tall">
                 <ol class="cols one" :class="{ dense: m.recMonths.length > 6 }"><li v-for="r in m.recMonths" :key="r.m" :class="{ peak: r.m === m.recBusiest.m }"><span class="st-col"><i :style="{ height: h(r.n, m.recPeak, 2) }"><u>{{ r.n }}</u></i></span><em>{{ r.m }}<small>月</small></em></li></ol>
-                <ul class="parts"><li v-for="p in m.rec.modules" :key="p.key"><span>{{ p.label }}</span><b>{{ num(p.n) }}</b></li></ul>
+                <ul class="rec-modules"><li v-for="p in m.rec.modules" :key="p.key"><span>{{ p.label }}</span><b>{{ num(p.n) }}</b></li></ul>
               </div>
             </template>
 
@@ -152,9 +151,9 @@
                 </dl>
               </div>
               <div class="pg-r rx" :class="{ both: m.xinzhi && faces.length }">
-                <div v-if="faces.length" class="card"><h2>{{ facesTitle }}</h2><ul class="wall" :class="{ small: m.xinzhi }"><li v-for="(g, i) in faces" :key="g.id" class="in" :style="{ '--i': i * .4 }"><YrAvatar class="av" :avatar="g.avatar" :name="g.name" :rarity="g.rarity" /><b>{{ g.name }}</b></li></ul></div>
+                <div v-if="faces.length" class="card"><h2>{{ facesTitle }}</h2><ul class="wall" :class="{ small: m.xinzhi }" :style="{ '--mc': mobileWallColumns(faces.length) }"><li v-for="(g, i) in faces" :key="g.id" class="in" :style="{ '--i': i * .4 }"><YrAvatar class="av" :avatar="g.avatar" :name="g.name" :rarity="g.rarity" /><b>{{ g.name }}</b></li></ul></div>
                 <div v-if="m.xinzhi" class="card"><h2>收进最多的心纸</h2>
-                  <ol class="xz"><li v-for="g in m.xinzhi.top" :key="g.id"><YrAvatar class="av" :avatar="g.avatar" :name="g.name" :rarity="g.rarity || 5" /><strong>{{ g.name }}</strong><i class="bar"><i :style="{ width: h(g.count, m.xinzhi.top[0].count, 6) }"></i></i><b>{{ num(g.count) }}<small>张</small></b></li></ol>
+                  <ol class="xz"><li v-for="g in m.xinzhi.top" :key="g.id"><YrAvatar class="av" :avatar="g.avatar" :name="g.name" :rarity="g.rarity" /><strong>{{ g.name }}</strong><i class="bar"><i :style="{ width: h(g.count, m.xinzhi.top[0].count, 6) }"></i></i><b>{{ num(g.count) }}<small>张</small></b></li></ol>
                 </div>
               </div>
             </template>
@@ -476,6 +475,11 @@ const subs = computed(() => {
     d.roster && { key: 'roster', label: '名册里的密探', value: d.roster.owned, unit: '位', sub: d.roster.fivePlus ? `五星以上 ${d.roster.fivePlus} 位` : '' },
   ].filter(c => c && c.label !== anchor.value.label).slice(0, 2)
 })
+
+function mobileWallColumns(count) {
+  if (count === 6) return 3
+  return count % 5 === 0 || (count % 4 && count % 5 > count % 4) ? 5 : 4
+}
 
 const goldAll = computed(() => m.value.hasRepeatGolds || !m.value.goldEvents.length
   ? m.value.uniqueGolds

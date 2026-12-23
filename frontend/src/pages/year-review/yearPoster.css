@@ -574,22 +574,6 @@
   background: var(--slate);
 }
 
-.yp-coin-foot {
-  margin: 10px 0 0;
-  padding-top: 9px;
-  border-top: 1px dashed var(--line);
-  font-size: 13px;
-  line-height: 1.4;
-  color: var(--ink-60);
-  font-variant-numeric: tabular-nums;
-}
-
-.yp-coin-parts {
-  display: flex;
-  flex-wrap: wrap;
-  column-gap: 14px;
-}
-
 /* ================ 第三层：出金 / 名册画廊（所有头像 ≤ 76px） ================ */
 .yp-showcase {
   padding: 16px 16px 15px;
@@ -708,15 +692,11 @@
 /* 出金网格 */
 .yp-gold-grid {
   display: grid;
+  grid-template-columns: repeat(var(--gold-cols), minmax(0, 1fr));
   gap: 12px 10px;
 }
 
-.yp-gold-grid.is-cols-5 {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-}
-
-.yp-gold-grid.is-cols-6 {
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+.yp-gold-grid.is-compact {
   gap: 10px 8px;
 }
 
@@ -731,13 +711,13 @@
   position: relative;
 }
 
-.yp-gold-av-lg {
+.yp-gold-av {
   width: 76px !important;
   height: 76px !important;
   border-radius: 14px !important;
 }
 
-.yp-gold-av-md {
+.is-compact .yp-gold-av {
   width: 64px !important;
   height: 64px !important;
   border-radius: 12px !important;
@@ -783,7 +763,8 @@
 }
 
 .yp-gold-more {
-  text-align: center;
+  flex-direction: column;
+  white-space: nowrap;
   width: 64px;
   height: 64px;
   border-radius: 12px;
