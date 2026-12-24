@@ -1,8 +1,8 @@
 {
   "platform_id": {"type": "string", "description": "QQ 官方机器人平台 ID", "default": ""},
   "api_base": {"type": "string", "description": "YuanHub API 的 HTTPS 基址", "hint": "留空只使用进膳提醒。播报密钥从容器环境 YUANHUB_CALENDAR_BROADCAST_KEY 读取。", "default": ""},
-  "font_path": {"type": "string", "description": "早报中文字体路径", "hint": "留空自动查找 Noto Sans CJK 或文泉驿。缺少字体时发文字。", "default": ""},
-  "markdown": {"type": "bool", "description": "活动消息使用 QQ 原生 Markdown", "hint": "需要 QQ 主动 Markdown 权限。进膳始终使用文字。", "default": false},
+  "font_path": {"type": "string", "description": "Pillow 早报中文字体路径", "hint": "未安装本机 HTML 渲染器时生效，留空自动查找 Noto Sans CJK 或文泉驿。", "default": ""},
+  "markdown": {"type": "bool", "description": "活动文字推送使用 QQ 原生 Markdown", "hint": "不影响图片、群内查询和预览。进膳图片不可用时回退为纯文字。", "default": false},
   "groups": {
     "type": "template_list",
     "description": "群播报设置",

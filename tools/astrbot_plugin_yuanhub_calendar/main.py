@@ -4,6 +4,7 @@ import sqlite3
 from datetime import datetime, timedelta
 from random import randint
 
+import aiohttp
 from astrbot.api import AstrBotConfig, logger
 from astrbot.api.event import AstrMessageEvent, filter
 from astrbot.api.message_components import Image
@@ -19,7 +20,9 @@ from .storage import Store
 PLUGIN = "astrbot_plugin_yuanhub_calendar"
 REJECTED = (AuthenticationFailedError, ForbiddenError, NotFoundError, SequenceNumberError)
 QUERIES = {"今天", "活动日历", "快结束了", "如鸢活动", "代号鸢活动"}
-COMMANDS = {"播报状态", "早报预览", "晚报预览", "同步活动", "播报记录", "暂停播报", "恢复播报"}
+PREVIEWS = {"早报预览": "morning", "晚报预览": "evening"}
+GROUP_PREVIEWS = {"进膳预览", *PREVIEWS}
+COMMANDS = {"播报状态", "同步活动", "播报记录", "暂停播报", "恢复播报", *GROUP_PREVIEWS}
 
 
 def clock():
@@ -29,6 +32,12 @@ def clock():
 def command(event, choices):
     words = event.get_message_str().split()
     return next((name for name in choices if words and words[0].endswith(name)), "")
+
+
+def meal_text(group, slot):
+    if slot == "last" and group.times[slot] != "23:30":
+        return "🌙 每日进膳提醒\n今天的进膳 23:59 就结束啦，还没领体力的记得去领哦～"
+    return MEALS[slot]
 
 
 class YuanHubCalendar(Star):
@@ -69,6 +78,10 @@ class YuanHubCalendar(Star):
     def live_groups(self):
         return [g for g in self.groups.values() if g.enabled and not self.store.paused(g)]
 
+    def current_group(self, event):
+        key = f"{self.platform_id}:GroupMessage:{(event.get_group_id() or '').upper()}"
+        return next((g for g in self.live_groups() if g.key == key), None)
+
     async def run(self):
         first = True
         while True:
@@ -87,14 +100,12 @@ class YuanHubCalendar(Star):
         self.store.expire(now)
         groups = self.live_groups()
         for group in groups:
-            for slot, text in MEALS.items():
+            for slot in MEALS:
                 if not group.due(slot, now):
                     continue
-                if slot == "last" and group.times[slot] != "23:30":
-                    text = "🌙 每日进膳提醒\n今天的进膳 23:59 就结束啦，还没领体力的记得去领哦～"
                 end = group.clock(slot, now.date()) + timedelta(minutes=5)
                 end = min(end, now.replace(hour=23, minute=59, second=0, microsecond=0))
-                await self.send(group, [f"{slot}:{now.date()}"], slot, text, end)
+                await self.send(group, [f"{slot}:{now.date()}"], slot, meal_text(group, slot), end)
         if not self.base or not groups:
             return
         slots = {g.key: next((slot for slot in ("morning", "evening")
@@ -139,19 +150,39 @@ class YuanHubCalendar(Star):
                 complete = False
         return complete
 
-    async def card(self, page):
+    async def card(self, group, slot, page=None):
+        socket = self.store.path.parent / "renderer" / "card.sock"
         try:
-            png = await asyncio.to_thread(morning_png, page, self.font)
-            if png and len(png) <= 3_750_000:
+            if socket.is_socket():
+                now = clock()
+                data = {
+                    "slot": slot, "date": f"{now.month} 月 {now.day} 日",
+                    "time": group.times[slot] or now.strftime("%H:%M"),
+                    "rows": page.rows if page else [],
+                    "continued": bool(page and page.heading.endswith("（续）")),
+                }
+                async with aiohttp.ClientSession(
+                    connector=aiohttp.UnixConnector(path=str(socket)),
+                    timeout=aiohttp.ClientTimeout(total=10), trust_env=False,
+                ) as session:
+                    async with session.post("http://localhost/card", json=data, allow_redirects=False) as response:
+                        if response.status != 200:
+                            raise RuntimeError("本机渲染器未返回图片")
+                        png = await response.read()
+            elif slot == "morning":
+                png = await asyncio.to_thread(morning_png, page, self.font)
+            else:
+                return None
+            if png and png.startswith(b"\x89PNG\r\n\x1a\n") and len(png) <= 3_750_000:
                 return png
         except Exception as exc:
             logger.warning(f"[YuanHub 日历] 图片生成失败 {type(exc).__name__}")
         return None
 
-    async def payload(self, http, openid, text, slot, page):
-        if slot == "morning":
+    async def payload(self, http, openid, group, text, slot, page):
+        if slot in MEALS or slot in PREVIEWS.values():
             try:
-                png = await self.card(page)
+                png = await self.card(group, slot, page)
                 if png:
                     route = Route("POST", "/v2/groups/{group_openid}/files", group_openid=openid)
                     result = await http.request(route, retry_time=2, json={
@@ -161,7 +192,7 @@ class YuanHubCalendar(Star):
                     if isinstance(result, dict) and result.get("file_info"):
                         return {"msg_type": 7, "media": {"file_info": result["file_info"]}}
             except Exception as exc:
-                logger.warning(f"[YuanHub 日历] 早报改用文字 {type(exc).__name__}")
+                logger.warning(f"[YuanHub 日历] {slot} 改用文字 {type(exc).__name__}")
         if self.markdown and page:
             return {"msg_type": 2, "markdown": {"content": text}}
         return {"msg_type": 0, "content": text}
@@ -177,7 +208,7 @@ class YuanHubCalendar(Star):
                 raise RuntimeError("QQ 适配器未启动")
             http = platform.client.api._http
             openid = group.key.split(":")[-1]
-            payload = await self.payload(http, openid, text, slot, page)
+            payload = await self.payload(http, openid, group, text, slot, page)
             route = Route("POST", "/v2/groups/{group_openid}/messages", group_openid=openid)
             if clock() >= expires:
                 self.store.finish(batch, "expired")
@@ -198,8 +229,7 @@ class YuanHubCalendar(Star):
     async def query(self, event: AstrMessageEvent):
         if event.get_platform_id() != self.platform_id or event.is_private_chat():
             return
-        key = f"{self.platform_id}:GroupMessage:{(event.get_group_id() or '').upper()}"
-        group = next((g for g in self.live_groups() if g.key == key), None)
+        group = self.current_group(event)
         slot = command(event, QUERIES)
         if not group or not slot:
             return
@@ -211,19 +241,28 @@ class YuanHubCalendar(Star):
         if not results:
             yield event.plain_result("目前没有符合条件的活动哦～")
         for page in results:
-            yield event.plain_result(page.text())
+            yield event.plain_result(page.text(markdown=True)).use_markdown(True)
 
     @filter.permission_type(filter.PermissionType.ADMIN)
     @filter.command("播报状态", alias=COMMANDS - {"播报状态"})
     async def manage(self, event: AstrMessageEvent, name: str = ""):
-        if not event.is_private_chat() or event.get_platform_id() != self.platform_id:
+        if event.get_platform_id() != self.platform_id:
             return
         action = command(event, COMMANDS)
         async with self.lock:
+            if not event.is_private_chat():
+                if action not in GROUP_PREVIEWS or name or not event.is_admin():
+                    return
+                group = self.current_group(event)
+                if not group:
+                    return
+                name = group.name
             replies = await self.admin(action, name)
         for reply in replies:
             if isinstance(reply, bytes):
                 yield event.chain_result([Image.fromBytes(reply)])
+            elif action in PREVIEWS:
+                yield event.plain_result(reply).use_markdown(True)
             else:
                 yield event.plain_result(reply)
 
@@ -259,14 +298,21 @@ class YuanHubCalendar(Star):
                 f"{datetime.fromtimestamp(r['updated'], ZONE):%m-%d %H:%M} {r['kind']} {r['status']} "
                 f"×{r['attempts']} {r['error'] or ''}" for r in self.store.history(group.key)
             ) or "尚无投递记录。"]
-        if action in ("早报预览", "晚报预览"):
+        if action == "进膳预览":
+            replies = []
+            for slot in MEALS:
+                if group.times[slot]:
+                    image = await self.card(group, slot)
+                    replies.append(image or f"{group.times[slot]} {meal_text(group, slot)}")
+            return replies or ["本群没有开启进膳提醒。"]
+        if action in PREVIEWS:
             if not await self.refresh():
                 return [f"同步失败 {self.error}"]
-            slot = "morning" if action == "早报预览" else "evening"
+            slot = PREVIEWS[action]
             now = clock()
             replies = []
             for page in self.plan(group, self.store.current(), slot, now, True):
-                card = await self.card(page) if slot == "morning" else None
-                replies.append(card or page.text())
+                card = await self.card(group, slot, page)
+                replies.append(card or page.text(markdown=True))
             return replies or ["当前没有需要播报的活动。"]
         return ["未识别的播报指令。"]

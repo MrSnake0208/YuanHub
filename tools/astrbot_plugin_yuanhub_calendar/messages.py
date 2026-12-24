@@ -1,3 +1,4 @@
+import re
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from io import BytesIO
@@ -6,23 +7,23 @@ from pathlib import Path
 from .schedule import instant
 
 SECTIONS = ("今日截止", "明日截止", "即将截止", "提前结束", "活动取消", "时间调整", "恢复进行", "活动开启", "进行中")
-HEADINGS = {"morning": "今日活动", "evening": "活动截止提醒", "updates": "活动动态"}
+HEADINGS = {"今天": "今日活动", "morning": "今日活动", "evening": "活动截止提醒", "updates": "活动动态"}
 FONTS = ("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
          "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc", "/System/Library/Fonts/PingFang.ttc")
 
 
-def label(value, today):
+def label(value, today, *, deadline=False):
     if not value:
         return "未定"
     day = date.fromisoformat(value[:10])
     prefix = {today: "今天", today + timedelta(days=1): "明天"}.get(day, day.strftime("%m/%d"))
     if len(value) == 10:
-        return prefix + "（时间未注明）"
-    return prefix + " " + instant(value).strftime("%H:%M")
+        return prefix + ("截止" if deadline else "") + "（时间未注明）"
+    return prefix + " " + instant(value).strftime("%H:%M") + (" 截止" if deadline else "")
 
 
 def timing(item, section, today):
-    end = label(item.end, today)
+    end = label(item.end, today, deadline=section not in ("时间调整", "提前结束", "活动开启"))
     if section == "时间调整":
         return f"截止 {label(item.previous, today)} → {end}"
     if section == "活动取消":
@@ -31,7 +32,7 @@ def timing(item, section, today):
         return f"已于{end}结束"
     if section == "活动开启":
         return label(item.start, today) + (" ～ " + end if item.end else " 开启")
-    return f"{end} 截止" if item.end else "长期开放"
+    return end if item.end else "长期开放"
 
 
 @dataclass
@@ -41,15 +42,15 @@ class Page:
     keys: list = field(default_factory=list)
 
     def text(self, markdown=False):
-        lines = [self.heading]
+        lines = [f"## {self.heading}" if markdown else self.heading]
         previous = None
         for section, title, detail in self.rows:
+            if section == "进行中":
+                section, detail = detail, ""
             if section != previous:
-                lines.extend(["", f"【{section}】"])
+                lines.extend(["", f"**{section}**", ""] if markdown else ["", f"【{section}】"])
                 previous = section
-            lines.append(title + ("　" + detail if detail else ""))
-        if markdown:
-            lines[0] = f"**{self.heading}**"
+            lines.append(("- " if markdown else "") + title + (" · " + detail if detail else ""))
         return "\n".join(lines)
 
 
@@ -64,7 +65,10 @@ def pages(reminders, slot, now):
     rows = {}
     for entry, keys, sections in items.values():
         item = entry.event
-        identity = (tuple(sections), item.title, item.source, item.category, item.subtype,
+        title = item.title
+        if item.subtype == "AGENT_TRAINING" and re.fullmatch(r"第\s*[零〇一二三四五六七八九十百千两\d]+\s*期", title.strip()):
+            title = title.strip() + "密探特训"
+        identity = (tuple(sections), title, item.source, item.category, item.subtype,
                     item.start, item.end, item.previous)
         groups = rows.setdefault(identity, [])
         if not groups or item.game in groups[-1][0]:
@@ -75,16 +79,16 @@ def pages(reminders, slot, now):
         slot = "updates"
     heading = f"{HEADINGS.get(slot, slot)} · {now.month} 月 {now.day} 日"
     page = Page(heading)
-    for (sections, *_), groups in rows.items():
+    for (sections, title, *_), groups in rows.items():
+        title = " ".join(title.split())
+        title = title.translate(str.maketrans("@<>[]*_#`\\~", "＠＜＞［］＊＿＃｀＼～"))
         for games, entry, keys in groups:
             game = "双服" if len(games) == 2 else entry.event.game
-            title = " ".join(entry.event.title.split())
-            title = title.translate(str.maketrans("@<>[]*_#`\\", "＠＜＞［］＊＿＃｀＼"))
             detail = timing(entry.event, sections[-1], now.date())
             if len(sections) > 1:
                 detail = sections[-1] + " · " + detail
             row = (entry.section, f"〔{game}〕{title}", detail)
-            if page.rows and (len(page.rows) >= 10 or len(page.text()) + len(str(row)) > 850):
+            if page.rows and (len(page.rows) >= 10 or len(page.text(markdown=True)) + len(str(row)) > 850):
                 yield page
                 page = Page(heading + "（续）")
             page.rows.append(row)

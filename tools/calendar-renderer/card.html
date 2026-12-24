@@ -1,0 +1,408 @@
+<!doctype html>
+<!--
+YuanHub 日常提醒卡片，与发版公告共用「晴窗茶点」配色。
+
+由 server.mjs 调用 window.draw() 后截取 #card：
+  { slot, date, time, rows:[[section, title, detail]], continued }
+-->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>YuanHub 提醒</title>
+<style>
+:root{
+  --cream:#FFF8EC;
+  --tea-deep:#463624;
+  --ink:#493B2C;
+  --muted:#755F48;
+  --amber-text:#94591A;
+  --amber-accent:#E2A55A;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:transparent}
+body{padding:8px}
+
+/* 语义色沿用发版公告：绿=可领/开启，琥珀=明日/长期，珊瑚=快截止，蓝=调整 */
+.t-green{--c:#33704A;--c-dot:#7DB894;--c-wash:#E6F3EA}
+.t-amber{--c:#94591A;--c-dot:#E2B260;--c-wash:#FBF0D9}
+.t-coral{--c:#AD4A3E;--c-dot:#E39A8C;--c-wash:#FBEAE5}
+.t-blue{--c:#456390;--c-dot:#8EA8CC;--c-wash:#E8EEF7}
+.t-plain{--c:#6F5B46;--c-dot:#BBA68C;--c-wash:#F3EADC}
+
+#card{
+  width:480px;
+  max-width:100%;
+  padding:18px 16px 16px;
+  overflow:hidden;
+  border-radius:26px;
+  color:var(--ink);
+  font:400 18px/1.4 'Noto Sans CJK SC','PingFang SC','Microsoft YaHei',sans-serif;
+  font-variant-numeric:tabular-nums;
+  background:
+    radial-gradient(300px 220px at 98% 0,rgba(255,192,135,.42),transparent 70%),
+    radial-gradient(280px 210px at 0 0,rgba(185,227,201,.48),transparent 70%),
+    linear-gradient(180deg,#FCF3E4,#F6E8D0);
+  box-shadow:inset 0 0 0 1px rgba(201,160,100,.30);
+}
+
+/* 五种卡片共用的页头 */
+.meta{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  padding:0 4px;
+  font-size:14px;
+  color:var(--muted);
+}
+.kicker{
+  display:flex;
+  align-items:center;
+  gap:7px;
+  font-weight:700;
+  letter-spacing:.06em;
+  color:var(--amber-text);
+}
+.kicker::before{
+  content:'';
+  width:14px;
+  height:3px;
+  border-radius:3px;
+  background:var(--amber-accent);
+}
+.head{
+  display:flex;
+  align-items:center;
+  gap:14px;
+  padding:14px 4px 18px;
+}
+.logo-pad{
+  flex:none;
+  padding:5px;
+  border-radius:21px;
+  background:var(--cream);
+  box-shadow:0 10px 22px -10px rgba(150,100,40,.35),inset 0 0 0 1px rgba(255,253,246,.95);
+}
+.logo{display:block;width:66px;height:66px;object-fit:contain}
+.head-text{min-width:0}
+.title-row{display:flex;align-items:center;gap:10px}
+h1{
+  font-size:33px;
+  font-weight:700;
+  line-height:1.25;
+  letter-spacing:-.01em;
+  white-space:nowrap;
+  color:var(--tea-deep);
+}
+.next{
+  padding:1px 9px;
+  border-radius:8px;
+  background:rgba(255,255,255,.75);
+  font-size:16px;
+  font-weight:700;
+  color:var(--amber-text);
+}
+.next[hidden]{display:none}
+.sub{margin-top:3px;font-size:18px;color:var(--muted)}
+.sub b{font-weight:700;color:var(--amber-text)}
+[data-slot=last] .sub b{color:#AD4A3E}
+.is-list .sub{font-size:22px;font-weight:700;color:var(--amber-text)}
+
+/* 进膳：两份并排，现在能领的那份是实心白底 */
+.meals{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.meal{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  padding:14px 8px;
+  border:1px solid rgba(170,120,60,.16);
+  border-radius:18px;
+  background:#FFF;
+  box-shadow:0 4px 14px -8px rgba(110,70,25,.30);
+}
+.meal-name{font-size:18px;font-weight:700;color:var(--tea-deep)}
+.bowl{display:block;width:124px;height:101px;margin-top:2px}
+.amount{
+  display:flex;
+  align-items:baseline;
+  gap:5px;
+  margin-top:4px;
+  color:var(--tea-deep);
+}
+.amount b{font-size:44px;font-weight:700;line-height:1.1;letter-spacing:-.02em}
+.amount span{font-size:19px;font-weight:700}
+.window{margin-top:2px;font-size:19px;color:var(--muted);white-space:nowrap}
+.state{
+  display:flex;
+  align-items:center;
+  gap:7px;
+  margin-top:11px;
+  padding:5px 15px;
+  border-radius:999px;
+  background:var(--c-wash);
+  font-size:19px;
+  font-weight:700;
+  white-space:nowrap;
+  color:var(--c);
+}
+.state::before{
+  content:'';
+  width:8px;
+  height:8px;
+  border-radius:50%;
+  background:var(--c-dot);
+}
+.meal.is-waiting{background:rgba(255,253,247,.5);box-shadow:none}
+.is-waiting .bowl{opacity:.48}
+.is-waiting .steam{display:none}
+.is-waiting .meal-name,.is-waiting .amount{color:var(--muted)}
+
+/* 活动：左边看时间，右边看活动 */
+.sec{
+  padding:12px 14px 4px;
+  border:1px solid rgba(170,120,60,.16);
+  border-radius:18px;
+  background:#FFF;
+  box-shadow:0 4px 14px -8px rgba(110,70,25,.30);
+}
+.sec + .sec{margin-top:10px}
+.sec h2{
+  display:inline-flex;
+  align-items:center;
+  gap:7px;
+  padding:4px 12px;
+  border-radius:999px;
+  background:var(--c-wash);
+  font-size:17px;
+  font-weight:700;
+  line-height:1.3;
+  color:var(--c);
+}
+.sec h2::before{
+  content:'';
+  width:7px;
+  height:7px;
+  border-radius:50%;
+  background:var(--c-dot);
+}
+.slot{
+  display:grid;
+  grid-template-columns:78px minmax(0,1fr);
+  gap:12px;
+  align-items:start;
+  padding:12px 0;
+}
+.slot.is-wide{grid-template-columns:minmax(0,1fr)}
+.slot + .slot{border-top:1px solid rgba(90,70,51,.12)}
+.when{white-space:nowrap;color:var(--c)}
+.day{font-size:16px;font-weight:700;line-height:1.5}
+.clock{font-size:27px;font-weight:700;line-height:28px;letter-spacing:-.02em}
+.no-clock{font-size:15px;line-height:28px;color:var(--muted)}
+.acts{display:grid;gap:12px;align-self:center}
+.act{
+  display:grid;
+  grid-template-columns:54px minmax(0,1fr);
+  gap:0 9px;
+  align-items:start;
+}
+.act.no-game{grid-template-columns:minmax(0,1fr)}
+.game{
+  margin-top:2px;
+  border-radius:7px;
+  background:var(--c-wash);
+  font-size:15px;
+  font-weight:700;
+  line-height:24px;
+  text-align:center;
+  white-space:nowrap;
+  color:var(--c);
+}
+.name{
+  font-size:20px;
+  font-weight:700;
+  line-height:28px;
+  overflow-wrap:anywhere;
+  color:var(--tea-deep);
+}
+.detail{
+  grid-column:-2 / -1;
+  margin-top:2px;
+  font-size:17px;
+  line-height:1.5;
+  overflow-wrap:anywhere;
+  color:var(--muted);
+}
+.detail b{font-weight:700;color:var(--c)}
+</style>
+</head>
+<body>
+<article id="card">
+  <div class="meta"><span class="kicker">YUANHUB · 鸢鸢相抱</span><time id="stamp"></time></div>
+  <header class="head">
+    <div class="logo-pad"><img class="logo" src="yuanhub-logo.webp" alt="YuanHub"></div>
+    <div class="head-text">
+      <div class="title-row"><h1 id="title"></h1><span class="next" id="next" hidden>续</span></div>
+      <p class="sub" id="sub"></p>
+    </div>
+  </header>
+  <main id="body"></main>
+</article>
+
+<template id="bowl">
+  <svg class="bowl" viewBox="0 -12 98 80" aria-hidden="true">
+    <defs>
+      <linearGradient id="porcelain" x1="0" y1="0" x2=".7" y2="1">
+        <stop stop-color="#FCFDF8"/><stop offset="1" stop-color="#CBDACB"/>
+      </linearGradient>
+      <g id="blossom">
+        <g fill="#F2A7A4">
+          <ellipse cy="-4.4" rx="3.3" ry="4.3"/>
+          <ellipse cy="-4.4" rx="3.3" ry="4.3" transform="rotate(72)"/>
+          <ellipse cy="-4.4" rx="3.3" ry="4.3" transform="rotate(144)"/>
+          <ellipse cy="-4.4" rx="3.3" ry="4.3" transform="rotate(216)"/>
+          <ellipse cy="-4.4" rx="3.3" ry="4.3" transform="rotate(288)"/>
+        </g>
+        <circle r="2.2" fill="#FBE3A2"/>
+      </g>
+    </defs>
+    <ellipse cx="49" cy="63" rx="27" ry="3.6" fill="#8A6236" opacity=".14"/>
+    <g class="steam" fill="none" stroke="#E3C8A3" stroke-width="2.4" stroke-linecap="round">
+      <path d="M38 7C34 2 42 -1 38 -7"/><path d="M50 5C46 0 54 -3 50 -9"/><path d="M62 7C58 2 66 -1 62 -7"/>
+    </g>
+    <path d="M37 54L38 61Q49 65 60 61L61 54Z" fill="#C3D3C3"/>
+    <path d="M8 24C11 43 25 58 49 58C73 58 87 43 90 24Z" fill="url(#porcelain)" stroke="#AFC3B1" stroke-width="1.2"/>
+    <path d="M17 37C22 46 29 51 38 53.500" fill="none" stroke="#FFF" stroke-width="2.4" stroke-linecap="round"/>
+    <ellipse cx="49" cy="24" rx="41" ry="12.500" fill="#FBFCF6" stroke="#AFC3B1" stroke-width="1.2"/>
+    <ellipse cx="49" cy="25" rx="36" ry="9.500" fill="#FBE4C1"/>
+    <g fill="#FFFDF6"><ellipse cx="25" cy="25" rx="5" ry="3.200"/><ellipse cx="49" cy="30.500" rx="5" ry="3"/><ellipse cx="74" cy="25" rx="5" ry="3.200"/></g>
+    <g fill="#A894C8"><ellipse cx="45" cy="19" rx="2.200" ry="1.500"/><ellipse cx="60" cy="30" rx="2.200" ry="1.500"/><ellipse cx="33" cy="30" rx="2" ry="1.300"/></g>
+    <use href="#blossom" transform="translate(37 24) scale(1 .62)"/>
+    <use href="#blossom" transform="translate(54 23) scale(1.080 .66)"/>
+    <use href="#blossom" transform="translate(66 21) scale(.76 .48)"/>
+  </svg>
+</template>
+
+<script>
+const $ = id => document.getElementById(id)
+
+const MEALS = {
+  first: {
+    title: '第一份体力可以领啦',
+    sub: '今天 23:59 前都能领哦'
+  },
+  second: {
+    title: '第二份体力可以领啦',
+    sub: '现在两份可以一起领哦'
+  },
+  last: {
+    title: '今天的体力快截止啦',
+    sub: '23:59 截止，还没领的记得去领哦'
+  }
+}
+const WINDOWS = [['第一份', '11:00'], ['第二份', '16:00']]
+const TONES = {
+  今日截止: 'coral', 即将截止: 'coral', 明日截止: 'amber', 进行中: 'amber',
+  活动开启: 'green', 恢复进行: 'green', 时间调整: 'blue'
+}
+const GAMES = { 如鸢: 'green', 代号鸢: 'blue', 双服: 'amber' }
+
+// 活动数据只经 textContent 写入。
+function add(parent, tag, cls, text) {
+  const node = document.createElement(tag)
+  node.className = cls
+  if (text) node.textContent = text
+  parent.append(node)
+  return node
+}
+
+// 钟点加粗，其余保持普通文字
+function addTimes(node, text) {
+  node.replaceChildren(...text.split(/(\d\d:\d\d)/).map((part, i) => {
+    if (i % 2 === 0) return part
+    const time = document.createElement('b')
+    time.textContent = part
+    return time
+  }))
+}
+
+function drawMeals(body, time) {
+  const tray = add(body, 'div', 'meals')
+  WINDOWS.forEach(([name, start]) => {
+    const waiting = time < start
+    const meal = add(tray, 'section', waiting ? 'meal t-plain is-waiting' : 'meal t-green')
+    add(meal, 'div', 'meal-name', name)
+    meal.append($('bowl').content.cloneNode(true))
+    const amount = add(meal, 'div', 'amount')
+    add(amount, 'b', '', '60')
+    add(amount, 'span', '', '体力')
+    add(meal, 'div', 'window', `${start}–23:59`)
+    add(meal, 'div', 'state', waiting ? `${start} 开始` : '现在可领')
+  })
+}
+
+// 只有单纯的截止时间放进左侧时间栏，开启、调整等完整说明留在活动下方
+function deadline(section, detail) {
+  if (detail === '长期开放') return { day: '长期开放' }
+  const match = /^(今天|明天|\d\d\/\d\d)(?: (\d\d:\d\d) 截止|截止（时间未注明）)$/.exec(detail)
+  if (!match) return null
+  const [, day, clock] = match
+  if (section === '今日截止' || section === '明日截止') return { clock, unknown: !clock }
+  return { day: section.includes('截止') ? day : `${day}截止`, clock, unknown: !clock, tomorrow: day === '明天' }
+}
+
+function drawActivities(body, rows) {
+  let section, sheet, last, acts
+  for (const [group, title, detail] of rows) {
+    if (group !== section) {
+      section = group
+      last = null
+      sheet = add(body, 'section', `sec t-${TONES[group] || 'plain'}`)
+      add(sheet, 'h2', '', group)
+    }
+    const end = deadline(group, detail)
+    // 同一时间截止的活动共用一个时间
+    if (!end || detail !== last) {
+      const slot = add(sheet, 'div', end ? 'slot' : 'slot is-wide')
+      if (end) {
+        const when = add(slot, 'div', `when${end.tomorrow ? ' t-amber' : ''}`)
+        if (end.day) add(when, 'div', 'day', end.day)
+        if (end.clock) add(when, 'div', 'clock', end.clock)
+        if (end.unknown) add(when, 'div', 'no-clock', '时间未注明')
+      }
+      acts = add(slot, 'div', 'acts')
+      last = end ? detail : null
+    }
+    const [, game, name] = /^〔(如鸢|代号鸢|双服)〕(.*)$/s.exec(title) || [, '', title]
+    const act = add(acts, 'div', game ? 'act' : 'act no-game')
+    if (game) add(act, 'span', `game t-${GAMES[game]}`, game)
+    add(act, 'div', 'name', name)
+    if (!end && detail) addTimes(add(act, 'div', 'detail'), detail)
+  }
+}
+
+window.draw = ({ slot, date, time, rows = [], continued = false }) => {
+  const meal = MEALS[slot]
+  const card = $('card')
+  const body = $('body')
+  card.dataset.slot = slot
+  card.classList.toggle('is-list', !meal)
+  body.replaceChildren()
+  $('next').hidden = !continued
+
+  if (meal) {
+    $('stamp').textContent = `${date} ${time}`
+    $('title').textContent = meal.title
+    addTimes($('sub'), meal.sub)
+    drawMeals(body, time)
+    return
+  }
+  // 晚间只有开启、调整等变动时，不称作截止提醒
+  const closing = rows.some(([section]) => section.includes('截止'))
+  $('stamp').textContent = `北京时间 ${time}`
+  $('title').textContent = slot === 'morning' ? '今日活动' : closing ? '活动截止提醒' : '活动动态'
+  $('sub').textContent = date
+  drawActivities(body, rows)
+}
+</script>
+</body>
+</html>

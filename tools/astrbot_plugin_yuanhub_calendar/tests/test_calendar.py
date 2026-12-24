@@ -185,6 +185,18 @@ class Calendar(unittest.TestCase):
         self.assertEqual(len(page.rows), 2)
         self.assertNotIn("双服", page.text())
 
+    def test_training_period_titles_merge_for_display_only(self):
+        training = replace(EVENT, title="第二十九期", subtype="AGENT_TRAINING")
+        full = replace(training, game="代号鸢", title="第二十九期密探特训")
+        self.sync(training, full)
+        page, = pages(self.plan("morning"), "morning", DAY)
+        self.assertEqual([row[1] for row in page.rows], ["〔双服〕第二十九期密探特训"])
+        self.assertEqual(len(set(page.keys)), 2)
+        self.assertEqual({e.title for e in self.db.current()}, {training.title, full.title})
+        self.sync(replace(training, title="第30期"), replace(EVENT, id="other", title="第二十九期"))
+        page, = pages(self.plan("今天"), "今天", DAY)
+        self.assertEqual({row[1] for row in page.rows}, {"〔如鸢〕第30期密探特训", "〔如鸢〕第二十九期"})
+
     def test_date_only_never_invents_time(self):
         self.sync()
         self.sync(replace(EVENT, start="2026-12-22", end="2026-12-24"))

@@ -65,6 +65,102 @@ class Scheduler(unittest.IsolatedAsyncioTestCase):
         self.now = DAY.replace(hour=hour, minute=minute)
         await self.bot.tick(self.now, first)
 
+    def message(self, command, *, admin=True, group="a" * 32, platform="test"):
+        event = Mock()
+        event.get_message_str.return_value = "#" + command
+        event.get_platform_id.return_value = platform
+        event.is_private_chat.return_value = group is None
+        event.get_group_id.return_value = group
+        event.is_admin.return_value = admin
+        event.plain_result.side_effect = lambda text: SimpleNamespace(
+            use_markdown=lambda enabled: (text, enabled))
+        return event
+
+    async def test_group_previews_do_not_consume_or_repeat_scheduled_messages(self):
+        self.feed = {(EVENT.game, EVENT.id): EVENT}
+        for action, hour in (("早报预览", 9), ("晚报预览", 20)):
+            self.now = DAY.replace(hour=hour)
+            before = self.request.await_count
+            for _ in range(2):
+                (text, markdown), = [r async for r in self.bot.manage(self.message(action))]
+                self.assertTrue(markdown)
+                self.assertIn("明天 04:59", text)
+            self.assertEqual(self.request.await_count, before)
+            await self.tick(hour)
+            await self.tick(hour, 1)
+            self.assertEqual(self.request.await_count, before + 1)
+        private = self.message("晚报预览 one", group=None)
+        self.assertEqual([r async for r in self.bot.manage(private, "one")], [(text, True)])
+
+    async def test_group_preview_cannot_manage_or_select_other_groups(self):
+        group = self.bot.groups["one"]
+        self.bot.groups["two"] = replace(group, name="two", key="test:GroupMessage:" + "B" * 32)
+        self.bot.admin = AsyncMock(return_value=[])
+        for action, name, options in (
+            ("晚报预览", "", {"admin": False}), ("早报预览", "", {"platform": "other"}),
+            ("晚报预览", "", {"group": "c" * 32}), ("早报预览 two", "two", {}),
+            ("进膳预览", "", {"admin": False}), ("进膳预览 two", "two", {}),
+            ("暂停播报 one", "one", {}), ("播报状态", "", {}), ("同步活动", "", {}),
+        ):
+            event = self.message(action, **options)
+            self.assertEqual([r async for r in self.bot.manage(event, name)], [])
+        self.bot.store.pause(group, True)
+        self.assertEqual([r async for r in self.bot.manage(self.message("晚报预览"))], [])
+        self.bot.groups["one"] = replace(group, enabled=False)
+        self.bot.store.pause(group, False)
+        self.assertEqual([r async for r in self.bot.manage(self.message("早报预览"))], [])
+        self.bot.admin.assert_not_awaited()
+        event = self.message("晚报预览", group="b" * 32)
+        self.assertEqual([r async for r in self.bot.manage(event)], [])
+        self.bot.admin.assert_awaited_once_with("晚报预览", "two")
+
+    async def test_meal_preview_uses_group_slots_without_fetch_or_delivery(self):
+        group = self.bot.groups["one"]
+        group.times["second"] = ""
+        self.bot.card.side_effect = [b"first", None]
+        event = self.message("进膳预览")
+        event.plain_result.side_effect = lambda text: text
+        replies = [r async for r in self.bot.manage(event)]
+        self.assertEqual([c.args for c in self.bot.card.await_args_list], [(group, "first"), (group, "last")])
+        event.chain_result.assert_called_once()
+        self.assertIn("23:30", replies[1])
+        self.assertEqual(self.bot.store.history(group.key), [])
+        self.module.fetch.assert_not_called()
+        self.request.assert_not_called()
+        self.bot.card.side_effect = None
+        await self.tick(11)
+        await self.tick(11, 1, first=True)
+        self.assertEqual(self.request.await_count, 1)
+
+    async def test_all_five_cards_upload_without_sending_then_post_only_once(self):
+        self.feed = {(EVENT.game, EVENT.id): EVENT}
+        self.bot.card.return_value = b"image"
+        self.request.side_effect = [{"file_info": "stored"}, {"id": "receipt"}] * 5
+        await self.tick(8, first=True)
+        for i, (hour, minute) in enumerate(((9, 0), (11, 0), (16, 0), (20, 0), (23, 30)), 1):
+            await self.tick(hour, minute)
+            await self.tick(hour, minute + 1, first=True)
+            self.assertEqual(self.request.await_count, i * 2)
+            upload, send = self.request.await_args_list[-2:]
+            self.assertFalse(upload.kwargs["json"]["srv_send_msg"])
+            self.assertEqual(send.kwargs["json"]["msg_type"], 7)
+            self.assertEqual(send.kwargs["json"]["media"], {"file_info": "stored"})
+        self.assertEqual([c.args[1] for c in self.bot.card.await_args_list],
+                         ["morning", "first", "second", "evening", "last"])
+
+    async def test_group_query_groups_deadlines_without_claiming_delivery(self):
+        events = [EVENT, replace(EVENT, id="b", title="另一个活动"),
+                  replace(EVENT, id="c", start="2026-12-22", end="2026-12-23", title="未标时间")]
+        self.feed = {(e.game, e.id): e for e in events}
+        await self.bot.refresh()
+        (text, markdown), = [r async for r in self.bot.query(self.message("今天", admin=False))]
+        self.assertTrue(markdown)
+        self.assertIn("**今天截止（时间未注明）**", text)
+        self.assertEqual(text.count("**明天 04:59 截止**"), 1)
+        self.assertEqual(text.count("- 〔如鸢〕"), 3)
+        self.assertEqual(self.bot.store.history(self.bot.groups["one"].key), [])
+        self.request.assert_not_called()
+
     async def test_one_morning_and_one_evening_before_early_deadline(self):
         self.feed = {(EVENT.game, EVENT.id): EVENT}
         await self.tick(8, first=True)

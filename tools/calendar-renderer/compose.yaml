@@ -1,0 +1,17 @@
+services:
+  renderer:
+    image: local/yuanhub-calendar-renderer:1.1.1
+    pull_policy: never
+    restart: unless-stopped
+    init: true
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    cpus: 1
+    mem_limit: 512m
+    pids_limit: 128
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=128m,mode=1777
+    volumes:
+      - ${CALENDAR_SOCKET_DIR:?set CALENDAR_SOCKET_DIR}:/run/calendar
