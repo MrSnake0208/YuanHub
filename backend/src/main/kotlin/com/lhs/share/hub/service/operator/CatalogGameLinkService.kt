@@ -107,9 +107,20 @@ class CatalogGameLinkService(
         val categories = old.draft.categories.toMutableList()
         val rewards = old.draft.rewardItems.toMutableList()
         val categoryMap = mutableMapOf<String, String>()
-        val additions = candidates.map { entry ->
+        val existingEntries = old.draft.entries.asSequence() + old.identities.values
+        val existingCategories = (sequenceOf(old.draft, old.published.content) + old.history.map { it.content })
+            .flatMap { it.categories }
+        val additions = candidates.mapNotNull { entry ->
+            val sourceCategory = source.published.content.categories.first { it.categoryId == entry.categoryId }
+            val existing = existingEntries.find { row ->
+                row.name == entry.name && row.condition == entry.condition && row.achievementId !in sources.values &&
+                    existingCategories.find { it.categoryId == row.categoryId }?.name == sourceCategory.name
+            }
+            if (existing != null) {
+                sources[entry.achievementId] = existing.achievementId
+                return@mapNotNull null
+            }
             val categoryId = categoryMap.getOrPut(entry.categoryId) {
-                val sourceCategory = source.published.content.categories.first { it.categoryId == entry.categoryId }
                 val categoryKey = "category:${entry.categoryId}"
                 val mapped = sources[categoryKey]
                 val target = if (mapped != null) {
@@ -140,24 +151,23 @@ class CatalogGameLinkService(
             sources[entry.achievementId] = id
             entry.copy(achievementId = id, game = "如鸢", categoryId = categoryId)
         }
-        val content = old.draft.copy(
-            entries = old.draft.entries + additions,
-            categories = categories,
-            rewardItems = rewards,
-            dataStatus = if (old.draft.dataStatus == "empty") "partial" else old.draft.dataStatus,
-            coverage = if (old.draft.dataStatus == "empty") "当前收录的成就资料。" else old.draft.coverage,
-        )
-        val errors = AchievementCatalogRules.errors(content, false)
-        if (errors.isNotEmpty()) fail(errors.joinToString("；"))
-        val next = old.copy(
-            revision = old.revision + 1,
-            draft = content,
-            syncedSources = sources,
-            issuedIds = old.issuedIds + additions.map {
-                it.achievementId
-            },
-            categoryIds = old.categoryIds + categories.map { it.categoryId },
-        )
+        var next = old.copy(revision = old.revision + 1, syncedSources = sources)
+        if (additions.isNotEmpty()) {
+            val content = old.draft.copy(
+                entries = old.draft.entries + additions,
+                categories = categories,
+                rewardItems = rewards,
+                dataStatus = if (old.draft.dataStatus == "empty") "partial" else old.draft.dataStatus,
+                coverage = if (old.draft.dataStatus == "empty") "当前收录的成就资料。" else old.draft.coverage,
+            )
+            val errors = AchievementCatalogRules.errors(content, false)
+            if (errors.isNotEmpty()) fail(errors.joinToString("；"))
+            next = next.copy(
+                draft = content,
+                issuedIds = old.issuedIds + additions.map { it.achievementId },
+                categoryIds = old.categoryIds + categories.map { it.categoryId },
+            )
+        }
         if ((next.issuedIds + next.identities.keys).size > AchievementCatalogRules.MAX_ENTRIES) fail("如鸢成就目录身份数量已达上限")
         checkSize(next)
         if (stored == null) {

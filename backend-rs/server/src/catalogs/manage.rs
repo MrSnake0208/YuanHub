@@ -161,6 +161,32 @@ fn identity(e: &Value) -> Value {
     ids.sort_by(|a, b| s(a).cmp(s(b)));
     json!([ids, e["action"], e["weather"]])
 }
+fn link_existing_achievement(dest: &mut Value, entry: &Value, category: &Value) -> Result<bool> {
+    let id = s(&entry["achievement_id"]);
+    let sources = dest["synced_sources"].as_object().ok_or_else(storage)?;
+    let identities = dest["identities"].as_object().ok_or_else(storage)?;
+    let existing = array(&dest["draft"]["entries"])
+        .iter()
+        .chain(identities.values())
+        .find(|row| {
+            row["name"] == entry["name"]
+                && row["condition"] == entry["condition"]
+                && !sources.iter().any(|(source, target)| {
+                    source != id && *target == row["achievement_id"]
+                })
+                && [&dest["draft"], &dest["published"]["content"]]
+                    .into_iter()
+                    .chain(array(&dest["history"]).iter().map(|h| &h["content"]))
+                    .flat_map(|content| array(&content["categories"]))
+                    .find(|cat| cat["category_id"] == row["category_id"])
+                    .is_some_and(|cat| cat["name"] == category["name"])
+        });
+    let Some(row) = existing else {
+        return Ok(false);
+    };
+    dest["synced_sources"][id] = row["achievement_id"].clone();
+    Ok(true)
+}
 pub(super) fn wide(d: &mut Document) {
     for (k, x) in d.iter_mut() {
         match x {
@@ -323,6 +349,7 @@ impl Catalogs {
                     b,
                 )?;
                 let initial = dest["synced_sources"].clone();
+                let mut added_achievement = false;
                 let mut issues = vec![];
                 if !b {
                     issues = inspect(&mut src)?;
@@ -369,6 +396,9 @@ impl Catalogs {
                             .iter()
                             .find(|x| x["category_id"] == e["category_id"])
                             .ok_or_else(conflict)?;
+                        if link_existing_achievement(&mut dest, e, cat)? {
+                            continue;
+                        }
                         let mapped = &dest["synced_sources"][&key];
                         let found = array(&dest["draft"]["categories"]).iter().find(|x| {
                             if mapped.is_null() {
@@ -422,13 +452,14 @@ impl Catalogs {
                         dest["synced_sources"][id] = mapped.clone();
                         push(&mut dest["issued_ids"], mapped)?;
                         push(&mut dest["draft"]["entries"], next)?;
+                        added_achievement = true;
                         coverage(&mut dest["draft"])
                     }
                 }
                 if initial != dest["synced_sources"] {
                     if b {
                         validate_bonds(&dest["draft"], "如鸢")?
-                    } else {
+                    } else if added_achievement {
                         validate(&dest["draft"], ops, false)?;
                         if array(&dest["issued_ids"]).len() > 5000 {
                             return Err(conflict());
@@ -807,6 +838,27 @@ fn legacy_value(b: Bson) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn existing_achievement_only_links_once() {
+        let mut dest = empty("如鸢", false);
+        dest["draft"]["categories"] = json!([{"category_id":"ry","name":"同类","enabled":false}]);
+        dest["draft"]["entries"] = json!([{
+            "achievement_id":"yh_ry_a","category_id":"ry","name":"同名","condition":"同条件","operator_ids":[]
+        }]);
+        let mut entry = json!({
+            "achievement_id":"yh_a","category_id":"dh","name":"同名","condition":"同条件","operator_ids":["op"]
+        });
+        let category = json!({"category_id":"dh","name":"同类"});
+        let mut expected = dest.clone();
+        expected["synced_sources"]["yh_a"] = json!("yh_ry_a");
+        for _ in 0..2 {
+            assert!(link_existing_achievement(&mut dest, &entry, &category).unwrap());
+            assert_eq!(dest, expected);
+        }
+        entry["achievement_id"] = json!("yh_b");
+        assert!(!link_existing_achievement(&mut dest, &entry, &category).unwrap());
+        assert_eq!(dest, expected);
+    }
     #[test]
     fn catalog_keys_and_numbers() {
         let mut v = empty("如鸢", false);
