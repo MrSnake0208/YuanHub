@@ -12,14 +12,17 @@ from astrbot.api.star import Context, Star, StarTools
 from botpy.errors import AuthenticationFailedError, ForbiddenError, NotFoundError, SequenceNumberError
 from botpy.http import Route
 
-from .calendar_api import fetch
+from .calendar_api import fetch, fetch_avatars, fetch_pools
 from .messages import morning_png, pages
+from .pools import FOOTER, pool_text
 from .schedule import MEALS, ZONE, at, read_groups, reminders
 from .storage import Store
 
 PLUGIN = "astrbot_plugin_yuanhub_calendar"
 REJECTED = (AuthenticationFailedError, ForbiddenError, NotFoundError, SequenceNumberError)
-QUERIES = {"今天", "活动日历", "快结束了", "如鸢活动", "代号鸢活动"}
+POOL_QUERIES = {"卡池", "如鸢卡池", "代号鸢卡池"}
+QUERIES = {"今天", "活动日历", "快结束了", "如鸢活动", "代号鸢活动", *POOL_QUERIES}
+QUERY_ALIASES = (QUERIES - {"今天"}) | {"/" + name for name in QUERIES}
 PREVIEWS = {"早报预览": "morning", "晚报预览": "evening"}
 GROUP_PREVIEWS = {"进膳预览", *PREVIEWS}
 COMMANDS = {"播报状态", "同步活动", "播报记录", "暂停播报", "恢复播报", *GROUP_PREVIEWS}
@@ -31,7 +34,7 @@ def clock():
 
 def command(event, choices):
     words = event.get_message_str().split()
-    return next((name for name in choices if words and words[0].endswith(name)), "")
+    return max((name for name in choices if words and words[0].endswith(name)), key=len, default="")
 
 
 def meal_text(group, slot):
@@ -49,6 +52,9 @@ class YuanHubCalendar(Star):
         self.font = config["font_path"].strip()
         self.markdown = config["markdown"] is True
         self.lock = asyncio.Lock()
+        self.render_lock = asyncio.Lock()
+        self.pool_lock = asyncio.Lock()
+        self.pool_cache = {}
         self.task = self.store = None
         self.error = ""
 
@@ -155,17 +161,21 @@ class YuanHubCalendar(Star):
         try:
             if socket.is_socket():
                 now = clock()
-                data = {
-                    "slot": slot, "date": f"{now.month} 月 {now.day} 日",
-                    "time": group.times[slot] or now.strftime("%H:%M"),
-                    "rows": page.rows if page else [],
-                    "continued": bool(page and page.heading.endswith("（续）")),
-                }
-                async with aiohttp.ClientSession(
+                data = {"slot": slot, "date": f"{now.month} 月 {now.day} 日"}
+                if slot == "pools":
+                    data["date"] += " 周" + "一二三四五六日"[now.weekday()]
+                    avatars = await fetch_avatars(self.base, page, self.store.path.parent / "avatars")
+                    data.update(rows=page, avatars=avatars, footer=FOOTER)
+                else:
+                    data.update(time=group.times[slot] or now.strftime("%H:%M"),
+                                rows=page.rows if page else [],
+                                continued=bool(page and page.heading.endswith("（续）")))
+                async with self.render_lock, aiohttp.ClientSession(
                     connector=aiohttp.UnixConnector(path=str(socket)),
                     timeout=aiohttp.ClientTimeout(total=10), trust_env=False,
                 ) as session:
-                    async with session.post("http://localhost/card", json=data, allow_redirects=False) as response:
+                    url = "http://localhost/pools" if slot == "pools" else "http://localhost/card"
+                    async with session.post(url, json=data, allow_redirects=False) as response:
                         if response.status != 200:
                             raise RuntimeError("本机渲染器未返回图片")
                         png = await response.read()
@@ -225,13 +235,46 @@ class YuanHubCalendar(Star):
         self.store.finish(batch, "sent" if receipt else "unknown", receipt)
         return bool(receipt)
 
-    @filter.command("今天", alias=QUERIES - {"今天"})
+    async def pool_reply(self, group, games):
+        async with self.pool_lock:
+            now = clock()
+            cached = self.pool_cache.get(games)
+            if cached and cached[0].date() == now.date() and 0 <= (now - cached[0]).total_seconds() < 60:
+                return cached[1]
+            try:
+                rows = await fetch_pools(self.base, games, now.date())
+            except Exception as exc:
+                logger.warning(f"[YuanHub 日历] 招募目录读取失败 {type(exc).__name__}")
+                return "暂时查不到卡池，稍后再试试吧～"
+            if rows:
+                reply = await self.card(group, "pools", rows) if len(rows) <= 10 else None
+                reply = reply or pool_text(rows)
+            else:
+                reply = "今天没有开放的限时卡池哦～"
+            if clock().date() != now.date():
+                return "日期刚刚更新，请再查一次哦～"
+            self.pool_cache[games] = now, reply
+            return reply
+
+    @filter.command("今天", alias=QUERY_ALIASES)
     async def query(self, event: AstrMessageEvent):
         if event.get_platform_id() != self.platform_id or event.is_private_chat():
             return
         group = self.current_group(event)
         slot = command(event, QUERIES)
         if not group or not slot:
+            return
+        if slot in POOL_QUERIES:
+            games = tuple(g for g in group.games if slot in ("卡池", g + "卡池"))
+            if not games or "RECRUITMENT" not in group.categories or len(event.get_message_str().split()) != 1:
+                return
+            reply = await self.pool_reply(group, games)
+            if self.current_group(event) != group:
+                return
+            if isinstance(reply, bytes):
+                yield event.chain_result([Image.fromBytes(reply)])
+            else:
+                yield event.plain_result(reply)
             return
         now = clock()
         if not self.base or now.timestamp() - int(self.store.get("synced", 0)) > 1200:

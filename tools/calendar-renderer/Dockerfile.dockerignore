@@ -1,6 +1,7 @@
 **
 !tools/release-card/package*.json
 !tools/calendar-renderer/card.html
+!tools/calendar-renderer/pools.html
 !tools/calendar-renderer/stamina.png
 !tools/calendar-renderer/server.mjs
 !frontend/public/brand/yuanhub-logo.webp

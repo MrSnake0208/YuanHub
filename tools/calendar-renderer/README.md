@@ -1,6 +1,8 @@
 # YuanHub 日历卡片
 
-[AstrBot 日历插件](../astrbot_plugin_yuanhub_calendar/README.md)可以通过 Unix 套接字请求本机容器渲染早报、晚报和三次进膳提醒。容器使用固定 HTML 模板、站点标志和发布公告的 Playwright 依赖。每次按需启动 Chromium，输出 PNG 后关闭。运行时不联网，不监听 TCP 端口。
+[AstrBot 日历插件](../astrbot_plugin_yuanhub_calendar/README.md)可以通过 Unix 套接字请求本机容器渲染早报、晚报、三次进膳提醒和群内卡池查询。容器使用固定 HTML 模板、站点标志和发布公告的 Playwright 依赖。每次按需启动 Chromium，输出 PNG 后关闭。运行时不联网，不监听 TCP 端口。
+
+卡池图片需要渲染器和插件均升级到 1.2.0 或更高版本。先更新渲染器，再更新插件。旧版插件仍可使用原有提醒模板。新版插件配旧版渲染器时，卡池查询回退为文字。头像随请求内嵌，缺图时保留密探名字，无需额外挂载素材目录。
 
 三次进膳提醒和预览共用镜像内的体力图标 `stamina.png`。进膳卡按卡片上的北京时间显示领取时段。第一份从 11:00 开始，第二份从 16:00 开始，均可领到 23:59。绿色「现在可领」表示已到领取时间，不代表玩家尚未领取。临近截止时只在顶部强调截止时间。
 
@@ -12,11 +14,11 @@
 export ASTRBOT_DATA=/path/to/astrbot/data
 export CALENDAR_SOCKET_DIR="$ASTRBOT_DATA/plugin_data/astrbot_plugin_yuanhub_calendar/renderer"
 install -d -m 0700 -o 65532 -g 65532 "$CALENDAR_SOCKET_DIR"
-docker build -f tools/calendar-renderer/Dockerfile -t local/yuanhub-calendar-renderer:1.1.2 .
+docker build -f tools/calendar-renderer/Dockerfile -t local/yuanhub-calendar-renderer:1.2.1 .
 docker compose -f tools/calendar-renderer/compose.yaml up -d --no-build
 ```
 
-只挂载上面的套接字目录。插件每次渲染都会检查 `renderer/card.sock`，无需修改 AstrBot 全局文字转图设置。请求只包含时间、提醒类型、当前页的活动行和续页标记。渲染器不需要群标识、接口密钥、QQ 凭据或 SQLite 文件。
+只挂载上面的套接字目录。插件每次渲染都会检查 `renderer/card.sock`，无需修改 AstrBot 全局文字转图设置。`/card` 接收时间、提醒类型、活动行和续页标记。`/pools` 接收日期、卡池行、页脚和内嵌的 WebP 头像。渲染器不需要群标识、接口密钥、QQ 凭据或 SQLite 文件。
 
 ## 检查和恢复
 

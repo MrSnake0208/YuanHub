@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>当前卡池</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:transparent}
+body{padding:8px}
+
+/* 只有两个游戏分区，各用一种颜色；珊瑚色只留给临近截止 */
+.t-green{--c:#2F6A46;--wash:#E6F3EA;--hi:#CFE8D7;--lo:#83B998;--deep:#2B5F40}
+.t-blue{--c:#3F5D8C;--wash:#E8EEF7;--hi:#D3E0F2;--lo:#89A6D0;--deep:#385380}
+
+#card{
+  width:480px;
+  max-width:100%;
+  margin:0 auto;
+  padding:14px 14px 12px;
+  overflow:hidden;
+  color:#493B2C;
+  font:400 17px/1.4 'Noto Sans CJK SC','PingFang SC','Microsoft YaHei',sans-serif;
+  font-variant-numeric:tabular-nums;
+  /* 直角铺满：透明圆角在部分聊天软件里会显示成黑角 */
+  background:
+    radial-gradient(320px 200px at 98% 0,rgba(255,192,135,.42),transparent 70%),
+    radial-gradient(300px 190px at 0 0,rgba(185,227,201,.48),transparent 70%),
+    linear-gradient(180deg,#FCF3E4,#F6E8D0);
+}
+
+.head{display:flex;align-items:center;gap:10px;padding:0 4px 12px}
+.logo{flex:none;display:block;width:42px;height:42px;object-fit:contain}
+h1{font-size:26px;font-weight:700;line-height:1.3;white-space:nowrap;color:#463624}
+.meta{margin-left:auto;line-height:1.35;text-align:right;white-space:nowrap}
+.sub{font-size:17px;font-weight:700;color:#7E4B14}
+.kicker{font-size:13px;color:#755F48}
+
+/* 左侧色带写游戏名，省掉单独的标题行；多池时补一句同时开放 */
+.sec{
+  display:grid;
+  grid-template-columns:40px minmax(0,1fr);
+  overflow:hidden;
+  border-radius:18px;
+  background:#FFF;
+  box-shadow:0 4px 14px -8px rgba(110,70,25,.34);
+}
+.sec + .sec{margin-top:10px}
+.band{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:12px;
+  background:var(--deep);
+  color:#FFF;
+}
+.band h2{font-size:24px;font-weight:700;line-height:1;letter-spacing:.12em;writing-mode:vertical-rl;margin-bottom:-.12em}
+.band p{font-size:14px;font-weight:700;line-height:18px;text-align:center}
+.band span{display:block;white-space:nowrap}
+
+/* 同一游戏里同时开放的池始终等宽并排：2 池两列，3 池三列；单池改为左图右文 */
+.pools{display:grid;gap:8px;padding:10px}
+.n2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.n3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.pool{min-width:0;overflow:hidden;border-radius:12px;background:var(--wash)}
+
+.stage{display:grid;gap:2px}
+.c2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.c3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.n3 .up:last-child:nth-child(odd){grid-column:1/-1}
+.face{position:relative;height:112px;overflow:hidden;background:linear-gradient(180deg,var(--hi),var(--lo))}
+/* 头像原图多为 228×366，脸在中段：从发冠附近取景，留到下巴以下；方形原图同样适用 */
+.face img{
+  position:absolute;
+  top:0;
+  left:50%;
+  width:100px;
+  height:112px;
+  max-width:none;
+  object-fit:cover;
+  object-position:50% 33%;
+  transform:translateX(-50%);
+}
+.c1 .face img{width:128px}
+/* 自选池没有固定 UP，用同尺寸的剪影，不放具体密探；缺图的密探也用剪影占位 */
+.face svg{display:block;width:100%;height:112px;fill:var(--wash)}
+.up figcaption{
+  padding:4px 1px 0;
+  font-size:17px;
+  font-weight:700;
+  line-height:23px;
+  text-align:center;
+  overflow-wrap:anywhere;
+  color:var(--deep);
+}
+.n3 .c2 figcaption.long,.c3 figcaption.long{font-size:14px}
+
+.info{padding:3px 2px 11px;text-align:center}
+h3{font-size:28px;font-weight:700;line-height:1.25;letter-spacing:-.01em;overflow-wrap:anywhere;color:#463624}
+.dates{margin-top:1px;font-size:19px;line-height:1.35;white-space:nowrap;color:#755F48}
+.dates b{font-weight:700;color:#463624}
+.tags{display:flex;flex-wrap:wrap;justify-content:center;gap:5px;margin-top:6px}
+.type,.chip{border-radius:8px;font-size:17px;font-weight:700;line-height:26px;white-space:nowrap;color:var(--c)}
+.type{padding:0 6px;box-shadow:inset 0 0 0 1px currentColor}
+.chip{padding:0 10px;background:#FFF}
+.chip.is-urgent{background:#B8432F;color:#FFF}
+
+.n3 h3{font-size:26px}
+.n3 h3.long{font-size:21px}
+.n3 .dates{font-size:17px}
+.n3 .tags{gap:4px}
+.n3 .type,.n3 .chip{font-size:15px;line-height:24px}
+.n3 .type{padding:0 5px}
+.n3 .chip{padding:0 7px}
+
+.n1 .pool{display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;align-items:center;border-radius:0;background:none}
+.n1 .stage{width:200px}
+.n1 .c1{width:128px}
+.n1 .is-choice{width:200px}
+.n1 .face{border-radius:10px}
+.n1 .info{padding:0;text-align:left}
+.n1 h3{font-size:32px}
+.n1 .dates{margin-top:2px;font-size:21px}
+.n1 .tags{justify-content:flex-start;gap:7px;margin-top:9px}
+.n1 .type,.n1 .chip{font-size:18px;line-height:29px}
+.n1 .chip:not(.is-urgent){background:var(--wash)}
+
+.foot{padding:9px 4px 0;font-size:14px;text-align:center;color:#755F48}
+</style>
+</head>
+<body>
+<main id="card">
+  <header class="head">
+    <img class="logo" src="yuanhub-logo.webp" alt="YuanHub">
+    <h1>当前卡池</h1>
+    <div class="meta">
+      <p class="sub"></p>
+      <p class="kicker">YuanHub · 鸢鸢相抱</p>
+    </div>
+  </header>
+</main>
+<template id="choice">
+  <svg viewBox="0 0 136 112" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+    <g opacity=".45"><circle cx="24" cy="54" r="17"/><path d="M-8 124c0-28 14-42 32-42s32 14 32 42z"/><circle cx="112" cy="54" r="17"/><path d="M80 124c0-28 14-42 32-42s32 14 32 42z"/></g>
+    <circle cx="68" cy="46" r="22"/><path d="M26 124c0-34 18-48 42-48s42 14 42 48z"/>
+  </svg>
+</template>
+<template id="person">
+  <svg viewBox="0 0 100 112" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+    <circle cx="50" cy="46" r="21"/><path d="M10 124c0-34 17-48 40-48s40 14 40 48z"/>
+  </svg>
+</template>
+<script>
+function add(parent, tag, className, text = '') {
+  const node = document.createElement(tag)
+  node.className = className
+  node.textContent = text
+  parent.append(node)
+  return node
+}
+
+function silhouette(id) {
+  return document.querySelector(id).content.cloneNode(true)
+}
+
+function drawPool(grid, pool, avatars, columns) {
+  const article = add(grid, 'article', 'pool')
+  const count = pool.agents.length
+  // 三列时每池较窄，头像每行最多两个
+  const faces = columns === 3 ? Math.min(2, count) : count === 4 ? 2 : Math.min(3, count)
+  const stage = add(article, 'div', count ? 'stage c' + faces : 'stage is-choice')
+  for (const agent of pool.agents) {
+    const figure = add(stage, 'figure', 'up')
+    const face = add(figure, 'div', 'face')
+    const portrait = avatars[agent.id]
+    if (portrait) {
+      const img = add(face, 'img', '')
+      img.alt = ''
+      img.src = 'data:image/webp;base64,' + portrait
+    } else {
+      face.append(silhouette('#person'))
+    }
+    add(figure, 'figcaption', agent.name.length > 3 ? 'long' : '', agent.name)
+  }
+  if (!count) {
+    const figure = add(stage, 'figure', 'up')
+    add(figure, 'div', 'face').append(silhouette('#choice'))
+    add(figure, 'figcaption', '', pool.type === '自选' ? 'UP 自选' : 'UP 未标注')
+  }
+  const info = add(article, 'div', 'info')
+  add(info, 'h3', pool.name.length > 4 ? 'long' : '', pool.name)
+  const dates = add(info, 'p', 'dates', pool.start + '–')
+  add(dates, 'b', '', pool.end)
+  const tags = add(info, 'div', 'tags')
+  add(tags, 'span', 'type', pool.type)
+  add(tags, 'span', pool.days < 2 ? 'chip is-urgent' : 'chip', pool.remaining)
+}
+
+window.draw = async ({date, rows, avatars, footer}) => {
+  const card = document.querySelector('#card')
+  card.querySelector('.sub').textContent = date
+  for (const [game, theme] of [['如鸢', 't-green'], ['代号鸢', 't-blue']]) {
+    const pools = rows.filter(row => row.game === game)
+    if (!pools.length) continue
+    const section = add(card, 'section', 'sec ' + theme)
+    const band = add(section, 'header', 'band')
+    add(band, 'h2', '', game)
+    if (pools.length > 1) {
+      const count = add(band, 'p', '')
+      for (const line of [pools.length + ' 池', '同时', '开放']) add(count, 'span', '', line)
+    }
+    const columns = pools.length === 4 ? 2 : Math.min(3, pools.length)
+    const grid = add(section, 'div', 'pools n' + columns)
+    for (const pool of pools) drawPool(grid, pool, avatars, columns)
+  }
+  add(card, 'p', 'foot', footer)
+  await Promise.all(Array.from(card.querySelectorAll('.face img'), img =>
+    img.decode().catch(() => img.replaceWith(silhouette('#person')))))
+}
+</script>
+</body>
+</html>

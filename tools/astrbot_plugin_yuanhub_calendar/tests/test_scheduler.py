@@ -2,13 +2,15 @@
 import sys
 import unittest
 from dataclasses import replace
+from datetime import timedelta
 from importlib import import_module
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, Mock, patch
+from unittest.mock import AsyncMock, MagicMock, Mock, call, patch
 
 from .test_calendar import DAY, EVENT
+from ..pools import active_pools, pool_text
 from ..storage import Store
 
 
@@ -75,6 +77,162 @@ class Scheduler(unittest.IsolatedAsyncioTestCase):
         event.plain_result.side_effect = lambda text: SimpleNamespace(
             use_markdown=lambda enabled: (text, enabled))
         return event
+
+    async def pools(self, command="卡池", **options):
+        event = self.message(command, admin=False, **options)
+        event.plain_result.side_effect = lambda text: text
+        event.chain_result.return_value = "image"
+        return [r async for r in self.bot.query(event)]
+
+    async def test_qq_panel_slash_aliases_only_for_public_queries(self):
+        for name in self.module.QUERIES:
+            self.assertIn("/" + name, self.module.QUERY_ALIASES)
+            event = self.message(name, admin=False)
+            event.get_message_str.return_value = "/" + name
+            self.assertEqual(self.module.command(event, self.module.QUERIES), name)
+        self.assertFalse(self.module.QUERY_ALIASES.intersection("/" + name for name in self.module.COMMANDS))
+        self.module.fetch_pools = AsyncMock(return_value=[])
+        event = self.message("如鸢卡池", admin=False)
+        event.get_message_str.return_value = "/如鸢卡池"
+        self.assertEqual(len([reply async for reply in self.bot.query(event)]), 1)
+        self.module.fetch_pools.assert_awaited_once_with(self.bot.base, ("如鸢",), DAY.date())
+        event.is_private_chat.return_value = True
+        self.assertEqual([reply async for reply in self.bot.query(event)], [])
+
+    async def test_pool_scope_before_lookup_and_after_pause(self):
+        group = self.bot.groups["one"]
+        self.module.fetch_pools = AsyncMock(return_value=[])
+        for options in ({"platform": "other"}, {"group": None}, {"group": "b" * 32}):
+            self.assertEqual(await self.pools(**options), [])
+        self.assertEqual(await self.pools("卡池 two"), [])
+        for change in ({"enabled": False}, {"categories": ("ACTIVITY",)}, {"games": ("如鸢",)}):
+            self.bot.groups["one"] = replace(group, **change)
+            self.assertEqual(await self.pools("代号鸢卡池"), [])
+        self.module.fetch_pools.assert_not_awaited()
+        self.module.fetch_pools.side_effect = lambda *_: self.bot.store.pause(group, True) or []
+        self.assertEqual(await self.pools(), [])
+        self.assertEqual(await self.pools(), [])
+        self.module.fetch_pools.assert_awaited_once_with(self.bot.base, ("如鸢",), DAY.date())
+
+    async def test_pool_queries_separate_games_cache_and_receipts(self):
+        group = self.bot.groups["one"]
+        self.bot.groups["two"] = replace(group, name="two", games=("代号鸢",),
+                                         key="test:GroupMessage:" + "B" * 32)
+        self.module.fetch_pools = AsyncMock(return_value=[{"game": "如鸢"}])
+        self.bot.card.return_value = b"png"
+        for command in ("卡池", "卡池", "如鸢卡池", "代号鸢卡池"):
+            self.assertEqual(await self.pools(command), ["image"])
+        self.assertEqual(await self.pools(group="b" * 32), ["image"])
+        self.assertEqual(await self.pools("如鸢卡池", group="b" * 32), [])
+        self.assertEqual([c.args[1] for c in self.module.fetch_pools.await_args_list],
+                         [("如鸢", "代号鸢"), ("如鸢",), ("代号鸢",)])
+        self.assertEqual(self.bot.card.await_count, 3)
+        self.now += timedelta(seconds=60)
+        self.module.fetch_pools.side_effect = [RuntimeError(), [], []]
+        self.assertIn("稍后", (await self.pools())[0])
+        self.assertIn("没有开放", (await self.pools())[0])
+        self.now = DAY.replace(hour=23, minute=59, second=59)
+        self.module.fetch_pools.side_effect = None
+        await self.pools()
+        self.now += timedelta(seconds=1)
+        await self.pools()
+        self.assertEqual(self.module.fetch_pools.await_args.args[2], self.now.date())
+        self.assertEqual(self.bot.store.history(group.key), [])
+        self.request.assert_not_called()
+        self.module.fetch.assert_not_called()
+
+    async def test_public_catalog_filters_and_falls_back_to_grouped_text(self):
+        pool = dict(name="同名池", game="如鸢", start_date="2026-12-23", end_date="2026-12-24",
+                    enabled=True, pool_type="limited", up_status="partial", up_agents=[
+                        dict(name="甲", active=True, id="slot", operator_id="char_001_a"),
+                        dict(name="乙", active=False), dict(name="丙", active=True)])
+        rows = [pool, dict(pool, game="代号鸢", end_date="2027-01-01"),
+                dict(pool, name="自选池", allow_custom_up=True, end_date="2026-12-23"),
+                dict(pool, name="复刻池", pool_type="复刻招募", end_date="2026-12-30")]
+        rows.extend(dict(pool, **change) for change in (
+            {"name": "绣衣天下"}, {"enabled": False}, {"hidden": True}, {"start_date": None},
+            {"end_date": None}, {"start_date": "2026-12-24"}, {"end_date": "2026-12-22"}))
+        payload = {"status_code": 200, "data": {"pools": rows}}
+        selected = active_pools(payload, "如鸢", DAY.date())
+        self.assertEqual([p["type"] for p in selected], ["自选", "限定", "复刻"])
+        self.assertEqual([p["days"] for p in selected], [0, 1, 7])
+        self.assertEqual(selected[0]["agents"], [])
+        self.assertEqual(selected[1]["agents"], [{"name": "甲", "id": "char_001_a"}, {"name": "丙", "id": None}])
+        session = MagicMock()
+        self.module.aiohttp.ClientSession = MagicMock()
+        self.module.aiohttp.ClientSession.return_value.__aenter__.return_value = session
+        reply = session.get.return_value.__aenter__.return_value
+        reply.status = 200
+        reply.json = AsyncMock(return_value=payload)
+        text, = await self.pools()
+        self.assertEqual(session.get.call_args_list, [
+            call(self.bot.base + "/v1/recruitment/catalog", params={"game": game}, allow_redirects=False)
+            for game in ("如鸢", "代号鸢")])
+        self.assertEqual(text, pool_text(selected + active_pools(payload, "代号鸢", DAY.date())))
+        self.assertEqual(text.count("同名池"), 2)
+        self.assertIn("剩 9 天", text)
+        self.assertIn("UP 自选", text)
+        self.assertNotIn("双服", text)
+
+    async def test_pool_card_only_fetches_matching_public_avatars(self):
+        agents = [{"name": "甲", "id": "char_001_a"}, {"name": "乙", "id": "char_../other"}]
+        rows = [{"game": game, "agents": agents} for game in ("如鸢", "代号鸢")]
+        public, renderer = MagicMock(), MagicMock()
+        avatar = public.get.return_value.__aenter__.return_value
+        avatar.status = 200
+        avatar.headers = {"Last-Modified": "Wed, 23 Dec 2026 01:00:00 GMT"}
+        avatar.content = MagicMock()
+        avatar.content.iter_chunked.return_value.__aiter__.return_value = [b"RIFF1234", b"WEBP"]
+        image = renderer.post.return_value.__aenter__.return_value
+        image.status = 200
+        image.read = AsyncMock(return_value=b"\x89PNG\r\n\x1a\n")
+        self.module.aiohttp.ClientSession = MagicMock(side_effect=[
+            MagicMock(__aenter__=AsyncMock(return_value=session)) for session in (public, renderer)])
+        with patch.object(Path, "is_socket", return_value=True):
+            png = await self.module.YuanHubCalendar.card(self.bot, self.bot.groups["one"], "pools", rows)
+        self.assertEqual(png, image.read.return_value)
+        public.get.assert_called_once_with("https://example.com/avatar/char_001_a.webp", headers={}, allow_redirects=False)
+        self.assertEqual(renderer.post.call_args.args, ("http://localhost/pools",))
+        data = renderer.post.call_args.kwargs["json"]
+        self.assertEqual(set(data), {"date", "slot", "rows", "avatars", "footer"})
+        self.assertEqual(set(data["avatars"]), {"char_001_a"})
+
+    async def test_avatar_cache_reuse_revalidation_and_refresh(self):
+        directory = self.bot.store.path.parent / "avatars"
+        rows = [{"agents": [{"id": "char_001_a"}]}]
+        session = MagicMock()
+        self.module.aiohttp.ClientSession = MagicMock()
+        self.module.aiohttp.ClientSession.return_value.__aenter__.return_value = session
+        response = session.get.return_value.__aenter__.return_value
+        response.status = 200
+        modified = "Wed, 23 Dec 2026 01:00:00 GMT"
+        response.headers = {"Last-Modified": modified}
+        response.content = MagicMock()
+        chunks = response.content.iter_chunked.return_value.__aiter__
+        chunks.return_value = [b"RIFF1234WEBPfirst"]
+
+        async def load(seconds):
+            with patch("time.time", return_value=seconds):
+                return await self.module.fetch_avatars(self.bot.base, rows, directory)
+
+        first = await load(0)
+        self.assertIn("char_001_a", first)
+        self.assertEqual(await load(86399), first)
+        self.assertEqual(session.get.call_count, 1)
+        response.status = 304
+        self.assertEqual(await load(86400), first)
+        self.assertEqual(session.get.call_args.kwargs["headers"], {"If-Modified-Since": modified})
+        self.assertEqual(await load(86500), first)
+        self.assertEqual(session.get.call_count, 2)
+        self.assertEqual(response.content.iter_chunked.call_count, 1)
+        response.status = 503
+        self.assertEqual(await load(172800), first)
+        response.status = 200
+        chunks.return_value = [b"RIFF1234WEBPsecond"]
+        second = await load(172801)
+        self.assertNotEqual(first, second)
+        self.assertEqual(await load(172802), second)
+        self.assertEqual(session.get.call_count, 4)
 
     async def test_group_previews_do_not_consume_or_repeat_scheduled_messages(self):
         self.feed = {(EVENT.game, EVENT.id): EVENT}
