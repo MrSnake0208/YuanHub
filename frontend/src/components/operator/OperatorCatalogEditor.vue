@@ -1068,6 +1068,9 @@ function validateBody(body) {
     return false
   }
   if (!body.name) { notice.value = '名称不能为空'; noticeError.value = true; return false }
+  if (body.name.length > 64) { notice.value = '名称最多 64 字'; noticeError.value = true; return false }
+  if (body.alias?.length > 512) { notice.value = '搜索别名最多 512 字'; noticeError.value = true; return false }
+  if (!body.prof.length) { notice.value = '至少选择一个职业'; noticeError.value = true; return false }
   if (!validateSpecialOddityName()) {
     notice.value = specialOddityError.value
     noticeError.value = true
@@ -1085,6 +1088,15 @@ function validateBody(body) {
   if (!body.games.length) { notice.value = '至少选择一个游戏版本'; noticeError.value = true; return false }
   const discNames = body.discs.map(function (d) { return d.ot_name })
   if (new Set(discNames).size !== discNames.length) { notice.value = '命盘 ot_name 不能重复'; noticeError.value = true; return false }
+  for (const disc of body.discs) {
+    for (const [aliases, label, max] of [[disc.aliases, 'OCR 别名', 64], [disc.desp_aliases, '描述别名', 256]]) {
+      if (aliases.length > 20 || aliases.some(alias => alias.length > max)) {
+        notice.value = `命盘「${disc.ot_name}」的${label}最多 20 条，每条最多 ${max} 字`
+        noticeError.value = true
+        return false
+      }
+    }
+  }
   const stoneTypes = body.starStones.map(function (s) { return s.type })
   if (new Set(stoneTypes).size !== stoneTypes.length) { notice.value = '星石 type 不能重复（main / assist 各一）'; noticeError.value = true; return false }
   if (body.spOf === body.id) { notice.value = 'spOf 不能引用自身'; noticeError.value = true; return false }

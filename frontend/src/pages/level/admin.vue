@@ -632,6 +632,17 @@ async function save() {
   saving.value = true
   editorError.value = ''
   try {
+    const { name, catOne, catTwo, catThree, stageId, levelId, sortOrder } = form.value
+    const required = [[name, '名称', 256], [catOne, '一级分类', 128], [stageId, 'Stage ID', 512], [levelId, 'Level ID', 512]]
+    const missing = required.filter(([value]) => !value.trim()).map(([, label]) => label)
+    if (missing.length) throw new Error(`请填写${missing.join('、')}。`)
+    for (const [value, label, max] of [...required, [catTwo, '二级分类', 128], [catThree, '三级分类', 128]]) {
+      if (value.trim().length > max) throw new Error(`${label}最多 ${max} 字。`)
+    }
+    const sort = Number(sortOrder)
+    if (!Number.isInteger(sort) || Math.abs(sort) > 1000000) {
+      throw new Error('排序值须为 -1000000 到 1000000 之间的整数。')
+    }
     const schedules = showCalendarSchedules.value
       ? visibleSchedules.value.filter(schedule => schedule.startDate || schedule.endDate)
       : []

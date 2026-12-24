@@ -516,7 +516,7 @@ function approve() {
 async function reject() {
   if (operationLocked.value || conflict.value || !reviewable.value) return
   const entry = selected.value
-  const reason = await promptForEntry({ title: '退回草稿', inputLabel: '退回原因', confirmText: '退回草稿' })
+  const reason = await promptForEntry({ title: '退回草稿', inputLabel: '退回原因', confirmText: '退回草稿', maxLength: 500 })
   if (reason && reviewable.value && !conflict.value) return mutate(() => rejectChangelog(entry.id, entry.version, reason))
 }
 function withdraw() {

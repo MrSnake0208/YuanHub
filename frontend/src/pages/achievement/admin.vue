@@ -517,6 +517,11 @@ async function command(action, fields = {}, message = '') {
 async function save() {
   if (busy.value || !dirty.value || readOnly.value || conflict.value) return
   if (firstRewardError.value) { await showError('请修正奖励物品与数量后再保存。'); return }
+  const validSort = value => Number.isInteger(value) && value >= -2147483648 && value <= 2147483647
+  const category = draft.value.categories.find(c => c.sort !== undefined && !validSort(c.sort))
+  if (category) return showError(`分类「${category.name || '未命名分类'}」的顺序须为 -2147483648 到 2147483647 之间的整数。`)
+  const achievement = draft.value.entries.find(e => !validSort(e.sort))
+  if (achievement) return showError(`成就「${achievement.name || '未命名成就'}」的原始显示顺序须为 -2147483648 到 2147483647 之间的整数。`)
   const turn = generation
   saving.value = true
   const value = await command('draft', { catalog: clone(draft.value) }, '草稿已保存，尚未发布。')
