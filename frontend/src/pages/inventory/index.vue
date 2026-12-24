@@ -99,7 +99,7 @@
                   <BackupImportSummary :counts="[['库存快照', inventoryFileSummary.snapshots], ['奖励流水', inventoryFileSummary.rewards]]">确认导入后才会写入，请核对目标账号和记录数量。</BackupImportSummary>
                   <p id="inventory-import-tip" class="backup-import-warning">完整库存快照可能覆盖已有数量，请先备份。</p>
                   <BackupImportDetails v-if="inventoryFileSummary.accounts.length">
-                    <ul><li v-for="account in inventoryFileSummary.accounts" :key="account">{{ account }}</li></ul>
+                    <ul><li v-for="(account, index) in inventoryFileSummary.accounts" :key="index">{{ account }}</li></ul>
                   </BackupImportDetails>
                 </template>
                 <p v-if="readingImportFile" role="status">正在核对备份…</p>
@@ -2710,29 +2710,42 @@ async function doImport() {
     void refreshAfterInventoryImport();
   } catch (err) {
     if (contextSeq !== inventoryContextSeq) return;
-    importError.value = humanErr(err, "导入失败");
+    importError.value = err?.code === "unknown_account_id"
+      ? "找不到要导入的账号，请刷新页面后重新核对。"
+      : humanErr(err, "导入失败");
   } finally {
     if (contextSeq === inventoryContextSeq) importing.value = false;
   }
 }
 
-function inventoryImportSummary(doc, remapped) {
+function previewInventoryImport(doc, text, target, strict = false) {
   const records = Array.isArray(doc?.records) ? doc.records : [];
-  const accountsById = new Map((Array.isArray(doc?.accounts) ? doc.accounts : []).map(account => [account.id, account.name]));
-  const ids = [...new Set(records.map(record => record?.account_id).filter(Boolean))];
-  const accounts = ids.map(id => accountsById.get(id) || id);
-  return {
+  const accountsById = new Map((Array.isArray(doc?.accounts) ? doc.accounts : []).map(account =>
+    [account?.id, typeof account?.name === "string" ? account.name.trim() : ""]));
+  const ids = [...new Set(records.map(record => record?.account_id))];
+  const remapped = strict || (ids.length === 1 && typeof ids[0] === "string" && !!ids[0].trim());
+  const accountName = id => accountsById.get(id) || "未命名账号";
+  if (remapped && !target) throw new Error("请先选择要导入的账号。");
+  if (ids.length > 1) {
+    const missing = ids.filter(id => !accounts.value.some(account => account.id === id));
+    if (missing.length) {
+      throw new Error(`你的账号列表里没有「${missing.map(accountName).join("」、「")}」。请到原账号单独下载备份，再分别导入。`);
+    }
+  }
+  inventoryBackupPreview.value = remapped ? { text, target } : null;
+  inventoryFileSummary.value = {
     count: records.length,
     snapshots: records.filter(record => record?.record_type === "stock_snapshot").length,
     rewards: records.filter(record => record?.record_type === "reward_delta").length,
     sourceName: ids.length === 1 ? accountsById.get(ids[0]) : "",
     targetLabel: !remapped && ids.some(id => id !== accountId.value) ? "将导入到文件中指定的账号，请核对明细。" : "",
-    accounts: remapped ? [currentAccountName.value] : accounts,
+    accounts: remapped ? [currentAccountName.value] : ids.map(accountName),
   };
 }
 
 function onInventoryPasteInput() {
   importFilename.value = "";
+  inventoryBackupPreview.value = null;
   inventoryFileSummary.value = null;
   inventoryFileRetry.value = null;
   importError.value = "";
@@ -2742,13 +2755,12 @@ function onInventoryPasteInput() {
 function previewInventoryPaste() {
   importError.value = "";
   try {
-    if (inventoryBackupPreview.value && inventoryBackupPreview.value.text !== importText.value) throw new Error("备份内容已修改，请重新选择文件。");
     const doc = JSON.parse(importText.value);
     validateInventoryExchangeDocument(doc);
-    inventoryFileSummary.value = inventoryImportSummary(doc, !!inventoryBackupPreview.value);
+    previewInventoryImport(doc, importText.value, accountId.value);
   } catch (error) {
     inventoryFileSummary.value = null;
-    importError.value = error instanceof SyntaxError ? "无法读取备份内容，请核对后重试。" : humanErr(error, "无法核对备份");
+    importError.value = error instanceof SyntaxError ? "无法读取备份内容，请核对后重试。" : error.message || "无法核对备份";
   }
 }
 
@@ -2822,18 +2834,16 @@ async function readBackupFile(input, guided = false, sourceGame) {
         if (!content.trim()) throw new Error("备份文件没有内容，请重新选择。");
         const doc = JSON.parse(content);
         validateInventoryExchangeDocument(doc);
-        let preview = null;
-        if (guided || file !== input) {
+        const strict = guided || file !== input;
+        if (strict) {
           const [source] = Array.isArray(doc?.accounts) ? doc.accounts : [];
           if (doc?.format !== "myshare-inventory-exchange" || doc.version !== 2 ||
               doc.accounts?.length !== 1 || typeof source?.id !== "string" || !source.id ||
               !Array.isArray(doc.records) || !doc.records.length || doc.records.some(record => record?.account_id !== source.id)) {
             throw new Error("这份库存备份的账号信息不完整，请重新选择。");
           }
-          preview = { text: content, target };
         }
-        inventoryBackupPreview.value = preview;
-        inventoryFileSummary.value = inventoryImportSummary(doc, !!preview);
+        previewInventoryImport(doc, content, target, strict);
         inventoryFileRetry.value = null;
         importText.value = content;
         importFilename.value = input.name;
