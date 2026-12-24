@@ -197,25 +197,24 @@
               />
               <span v-else class="sh-ava-letter">{{ row.agent.name.slice(0, 1) }}</span>
             </span>
-            <div style="min-width: 0;">
-              <div style="display: flex; align-items: center; gap: 5px;">
-                <strong style="font-size: 13px;">{{ row.agent.name }}</strong>
-                <Star v-if="row.isFav" :size="12" class="sh-fav-star" />
-                <span class="sh-mini-tag">{{ row.agent.el }}</span>
-              </div>
+            <div class="sh-agent-identity">
+              <strong>{{ row.agent.name }}</strong>
+              <Star v-if="row.isFav" :size="12" class="sh-fav-star" />
+              <span class="sh-mini-tag">{{ row.agent.el }}</span>
             </div>
             <div class="sh-agent-nums">
-              <span v-if="row.gain > 0" class="sh-pos">+{{ row.gain }}</span>
-              <span v-if="row.used > 0" class="sh-neg">−{{ row.used }}</span>
-              <span v-if="row.gain === 0 && row.used === 0" class="sh-muted">0</span>
-              <span class="sh-muted" style="min-width: 44px; text-align: right;">
+              <span class="sh-agent-delta">
+                <span v-if="row.gain > 0" class="sh-pos">+{{ row.gain }}</span>
+                <span v-if="row.used > 0" class="sh-neg">−{{ row.used }}</span>
+                <span v-if="row.gain === 0 && row.used === 0" class="sh-muted">0</span>
+              </span>
+              <span class="sh-agent-holding sh-muted">
                 {{ fmt(row.holding) }}
               </span>
               <span
                 v-if="sortBy === 'gap'"
-                class="sh-num"
+                class="sh-agent-gap sh-num"
                 :class="gapChipTone(row)"
-                style="min-width: 76px; font-size: 11px; text-align: right;"
               >
                 {{ gapChip(row) }}
                 <small v-if="etaChip(row)" class="hp-eta">{{ etaChip(row) }}</small>
