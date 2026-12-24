@@ -126,10 +126,10 @@
                     </div>
                     <div class="fields">
                       <label>开始日期
-                        <input v-model="form.start_date" type="date" :disabled="saving">
+                        <input v-model="form.start_date" type="date" max="9999-12-31" :disabled="saving">
                       </label>
                       <label>结束日期
-                        <input v-model="form.end_date" type="date" :min="form.start_date" :disabled="saving">
+                        <input v-model="form.end_date" type="date" max="9999-12-31" :min="form.start_date" :disabled="saving">
                       </label>
                     </div>
                     <p v-if="!isNew" class="hint identity-hint">卡池 ID：{{ form.pool_id }}。游戏和 ID 不可修改；录错请先隐藏原卡池，再新建正确卡池。</p>

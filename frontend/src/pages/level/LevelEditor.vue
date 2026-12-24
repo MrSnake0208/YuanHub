@@ -37,18 +37,26 @@
             <button type="button" :aria-pressed="!form.isOpen" @click="form.isOpen = false">未开放</button>
           </div>
         </div>
-        <label class="adm-field"><span>结束时间<em>可空，需带时区</em></span><input v-model.trim="form.endTime" class="adm-mono" autocomplete="off" placeholder="2026-09-07T23:59:59+08:00" /></label>
+        <label class="adm-field">
+          <span>关卡结束时间<em v-if="!autoEnd">可空，需带时区</em></span>
+          <input v-if="autoEnd" disabled placeholder="按下方日历时间自动计算" />
+          <input v-else v-model.trim="form.endTime" class="adm-mono" autocomplete="off" placeholder="2026-09-07T23:59:59+08:00" />
+        </label>
         <label v-if="isNew" class="adm-field"><span>目录状态</span><select v-model="form.status"><option value="ACTIVE">有效</option><option value="ARCHIVED">已归档</option></select></label>
       </div>
     </fieldset>
     <fieldset v-if="showCalendar" class="adm-fieldset" :disabled="busy">
       <legend>日历时间 <span class="adm-level-legend-hint">北京时间，两端日期都留空即取消</span></legend>
-      <fieldset v-for="schedule in schedules" :key="schedule.game" class="adm-fieldset adm-level-schedule">
-        <legend>{{ schedule.game }}</legend>
+      <fieldset v-for="(schedule, index) in schedules" :key="schedule.game" class="adm-fieldset adm-level-schedule">
+        <legend>
+          {{ schedule.game }}
+          <button v-if="schedules.length === 2" type="button" class="adm-btn adm-btn-sm" :disabled="!schedule.startDate"
+            @click="copySchedule(schedule, schedules[1 - index])">复制到{{ schedules[1 - index].game }}</button>
+        </legend>
         <div class="adm-grid-4">
-          <label class="adm-field"><span>开始日期</span><input v-model="schedule.startDate" type="date" /></label>
+          <label class="adm-field"><span>开始日期</span><input v-model="schedule.startDate" type="date" max="9999-12-31" /></label>
           <label class="adm-field"><span>开始时间</span><input :value="schedule.startTime ?? '05:00'" type="time" @input="schedule.startTime = $event.target.value" /></label>
-          <label class="adm-field"><span>结束日期</span><input v-model="schedule.endDate" type="date" :min="schedule.startDate || undefined" /></label>
+          <label class="adm-field"><span>结束日期</span><input v-model="schedule.endDate" type="date" max="9999-12-31" :min="schedule.startDate || undefined" /></label>
           <label class="adm-field"><span>结束时间</span><input :value="schedule.endTime ?? defaultScheduleEnd" type="time" @input="schedule.endTime = $event.target.value" /></label>
         </div>
       </fieldset>
@@ -58,6 +66,7 @@
 </template>
 
 <script setup>
+import { computed } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { CALENDAR_SUBTYPES } from '../../data/activityCalendarTypes.js'
 
@@ -73,6 +82,11 @@ const props = defineProps({
 })
 defineEmits(['save'])
 
+const autoEnd = computed(() => props.showCalendar && props.schedules.some(schedule => schedule.endDate))
+function copySchedule(source, target) {
+  for (const key of ['startDate', 'startTime', 'endDate', 'endTime']) target[key] = source[key]
+}
+
 // Register when a draft exists, after the startup router callback has finished mounting the app.
 onBeforeRouteLeave(() => props.beforeLeave())
 </script>
@@ -80,7 +94,7 @@ onBeforeRouteLeave(() => props.beforeLeave())
 <style scoped>
 .adm-level-main-fields { display: grid; grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr)); gap: 12px; }
 .adm-level-legend-hint { color: var(--ink-60); font-size: 13px; font-weight: 400; }
-.adm-level-schedule > legend { margin-bottom: 8px; }
+.adm-level-schedule > legend { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; width: 100%; margin-bottom: 8px; }
 .adm-level-subtype { max-width: 240px; }
 .adm-level-open { align-self: flex-start; }
 .adm-level-open button { min-width: 64px; }

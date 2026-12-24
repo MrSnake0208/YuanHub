@@ -35,6 +35,13 @@
             <select v-model="filters.catOne" class="adm-select" aria-label="按一级分类筛选">
               <option value="">全部分类</option><option v-for="category in categoryOptions" :key="category" :value="category">{{ category }}</option>
             </select>
+            <select v-model="sortBy" class="adm-select" aria-label="排序方式">
+              <option value="">默认排序</option>
+              <option value="start-desc">开始时间 新→旧</option>
+              <option value="start-asc">开始时间 旧→新</option>
+              <option value="end-desc">结束时间 新→旧</option>
+              <option value="end-asc">结束时间 旧→新</option>
+            </select>
           </div>
           <div class="adm-seg" role="group" aria-label="目录状态">
             <button v-for="(label, status) in STATUS_FILTERS" :key="status" type="button" :aria-pressed="filters.status === status" @click="filters.status = status">{{ label }}</button>
@@ -58,12 +65,13 @@
                 <button v-if="hasFilters" class="adm-btn adm-btn-sm" type="button" @click="clearFilters">清除筛选</button>
               </div>
               <ul v-else class="adm-catalog-list">
-                <li v-for="row in filteredRows" :key="row.id">
+                <li v-for="{ row, timeStatus } in listRows" :key="row.id">
                   <button class="adm-catalog-row adm-return-target" type="button" :data-level-id="row.id" :aria-pressed="row.id === form?.id" :disabled="busy" @click="openEdit(row)">
                     <span class="adm-catalog-title">
                       <strong class="adm-trunc" :title="row.name">{{ row.name || '未命名' }}</strong>
                       <span v-if="row.status === 'ARCHIVED'" class="adm-badge">已归档</span>
                       <span v-else-if="!row.isOpen" class="adm-badge adm-badge-info">未开放</span>
+                      <span v-else-if="timeStatus" class="adm-badge" :class="{ 'adm-badge-info': timeStatus === '进行中', 'adm-badge-line': timeStatus === '已结束' }">{{ timeStatus }}</span>
                       <span v-if="row.id === form?.id && dirty" class="adm-dirty-dot" role="img" aria-label="有未保存修改" />
                     </span>
                     <span class="adm-catalog-meta adm-catalog-path">
@@ -241,6 +249,7 @@ const notice = ref('')
 const noticeIsError = ref(false)
 const exporting = ref(false)
 const filters = reactive({ game: '', catOne: '', status: '', q: '' })
+const sortBy = ref('')
 
 const form = ref(null)
 let initialForm = null
@@ -291,7 +300,8 @@ const dirty = computed(() => !!form.value && JSON.stringify(form.value) !== JSON
 const busy = computed(() => saving.value || archiving.value || reloading.value || importLoading.value)
 const showCalendarSchedules = computed(() => CALENDAR_LEVEL_TYPES.has(form.value?.catOne))
 const visibleSchedules = computed(() => form.value.calendarSchedules.filter(schedule => form.value.game === '通用' || schedule.game === form.value.game))
-const defaultScheduleEnd = computed(() => ['洞窟', '白鹄'].includes(form.value?.catOne) ? '04:59' : '23:59')
+const scheduleEndFor = category => ['洞窟', '白鹄'].includes(category) ? '04:59' : '23:59'
+const defaultScheduleEnd = computed(() => scheduleEndFor(form.value?.catOne))
 
 function makeForm(row) {
   const schedules = row?.calendar_schedules ?? row?.calendarSchedules
@@ -323,10 +333,37 @@ function scheduleDrafts(schedules = []) {
   })
 }
 
+function levelWindow(row) {
+  const schedules = row.calendar_schedules ?? row.calendarSchedules ?? []
+  if (!schedules.length) {
+    const month = row.catOne === '白鹄' && /^(?!0000)(\d{4})年(0?[1-9]|1[0-2])月$/.exec(row.name.trim())
+    if (month) {
+      const first = new Date(`${month[1]}-${month[2].padStart(2, '0')}-01T00:00:00Z`)
+      // 北京时间 05:00 比同日 UTC 零点早三小时。
+      const start = first.getTime() - 3 * 3600000
+      const end = first.setUTCMonth(first.getUTCMonth() + 1) - 3 * 3600000 - 60000
+      return { start, end }
+    }
+    return { end: Date.parse(row.endTime) }
+  }
+  const times = scheduleDrafts(schedules).filter(time => time.startDate || time.endDate)
+  return {
+    start: Math.min(...times.map(time => Date.parse(`${time.startDate}T${time.startTime ?? '05:00'}+08:00`))),
+    end: Math.max(...times.map(time => Date.parse(`${time.endDate}T${time.endTime ?? scheduleEndFor(row.catOne)}+08:00`)))
+  }
+}
+
+function timeStatusOf({ start, end }, now) {
+  if (Number.isFinite(start) && now < start) return '未开始'
+  if (Number.isFinite(end) && now > end) return '已结束'
+  return Number.isFinite(start) || Number.isFinite(end) ? '进行中' : ''
+}
+
+const windows = computed(() => new Map(rows.value.map(row => [row.id, levelWindow(row)])))
 const hasFilters = computed(() => Object.values(filters).some(Boolean))
 const filteredRows = computed(() => {
   const query = filters.q.toLowerCase()
-  return rows.value.filter(row => {
+  const result = rows.value.filter(row => {
     if (filters.game && row.game !== filters.game) return false
     if (filters.catOne && row.catOne !== filters.catOne) return false
     if (filters.status && row.status !== filters.status) return false
@@ -334,6 +371,19 @@ const filteredRows = computed(() => {
     return [row.game, row.catOne, row.catTwo, row.catThree, row.name, row.stageId, row.levelId]
       .filter(Boolean).join(' ').toLowerCase().includes(query)
   })
+  if (!sortBy.value) return result
+  const [key, direction] = sortBy.value.split('-')
+  return result.sort((a, b) => {
+    const left = windows.value.get(a.id)[key]
+    const right = windows.value.get(b.id)[key]
+    if (!Number.isFinite(left)) return Number.isFinite(right) ? 1 : 0
+    if (!Number.isFinite(right)) return -1
+    return direction === 'asc' ? left - right : right - left
+  })
+})
+const listRows = computed(() => {
+  const now = Math.floor(Date.now() / 60000) * 60000
+  return filteredRows.value.map(row => ({ row, timeStatus: timeStatusOf(windows.value.get(row.id), now) }))
 })
 const categoryOptions = computed(() => [...new Set(rows.value.map(row => row.catOne).filter(Boolean))].sort())
 function clearFilters() { Object.assign(filters, { game: '', catOne: '', status: '', q: '' }) }
@@ -597,7 +647,7 @@ async function save() {
       }
       return { game, startDate, startTime, endDate, endTime, subtype: form.value.catOne === '活动' ? form.value.calendarSubtype : undefined }
     })
-    const payload = { ...form.value, calendarSchedules }
+    const payload = { ...form.value, calendarSchedules, endTime: calendarSchedules.length ? null : form.value.endTime }
     // 共用分类已展开进每个日程，不再作为独立字段提交。
     delete payload.calendarSubtype
     const saved = isNew.value ? await createAdminLevel(payload) : await updateAdminLevel(payload.id, payload)
@@ -749,8 +799,15 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.adm-level-selects { display: flex; gap: 8px; }
-.adm-level-selects .adm-select { width: 112px; }
+.adm-level-selects { display: grid; grid-template-columns: 112px 112px 156px; gap: 8px; }
+.adm-level-selects .adm-select { width: 100%; min-width: 0; }
+@media (min-width: 1200px) {
+  .adm-level-toolbar { flex-wrap: nowrap; }
+}
+@media (max-width: 767px) {
+  .adm-level-selects { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .adm-level-selects .adm-select:last-child { grid-column: 1 / -1; }
+}
 .adm-level-heading { min-width: 0; }
 .adm-level-heading h2 { display: flex; align-items: center; gap: 8px; }
 .adm-level-heading .adm-badge { flex: none; }

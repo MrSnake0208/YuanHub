@@ -12,11 +12,11 @@
           <div class="pcs-config-row">
             <label class="pcs-field">
               <span>开始（北京时间）</span>
-              <input v-model="startsAt" type="datetime-local" required />
+              <input v-model="startsAt" type="datetime-local" max="9999-12-31T23:59" required />
             </label>
             <label class="pcs-field">
               <span>结束（北京时间）</span>
-              <input v-model="endsAt" type="datetime-local" required />
+              <input v-model="endsAt" type="datetime-local" max="9999-12-31T23:59" required />
             </label>
             <label class="pcs-field">
               <span>默认游戏</span>

@@ -74,8 +74,8 @@
                     </div>
                     <p class="adm-calendar-hint">近 3 天结束：正在进行且距结束不超过 72 小时（北京时间）。</p>
                   </fieldset>
-                  <label class="adm-field"><span>日期范围起点</span><input v-model="filters.from" type="date"></label>
-                  <label class="adm-field"><span>日期范围终点</span><input v-model="filters.to" type="date" :min="filters.from || undefined"></label>
+                  <label class="adm-field"><span>日期范围起点</span><input v-model="filters.from" type="date" max="9999-12-31"></label>
+                  <label class="adm-field"><span>日期范围终点</span><input v-model="filters.to" type="date" max="9999-12-31" :min="filters.from || undefined"></label>
                   <label class="adm-field"><span>排序</span><select v-model="sortOrder"><option value="desc">开始日期：由新到旧</option><option value="asc">开始日期：由旧到新</option></select></label>
                   <div class="adm-calendar-filter-actions">
                     <button class="adm-btn adm-btn-sm" type="button" :disabled="loading || busy || !hasFilters" @click="clearFilters">清空筛选</button>
@@ -166,8 +166,12 @@
                     </fieldset>
                     <fieldset class="adm-fieldset" :disabled="busy">
                       <legend>日历时间</legend>
-                      <fieldset v-for="game in CALENDAR_GAMES" :key="game" class="adm-fieldset adm-calendar-schedule" :class="{ 'adm-calendar-schedule-off': form.times[game].id && !form.times[game].enabled }">
-                        <legend>{{ game }}</legend>
+                      <fieldset v-for="(game, index) in CALENDAR_GAMES" :key="game" class="adm-fieldset adm-calendar-schedule" :class="{ 'adm-calendar-schedule-off': form.times[game].id && !form.times[game].enabled }">
+                        <legend>
+                          {{ game }}
+                          <button type="button" class="adm-btn adm-btn-sm" :disabled="!form.times[game].start_date"
+                            @click="copySchedule(game, CALENDAR_GAMES[1 - index])">复制到{{ CALENDAR_GAMES[1 - index] }}</button>
+                        </legend>
                         <div v-if="form.times[game].id" class="adm-calendar-schedule-public">
                           <label class="adm-calendar-check"><input v-model="form.times[game].enabled" type="checkbox">在{{ game }}公开</label>
                           <small v-if="!form.times[game].enabled" class="adm-calendar-hint">停用后不在公共日历展示，记录保留</small>
@@ -175,7 +179,7 @@
                         <div class="adm-grid-4">
                           <label class="adm-field">
                             <span>开始日期</span>
-                            <input :id="timeFieldId(game, 'start_date')" v-model="form.times[game].start_date" type="date" :aria-invalid="!!timeError(game, 'start_date')" :aria-describedby="timeError(game, 'start_date') ? timeErrorId(game, 'start_date') : undefined" required>
+                            <input :id="timeFieldId(game, 'start_date')" v-model="form.times[game].start_date" type="date" max="9999-12-31" :aria-invalid="!!timeError(game, 'start_date')" :aria-describedby="timeError(game, 'start_date') ? timeErrorId(game, 'start_date') : undefined" required>
                             <small v-if="timeError(game, 'start_date')" :id="timeErrorId(game, 'start_date')">{{ timeError(game, 'start_date') }}</small>
                           </label>
                           <label class="adm-field">
@@ -185,7 +189,7 @@
                           </label>
                           <label class="adm-field">
                             <span>结束日期</span>
-                            <input :id="timeFieldId(game, 'end_date')" v-model="form.times[game].end_date" type="date" :aria-invalid="!!timeError(game, 'end_date')" :aria-describedby="timeError(game, 'end_date') ? timeErrorId(game, 'end_date') : 'calendar-end-date-hint'">
+                            <input :id="timeFieldId(game, 'end_date')" v-model="form.times[game].end_date" type="date" max="9999-12-31" :aria-invalid="!!timeError(game, 'end_date')" :aria-describedby="timeError(game, 'end_date') ? timeErrorId(game, 'end_date') : 'calendar-end-date-hint'">
                             <small v-if="timeError(game, 'end_date')" :id="timeErrorId(game, 'end_date')">{{ timeError(game, 'end_date') }}</small>
                           </label>
                           <label class="adm-field" :class="{ 'adm-calendar-field-off': !form.times[game].end_date }">
@@ -325,6 +329,12 @@ const fieldLabelOf = key => key.includes(':') ? key.slice(0, key.indexOf(':')) +
 const timeFieldId = (game, key) => 'calendar-' + game + '-' + key
 const timeErrorId = (game, key) => 'error-' + game + '-' + key
 const timeError = (game, key) => fieldErrors.value[game + ':' + key]
+function copySchedule(source, target) {
+  for (const key of TIME_KEYS) {
+    form.value.times[target][key] = form.value.times[source][key]
+    delete fieldErrors.value[target + ':' + key]
+  }
+}
 function focusField(key) { document.getElementById(fieldAnchor(key))?.focus() }
 
 const groupKeyOf = item => item.source_type + '\u0000' + item.title
@@ -846,7 +856,7 @@ onBeforeUnmount(() => {
   padding: 8px 10px; border-inline-start: 3px solid var(--line); border-radius: 0 8px 8px 0;
   background: color-mix(in srgb, var(--ink) 4%, transparent);
 }
-.adm-calendar-schedule > legend { margin-bottom: 8px; }
+.adm-calendar-schedule > legend { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; width: 100%; margin-bottom: 8px; }
 .adm-calendar-schedule-public { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
 /* 停用的游戏块只变淡，仍可编辑、不隐藏、不重排。 */
 .adm-calendar-schedule-off .adm-grid-4 { opacity: 0.55; }

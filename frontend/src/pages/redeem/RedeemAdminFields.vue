@@ -24,10 +24,10 @@
     </label>
     <div class="adm-grid-2">
       <label class="adm-field"><span>开始时间（北京时间）</span>
-        <input v-model="form.start_at" type="datetime-local" step="1">
+        <input v-model="form.start_at" type="datetime-local" max="9999-12-31T23:59:59" step="1">
       </label>
       <label class="adm-field"><span>过期时间（北京时间）</span>
-        <input v-model="form.expire_at" type="datetime-local" step="1">
+        <input v-model="form.expire_at" type="datetime-local" max="9999-12-31T23:59:59" step="1">
       </label>
     </div>
   </fieldset>

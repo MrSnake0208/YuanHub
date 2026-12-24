@@ -58,7 +58,7 @@
             <label><input v-model="startMode" name="plan-start" type="radio" value="dated" />指定日期</label>
             <div v-if="startMode === 'dated'" class="plan-start-date">
               <span :class="{ 'is-placeholder': !startDate }" aria-hidden="true">{{ startDate || '选择日期' }}</span>
-              <input v-model="startDate" type="date" aria-label="计划开始日期" :min="minStartDate" required />
+              <input v-model="startDate" type="date" max="9999-12-31" aria-label="计划开始日期" :min="minStartDate" required />
             </div>
           </div>
         </fieldset>

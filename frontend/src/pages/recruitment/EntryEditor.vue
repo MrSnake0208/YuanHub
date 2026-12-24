@@ -29,7 +29,7 @@
               <label v-if="countMode === 'window' && !event">窗口内位置<input v-model="row.position" type="number" inputmode="numeric" min="1" :max="windowLength" required :disabled="busy"></label>
               <p v-else-if="isFourStar(row)" class="hint">4 星仅计获得次数，不影响绝密抽数与保底。</p>
               <label v-else>这次出货抽数<input v-model="row.pull_span" type="number" inputmode="numeric" min="1" placeholder="不知道可留空" :disabled="busy"></label>
-              <div class="row-pair"><label>UP 状态<select v-model="row.up_status" :disabled="busy" @change="row.up_manual = true"><option value="unknown">未知</option><option value="up">UP</option><option value="non_up">非 UP</option></select></label><label>获得日期（可留未知）<input v-model="row.acquired_date" type="date" :disabled="busy" @input="row.auto_date = false; row.date_touched = true"></label></div>
+              <div class="row-pair"><label>UP 状态<select v-model="row.up_status" :disabled="busy" @change="row.up_manual = true"><option value="unknown">未知</option><option value="up">UP</option><option value="non_up">非 UP</option></select></label><label>获得日期（可留未知）<input v-model="row.acquired_date" type="date" max="9999-12-31" :disabled="busy" @input="row.auto_date = false; row.date_touched = true"></label></div>
               <label>备注<textarea v-model="row.note" maxlength="1000" rows="2" :disabled="busy"></textarea></label>
               <button v-if="rows.length > 1 && !event" type="button" :disabled="busy" @click="rows.splice(index, 1)">移除这一行</button>
             </fieldset>
