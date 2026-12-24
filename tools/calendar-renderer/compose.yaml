@@ -1,6 +1,6 @@
 services:
   renderer:
-    image: local/yuanhub-calendar-renderer:1.1.1
+    image: local/yuanhub-calendar-renderer:1.1.2
     pull_policy: never
     restart: unless-stopped
     init: true

@@ -12,7 +12,7 @@
 export ASTRBOT_DATA=/path/to/astrbot/data
 export CALENDAR_SOCKET_DIR="$ASTRBOT_DATA/plugin_data/astrbot_plugin_yuanhub_calendar/renderer"
 install -d -m 0700 -o 65532 -g 65532 "$CALENDAR_SOCKET_DIR"
-docker build -f tools/calendar-renderer/Dockerfile -t local/yuanhub-calendar-renderer:1.1.1 .
+docker build -f tools/calendar-renderer/Dockerfile -t local/yuanhub-calendar-renderer:1.1.2 .
 docker compose -f tools/calendar-renderer/compose.yaml up -d --no-build
 ```
 
