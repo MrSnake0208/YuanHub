@@ -596,9 +596,11 @@ PATCH 使用乐观锁，`expected_revision` 与 `reason` 必填：
 
 目标对象：`{operator_id,level,elite,star_level,heart_paper,revision,updated_at}`。字段缺失保留旧值；`targets=null` 明确删除整组目标并返回空 data，YuanHub 前端清除时应优先调用 DELETE。`level` 为 0..100，`elite` 为 0..17，`star_level` 为 0..31，`heart_paper` 为 0..1000000。所有写操作使用 `expected_revision` 乐观锁。
 
-心纸估算返回 `{account_id,game,revision,join_date,today,items,unclaimed_choices}`。仅限本人的子账号，游戏必须匹配。日期为 YYYY-MM-DD，统计日按上海时间 05:00 切换。读取不保存估算。按密探 ID 索引的 `items` 只含适用金卡：
+心纸估算返回 `{account_id,game,revision,join_date,today,items,unclaimed_choices,rumor_set}`。仅限本人的子账号，游戏必须匹配。日期为 YYYY-MM-DD，统计日按上海时间 05:00 切换。读取不保存估算。按密探 ID 索引的 `items` 只含适用金卡：
 
-- `latest` 是最近覆盖本人的盘点（`record_id,date,holding,explicit`）。`as_of,spent,holding,total,duplicates,drawn,picked` 属于同一个可用结果，没有计入的招募次数或手填值时，若总片数不足 80，或上个可用结算点为自动 0 次且总片数增长不足 80，返回 `duplicates=0,auto=true`。其余情况 `auto=false`，无法确定时次数和捡到的片数为空。站内配对升星只在已用与持有之间转移。接口的重复次数包含累抽自选，不含首次获得。页面显示和输入的「抽到 N 次」包含首次获得，合计为 `duplicates + 1`，新增次数不加一。
+- `latest` 是最近覆盖本人的盘点（`record_id,date,holding,explicit`）。`as_of,spent,holding,total,duplicates,drawn,picked` 属于同一个可用结果。站内配对升星只在已用与持有之间转移。接口的重复次数包含累抽自选，不含首次获得。页面显示和输入的「抽到 N 次」包含首次获得，合计为 `duplicates + 1`，新增次数不加一。
+- 每位的 `rumor` 表示已领传闻奖励，顶层 `rumor_set` 表示已批量确认过。两者均为布尔值，旧存档缺字段按 false，旧接口缺字段时隐藏领取入口。`total = spent + holding`，`picked = total - duplicates × 80 - (rumor ? 10 : 0)`。速度、预计日使用扣减后的片数，扣后为负时提示核对次数。
+- 推算次数和建议合计前先扣传闻奖励。没有计入的招募次数或手填值时，若扣后不足 80 片，或上个可用结算点为自动 0 次且相对上次总片数增长不足 80，返回 `duplicates=0,auto=true`。连续自动判定时，传闻奖励只能抵扣一次达到 80 片的增长。其余情况 `auto=false`，无法确定时次数和捡到的片数为空。
 - `recent` 为 `{days,gained}` 或 null。以最后一个可用结算点为准，向前取相差不超过 90 个业务日的可用点。相邻点的 `total` 增量各自对 80 取余后相加为 `gained`，遇负增量就从后一个点起算。首尾业务日之差为 `days`，不足一天返回 null。
 - `current,target,eta,days_per_piece,start,launched` 给出当前化极、目标差额、预计日期、速度和起算依据。`issue` 为空时可正常展示，`operator,bag,stage,holding,awaken,draws` 分别提示更新密探、重新盘点、确认阶段、核对持有、确认觉醒、核对次数。盘点后升星时，若 `total` 足够则按当前阶段更新 `spent,holding`，否则返回 `issue="bag"`，保留上次捡取结果，`latest.holding` 仅代表盘点时持有数。冲突时不展示旧差额与预计日。
 - `recorded,manual,pending,later,undated_choices,suggested,included_total` 分别给出按记录估算的次数、手填与新增、待核对次数、明确在盘点之后的次数、待核对的自选次数、建议预填合计以及勾选整批后的合计。预填不自动扣减。`range,candidate,missed,basis` 用于核对阶段、漏扫提示和并发校验。接口不返回出货明细。
@@ -611,7 +613,11 @@ PUT 必传 `expected_revision` 和 `action`，初始版本 0。`join` 携带 `jo
 
 批量补次数用 `{action:"draws_batch",expected_revision,items:[{operator_id,basis,total}]}`。每批 1–200 位，密探 ID 不能重复。每项等同 `draws` 且 `included=false`，`total` 为非负整数，表示重复次数。允许已有或缺少招募次数的密探一起保存，要求 `auto=false`、`issue=""`、`pending=0`。输入或资格不符返回 422。
 
-版本或任一依据变化返回 409 `heart_pickup_revision_conflict`，重读后重新核对。整批成功才保存，版本只加 1，发布一次 `operator_heart_pickup`。只保留该账号、游戏的入坑日与每人最新核对，不更改库存、招募、密探或交换档案。删除子账号时一并清除。
+单人用 `{action:"rumor",expected_revision,operator_id,basis,claimed}`，`claimed` 为布尔值。沿用单人盘点依据校验，不改 `rumor_set`。批量用 `{action:"rumor_batch",expected_revision,ids}`，按版本全量替换名单，不传 `basis`，保存后 `rumor_set=true`。`ids` 是不重复的已拥有普通金卡 ID 数组，空数组表示都没领过。提交时须保留未展示但已领取的密探。
+
+新增领取时按最新可用数据校验，要求 `issue` 为空且扣传闻前捡到至少 10 片，缺次数时看 `total`。不符合返回 422。已领取的可保留或取消，重新盘点不会清除领取状态。已领取但暂无盘点的密探仍返回 `rumor=true,issue="bag"`，没有 `latest`。
+
+版本或任一依据变化返回 409 `heart_pickup_revision_conflict`，重读后重新核对。整批成功才保存，版本只加 1，发布一次 `operator_heart_pickup`。该账号、游戏的入坑日、每人最新核对与传闻领取状态随子账号一起备份和清除，不更改库存、招募、密探或交换档案。
 
 心纸目标对象：`{operator_id,target_stage,awakening,revision,updated_at}`。这是心纸统计单独维护的目标，与上面的养成目标互不影响：`target_stage` 为化极阶段 `(星-1)*6+节点+1`，取值 1..25，25 即 5 星；`awakening=true` 表示目标为觉醒，此时 `target_stage` 必须为 25。PUT 为整体覆盖，`expected_revision=0` 表示新建；删除即恢复默认推算，写操作冲突返回 `heart_target_revision_conflict`。
 

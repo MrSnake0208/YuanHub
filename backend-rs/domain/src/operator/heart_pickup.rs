@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 const PIECES: i64 = 80;
+const RUMOR: i64 = 10;
 fn calendar(at: Time) -> Day {
     at.with_timezone(&chrono_tz::Asia::Shanghai).date_naive()
 }
@@ -95,6 +96,8 @@ pub struct Facts {
 pub struct Settings {
     pub revision: i64,
     pub join_date: Option<Day>,
+    #[serde(default)]
+    pub rumor_set: bool,
     pub reviews: BTreeMap<String, Review>,
 }
 #[derive(Clone, Serialize, Deserialize)]
@@ -115,8 +118,15 @@ impl Reference {
 }
 #[derive(Default, Serialize, Deserialize)]
 pub struct Review {
+    #[serde(default)]
+    pub rumor: bool,
     level: Option<CheckedLevel>,
     draws: Option<CheckedDraws>,
+}
+impl Review {
+    fn keep(&self) -> bool {
+        self.rumor || self.draws.is_some() || self.level.is_some()
+    }
 }
 #[derive(Serialize, Deserialize)]
 struct CheckedLevel {
@@ -174,6 +184,7 @@ impl Gain {
 #[derive(Default)]
 struct Draws {
     auto: bool,
+    auto_used_rumor: bool,
     recorded: Option<i64>,
     count: Option<i64>,
     pending: i64,
@@ -333,8 +344,10 @@ impl Facts {
     }
 
     pub fn summary(&self, review: Option<&Review>, join: Option<Day>, today: Day) -> Value {
+        let rumor = review.is_some_and(|r| r.rumor);
+        let bonus = if rumor { RUMOR } else { 0 };
         let Some(last) = self.scans.last() else {
-            return json!({"issue":"bag","auto":false,"recent":null});
+            return json!({"issue":"bag","auto":false,"recent":null,"rumor":rumor});
         };
         let valid = |r: &Reference| self.scans.iter().any(|s| r.matches(s));
         let checked = review
@@ -365,19 +378,26 @@ impl Facts {
                 continue;
             };
             let total = spent + scan.holding;
+            let net = total - bonus;
+            // 连续盘点里，传闻奖励最多解释一次达到 80 片的增长。
+            let prior_auto = point.as_ref().filter(|p| p.draws.auto);
+            let used_rumor = prior_auto.is_some_and(|p| p.draws.auto_used_rumor);
+            let inference_total = if used_rumor { total } else { net };
             if draws.count.is_none()
-                && (total < PIECES
-                    || point.as_ref().is_some_and(|p| p.draws.auto && total - p.total < PIECES))
+                && (net < PIECES || prior_auto.is_some_and(|p| inference_total - p.total < PIECES))
             {
                 draws.count = Some(0);
                 draws.auto = true;
+                draws.auto_used_rumor = used_rumor || total - prior_auto.map_or(0, |p| p.total) >= PIECES;
             }
-            let picked = draws.count.map(|n| total - n * PIECES);
+            let picked = draws.count.map(|n| net - n * PIECES);
             let confirmed = active.is_some_and(|m| m.base.matches(scan))
                 || checked.is_some_and(|c| c.base.matches(scan) && c.holding == Some(scan.holding));
             let prior = point.as_ref().and_then(|p| p.picked);
-            let loss = picked.is_some_and(|n| n < 0 || prior.is_some_and(|p| p > n));
-            if (loss && !confirmed && (active.is_none() || draws.since > 0))
+            // 领取日未知，不能因当时还没攒满 10 片排除历史盘点。
+            let loss = picked.is_some_and(|n| n + bonus < 0 || prior.is_some_and(|p| p > n));
+            if (rumor && i + 1 == self.scans.len() && picked.is_some_and(|n| n < 0))
+                || (loss && !confirmed && (active.is_none() || draws.since > 0))
                 || (stale && i + 1 == self.scans.len())
             {
                 issue = "draws";
@@ -386,7 +406,7 @@ impl Facts {
                 }
             }
             suggested = draws.count.map(|n| {
-                n + if floor.is_some_and(|l| total - l >= PIECES) {
+                n + if floor.is_some_and(|l| inference_total - l >= PIECES) {
                     draws.pending
                 } else {
                     0
@@ -408,7 +428,7 @@ impl Facts {
         }
         let mut view = json!({
             "latest":{"record_id":last.id,"date":business_day(last.at),"holding":last.holding,"explicit":last.explicit},
-            "range":range,"candidate":candidate,"missed":self.missed,"issue":issue,
+            "range":range,"candidate":candidate,"missed":self.missed,"issue":issue,"rumor":rumor,
             "current":self.current,"recent":recent(&points),"auto":false,"target":null,"suggested":suggested,
         });
         if stale {
@@ -575,6 +595,19 @@ impl Facts {
 }
 
 impl Settings {
+    fn check_rumor(&self, id: &str, facts: &Facts, today: Day) -> Result<()> {
+        let review = self.reviews.get(id);
+        if review.is_some_and(|r| r.rumor) {
+            return Ok(());
+        }
+        let view = facts.summary(review, self.join_date, today);
+        let count = view["picked"].as_i64().or_else(|| view["total"].as_i64());
+        if facts.current.is_none() || view["issue"] != "" || count.is_none_or(|n| n < RUMOR) {
+            return Err(bad());
+        }
+        Ok(())
+    }
+
     pub fn change(
         &mut self,
         body: &Value,
@@ -595,7 +628,47 @@ impl Settings {
             }
             Ok((id, f))
         };
-        if action == "draws_batch" {
+        if action == "rumor_batch" {
+            let ids = body["ids"].as_array().ok_or_else(bad)?;
+            if !exact(body, "action expected_revision ids") || ids.len() > facts.len() {
+                return Err(bad());
+            }
+            let mut selected = BTreeSet::new();
+            for value in ids {
+                let id = value.as_str().ok_or_else(bad)?;
+                let f = facts.get(id).ok_or_else(bad)?;
+                if !selected.insert(id) {
+                    return Err(bad());
+                }
+                self.check_rumor(id, f, today)?;
+            }
+            self.reviews.retain(|id, review| {
+                review.rumor = selected.remove(id.as_str());
+                review.keep()
+            });
+            for id in selected {
+                self.reviews.entry(id.to_owned()).or_default().rumor = true;
+            }
+            self.rumor_set = true;
+        } else if action == "rumor" {
+            if !exact(body, "action expected_revision operator_id basis claimed")
+                || !body["operator_id"].is_string()
+                || !body["basis"].is_string()
+            {
+                return Err(bad());
+            }
+            let (id, f) = resolve(body)?;
+            let claimed = body["claimed"].as_bool().ok_or_else(bad)?;
+            if claimed {
+                self.check_rumor(id, f, today)?;
+                self.reviews.entry(id.clone()).or_default().rumor = true;
+            } else if let Some(review) = self.reviews.get_mut(id) {
+                review.rumor = false;
+                if !review.keep() {
+                    self.reviews.remove(id);
+                }
+            }
+        } else if action == "draws_batch" {
             let items = body["items"].as_array().ok_or_else(bad)?;
             if !exact(body, "action expected_revision items") || !(1..=200).contains(&items.len()) {
                 return Err(bad());
@@ -682,7 +755,7 @@ impl Settings {
                     });
                 }
             }
-            if review.draws.is_some() || review.level.is_some() {
+            if review.keep() {
                 self.reviews.insert(id.to_owned(), review);
             }
         }
@@ -956,6 +1029,74 @@ mod tests {
             json!({"pool_id":"part","name":"part","pulls":600,"missing":1}),
             json!({"pool_id":"max","name":"max","pulls":900,"missing":3}),
         ]);
+        Ok(())
+    }
+
+    #[test]
+    fn rumor_survives_scans_and_rechecks_negative_manual_counts() -> Result<()> {
+        let mut settings = Settings::default();
+        let claim = |claimed: bool| json!({"action":"rumor","claimed":claimed});
+        let f = blank(&[5, 85]);
+        apply(&f, &mut settings, claim(true))?;
+        assert!(!settings.rumor_set);
+        let v = checked(&f, &settings);
+        assert_eq!(v["total"], 85);
+        assert_eq!(v["auto"], true);
+        assert_eq!(v["picked"], 75);
+        assert_eq!(v["recent"]["days"], 2);
+        assert_eq!(checked(&blank(&[5, 85, 165]), &settings)["auto"], false);
+        let f = blank(&[5, 85, 89]);
+        assert_eq!(checked(&f, &settings)["picked"], 79);
+        apply(&f, &mut settings, json!({"action":"draws","total":1,"included":false}))?;
+        let v = checked(&f, &settings);
+        assert_eq!(v["picked"], -1);
+        assert_eq!(v["issue"], "draws");
+        apply(&f, &mut settings, claim(true))?;
+        apply(&f, &mut settings, claim(false))?;
+        assert_eq!(checked(&f, &settings)["picked"], 9);
+        assert_eq!(apply(&f, &mut settings, claim(true)).unwrap_err().0, 422);
+        Ok(())
+    }
+
+    #[test]
+    fn rumor_batch_validates_before_replacing_and_accepts_empty() -> Result<()> {
+        let facts = BTreeMap::from([
+            ("a".into(), blank(&[10])),
+            ("b".into(), blank(&[160])),
+            ("few".into(), blank(&[9])),
+            ("absent".into(), Facts { current: None, ..blank(&[90]) }),
+        ]);
+        let mut settings = Settings::default();
+        let mut save = |revision, ids: &[&str]| {
+            let body = json!({"action":"rumor_batch","expected_revision":revision,"ids":ids});
+            settings.change(&body, &facts, calendar(at(10)), |_, _| unreachable!())?;
+            Ok::<_, Error>((settings.rumor_set, settings.reviews.keys().cloned().collect::<Vec<_>>()))
+        };
+        for id in ["a", "few", "absent", "unknown"] {
+            assert_eq!(save(0, &["a", id]).unwrap_err().0, 422);
+        }
+        assert_eq!(save(0, &["a"])?, (true, vec!["a".to_owned()]));
+        assert_eq!(save(0, &[]).unwrap_err().0, 409);
+        assert_eq!(save(1, &["b"])?.1, ["b"]);
+        assert_eq!(save(2, &[])?, (true, vec![]));
+        Ok(())
+    }
+
+    #[test]
+    fn rumor_adjusts_pace_date_and_pending_suggestion() -> Result<()> {
+        let mut f = sample(&[45, 130]);
+        let mut pending = f.gains[0].clone();
+        pending.id = "late".into();
+        pending.booked = Some(at(5));
+        f.gains.push(pending);
+        let mut settings = Settings::default();
+        assert_eq!(view(&f)["suggested"], 3);
+        apply(&f, &mut settings, json!({"action":"rumor","claimed":true}))?;
+        let v = f.summary(settings.reviews.get("char_a"), Some(calendar(at(-135))), calendar(at(4)));
+        assert_eq!(v["suggested"], 2);
+        assert_eq!(v["picked"], 90);
+        assert_eq!(v["days_per_piece"], 140.0 / 90.0);
+        assert_eq!(v["eta"], json!(calendar(at(4)) + Days::new(32)));
         Ok(())
     }
 

@@ -1,12 +1,12 @@
 <template>
   <div class="hm-slot" :aria-busy="busy">
-    <div v-if="guess.missing" class="hm-card" :class="{ 'is-ghost': done }" :inert="done">
+    <div v-if="before.duplicates != null" class="hm-card" :class="{ 'is-ghost': done }" :inert="done">
       <div class="hm-head">
         <span class="hm-title"><TriangleAlert :size="14" class="hm-ico" aria-hidden="true" />可能少记了 {{ guess.best - before.duplicates }} 次</span>
         <span class="hm-anchor sh-num"><i v-if="comparison[0].judge" class="hm-tick-key" aria-hidden="true" />{{ anchor }}</span>
       </div>
       <div class="hm-compare sh-num">
-        <template v-for="(item, index) in comparison" :key="item.count">
+        <template v-for="(item, index) in comparison" :key="index">
           <span v-if="index" class="hm-arrow" aria-hidden="true">→</span>
           <div class="hm-side" :class="index ? 'is-suggest' : 'is-now'">
             <div class="hm-side-top">
@@ -57,8 +57,8 @@
         <p class="hm-done-desc sh-num">
           <template v-if="kept">继续按 {{ saved.pace }} 估算，有新记录再核对。</template>
           <template v-else>
-            速度 <template v-if="guess.missing">{{ comparison[0].pace }} → </template><b>{{ saved.pace }}</b>
-            · 升星 <template v-if="guess.missing"><span>{{ date(comparison[0]) }}</span> → </template><b>{{ date(saved) }}</b>
+            速度 <template v-if="before.duplicates != null">{{ comparison[0].pace }} → </template><b>{{ saved.pace }}</b>
+            · 升星 <template v-if="before.duplicates != null"><span>{{ date(comparison[0]) }}</span> → </template><b>{{ date(saved) }}</b>
           </template>
         </p>
       </div>
@@ -78,7 +78,7 @@ import PaceBar from './PaceBar.vue'
 
 const props = defineProps({ before: Object, guess: Object, today: String, count: Number, busy: Boolean, done: Boolean, undone: Boolean })
 const emit = defineEmits(['pick', 'undo', 'edit', 'batch'])
-const comparison = computed(() => [props.guess.near[0], props.guess.near.at(-1)])
+const comparison = computed(() => [props.guess.option(props.before.duplicates), props.guess.near.at(-1)])
 const blankOptions = computed(() => [...props.guess.near].reverse())
 const kept = computed(() => props.count === props.before.duplicates)
 const saved = computed(() => props.guess.option(props.count))

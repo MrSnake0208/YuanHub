@@ -67,7 +67,7 @@ import { ArrowUpRight, X } from '@lucide/vue'
 import { useBackdropClose } from '../../composables/useBackdropClose.js'
 import { useBodyScrollLock } from '../../composables/useBodyScrollLock.js'
 import { useModalFocus } from '../../composables/useModalFocus.js'
-import { candidates, commonPace, missingDraws } from '../../data/inventory/duplicateEstimate.js'
+import { candidates, commonPace, missingDraws, pickupPieces } from '../../data/inventory/duplicateEstimate.js'
 import { dialog } from '../../utils/dialog.js'
 import OperatorStepper from '../operator/editor/OperatorStepper.vue'
 import AgentIcon from './HeartScheduleIcon.vue'
@@ -83,7 +83,7 @@ const join = shallowRef(null)
 const error = ref('')
 const snapshot = shallowRef(props.batch)
 const pace = computed(() => commonPace(snapshot.value.items))
-const autoCount = computed(() => Object.values(snapshot.value.items).filter(info => info.auto && info.total < 80).length)
+const autoCount = computed(() => Object.values(snapshot.value.items).filter(info => info.auto && pickupPieces(info, 0) < 80).length)
 const list = ref([])
 const groups = computed(() => [
   { title: '可能漏记了', rows: list.value.filter(row => row.guess.missing) },

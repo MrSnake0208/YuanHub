@@ -74,6 +74,11 @@
               <button type="button" class="sh-btn-ghost" aria-haspopup="dialog" @click="emit('batch', $event.currentTarget)">补抽到次数</button>
             </div>
 
+            <div v-if="showRumor" class="hs-check hs-blank">
+              <span class="sh-num">传闻送的 <b>10</b> 片还没扣<small>不扣的话，日期会偏早</small></span>
+              <button type="button" class="sh-btn-ghost" aria-haspopup="dialog" @click="emit('rumor', $event.currentTarget)">选领过的</button>
+            </div>
+
             <section v-for="group in groups" :key="group.key" class="hs-group" :class="{ 'is-near': group.near }">
               <component :is="group.near ? 'h3' : 'button'" class="hs-when" :type="group.near ? undefined : 'button'"
                 :aria-expanded="group.near ? undefined : isOpen(group)" @click="!group.near && (open[group.key] = !isOpen(group))">
@@ -109,7 +114,7 @@
 import { computed, nextTick, reactive, ref, shallowRef, watch } from 'vue'
 import { ChevronDown, ChevronRight, Search, Star } from '@lucide/vue'
 import { useViewportTier } from '../../composables/useViewportTier.js'
-import { shortPace } from '../../data/inventory/duplicateEstimate.js'
+import { RUMOR, rumorCount, shortPace } from '../../data/inventory/duplicateEstimate.js'
 import { scheduleGroups } from '../../data/inventory/heartSchedule.js'
 import AgentIcon from './HeartScheduleIcon.vue'
 import JoinDateEditor from './JoinDateEditor.vue'
@@ -118,7 +123,7 @@ const props = defineProps({
   batch: Object, active: Boolean, rows: Array, selectedId: String, mobileDetail: Boolean,
   emptyPeriod: Boolean, save: Function, loading: Boolean
 })
-const emit = defineEmits(['switch-view', 'select', 'count-hearts', 'show-list', 'batch'])
+const emit = defineEmits(['switch-view', 'select', 'count-hearts', 'show-list', 'batch', 'rumor'])
 const { isPhone, isDesktop } = useViewportTier()
 const onlyFav = ref(false)
 const search = ref('')
@@ -136,6 +141,10 @@ const of = status => scoped.value.filter(row => row.status === status)
 const blanks = computed(() => scoped.value.filter(row => row.blank))
 const misses = computed(() => scoped.value.filter(row => row.missing).length)
 const choices = computed(() => props.batch?.unclaimed_choices?.length || 0)
+const showRumor = computed(() => props.batch.rumor_set === false && Object.values(props.batch.items).some(info => {
+  const count = rumorCount(info)
+  return count != null && (info.rumor || count >= RUMOR)
+}))
 const note = computed(() => [
   misses.value && blanks.value.length && blanks.value.length + ' 位没有招募记录',
   (misses.value || blanks.value.length) && choices.value && choices.value + ' 个池没记自选'

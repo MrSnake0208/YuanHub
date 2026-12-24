@@ -10,7 +10,7 @@
               <button type="button" class="sh-tip-btn hp-tip-btn" aria-label="怎么算的" :aria-expanded="tip"
                 @click="tip = !tip" @blur="tip = false"><CircleHelp :size="14" /></button>
               <span v-if="tip" class="sh-tip-box hp-tip">
-                升星用掉的 {{ info.spent }} 片，加上持有的 {{ info.holding }} 片<template v-if="!unrecorded">，减去抽卡送的 {{ info.drawn }} 片（第一次和自选都算，从第二次起每次送 80 片）</template>。<template v-if="!unrecorded && !manual && !info.auto">次数按招募记录估算，漏记一次会多算 80 片。</template>
+                升星用掉的 {{ info.spent }} 片，加上持有的 {{ info.holding }} 片<template v-if="!unrecorded">，减去抽卡送的 {{ info.drawn }} 片（第一次和自选都算，从第二次起每次送 80 片）<template v-if="info.rumor">，再减去传闻送的 10 片</template></template>。<template v-if="!unrecorded && !manual && !info.auto">次数按招募记录估算，漏记一次会多算 80 片。</template>
               </span>
             </span>
             <span v-if="info.as_of || latest" class="hp-asof">截至 {{ short(info.as_of || latest.date) }}</span>
@@ -21,7 +21,7 @@
           </strong>
           <span class="hp-sub" :class="{ 'is-warn': mismatch || suspect }">
             <template v-if="issue === 'awaken'">觉醒要用 100 片</template>
-            <template v-else-if="mismatch">{{ info.picked < 0 ? '抽卡送的比心纸还多' : '请核对抽到次数' }}</template>
+            <template v-else-if="mismatch">{{ info.picked < 0 && !info.rumor ? '抽卡送的比心纸还多' : '请核对抽到次数' }}</template>
             <template v-else-if="info.total == null">还没算出片数</template>
             <template v-else-if="unrecorded">含抽卡送的</template>
             <template v-else-if="target.full || info.picked < 0">分解过的话会偏低</template>
@@ -77,6 +77,13 @@
           {{ info.launched ? '上线' : '入坑' }} {{ review ? short(info.start) : start }}<Pencil :size="11" aria-hidden="true" />
         </button>
       </div>
+      <div v-if="typeof batch.rumor_set === 'boolean' && (info.rumor || rumorPieces != null)" class="hr-line sh-num">
+        <label :class="{ 'is-off': !canRumor }">
+          <input type="checkbox" :checked="info.rumor" :disabled="busy || !canRumor" @click.prevent="submit({ action: 'rumor', claimed: !info.rumor })" />
+          <span>领过传闻送的 10 片<small>{{ info.rumor ? '已扣掉' : canRumor ? '满 12 条送' : '还没捡到 10 片' }}</small></span>
+        </label>
+        <button type="button" class="sh-btn-text hp-edit" :disabled="busy" aria-haspopup="dialog" @click="emit('rumor', $event.currentTarget)">一起选</button>
+      </div>
     </template>
     <p v-if="error && !editor" class="sh-edit-error" role="alert">{{ error }}</p>
     <DrawsEditor v-if="editor?.type === 'draws'" v-bind="editorProps" :name="name"
@@ -96,7 +103,7 @@ import { CircleHelp, Pencil } from '@lucide/vue'
 import { pickupQuestion } from '../../data/inventory/heartSchedule.js'
 import { dayParts, paceLabel } from '../../data/inventory/heartPickup.js'
 import { heartTargetStageLabel } from '../../data/operatorHeartGap.js'
-import { candidates, commonPace, missingDraws } from '../../data/inventory/duplicateEstimate.js'
+import { candidates, commonPace, missingDraws, pickupPieces, RUMOR, rumorCount } from '../../data/inventory/duplicateEstimate.js'
 import HeartDrawReview from './HeartDrawReview.vue'
 import DrawsEditor from './DrawsEditor.vue'
 import StageEditor from './StageEditor.vue'
@@ -105,7 +112,7 @@ import JoinDateEditor from './JoinDateEditor.vue'
 const props = defineProps({
   info: Object, target: Object, batch: Object, operatorId: String, name: String, loading: Boolean, save: Function
 })
-const emit = defineEmits(['update-operator', 'count-hearts', 'fix-holding', 'batch', 'focus-list'])
+const emit = defineEmits(['update-operator', 'count-hearts', 'fix-holding', 'batch', 'focus-list', 'rumor'])
 const tip = ref(false)
 const busy = ref(false)
 const error = ref('')
@@ -120,6 +127,8 @@ const pending = computed(() => props.info?.pending || 0)
 const manual = computed(() => props.info?.manual)
 const duplicates = computed(() => props.info?.duplicates)
 const unrecorded = computed(() => duplicates.value == null)
+const rumorPieces = computed(() => rumorCount(props.info))
+const canRumor = computed(() => props.info.rumor || rumorPieces.value >= RUMOR)
 const mismatch = computed(() => issue.value === 'draws')
 const unknown = computed(() => mismatch.value || issue.value === 'awaken' || props.info?.total == null)
 const missed = computed(() => !issue.value && props.info?.missed)
@@ -130,15 +139,23 @@ const start = computed(() => {
 })
 
 const acted = shallowRef(null)
-watch(() => props.info, info => {
-  if (acted.value && (info?.basis !== acted.value.before.basis || props.batch.revision !== acted.value.revision)) acted.value = null
+watch(() => props.info, (info, old) => {
+  const saved = acted.value
+  if (!saved) return
+  if (info?.basis !== saved.before.basis) acted.value = null
+  else if (props.batch.revision !== saved.revision) {
+    // 单独或批量改了领取状态，仍可撤销刚才填的次数。
+    acted.value = props.batch.revision === saved.revision + 1 && info.rumor !== old.rumor && info.duplicates === old.duplicates
+      ? { ...saved, revision: props.batch.revision } : null
+  }
 })
 const review = computed(() => {
-  if (acted.value) return acted.value
-  const before = props.info
+  const saved = acted.value
+  const before = saved ? { ...saved.before, rumor: props.info.rumor } : props.info
   if (before?.total == null) return null
+  if (saved && before.duplicates != null) before.picked = pickupPieces(before)
   const guess = candidates(before, commonPace(props.batch.items))
-  return guess.missing || missingDraws(before) ? { before, guess } : null
+  return saved || guess.missing || missingDraws(before) ? { before, guess } : null
 })
 const longFoot = computed(() => {
   const before = review.value?.before
@@ -187,8 +204,8 @@ async function submit(change, undoing = false) {
     await props.save(body)
     if (previous && change.action === 'draws' && props.batch.revision === body.expected_revision + 1 && props.info.basis === body.basis) {
       // 撤销手填也会成为新的确认，保留原位反馈到离开详情。
-      acted.value = { ...previous, revision: body.expected_revision + 1, undone: undoing }
-    } else {
+      acted.value = { before: previous.before, revision: body.expected_revision + 1, undone: undoing }
+    } else if (change.action !== 'rumor') {
       acted.value = null
     }
     close()
@@ -258,6 +275,13 @@ const ask = computed(() => {
 .hp-foot.has-review { display: grid; grid-template-columns: auto auto 1fr; margin-top: 8px; }
 .hp-foot.has-review .hp-sum { min-width: 0; white-space: normal; }
 .hp-foot.has-review .hp-edit { white-space: nowrap; }
+.hr-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; margin-top: 4px; border-top: 1px dashed var(--line); font-size: 12.5px; }
+.hr-line label { position: relative; display: inline-flex; align-items: center; gap: 7px; color: var(--ink); font-weight: 700; cursor: pointer; }
+.hr-line label::after { content: ''; position: absolute; inset: -9px 0; }
+.hr-line input { width: 16px; height: 16px; min-height: 0; margin: 0; }
+.hr-line small { margin-left: 7px; color: var(--ink-60); font-size: 11.5px; font-weight: 400; }
+.hr-line .is-off { color: var(--ink-60); cursor: default; }
+.hr-line .hp-edit { margin-right: -5px; }
 @media (max-width: 767px) {
   .hp { padding-inline: 12px; }
   .hp-main { gap: 10px; }

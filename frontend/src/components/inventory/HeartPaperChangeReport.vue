@@ -1,7 +1,7 @@
 <template>
   <HeartSchedule ref="report" :active="schedule" :batch="pickups" :loading="pickupLoading" :empty-period="emptyPeriod"
     :rows="scheduleEntries" :selected-id="selectedRow?.id" :mobile-detail="mobileDetail" :save="savePickup"
-    @batch="openBatch" @switch-view="switchView" @select="selectAgent" @show-list="mobileDetail = false" @count-hearts="emit('count-hearts')">
+    @batch="openBatch" @rumor="openBatch($event, true)" @switch-view="switchView" @select="selectAgent" @show-list="mobileDetail = false" @count-hearts="emit('count-hearts')">
     <template #filters>
       <div class="sh-heart-filters">
         <div class="sh-seg" role="group" aria-label="密探范围">
@@ -326,7 +326,7 @@
 
         <HeartPickupPanel v-if="pickup || (pickupLoading && eligible(selectedRow))" :key="[selectedRow.id, schedule, mobileDetail].join(':')"
           :info="recentTargets.has(selectedRow.id) ? { ...pickup, eta: null } : pickup" :loading="pickupLoading" :batch="pickups" :save="savePickup"
-          :operator-id="selectedRow.id" :name="selectedRow.agent.name" :target="gapEntry(selectedRow)" @batch="openBatch" @focus-list="focusList"
+          :operator-id="selectedRow.id" :name="selectedRow.agent.name" :target="gapEntry(selectedRow)" @batch="openBatch" @rumor="openBatch($event, true)" @focus-list="focusList"
           @update-operator="$emit('update-operator')" @count-hearts="$emit('count-hearts')" @fix-holding="fixHolding" />
 
         <!-- 心纸目标浮层：在原位弹出，不推挤详情布局 -->
@@ -509,7 +509,8 @@
       </section>
     </template>
   </HeartSchedule>
-  <DuplicateBatch v-if="batchAnchor && pickups" :batch="pickups" :save="savePickup" @close="closeBatch" />
+  <RumorPicker v-if="batchAnchor && pickups && pickingRumor" :batch="pickups" :save="savePickup" @close="closeBatch" />
+  <DuplicateBatch v-else-if="batchAnchor && pickups" :batch="pickups" :save="savePickup" @close="closeBatch" />
 </template>
 
 <script setup>
@@ -536,6 +537,7 @@ import { calculateAwakeningRequirements, calculateStarRequirements } from '../..
 import { operatorHuaji } from '../../utils/operatorHuaji.js'
 import PlannerGrowthOverlay from '../operator/PlannerGrowthOverlay.vue'
 import DuplicateBatch from './DuplicateBatch.vue'
+import RumorPicker from './RumorPicker.vue'
 import HeartSchedule from './HeartSchedule.vue'
 import { scheduleRows } from '../../data/inventory/heartSchedule.js'
 import HeartPickupPanel from './HeartPickupPanel.vue'
@@ -593,7 +595,9 @@ const detailBack = ref(null)
 const selectedAgentId = ref('')
 const report = ref(null)
 const batchAnchor = ref(null)
-function openBatch(anchor) {
+const pickingRumor = ref(false)
+function openBatch(anchor, rumor = false) {
+  pickingRumor.value = rumor
   batchAnchor.value = anchor
   if (selectedRow.value) selectedAgentId.value = selectedRow.value.id
 }

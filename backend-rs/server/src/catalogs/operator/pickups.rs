@@ -110,21 +110,23 @@ impl Catalogs {
         }
         let mut items = json!({});
         for (id, f) in &facts {
-            if f.scans.is_empty()
+            let review = settings.reviews.get(id);
+            // 暂时没有盘点的已领记录也要随全量名单送回。
+            let skip = f.scans.is_empty()
                 || (f.current.is_none()
                     && f.levels.is_empty()
                     && f.gains.is_empty()
-                    && !f.scans.iter().any(|s| s.explicit))
-            {
+                    && !f.scans.iter().any(|s| s.explicit));
+            if skip && !review.is_some_and(|r| r.rumor) {
                 continue;
             }
-            let mut summary = f.summary(settings.reviews.get(id), settings.join_date, today);
+            let mut summary = f.summary(review, settings.join_date, today);
             summary["basis"] = json!(basis(id, f)?);
             items[id] = summary;
         }
         Ok(
             json!({"account_id":account,"game":game,"today":today,"revision":settings.revision,
-            "join_date":settings.join_date,"items":items,"unclaimed_choices":choices}),
+            "join_date":settings.join_date,"rumor_set":settings.rumor_set,"items":items,"unclaimed_choices":choices}),
         )
     }
 
@@ -419,11 +421,16 @@ mod tests {
             "basis":"abc","total":0,"included":false});
         let basis = |_: &str, _: &Facts| Ok("abc".to_owned());
         saved.change(&request, &facts, today, basis)?;
-        let doc = serialize_to_document(&saved).map_err(discard)?;
+        let mut doc = serialize_to_document(&saved).map_err(discard)?;
+        doc.remove("rumor_set");
+        doc.get_document_mut("reviews").map_err(discard)?
+            .get_document_mut("char_a").map_err(discard)?.remove("rumor");
         let mut restored: Settings = deserialize_from_document(doc).map_err(discard)?;
+        assert!(!restored.rumor_set);
         assert_eq!(restored.revision, 1);
         assert_eq!(restored.change(&request, &facts, today, basis).unwrap_err().0, 409);
         let result = facts["char_a"].summary(restored.reviews.get("char_a"), None, today);
+        assert_eq!(result["rumor"], false);
         assert_eq!(result["duplicates"], 0);
         assert_eq!(result["record_id"], "x");
         Ok(())

@@ -1,4 +1,13 @@
 const PIECES = 80
+export const RUMOR = 10
+export const pickupPieces = (info, duplicates = info.duplicates, rumor = info.rumor) =>
+  info.total - (duplicates ?? 0) * PIECES - (rumor ? RUMOR : 0)
+
+export function rumorCount(info) {
+  if (typeof info.rumor !== 'boolean' || info.total == null || info.issue || info.pending || info.wait_days < 0) return null
+  return pickupPieces(info, info.duplicates, false)
+}
+
 export const PACE_TICK = 42
 const daysBetween = ({ start, as_of }) => start ? (Date.parse(as_of) - Date.parse(start)) / 86400000 + 1 : 0
 export const missingDraws = info => info.duplicates == null && !info.issue && info.pending === 0 && !info.auto
@@ -22,9 +31,10 @@ function paceJudge(speed, reference, count, best, current) {
 }
 
 export function candidates(info, pace) {
-  const { total, recent, duplicates } = info
+  const { recent, duplicates } = info
+  const total = pickupPieces(info, 0)
   const days = daysBetween(info)
-  const max = Math.floor(total / PIECES)
+  const max = Math.max(0, Math.floor(total / PIECES))
   const scanned = recent?.days >= 30
   const daily = scanned && pace ? (recent.gained + pace.mid * 60) / (recent.days + 60) : null
   const reference = daily ?? (scanned ? recent.gained / recent.days : pace?.mid)
@@ -41,7 +51,7 @@ export function candidates(info, pace) {
       info.manual?.since !== 0 && !(info.wait_days < 0)
   }
   function option(count) {
-    const picked = total - count * PIECES
+    const picked = pickupPieces(info, count)
     const daysPerPiece = days > 0 && picked > 0 ? days / picked : null
     const judge = paceJudge(days > 0 ? picked / days : null, reference, count, best, missing ? duplicates : null)
     return { count, picked, days, daysPerPiece, judge, pace: shortPace(daysPerPiece) || (picked > 0 ? '捡 ' + picked + ' 片' : '全靠抽卡') }
