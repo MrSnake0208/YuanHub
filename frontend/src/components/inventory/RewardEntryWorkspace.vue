@@ -259,7 +259,13 @@
               <div class="reward-grid" :class="{ 'agent-grid': manual.entityType === 'agent', 'luoyang-grid': manual.channel === '派遣-洛阳' }">
                 <div v-for="entity in visibleOptions" :key="rewardKey(entity)" class="reward-tile-wrap" :style="{ '--quality': qualityColor(entity.rarity) }">
                   <button type="button" class="reward-tile" :disabled="!!manual.presets.length" :class="{ chosen: selectedReward(entity), 'is-agent': entity.entity_type === 'agent' }" :aria-label="`添加${entity.name}，${selectedCountLabel(entity)}`" @click="addReward(entity)">
-                    <span class="tile-image"><img class="xinzhi-icon" @load="onXinzhiLoad" v-if="!failedImages.has(iconSrc(entity))" :src="iconSrc(entity)" :data-rarity="xinzhiRarity(entity.id, entity.rarity)" alt="" loading="lazy" @error="fallbackItemIcon($event) || fallbackXinzhiIcon($event) || failedImages.add(iconSrc(entity))" /><span v-else class="image-fallback">{{ entity.name.slice(0, 1) }}</span><span class="tile-plus" aria-hidden="true"><Plus :size="12" /></span></span>
+                    <span class="tile-image">
+                      <img v-if="!failedImages.has(iconSrc(entity))" v-batch-image="iconSrc(entity)" class="xinzhi-icon"
+                        :data-rarity="xinzhiRarity(entity.id, entity.rarity)" alt="" @load="onXinzhiLoad"
+                        @error="fallbackItemIcon($event) || fallbackXinzhiIcon($event) || failedImages.add(iconSrc(entity))" />
+                      <span v-else class="image-fallback">{{ entity.name.slice(0, 1) }}</span>
+                      <span class="tile-plus" aria-hidden="true"><Plus :size="12" /></span>
+                    </span>
                     <span class="tile-name">{{ entity.name }}</span><span v-if="!editableTileCount && selectedReward(entity)" class="tile-count">{{ tileCountText(entity) || '—' }}</span>
                   </button>
                   <button v-if="selectedReward(entity)" type="button" class="tile-minus" :aria-label="`减少${entity.name}，${selectedCountLabel(entity)}`" @click="decreaseRewardFromTile(entity, $event)"><span><Minus :size="12" aria-hidden="true" /></span></button>
@@ -416,6 +422,7 @@
 import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { createUuid } from '../../utils/createUuid.js'
 import { xinzhiRarity } from '../../utils/xinzhiRarity.js'
+import { batchImageDirective as vBatchImage } from '../../utils/batchImage.js'
 import { onXinzhiLoad, fallbackXinzhiIcon } from '../../api/images.js'
 import { xinzhiIconUrl } from '../../store/operatorCatalog.js'
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'

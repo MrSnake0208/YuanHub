@@ -1,11 +1,13 @@
 import { xinzhiFallbackUrl } from '../api/images.js'
+import { itemIconFallbackUrl } from '../store/itemCatalog.js'
 import { settleCompleteImage } from './operatorImageFade.js'
 
 const MAX_ACTIVE_IMAGES = 8
 const MAX_ROSTER_IMAGES = 6
-const XINZHI_TIMEOUT_MS = 3000
-const XINZHI_TIMEOUT_LIMIT = 3
-const xinzhiTimeouts = new WeakMap()
+const ICON_TIMEOUT_MS = 3000
+const ICON_TIMEOUT_LIMIT = 3
+const ICON_RETRY_MS = 30_000
+const iconTimeouts = new WeakMap()
 const queue = new Set()
 const states = new WeakMap()
 const observed = new WeakMap()
@@ -36,25 +38,32 @@ function stopObserving(state) {
   const target = state.target
   if (!target || observed.get(target) !== state) return
   observer.unobserve(target)
-  if (state.roster) viewport.unobserve(target)
+  viewport.unobserve(target)
   observed.delete(target)
 }
 
 function startImage(state) {
   const { image, url, owner } = state
-  const fallback = owner && xinzhiFallbackUrl(url)
+  const fallback = owner && (xinzhiFallbackUrl(url) || itemIconFallbackUrl(url))
   if (fallback) {
-    if (xinzhiTimeouts.get(owner) >= XINZHI_TIMEOUT_LIMIT) {
+    const timeouts = iconTimeouts.get(owner)
+    if (timeouts?.retryAt > Date.now()) {
+      state.url = fallback
       image.src = fallback
       return
     }
+    if (timeouts?.retryAt) iconTimeouts.delete(owner)
     // 回退图继续占用原名额，等它加载或报错再推进队列。
     state.timer = setTimeout(() => {
       state.timer = null
       if (image.getAttribute('src') !== url) return
-      xinzhiTimeouts.set(owner, (xinzhiTimeouts.get(owner) || 0) + 1)
+      const count = (iconTimeouts.get(owner)?.count || 0) + 1
+      if (count <= ICON_TIMEOUT_LIMIT) {
+        iconTimeouts.set(owner, { count, retryAt: count === ICON_TIMEOUT_LIMIT ? Date.now() + ICON_RETRY_MS : 0 })
+      }
+      state.url = fallback
       image.src = fallback
-    }, XINZHI_TIMEOUT_MS)
+    }, ICON_TIMEOUT_MS)
   }
   image.src = url
 }
@@ -87,10 +96,8 @@ function release(state, completed = false) {
   if (!state.active) return
   if (state.timer != null) {
     clearTimeout(state.timer)
-    // 已达到阈值时，即使较早发出的外链随后成功，本页也不再重试。
-    if (completed && xinzhiTimeouts.get(state.owner) < XINZHI_TIMEOUT_LIMIT) {
-      xinzhiTimeouts.delete(state.owner)
-    }
+    // 较早发出的请求完成时，不提前结束当前组件的回退期。
+    if (completed && !iconTimeouts.get(state.owner)?.retryAt) iconTimeouts.delete(state.owner)
   }
   active -= 1
   if (state.roster) activeRoster -= 1
@@ -107,14 +114,27 @@ export const batchImageDirective = {
       image.hidden = true
       image.parentElement?.classList.add('has-icon-error')
     }
-    const owner = binding.modifiers?.xinzhi ? binding.instance : null
-    const state = { image, url: binding.value, owner, roster, visible: !roster || !viewport, active: false, done: false }
-    state.release = () => release(state, true)
+    const owner = eager || roster ? null : binding.instance
+    const state = { image, url: binding.value, owner, roster, visible: eager || !viewport, active: false, done: false }
+    state.release = event => {
+      if (owner && event.type === 'load') image.parentElement?.classList.remove('has-icon-error')
+      // 页面错误处理已切换到备用图时，继续占用同一个并发名额。
+      if (owner && event.type === 'error') {
+        const next = image.getAttribute('src')
+        if (next && next !== state.url) {
+          clearTimeout(state.timer)
+          state.timer = null
+          state.url = next
+          return
+        }
+      }
+      release(state, event.type === 'load')
+    }
     states.set(image, state)
     if (!eager && observer && image.parentElement) {
       state.target = image.parentElement
       observed.set(state.target, state)
-      if (roster) viewport.observe(state.target)
+      viewport.observe(state.target)
       observer.observe(state.target)
     } else {
       queue.add(state)

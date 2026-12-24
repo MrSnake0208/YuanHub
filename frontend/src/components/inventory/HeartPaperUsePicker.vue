@@ -19,7 +19,7 @@
               :title="`现有 ${limitOf(agent).toLocaleString()} 张`" :aria-label="`添加${agent.name}，现有 ${limitOf(agent)} 张，已选 ${countOf(agent) || 0} 张`"
               @click="mayAdd(agent) && $emit('change', agent, Number(countOf(agent)) + 1)">
               <span class="tile-image">
-                <img v-if="!failedImages.has(xinzhiIconUrl(agent.id))" class="xinzhi-icon" :src="xinzhiIconUrl(agent.id)" :data-rarity="xinzhiRarity(agent.id, agent.rarity)" alt="" loading="lazy"
+                <img v-if="!failedImages.has(xinzhiIconUrl(agent.id))" class="xinzhi-icon" v-batch-image="xinzhiIconUrl(agent.id)" :data-rarity="xinzhiRarity(agent.id, agent.rarity)" alt=""
                   @load="onXinzhiLoad" @error="fallbackXinzhiIcon($event) || failedImages.add(xinzhiIconUrl(agent.id))" />
                 <span v-else class="image-fallback">{{ agent.name.slice(0, 1) }}</span>
                 <span class="tile-plus" aria-hidden="true"><Plus :size="12" /></span>
@@ -51,6 +51,7 @@ import { xinzhiIconUrl } from '../../store/operatorCatalog.js'
 import { AGENT_PROFS } from '../../data/inventory/catalog.js'
 import { MAX_HEART_PAPER_AGENTS } from '../../data/inventory/drawResources.js'
 import { xinzhiRarity } from '../../utils/xinzhiRarity.js'
+import { batchImageDirective as vBatchImage } from '../../utils/batchImage.js'
 
 const props = defineProps({ agents: Array, selected: { type: Array, required: true }, balances: Object, error: String, disabled: Boolean })
 const emit = defineEmits(['change', 'retry'])

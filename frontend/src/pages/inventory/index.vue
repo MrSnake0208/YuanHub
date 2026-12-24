@@ -625,13 +625,11 @@
                     <img
                       class="slot-img xinzhi-icon"
                       :data-rarity="xinzhiRarity(e.id, agentRarityById.get(e.id) ?? e.rarity)"
-                      v-batch-image.xinzhi="entityType === 'agent' ? iconSrc(e) : null"
-                      :src="entityType === 'agent' ? undefined : iconSrc(e)"
+                      v-batch-image="iconSrc(e)"
                       :alt="e.name || e.id"
                       width="96"
                       height="96"
-                      :loading="entityType === 'agent' ? 'eager' : 'lazy'"
-                      @load="onImgLoad"
+                      @load="onXinzhiLoad"
                       @error="onImgError"
                     />
                   </div>
@@ -744,12 +742,11 @@
                         </div>
                         <img
                           class="slot-img xinzhi-icon"
-                          :src="iconSrc(e)"
+                          v-batch-image="iconSrc(e)"
                           :alt="e.name || e.id"
                           width="96"
                           height="96"
-                          loading="lazy"
-                          @load="onImgLoad"
+                          @load="onXinzhiLoad"
                           @error="onImgError"
                         />
                       </div>
@@ -846,12 +843,11 @@
                                   </div>
                                   <img
                                     class="slot-img xinzhi-icon"
-                                    :src="iconSrc(e)"
+                                    v-batch-image="iconSrc(e)"
                                     :alt="e.name || e.id"
                                     width="96"
                                     height="96"
-                                    loading="lazy"
-                                    @load="onImgLoad"
+                                    @load="onXinzhiLoad"
                                     @error="onImgError"
                                   />
                                   <span v-if="section.subsectionLayout === 'shelves'" class="slot-count" :class="{ zero: !e.owned }">{{ inventorySetupNeeded || e.known === false ? '—' : fmtCount(e.count) }}</span>
@@ -881,12 +877,11 @@
                               </div>
                               <img
                                 class="slot-img xinzhi-icon"
-                                :src="iconSrc(e)"
+                                v-batch-image="iconSrc(e)"
                                 :alt="e.name || e.id"
                                 width="96"
                                 height="96"
-                                loading="lazy"
-                                @load="onImgLoad"
+                                @load="onXinzhiLoad"
                                 @error="onImgError"
                               />
                               <span v-if="section.subsectionLayout === 'shelves'" class="slot-count" :class="{ zero: !e.owned }">{{ inventorySetupNeeded || e.known === false ? '—' : fmtCount(e.count) }}</span>
@@ -935,12 +930,11 @@
                           <img
                             class="slot-img xinzhi-icon"
                             :data-rarity="xinzhiRarity(e.id, agentRarityById.get(e.id) ?? e.rarity)"
-                            v-batch-image.xinzhi="iconSrc(e)"
+                            v-batch-image="iconSrc(e)"
                             :alt="e.name || e.id"
                             width="96"
                             height="96"
-                            loading="eager"
-                            @load="onImgLoad"
+                            @load="onXinzhiLoad"
                             @error="onImgError"
                           />
                           <button
@@ -1743,14 +1737,6 @@ function fmtCount(n) {
 function iconSrc(e) {
   const type = e.entity_type || entityType.value;
   return type === "agent" ? xinzhiIconUrl(e.id) : itemIconUrl(e.id);
-}
-
-function onImgLoad(ev) {
-  onXinzhiLoad(ev);
-  const img = ev && ev.currentTarget;
-  if (!img) return;
-  img.hidden = false;
-  if (img.parentElement) img.parentElement.classList.remove("has-icon-error");
 }
 
 function onImgError(ev) {

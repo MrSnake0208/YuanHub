@@ -4,6 +4,7 @@ import { avatarUrl } from '../api/images.js'
 import { ITEM_CATALOG } from '../data/inventory/catalog.js'
 
 const fallbackItems = new Map(ITEM_CATALOG.map(item => [item.id, { ...item, entity_type: 'item' }]))
+const iconOrigin = 'https://patchwiki.biligame.com'
 const fallbackIdsByName = new Map(ITEM_CATALOG.map(item => [item.name, item.id]))
 const remoteItems = shallowRef(new Map())
 const catalogSnapshot = shallowRef(null)
@@ -67,16 +68,17 @@ export function fallbackItemIcon(event, upload) {
   return tryNextItemIcon(event.currentTarget, upload)
 }
 
+export function itemIconFallbackUrl(src, upload) {
+  const linked = src.match(/#yh-item=([a-z0-9_]+)$/)
+  return linked ? itemIconUrl(linked[1], upload, null) : ''
+}
+
 export function tryNextItemIcon(img, upload) {
   const src = img?.getAttribute('src') || ''
-  const linked = src.match(/#yh-item=([a-z0-9_]+)$/)
-  if (linked) {
-    img.src = itemIconUrl(linked[1], upload, null)
-    return true
-  }
+  const fallback = itemIconFallbackUrl(src, upload)
   const id = src.match(/\/v1\/inventory\/catalog\/icons\/([a-z0-9_]+)\/[^/]+\.png$/)?.[1]
-  if (!id) return false
-  img.src = staticItemIconUrl(id)
+  if (!fallback && !id) return false
+  img.src = fallback || staticItemIconUrl(id)
   return true
 }
 
@@ -100,6 +102,13 @@ export function acceptSavedItem(item) {
 export function readItemCatalog() {
   needsRefresh = false
   if (inFlight) return inFlight
+  // 仅在请求图鉴时预连接，普通图标与预连接都使用默认的非 CORS 模式。
+  if (typeof document !== 'undefined' && !document.head.querySelector(`link[rel="preconnect"][href="${iconOrigin}"]`)) {
+    const link = document.createElement('link')
+    link.rel = 'preconnect'
+    link.href = iconOrigin
+    document.head.append(link)
+  }
   const startedRevision = revision
   inFlight = getCatalog({ fresh: true }).then(data => {
     if (!Array.isArray(data?.entities)) throw new Error('对象目录响应无效')
