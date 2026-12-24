@@ -41,7 +41,7 @@ const link = computed(() => props.portrait ? entry.value?.portraitLink : entry.v
 const crop = computed(() => (props.portrait ? entry.value?.portraitCrop : entry.value?.avatarCrop) || {})
 const failed = ref(new Set())
 watch([link, () => props.src, () => props.operatorId], () => failed.value.clear())
-const local = computed(() => {
+const original = computed(() => {
   if (props.preview) return ''
   if (props.src && !failed.value.has(props.src)) return props.src
   if (!props.operatorId) return ''
@@ -49,6 +49,17 @@ const local = computed(() => {
   const fallback = props.portrait ? resolveOperatorPortrait(props.operatorId)
     : avatarUrl(entry.value?.avatar?.startsWith(avatar + '?v=') ? entry.value.avatar : avatar)
   return fallback && !failed.value.has(fallback) && fallback.split('?')[0] !== props.src.split('?')[0] ? fallback : ''
+})
+// 仅生产网页展示按编号分流 3/5，分享与导出继续使用原始地址。
+const avatarCdn = import.meta.env.PROD && import.meta.env.MODE === 'production'
+  ? import.meta.env.VITE_AVATAR_CDN_ORIGIN : ''
+const local = computed(() => {
+  const src = original.value
+  if (!src || props.portrait || !avatarCdn || !/^https:\/\/[a-z0-9.-]+$/i.test(avatarCdn)) return src
+  const match = /^\/avatar\/char_(\d+)_[\w-]+\.webp(?:\?v=(?:[\da-f]{16}|[\da-f]{64}))?$/i.exec(src)
+  if (!match || Number(match[1]) % 5 >= 3) return src
+  const cdn = avatarCdn + src
+  return failed.value.has(cdn) ? src : cdn
 })
 const linked = computed(() => !local.value && link.value && !failed.value.has(link.value))
 

@@ -100,6 +100,7 @@ jobs:
           VITE_SERVICE_SLOW_NOTICE: ${{ vars.YUANHUB_SERVICE_SLOW_NOTICE }}
           VITE_TOOL_ENTRIES: ${{ vars.YUANHUB_TOOL_ENTRIES || 'downloads,externalNavigation' }}
           VITE_API_BASE: ${{ vars.YUANHUB_FRONTEND_API_BASE }}
+          VITE_AVATAR_CDN_ORIGIN: ${{ vars.YUANHUB_AVATAR_CDN_ORIGIN }}
         run: npm run build
 
       # 校验 VERSION / commit / buildTime 确实进入了构建产物，

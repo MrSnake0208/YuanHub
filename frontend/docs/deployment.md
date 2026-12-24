@@ -118,9 +118,17 @@ location ~ ^/(?:open-api/operator|v1/(?:operator|recruitment))/catalog$ {
 
 密探名册使用图鉴中的头像摘要，库存心纸使用对应的心纸摘要。本站图片有可用摘要时，地址带上前 16 位作为 `v`，换图后随图鉴更新切换地址。缺少摘要时沿用普通缓存，外链不附加本站版本参数。心纸从外链回退到本站图时同样使用版本地址。
 
-发布 Web 版前，在前端站点的静态文件匹配和 SPA 回退之前，将 `/avatar/`、`/portraits/`、`/xinzhi/` 下的图片请求反代到 API 上游，只允许 GET 和 HEAD。`/portrait/` 兼容路径转到 `/portraits/`。Web 使用同源路径，开发时由 Vite 代理。Android 继续使用 `VITE_API_BASE`，已有的绝对地址保持不变。
+发布 Web 版前，在前端站点的静态文件匹配和 SPA 回退之前，将 `/avatar/`、`/portraits/`、`/xinzhi/` 下的图片请求反代到 API 上游，只允许 GET 和 HEAD。`/portrait/` 兼容路径转到 `/portraits/`。Web 默认使用同源路径，开发时由 Vite 代理。Android 继续使用 `VITE_API_BASE`，已有的绝对地址保持不变。
 
 前端站点和 API 站点都隐藏上游图片的 `Cache-Control`，保留站点安全头。仅对 GET 和 HEAD 的 200、206、304 响应设置公开缓存。查询参数 `v` 为 16 或 64 位十六进制内容哈希时使用 `public, max-age=31536000, immutable`，其余使用 `public, max-age=86400`。CDN 缓存键需保留 `v`，更新图片时同步更新哈希。公开的 `/media/` 图片仅在 API 站点使用相同策略。
+
+### 可选的网页头像分流
+
+将仓库变量 `YUANHUB_AVATAR_CDN_ORIGIN` 设为独立 HTTPS 域名（例如 `https://avatar.example.com`，不带路径或末尾斜杠），独立构建使用 `VITE_AVATAR_CDN_ORIGIN`。配置随下一次前端构建发布生效。清空变量并重新构建发布即可停用。
+
+生产 Web 的密探图片组件仅对形如 `/avatar/char_001_example.webp` 的本站头像分流。编号除以 5 余 0、1、2 时优先走 CDN，约占编号的 60%，实际流量取决于访问分布。加载失败后用同源地址重试，再沿用原有外链和占位回退。立绘、心纸、分享图、导出及客户端接口保持原路径。
+
+接入前确认 CDN 允许网页来源和空 Referer，保留缓存键中的 `v` 并遵循上述源站缓存策略。发布后在密探名册检查两组头像。例如编号 001 应走 CDN，003 应走同源。阻止 CDN 请求后重新加载，001 应用相同路径和版本参数回退到同源并正常显示，分享导出应继续使用原图。
 
 ## 站内服务慢提示
 
