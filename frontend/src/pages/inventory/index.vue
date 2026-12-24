@@ -625,7 +625,7 @@
                     <img
                       class="slot-img xinzhi-icon"
                       :data-rarity="xinzhiRarity(e.id, agentRarityById.get(e.id) ?? e.rarity)"
-                      v-batch-image="entityType === 'agent' ? iconSrc(e) : null"
+                      v-batch-image.xinzhi="entityType === 'agent' ? iconSrc(e) : null"
                       :src="entityType === 'agent' ? undefined : iconSrc(e)"
                       :alt="e.name || e.id"
                       width="96"
@@ -935,7 +935,7 @@
                           <img
                             class="slot-img xinzhi-icon"
                             :data-rarity="xinzhiRarity(e.id, agentRarityById.get(e.id) ?? e.rarity)"
-                            v-batch-image="iconSrc(e)"
+                            v-batch-image.xinzhi="iconSrc(e)"
                             :alt="e.name || e.id"
                             width="96"
                             height="96"

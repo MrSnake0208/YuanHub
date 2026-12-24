@@ -45,13 +45,18 @@ export function onXinzhiLoad(event) {
   image.hidden = false;
 }
 
+export function xinzhiFallbackUrl(src) {
+  const linked = src.match(/#yh-xinzhi=(char_[A-Za-z0-9_]+)(?::([a-fA-F0-9]{16}))?$/);
+  return linked ? xinzhiIconUrl(linked[1], null, linked[2]) : '';
+}
+
 // 链接图和静态图已有底框，只有上传文件需要按品质合成。
 export function fallbackXinzhiIcon(event) {
   const image = event.currentTarget;
   const src = image.getAttribute('src') || '';
-  const linked = src.match(/#yh-xinzhi=(char_[A-Za-z0-9_]+)(?::([a-fA-F0-9]{16}))?$/);
-  if (linked) {
-    image.src = xinzhiIconUrl(linked[1], null, linked[2]);
+  const fallback = xinzhiFallbackUrl(src);
+  if (fallback) {
+    image.src = fallback;
     return true;
   }
   const match = src.match(/\/xinzhi\/(char_[A-Za-z0-9_]+)\.png(?:[?#]|$)/);
