@@ -2,6 +2,7 @@
 use super::*;
 use crate::inventory::Time;
 pub use crate::inventory::mailbox::business_day;
+use crate::recruitment::{Batch, Event, Pool, stats::KnownPulls};
 use chrono::{Days, NaiveDate as Day};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -219,6 +220,24 @@ impl Facts {
     }
 }
 
+fn recent(points: &[(Day, i64)]) -> Value {
+    let Some(&(end, mut total)) = points.last() else {
+        return Value::Null;
+    };
+    let mut days = 0;
+    let mut gained = 0;
+    for &(day, previous) in points.iter().rev().skip(1) {
+        let span = (end - day).num_days();
+        if span > 90 || previous > total {
+            break;
+        }
+        days = span;
+        gained += (total - previous) % PIECES;
+        total = previous;
+    }
+    json!((days > 0).then(|| json!({"days":days,"gained":gained})))
+}
+
 struct Point<'a> {
     scan: &'a Scan,
     level: Level,
@@ -315,7 +334,7 @@ impl Facts {
 
     pub fn summary(&self, review: Option<&Review>, join: Option<Day>, today: Day) -> Value {
         let Some(last) = self.scans.last() else {
-            return json!({"issue":"bag","auto":false});
+            return json!({"issue":"bag","auto":false,"recent":null});
         };
         let valid = |r: &Reference| self.scans.iter().any(|s| r.matches(s));
         let checked = review
@@ -326,6 +345,7 @@ impl Facts {
             .filter(|m| valid(&m.base));
         let stale = review.is_some_and(|r| r.draws.is_some() && manual.is_none());
         let mut point: Option<Point> = None;
+        let mut points = Vec::new();
         let mut issue = "";
         let mut range = None;
         let mut candidate = None;
@@ -372,6 +392,7 @@ impl Facts {
                     0
                 }
             });
+            points.push((business_day(scan.at), total));
             point = Some(Point {
                 scan,
                 level,
@@ -388,7 +409,7 @@ impl Facts {
         let mut view = json!({
             "latest":{"record_id":last.id,"date":business_day(last.at),"holding":last.holding,"explicit":last.explicit},
             "range":range,"candidate":candidate,"missed":self.missed,"issue":issue,
-            "current":self.current,"auto":false,"target":null,"suggested":suggested,
+            "current":self.current,"recent":recent(&points),"auto":false,"target":null,"suggested":suggested,
         });
         if stale {
             view["stale_total"] = json!(review.and_then(|r| r.draws.as_ref()).map(|m| m.total));
@@ -588,7 +609,7 @@ impl Settings {
                 let review = self.reviews.get(id);
                 let view = f.summary(review, self.join_date, today);
                 if changes.contains_key(id)
-                    || !view["duplicates"].is_null()
+                    || view["auto"] != false
                     || view["issue"] != ""
                     || view["pending"] != 0
                 {
@@ -670,13 +691,47 @@ impl Settings {
     }
 }
 
+fn unclaimed_choices(
+    pools: &[Pool],
+    game: &str,
+    today: Day,
+    events: &[Event],
+    batches: Vec<Batch>,
+) -> Vec<Value> {
+    let mut pulls = HashMap::<_, KnownPulls>::new();
+    for batch in batches {
+        pulls.entry(batch.pool_id).or_default().batches += batch.total_pull_count;
+    }
+    for event in events {
+        pulls.entry(event.pool_id.clone()).or_default().add(event);
+    }
+    let mut choices = Vec::new();
+    for pool in pools {
+        let snapshot = pool.view();
+        if snapshot.game != game || !snapshot.allow_cumulative_choice
+            || snapshot.end_date.as_ref().and_then(|d| d.parse::<Day>().ok()).is_none_or(|d| d >= today)
+        {
+            continue;
+        }
+        let total = pulls.remove(&pool.pool_id).unwrap_or_default().total(pool.progress.unwrap_or(0));
+        let tiers = (total / 300).min(3);
+        let missing = tiers - pool.cumulative_choice_agent_ids.len() as i64;
+        if missing > 0 {
+            choices.push(json!({"pool_id":pool.pool_id,"name":snapshot.name,"pulls":tiers*300,"missing":missing}));
+        }
+    }
+    choices
+}
+
 pub fn project(
     facts: &mut BTreeMap<String, Facts>,
     game: &str,
     catalog: &crate::recruitment::catalog::Catalog,
     archive: &crate::recruitment::Archive,
-    events: Vec<crate::recruitment::Event>,
-) {
+    events: Vec<Event>,
+    batches: Vec<Batch>,
+    today: Day,
+) -> Vec<Value> {
     for p in catalog
         .pools
         .values()
@@ -692,9 +747,10 @@ pub fn project(
         }
     }
     if archive.game_snapshot != game {
-        return;
+        return vec![];
     }
     let pools = catalog.project(archive.pools.clone(), None);
+    let choices = unclaimed_choices(&pools, game, today, &events, batches);
     let mut by_pool = HashMap::new();
     let temps: HashMap<_, _> = archive
         .temporary_agents
@@ -763,6 +819,7 @@ pub fn project(
         f.gains
             .sort_by(|a, b| (&a.id, a.choice).cmp(&(&b.id, b.choice)));
     }
+    choices
 }
 
 #[cfg(test)]
@@ -851,6 +908,58 @@ mod tests {
     }
 
     #[test]
+    fn recent_uses_accepted_points_and_restarts_after_a_loss() {
+        let mut f = blank(&[80, 85, 1, 168, 329]);
+        f.scans[0].at = at(-81);
+        f.scans[1].at = at(-80);
+        assert_eq!(view(&f)["recent"], json!({"days":90,"gained":4}));
+        let day = |n| calendar(at(n));
+        assert_eq!(
+            recent(&[(day(0), 80), (day(1), 95), (day(2), 81), (day(4), 84)]),
+            json!({"days":2,"gained":3})
+        );
+        assert!(recent(&[(day(1), 1), (day(1), 2)]).is_null());
+        assert!(recent(&[(day(1), 2), (day(2), 1)]).is_null());
+    }
+
+    #[test]
+    fn unclaimed_choices_use_known_pulls_only_after_pool_ends()
+    -> std::result::Result<(), Box<dyn std::error::Error>> {
+        let today = calendar(at(5));
+        let ended = Some(calendar(at(4)));
+        let pool = |id: &str, end: Option<Day>, progress: i64, ids: &[&str]| json!({
+            "pool_id":id, "progress":progress, "cumulative_choice_agent_ids":ids,
+            "snapshot":{"name":id,"game":"如鸢","end_date":end,"allow_cumulative_choice":true}
+        });
+        let archive = serde_json::from_value(json!({"account_id":"a","game_snapshot":"如鸢","pools":[
+            pool("empty", ended, 10, &[]), pool("part", ended, 602, &["a"]),
+            pool("max", ended, 1200, &[]), pool("done", ended, 300, &["b"]),
+            pool("open", Some(today), 300, &[]), pool("unknown", None, 300, &[]),
+            pool("short", ended, 299, &[])
+        ]}))?;
+        let batch = serde_json::from_value(json!({
+            "batch_id":"b","pool_id":"empty","created_at":at(1),"total_pull_count":280
+        }))?;
+        let event: Event = serde_json::from_value(json!({
+            "event_id":"e","pool_id":"empty","pool_snapshot":{"name":"empty","game":"如鸢"},
+            "agent_snapshot":{"agent_id":"a","name":"a"},"created_at":at(1),"sort_order":1,"pull_span":10
+        }))?;
+        let mut included = event.clone();
+        included.batch_id = Some("b".into());
+        included.pull_span = Some(300);
+        let choices = project(
+            &mut BTreeMap::new(), "如鸢", &Catalog::new(vec![], vec![]), &archive,
+            vec![event, included], vec![batch], today,
+        );
+        assert_eq!(choices, vec![
+            json!({"pool_id":"empty","name":"empty","pulls":300,"missing":1}),
+            json!({"pool_id":"part","name":"part","pulls":600,"missing":1}),
+            json!({"pool_id":"max","name":"max","pulls":900,"missing":3}),
+        ]);
+        Ok(())
+    }
+
+    #[test]
     fn auto_zero_uses_only_the_last_accepted_point() -> Result<()> {
         let mut f = blank(&[79, 158, 1, 237]);
         let v = view(&f);
@@ -892,7 +1001,7 @@ mod tests {
         let item = |id: &str| json!({"operator_id":id,"basis":id,"total":1});
         let batch = |items: Vec<Value>| json!({"action":"draws_batch","expected_revision":0,"items":items});
         let mut invalid = vec![batch(vec![]), batch(vec![item("a"); 201])];
-        for id in ["a", "auto", "issue", "pending", "known"] {
+        for id in ["a", "auto", "issue", "pending"] {
             invalid.push(batch(vec![item("a"), item(id)]));
         }
         for total in [json!(-1), json!(0.5), json!("1")] {
@@ -903,7 +1012,7 @@ mod tests {
         for change in invalid {
             assert_eq!(settings.change(&change, &facts, today, basis).unwrap_err().0, 422);
         }
-        let mut change = batch(vec![item("a"), item("b")]);
+        let mut change = batch(vec![item("a"), item("b"), item("known")]);
         change["items"][1]["basis"] = json!("old");
         assert_eq!(settings.change(&change, &facts, today, basis).unwrap_err().0, 409);
         assert!(settings.reviews.is_empty());
@@ -912,14 +1021,15 @@ mod tests {
         change["items"][1]["total"] = json!(0);
         settings.change(&change, &facts, today, basis)?;
         assert_eq!(settings.revision, 1);
-        for (id, total) in [("a", 1), ("b", 0)] {
+        for (id, total) in [("a", 1), ("b", 0), ("known", 1)] {
             let v = facts[id].summary(settings.reviews.get(id), None, today);
             assert_eq!(v["manual"]["total"], total);
         }
         assert_eq!(settings.change(&change, &facts, today, basis).unwrap_err().0, 409);
         change["expected_revision"] = json!(1);
-        assert_eq!(settings.change(&change, &facts, today, basis).unwrap_err().0, 422);
-        assert_eq!(settings.revision, 1);
+        change["items"][2]["total"] = json!(2);
+        settings.change(&change, &facts, today, basis)?;
+        assert_eq!(settings.revision, 2);
         Ok(())
     }
 
@@ -1205,6 +1315,8 @@ mod tests {
             &catalog,
             &archive,
             vec![event.clone(), event],
+            vec![],
+            calendar(at(10)),
         );
         let f = &facts["a"];
         assert_eq!(
@@ -1230,7 +1342,7 @@ mod tests {
         if let Some(f) = facts.get_mut("a") {
             f.gains.clear();
         }
-        project(&mut facts, "如鸢", &catalog, &reordered, vec![]);
+        project(&mut facts, "如鸢", &catalog, &reordered, vec![], vec![], calendar(at(10)));
         assert_eq!(checked(&facts["a"], &settings)["duplicates"], 3);
         assert_eq!(checked(&facts["a"], &settings)["pending"], 0);
         Ok(())

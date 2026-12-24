@@ -1,3 +1,5 @@
+import { addCalendarDays } from '../../utils/businessDay.js'
+
 const trim = value => String(Number(value.toFixed(1)))
 
 export function paceLabel(daysPerPiece) {
@@ -15,4 +17,14 @@ export function dayParts(day, today) {
     prefix, day: month + '月' + date + '日',
     short: (offset > 1 || offset < 0 ? year + '/' : prefix) + month + '/' + date
   }
+}
+
+export function estimateDate(info, option, today) {
+  if (info.target?.state === 'full') return '已满'
+  if (info.target?.gap === 0) return '现在就能升'
+  if (!option.daysPerPiece) return '算不出日期'
+  const days = Math.ceil(info.target.gap * option.days / option.picked)
+  const date = addCalendarDays(info.as_of, days)
+  const { prefix, day } = dayParts(date, today)
+  return prefix ? prefix + Number(date.slice(5, 7)) + '月' : day
 }

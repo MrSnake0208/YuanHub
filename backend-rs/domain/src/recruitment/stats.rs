@@ -65,9 +65,23 @@ struct Up {
     guaranteed: i64,
 }
 #[derive(Default)]
-struct Totals {
+pub(crate) struct KnownPulls {
     recorded: i64,
-    batches: i64,
+    pub(crate) batches: i64,
+}
+impl KnownPulls {
+    pub(crate) fn add(&mut self, e: &Event) {
+        if e.agent_snapshot.rarity != 4 && e.batch_id.is_none() {
+            self.recorded += e.pull_span.unwrap_or(0);
+        }
+    }
+    pub(crate) fn total(&self, progress: i64) -> i64 {
+        self.recorded + self.batches + progress
+    }
+}
+#[derive(Default)]
+struct Totals {
+    known: KnownPulls,
     events: i64,
     fours: i64,
     exact: i64,
@@ -95,9 +109,7 @@ impl Totals {
         }
         if let Some(n) = e.pull_span {
             self.exact += 1;
-            if e.batch_id.is_none() {
-                self.recorded += n
-            }
+            self.known.add(e);
             if rarity == 5 && n > 0 {
                 self.pulls += n;
                 self.golds += 1;
@@ -153,9 +165,9 @@ impl Totals {
         });
         let precision = if pool.is_some() { 10.0 } else { 100.0 };
         let mut row = json!({
-            "known_total_pulls":baseline+self.recorded+self.batches+progress,
-            "recorded_pulls": self.recorded,
-            "batch_pulls": self.batches,
+            "known_total_pulls":baseline+self.known.total(progress),
+            "recorded_pulls": self.known.recorded,
+            "batch_pulls": self.known.batches,
             "known_progress": progress,
             "event_count": self.events,
             "exact_event_count": self.exact,
@@ -214,8 +226,8 @@ impl<'a> Stats<'a> {
         }
     }
     pub fn batch(&mut self, b: Batch) {
-        self.all.batches += b.total_pull_count;
-        self.by_pool.entry(b.pool_id).or_default().batches += b.total_pull_count
+        self.all.known.batches += b.total_pull_count;
+        self.by_pool.entry(b.pool_id).or_default().known.batches += b.total_pull_count
     }
     pub fn event(&mut self, e: Event) {
         let agent = &e.agent_snapshot;
@@ -283,7 +295,7 @@ impl<'a> Stats<'a> {
             }
             let progress = p.progress.unwrap_or(0);
             if permanent(r) {
-                regular += progress + t.recorded + t.batches
+                regular += t.known.total(progress)
             }
             summaries[id] = t.summary(
                 progress,

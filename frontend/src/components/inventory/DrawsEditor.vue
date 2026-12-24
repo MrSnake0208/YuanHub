@@ -1,16 +1,17 @@
 <template>
-  <PlannerGrowthOverlay :busy="busy" :title="name + ' · 重复抽到几次'" :anchor="anchor" @close="requestClose()">
-    <p class="dp-note">一共拿到 {{ info.total }} 片，重复一次送 80 片。自选也算，第一次拿到本体不算。<template v-if="info.manual?.since">你填的 {{ info.manual.total }} 次，之后招募新记 {{ info.manual.since }} 次。</template></p>
-    <div class="dp-list" role="radiogroup" aria-label="重复抽到几次">
+  <PlannerGrowthOverlay :busy="busy" :title="name + ' · 抽到几次'" :anchor="anchor" @close="requestClose()">
+    <p class="dp-note">一共拿到 {{ info.total }} 片。第一次和自选都算，从第二次起每次送 80 片。<template v-if="info.manual?.since">手填 {{ info.manual.total + 1 }} 次，之后招募新记 {{ info.manual.since }} 次。</template></p>
+    <div class="dp-list" role="radiogroup" aria-label="抽到几次">
       <button v-for="item in options" :key="item.count" type="button" :disabled="busy" role="radio" class="dp-item sh-num" :aria-checked="!other && draft === item.count"
         @click="other = false; draft = item.count">
-        <strong>{{ item.count }} 次</strong>
+        <strong>{{ item.count + 1 }} 次</strong>
         <span>平时捡到 {{ item.picked }} 片<small>{{ shortPace(item.daysPerPiece) }}</small></span>
         <i v-if="item.count === info.duplicates">现在</i><i v-else-if="item.count === guess.best" class="is-best">最像</i>
       </button>
       <div class="dp-item is-other" :class="{ 'is-on': other }">
         <button type="button" :disabled="busy" role="radio" :aria-checked="other" @click="other = true; draft ??= 0">其他次数</button>
-        <PlannerLedgerStepper v-if="other" :disabled="busy" label="重复抽到次数" :value="draft" @change="draft = $event" />
+        <OperatorStepper v-if="other" :inert="busy" label="抽到次数" :min="1" :max="2147483648"
+          :model-value="draft + 1" @update:model-value="draft = $event - 1" />
       </div>
     </div>
     <label v-if="info.pending" class="de-pending">
@@ -23,7 +24,7 @@
     <div class="dp-foot">
       <button v-if="rest" type="button" class="sh-btn-text" :disabled="busy" @click="requestClose('batch')">还有 {{ rest }} 位没填，一起补</button>
       <button :disabled="busy" v-else-if="(info.manual || (info.recorded != null && draft !== info.recorded)) && !included" type="button" class="sh-btn-text"
-        @click="$emit('save', { auto: true })">{{ info.recorded == null ? '恢复自动' : '改回招募记录的 ' + info.recorded + ' 次' }}</button>
+        @click="$emit('save', { auto: true })">{{ info.recorded == null ? '恢复自动' : '改回招募记录的 ' + (info.recorded + 1) + ' 次' }}</button>
       <span />
       <button :disabled="busy" type="button" class="sh-btn-ghost" @click="requestClose()">取消</button>
       <button :disabled="busy || !Number.isInteger(draft) || draft < 0 || draft > 2147483647" type="button" class="sh-btn-primary" @click="save">{{ busy ? '保存中…' : '保存' }}</button>
@@ -34,7 +35,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import PlannerGrowthOverlay from '../operator/PlannerGrowthOverlay.vue'
-import PlannerLedgerStepper from '../operator/PlannerLedgerStepper.vue'
+import OperatorStepper from '../operator/editor/OperatorStepper.vue'
 import { dayParts } from '../../data/inventory/heartPickup.js'
 import { dialog } from '../../utils/dialog.js'
 import { candidates, commonPace, missingDraws, shortPace } from '../../data/inventory/duplicateEstimate.js'
@@ -89,7 +90,8 @@ async function requestClose(action = 'close') {
 .dp-item[aria-checked='true'] small { color: var(--ink); }
 .dp-item.is-other { display: flex; justify-content: space-between; min-height: 44px; border-bottom: 0; cursor: default; }
 .dp-item.is-other > button { flex: 1; align-self: stretch; padding: 0; border: 0; background: transparent; color: inherit; font-size: 13px; text-align: left; cursor: pointer; }
-.dp-foot { display: flex; align-items: center; gap: 6px; margin-top: 14px; }
+.dp-item .num-stepper { width: 136px; }
+.dp-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 14px; }
 .dp-foot span { flex: 1; }
 .dp-foot .sh-btn-text { padding-inline: 0; font-size: 12px; }
 .dp-foot :is(.sh-btn-ghost, .sh-btn-primary) { height: 32px; }

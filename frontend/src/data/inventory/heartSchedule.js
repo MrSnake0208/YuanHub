@@ -1,4 +1,4 @@
-import { missingDraws } from './duplicateEstimate.js'
+import { candidates, commonPace, missingDraws } from './duplicateEstimate.js'
 import { dayParts } from './heartPickup.js'
 import { heartTargetStageLabel } from '../operatorHeartGap.js'
 
@@ -26,11 +26,14 @@ function statusFor(info, joinDate) {
 }
 
 export function scheduleRows(agents, batch) {
+  if (!agents.length) return []
+  const pace = commonPace(batch.items)
   return agents.map(({ id, agent, isFav }) => {
     const info = batch.items[id]
     const status = statusFor(info, batch.join_date)
     return {
       id, agent, name: agent.name, fav: isFav, status, blank: missingDraws(info),
+      missing: candidates(info, pace).missing,
       target: heartTargetStageLabel(info.target), gap: info.target?.gap,
       eta: info.eta, waitDays: info.wait_days, daysPerPiece: info.days_per_piece,
       issue: status === 'check' ? pickupQuestion(info, batch.today) : '',

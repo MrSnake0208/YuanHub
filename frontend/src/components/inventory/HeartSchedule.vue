@@ -14,7 +14,7 @@
     </div>
 
     <div v-if="active && loading" class="sh-empty-bar" role="status">正在算日程…</div>
-    <div v-else-if="active && !rows.length" class="sh-card hs-empty">
+    <div v-else-if="active && !rows.length && !choices" class="sh-card hs-empty">
       <strong>还排不出日程</strong>
       <span>盘点一次心纸，就能看到谁先升星。</span>
       <button type="button" class="sh-btn-primary" @click="emit('count-hearts')">盘点心纸</button>
@@ -64,9 +64,14 @@
               </template>
             </div>
 
-            <div v-if="blanks.length" class="hs-check hs-blank">
-              <span class="hs-fold-text"><b class="sh-num">{{ blanks.length }}</b> 位没有招募记录</span>
-              <button type="button" class="sh-btn-ghost" aria-haspopup="dialog" @click="emit('batch', $event.currentTarget)">补重复次数</button>
+            <div v-if="misses || blanks.length || choices" class="hs-check hs-blank">
+              <span class="sh-num">
+                <template v-if="misses"><b class="is-miss">{{ misses }}</b> 位可能漏记了</template>
+                <template v-else-if="blanks.length"><b>{{ blanks.length }}</b> 位没有招募记录</template>
+                <template v-else><b>{{ choices }}</b> 个池还没记自选了谁</template>
+                <small v-if="note">{{ note }}</small>
+              </span>
+              <button type="button" class="sh-btn-ghost" aria-haspopup="dialog" @click="emit('batch', $event.currentTarget)">补抽到次数</button>
             </div>
 
             <section v-for="group in groups" :key="group.key" class="hs-group" :class="{ 'is-near': group.near }">
@@ -82,10 +87,10 @@
               <div v-if="group.near || isOpen(group)" class="hs-rows">
                 <button v-for="row in group.rows" :key="row.id" type="button" class="hs-row" :data-id="row.id"
                   :class="{ 'is-selected': isSelected(row) }" :aria-pressed="isSelected(row)" @click="select(row)">
-                  <span class="hs-day sh-num">{{ dayText(row, group) }}<small v-if="group.near && row.waitDays <= 30">{{ row.waitDays ? row.waitDays + ' 天后' : '今天' }}</small></span>
+                  <span class="hs-day sh-num"><span :class="{ 'hs-early': row.missing }">{{ dayText(row, group) }}</span><small v-if="group.near && row.waitDays <= 30">{{ row.waitDays ? row.waitDays + ' 天后' : '今天' }}</small></span>
                   <AgentIcon :row="row" />
-                  <span class="hs-name"><strong>{{ row.name }}</strong><Star v-if="row.fav" :size="12" class="sh-fav-star" /><small>到 {{ row.target }}</small></span>
-                  <span class="hs-nums sh-num"><span class="hs-pace">{{ pace(row) }}</span><span class="hs-gap">差 <b>{{ row.gap }}</b> 片</span></span>
+                  <span class="hs-name"><strong>{{ row.name }}</strong><Star v-if="row.fav" :size="12" class="sh-fav-star" /><span v-if="row.missing" class="hs-badge">可能偏早</span><small>到 {{ row.target }}</small></span>
+                  <span class="hs-nums sh-num"><span class="hs-pace" :class="{ 'is-warn': row.missing }">{{ shortPace(row.daysPerPiece) }}</span><span class="hs-gap">差 <b>{{ row.gap }}</b> 片</span></span>
                 </button>
               </div>
             </section>
@@ -104,6 +109,7 @@
 import { computed, nextTick, reactive, ref, shallowRef, watch } from 'vue'
 import { ChevronDown, ChevronRight, Search, Star } from '@lucide/vue'
 import { useViewportTier } from '../../composables/useViewportTier.js'
+import { shortPace } from '../../data/inventory/duplicateEstimate.js'
 import { scheduleGroups } from '../../data/inventory/heartSchedule.js'
 import AgentIcon from './HeartScheduleIcon.vue'
 import JoinDateEditor from './JoinDateEditor.vue'
@@ -128,6 +134,12 @@ defineExpose({ focusList })
 const scoped = computed(() => props.rows.filter(row => (!onlyFav.value || row.fav) && (!search.value || row.name.includes(search.value))))
 const of = status => scoped.value.filter(row => row.status === status)
 const blanks = computed(() => scoped.value.filter(row => row.blank))
+const misses = computed(() => scoped.value.filter(row => row.missing).length)
+const choices = computed(() => props.batch?.unclaimed_choices?.length || 0)
+const note = computed(() => [
+  misses.value && blanks.value.length && blanks.value.length + ' 位没有招募记录',
+  (misses.value || blanks.value.length) && choices.value && choices.value + ' 个池没记自选'
+].filter(Boolean).join(' · '))
 const ready = computed(() => of('ready'))
 const checks = computed(() => of('check').sort((a, b) => a.priority - b.priority))
 const checkNames = computed(() => checks.value.slice(0, 3).map(row => row.name).join('、') + (checks.value.length > 3 ? ' 等' : ''))
@@ -157,9 +169,6 @@ watch(() => props.mobileDetail, (show, previous) => {
 const dayText = (row, group) => {
   const [, m, d] = row.eta.split('-').map(Number)
   return group.near ? d + '日' : m + '月'
-}
-function pace(row) {
-  return row.daysPerPiece < 1 ? '每月 ' + Math.round(30 / row.daysPerPiece) + ' 片' : Number(row.daysPerPiece.toFixed(1)) + ' 天一片'
 }
 function select(row) {
   visited.value = true
@@ -205,7 +214,15 @@ async function saveJoin(date) {
 <style scoped>
 .hs-blank { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 40px; padding: 0 10px 0 14px; font-size: 12.5px; }
 .hs-blank b { font-size: 15px; }
-.hs-blank .sh-btn-ghost { height: 28px; }
+.hs-blank .sh-btn-ghost { position: relative; flex: none; height: 28px; }
+.hs-blank .sh-btn-ghost::after { content: ''; position: absolute; inset: -6px 0; }
+.hs-blank small { display: block; margin-top: 1px; color: var(--ink-60); font-size: 12px; }
+.hs-blank:has(small) { min-height: 54px; }
+.hs-blank .is-miss, .hs-early, .hs-row .hs-pace.is-warn { color: var(--theme-danger-text, var(--rouge)); }
+.hs-early { border-bottom: 1.5px dashed currentColor; }
+.hs-pace.is-warn { font-weight: 700; }
+.hs-badge { padding: 1px 6px; border-radius: 5px; background: color-mix(in srgb, var(--rouge) 12%, var(--surface)); color: var(--theme-danger-text, var(--rouge)); font-size: 11px; font-weight: 800; line-height: 1.3; }
+.is-selected .hs-badge { background: color-mix(in srgb, var(--surface) 75%, transparent); }
 .hs-tools { display: flex; align-items: center; gap: 8px; }
 .hs-search { min-width: 170px; }
 .hs-join { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 12px; padding: 10px 14px; font-size: 13px; }
@@ -256,8 +273,8 @@ button.hs-when > svg { margin-left: auto; color: var(--ink-60); }
 .hs-day { font-size: 14px; font-weight: 800; line-height: 1.2; white-space: nowrap; }
 .hs-day small { display: block; margin-top: 1px; color: var(--ink-60); font-size: 11px; font-weight: 700; line-height: 1.2; }
 .hs-group:not(.is-near) .hs-day { color: var(--ink-60); font-size: 12.5px; }
-.hs-name { display: flex; align-items: center; gap: 5px; min-width: 0; white-space: nowrap; }
-.hs-name small { white-space: normal; color: var(--ink-60); font-size: 12px; }
+.hs-name { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 5px; min-width: 0; white-space: nowrap; }
+.hs-name small { white-space: nowrap; color: var(--ink-60); font-size: 12px; }
 .hs-pace, .hs-issue { color: var(--ink-60); font-size: 12px; white-space: nowrap; }
 .hs-issue { overflow: hidden; text-overflow: ellipsis; }
 .hs-nums { display: flex; align-items: baseline; }

@@ -324,7 +324,7 @@
           </button>
         </div>
 
-        <HeartPickupPanel v-if="pickup || (pickupLoading && eligible(selectedRow))" :key="selectedRow.id"
+        <HeartPickupPanel v-if="pickup || (pickupLoading && eligible(selectedRow))" :key="[selectedRow.id, schedule, mobileDetail].join(':')"
           :info="recentTargets.has(selectedRow.id) ? { ...pickup, eta: null } : pickup" :loading="pickupLoading" :batch="pickups" :save="savePickup"
           :operator-id="selectedRow.id" :name="selectedRow.agent.name" :target="gapEntry(selectedRow)" @batch="openBatch" @focus-list="focusList"
           @update-operator="$emit('update-operator')" @count-hearts="$emit('count-hearts')" @fix-holding="fixHolding" />
@@ -1303,6 +1303,8 @@ async function saveEdit(point, undo = false) {
 <style>
 .hp-eta { display: block; color: var(--ink-60); font-size: 10.5px; font-weight: 700; white-space: nowrap; }
 @media not all and (max-width: 1199px) {
+  .sh-heart-report .sh-split-detail:has(.hm-slot) { overflow-y: auto; }
+  .sh-heart-report .sh-split-detail:has(.hm-slot) .sh-scan-table { min-height: 132px; }
   /* 详情多了一块，给下方扫描记录留出高度 */
   .sh-heart-report .sh-split { height: clamp(500px, calc(100dvh - 398px), 600px); }
 }

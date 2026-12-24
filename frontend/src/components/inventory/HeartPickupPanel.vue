@@ -10,7 +10,7 @@
               <button type="button" class="sh-tip-btn hp-tip-btn" aria-label="怎么算的" :aria-expanded="tip"
                 @click="tip = !tip" @blur="tip = false"><CircleHelp :size="14" /></button>
               <span v-if="tip" class="sh-tip-box hp-tip">
-                升星用掉的 {{ info.spent }} 片，加上持有的 {{ info.holding }} 片<template v-if="!unrecorded">，减去重复抽到或自选送的 {{ info.drawn }} 片（每次 80 片）</template>。<template v-if="!unrecorded && !manual && !info.auto">次数按招募记录估算，漏记一次会多算 80 片。</template>
+                升星用掉的 {{ info.spent }} 片，加上持有的 {{ info.holding }} 片<template v-if="!unrecorded">，减去抽卡送的 {{ info.drawn }} 片（第一次和自选都算，从第二次起每次送 80 片）</template>。<template v-if="!unrecorded && !manual && !info.auto">次数按招募记录估算，漏记一次会多算 80 片。</template>
               </span>
             </span>
             <span v-if="info.as_of || latest" class="hp-asof">截至 {{ short(info.as_of || latest.date) }}</span>
@@ -19,12 +19,13 @@
             <template v-if="unknown">—</template>
             <template v-else>{{ unrecorded ? info.total : info.picked }}<small>片</small></template>
           </strong>
-          <span class="hp-sub" :class="{ 'is-warn': mismatch }">
+          <span class="hp-sub" :class="{ 'is-warn': mismatch || suspect }">
             <template v-if="issue === 'awaken'">觉醒要用 100 片</template>
-            <template v-else-if="mismatch">{{ info.picked < 0 ? '抽卡送的比心纸还多' : '请核对重复次数' }}</template>
+            <template v-else-if="mismatch">{{ info.picked < 0 ? '抽卡送的比心纸还多' : '请核对抽到次数' }}</template>
             <template v-else-if="info.total == null">还没算出片数</template>
             <template v-else-if="unrecorded">含抽卡送的</template>
             <template v-else-if="target.full || info.picked < 0">分解过的话会偏低</template>
+            <template v-else-if="suspect">约 {{ review.guess.near[0].pace }}<template v-if="review.guess.near[0].judge"> · {{ review.guess.near[0].judge.verdict }}</template></template>
             <template v-else>{{ paceLabel(info.days_per_piece) || (info.picked ? (info.start ? '起算日晚于盘点' : '还没填入坑日期') : '还没捡到过') }}</template>
           </span>
         </div>
@@ -40,33 +41,40 @@
           <span v-else class="hp-sub">{{ ask.note }}</span>
         </div>
         <div v-else class="hp-col">
-          <span class="hp-label">{{ target.gap > 0 ? '预计到 ' + target.label : '目标 ' + (target.label || '觉醒') }}</span>
+          <span class="hp-label">{{ target.gap > 0 ? '预计到 ' + target.label : '目标 ' + (target.label || '觉醒') }}
+            <span v-if="suspect && info.eta" class="hp-suspect-pill">可能偏早</span>
+          </span>
           <strong v-if="target.full" class="hp-val is-text">已满</strong>
           <strong v-else-if="target.gap === 0" class="hp-val is-text sh-pos">现在就能升</strong>
-          <strong v-else-if="info.eta" class="hp-val"><small v-if="eta.prefix" class="hp-year">{{ eta.prefix }}</small>{{ eta.day }}</strong>
+          <strong v-else-if="info.eta" class="hp-val" :class="{ 'is-suspect': suspect }"><small v-if="eta.prefix" class="hp-year">{{ eta.prefix }}</small>{{ eta.day }}</strong>
           <strong v-else class="hp-val is-off">—</strong>
           <span class="hp-sub">
             <template v-if="target.full || target.gap === 0" />
             <template v-else-if="info.eta">{{ info.wait_days === 0 ? '预计今天凑齐' : info.picked < 10 ? '捡到还少，仅供参考' : '约 ' + info.wait_days + ' 天后' }}</template>
+            <template v-else-if="unrecorded">选好抽到次数就能算</template>
             <template v-else-if="!info.picked">捡到后开始估算</template>
           </span>
         </div>
       </div>
 
-      <div class="hp-foot sh-num">
-        <span v-if="!unrecorded || pending || info.later || missed" class="hp-sum">
+      <HeartDrawReview v-if="review" :before="review.before" :guess="review.guess" :today="today"
+        :busy="busy" :done="!!acted" :undone="acted?.undone" :count="duplicates" @pick="pick" @undo="undo"
+        @edit="edit('draws', $event)" @batch="emit('batch', $event)" />
+
+      <div class="hp-foot sh-num" :class="{ 'has-review': review, 'is-long': longFoot }">
+        <span v-if="info.total != null || pending || info.later || missed" class="hp-sum">
           <template v-if="pending || info.later">新记的 {{ pending + (info.later || 0) }} 次还没算进</template>
-          <template v-else-if="manual?.since">你填的 {{ manual.total }} 次 + 新记 {{ manual.since }} 次</template>
+          <template v-else-if="manual?.since">手填 {{ manual.total + 1 }} 次 + 新记 {{ manual.since }} 次</template>
           <template v-else-if="missed">{{ short(info.missed) }} 没扫到，按上次的算</template>
           <template v-else>共 {{ info.total }} 片<template v-if="info.drawn">，抽卡送 {{ info.drawn }} 片</template></template>
         </span>
-        <button type="button" v-if="info.as_of" :disabled="busy" class="sh-btn-text hp-edit" aria-haspopup="dialog" aria-label="修改重复抽到次数"
+        <button type="button" v-if="info.as_of" :disabled="busy" class="sh-btn-text hp-edit" aria-haspopup="dialog" aria-label="修改抽到次数"
           @click="edit('draws', $event.currentTarget)">
-          {{ unrecorded ? (pending || info.later ? '核对次数' : '招募没有记录') : '重复 ' + duplicates + ' 次' }}<Pencil :size="11" aria-hidden="true" />
+          {{ unrecorded ? (pending || info.later ? '核对次数' : '填抽到次数') : '抽到 ' + (duplicates + 1) + ' 次' }}<Pencil :size="11" aria-hidden="true" />
         </button>
         <button v-if="info.start" :disabled="busy" type="button" class="sh-btn-text hp-edit hp-start" aria-haspopup="dialog"
           aria-label="修改入坑日期" @click="edit('join', $event.currentTarget)">
-          {{ info.launched ? '上线' : '入坑' }} {{ start }}<Pencil :size="11" aria-hidden="true" />
+          {{ info.launched ? '上线' : '入坑' }} {{ review ? short(info.start) : start }}<Pencil :size="11" aria-hidden="true" />
         </button>
       </div>
     </template>
@@ -83,11 +91,13 @@
 
 
 <script setup>
-import { computed, nextTick, ref, shallowRef } from 'vue'
+import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { CircleHelp, Pencil } from '@lucide/vue'
 import { pickupQuestion } from '../../data/inventory/heartSchedule.js'
 import { dayParts, paceLabel } from '../../data/inventory/heartPickup.js'
 import { heartTargetStageLabel } from '../../data/operatorHeartGap.js'
+import { candidates, commonPace, missingDraws } from '../../data/inventory/duplicateEstimate.js'
+import HeartDrawReview from './HeartDrawReview.vue'
 import DrawsEditor from './DrawsEditor.vue'
 import StageEditor from './StageEditor.vue'
 import JoinDateEditor from './JoinDateEditor.vue'
@@ -119,6 +129,30 @@ const start = computed(() => {
   return prefix + day
 })
 
+const acted = shallowRef(null)
+watch(() => props.info, info => {
+  if (acted.value && (info?.basis !== acted.value.before.basis || props.batch.revision !== acted.value.revision)) acted.value = null
+})
+const review = computed(() => {
+  if (acted.value) return acted.value
+  const before = props.info
+  if (before?.total == null) return null
+  const guess = candidates(before, commonPace(props.batch.items))
+  return guess.missing || missingDraws(before) ? { before, guess } : null
+})
+const longFoot = computed(() => {
+  const before = review.value?.before
+  return before && (before.manual?.since || before.missed || before.later || (before.start && short(before.start).length > 5))
+})
+const suspect = computed(() => review.value?.guess.missing && !acted.value)
+function pick(total) {
+  submit({ action: 'draws', total, included: false })
+}
+function undo() {
+  const { before } = acted.value
+  submit(before.manual ? { action: 'draws', total: before.duplicates, included: false } : { action: 'auto' }, true)
+}
+
 function edit(type, anchor) {
   error.value = ''
   editor.value = { type, anchor, info: props.info, items: props.batch.items, revision: props.batch.revision, join: props.batch.join_date }
@@ -138,10 +172,11 @@ function close() {
     else emit('focus-list')
   })
 }
-async function submit(change) {
+async function submit(change, undoing = false) {
   if (busy.value) return
   busy.value = true
   error.value = ''
+  const previous = review.value
   const original = editor.value
   const body = { ...change, expected_revision: original?.revision ?? props.batch.revision }
   if (change.action !== 'join') {
@@ -150,6 +185,12 @@ async function submit(change) {
   }
   try {
     await props.save(body)
+    if (previous && change.action === 'draws' && props.batch.revision === body.expected_revision + 1 && props.info.basis === body.basis) {
+      // 撤销手填也会成为新的确认，保留原位反馈到离开详情。
+      acted.value = { ...previous, revision: body.expected_revision + 1, undone: undoing }
+    } else {
+      acted.value = null
+    }
     close()
   } catch (e) {
     error.value = e?.status === 409 ? '记录变了，请关闭后按最新盘点重新核对。' : '这次没保存，请重试。'
@@ -179,8 +220,8 @@ const ask = computed(() => {
       note: decrease > 0 ? '比上次少了 ' + decrease + ' 片' : '请核对当时的持有数' }
   }
   if (issue.value === 'awaken') return { title, actions: [['觉醒了', () => submit({ action: 'awaken', awakened: true })], ['还没有', () => submit({ action: 'awaken', awakened: false })]] }
-  if (mismatch.value) return { title, actions: [['核对重复次数', draws]], note: info.stale_total != null ? '请按这次盘点确认' : '分解过心纸也会这样' }
-  if (unrecorded.value) return { title: '抽卡送了多少？', actions: [['填重复次数', draws]], note: '填好就能扣掉' }
+  if (mismatch.value) return { title, actions: [['核对抽到次数', draws]], note: info.stale_total != null ? '请按这次盘点确认' : '分解过心纸也会这样' }
+  if (unrecorded.value && pending.value) return { title, actions: [['核对抽到次数', draws]], note: '请确认盘点时是否已拿到' }
   if (info.wait_days < 0) return { title, actions: [['重新盘点心纸', bag]], note: '盘点后接着算' }
   if (!info.start && target.value.gap > 0) return { title: '预计到 ' + target.value.label, actions: [['填入坑日期', anchor => edit('join', anchor)]], note: '只填一次，所有密探通用' }
   return null
@@ -202,7 +243,9 @@ const ask = computed(() => {
 .hp-val.is-text.sh-pos { color: var(--theme-accent-text, var(--accent-strong)); }
 .hp-val.is-off { color: var(--ink-35); }
 .hp-sub { color: var(--ink-60); font-size: 11.5px; line-height: 17px; white-space: nowrap; }
-.hp-sub.is-warn { color: var(--theme-danger-text, var(--rouge)); }
+.hp-sub.is-warn { color: var(--theme-danger-text, var(--rouge)); font-weight: 700; }
+.hp-suspect-pill { margin-left: 5px; padding: 1px 5px; border-radius: 5px; background: color-mix(in srgb, var(--rouge) 14%, var(--surface)); color: var(--theme-danger-text, var(--rouge)); font-size: 11px; font-weight: 800; line-height: 1.3; white-space: nowrap; }
+.hp-val.is-suspect { text-decoration: underline dashed color-mix(in srgb, var(--rouge) 65%, transparent); text-underline-offset: 4px; }
 .hp-asof { margin-left: 4px; color: var(--ink-60); font: 600 11.5px var(--font-b); white-space: nowrap; }
 .hp-actions { display: flex; gap: 6px; }
 .hp-edit, .hp-fill { position: relative; }
@@ -212,12 +255,16 @@ const ask = computed(() => {
 .hp-edit { padding: 3px 5px; font-size: 11.5px; }
 .hp-edit:first-child { margin-left: -5px; }
 .hp-start { margin-left: auto; margin-right: -5px; }
-span.hp-start { margin-right: 0; }
+.hp-foot.has-review { display: grid; grid-template-columns: auto auto 1fr; margin-top: 8px; }
+.hp-foot.has-review .hp-sum { min-width: 0; white-space: normal; }
+.hp-foot.has-review .hp-edit { white-space: nowrap; }
 @media (max-width: 767px) {
   .hp { padding-inline: 12px; }
   .hp-main { gap: 10px; }
   .hp-val { font-size: 22px; }
   .hp-val .hp-year { font-size: 13px; }
   .hp-foot { flex-wrap: wrap; }
+  .hp-foot.is-long { grid-template-columns: auto 1fr; }
+  .hp-foot.is-long .hp-sum { grid-column: 1 / -1; }
 }
 </style>

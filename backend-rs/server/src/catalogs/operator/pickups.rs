@@ -55,10 +55,10 @@ impl Catalogs {
         let now = chrono::Utc::now();
         let today = business_day(now);
         let mut facts = self.pickup_facts(c, &game, now, &mut tx).await?;
-        let (catalog, archive, events) = self
+        let (catalog, archive, events, batches) = self
             .pickup_recruitment(user, account, &game, &mut tx)
             .await?;
-        heart_pickup::project(&mut facts, &game, &catalog, &archive, events);
+        let choices = heart_pickup::project(&mut facts, &game, &catalog, &archive, events, batches, today);
         let basis = |id: &str, f: &Facts| -> Result<String> {
             let bytes =
                 serde_json::to_vec(&(user, account, &game, id, archive.archive_revision, f))
@@ -124,7 +124,7 @@ impl Catalogs {
         }
         Ok(
             json!({"account_id":account,"game":game,"today":today,"revision":settings.revision,
-            "join_date":settings.join_date,"items":items}),
+            "join_date":settings.join_date,"items":items,"unclaimed_choices":choices}),
         )
     }
 
