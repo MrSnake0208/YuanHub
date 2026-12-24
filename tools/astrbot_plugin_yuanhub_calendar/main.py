@@ -1,6 +1,9 @@
 import asyncio
 import base64
+import hashlib
+import json
 import sqlite3
+from collections import OrderedDict
 from datetime import datetime, timedelta
 from random import randint
 
@@ -19,6 +22,7 @@ from .schedule import MEALS, ZONE, at, read_groups, reminders
 from .storage import Store
 
 PLUGIN = "astrbot_plugin_yuanhub_calendar"
+CARD_CACHE_BYTES = 16 * 1024 * 1024
 REJECTED = (AuthenticationFailedError, ForbiddenError, NotFoundError, SequenceNumberError)
 POOL_QUERIES = {"卡池", "如鸢卡池", "代号鸢卡池"}
 QUERIES = {"今天", "活动日历", "快结束了", "如鸢活动", "代号鸢活动", *POOL_QUERIES}
@@ -53,6 +57,8 @@ class YuanHubCalendar(Star):
         self.markdown = config["markdown"] is True
         self.lock = asyncio.Lock()
         self.render_lock = asyncio.Lock()
+        self.card_cache = OrderedDict()
+        self.card_day = None
         self.pool_lock = asyncio.Lock()
         self.pool_cache = {}
         self.task = self.store = None
@@ -156,34 +162,58 @@ class YuanHubCalendar(Star):
                 complete = False
         return complete
 
+    async def _render_png(self, socket, data):
+        async with aiohttp.ClientSession(
+            connector=aiohttp.UnixConnector(path=str(socket)),
+            timeout=aiohttp.ClientTimeout(total=10), trust_env=False,
+        ) as session:
+            url = "http://localhost/pools" if data["slot"] == "pools" else "http://localhost/card"
+            async with session.post(url, json=data, allow_redirects=False) as response:
+                if response.status != 200:
+                    raise RuntimeError("本机渲染器未返回图片")
+                return await response.read()
+
     async def card(self, group, slot, page=None):
         socket = self.store.path.parent / "renderer" / "card.sock"
         try:
-            if socket.is_socket():
-                now = clock()
-                data = {"slot": slot, "date": f"{now.month} 月 {now.day} 日"}
-                if slot == "pools":
-                    data["date"] += " 周" + "一二三四五六日"[now.weekday()]
-                    avatars = await fetch_avatars(self.base, page, self.store.path.parent / "avatars")
-                    data.update(rows=page, avatars=avatars, footer=FOOTER)
-                else:
-                    data.update(time=group.times[slot] or now.strftime("%H:%M"),
-                                rows=page.rows if page else [],
-                                continued=bool(page and page.heading.endswith("（续）")))
-                async with self.render_lock, aiohttp.ClientSession(
-                    connector=aiohttp.UnixConnector(path=str(socket)),
-                    timeout=aiohttp.ClientTimeout(total=10), trust_env=False,
-                ) as session:
-                    url = "http://localhost/pools" if slot == "pools" else "http://localhost/card"
-                    async with session.post(url, json=data, allow_redirects=False) as response:
-                        if response.status != 200:
-                            raise RuntimeError("本机渲染器未返回图片")
-                        png = await response.read()
-            elif slot == "morning":
-                png = await asyncio.to_thread(morning_png, page, self.font)
-            else:
+            html = socket.is_socket()
+            if not html and slot != "morning":
                 return None
-            if png and png.startswith(b"\x89PNG\r\n\x1a\n") and len(png) <= 3_750_000:
+            now = clock()
+            data = {"slot": slot, "date": f"{now.month} 月 {now.day} 日"}
+            if not html:
+                data.update(heading=page.heading, rows=page.rows)
+            elif slot == "pools":
+                data["date"] += " 周" + "一二三四五六日"[now.weekday()]
+                avatars = await fetch_avatars(self.base, page, self.store.path.parent / "avatars")
+                data.update(rows=page, avatars=avatars, footer=FOOTER)
+            elif slot in ("calendar", "ending"):
+                data = page
+            else:
+                data.update(time=group.times[slot] or now.strftime("%H:%M"),
+                            rows=page.rows if page else [],
+                            continued=bool(page and page.heading.endswith("（续）")))
+
+            # 只复用筛选后的成图。头像可能乱序返回，字典顺序不影响画面。
+            key = hashlib.sha256(json.dumps(data, sort_keys=True).encode()).digest()
+            async with self.render_lock:
+                if clock().date() != now.date():
+                    return None
+                if self.card_day != now.date():
+                    self.card_cache.clear()
+                    self.card_day = now.date()
+                if key in self.card_cache:
+                    self.card_cache.move_to_end(key)
+                    return self.card_cache[key]
+                if html:
+                    png = await self._render_png(socket, data)
+                else:
+                    png = await asyncio.to_thread(morning_png, page, self.font)
+                if not png or not png.startswith(b"\x89PNG\r\n\x1a\n") or len(png) > 3_750_000:
+                    return None
+                self.card_cache[key] = png
+                while sum(map(len, self.card_cache.values())) > CARD_CACHE_BYTES:
+                    self.card_cache.popitem(last=False)
                 return png
         except Exception as exc:
             logger.warning(f"[YuanHub 日历] 图片生成失败 {type(exc).__name__}")
@@ -283,8 +313,19 @@ class YuanHubCalendar(Star):
         results = list(self.plan(group, self.store.current(), slot, now))
         if not results:
             yield event.plain_result("目前没有符合条件的活动哦～")
-        for page in results:
-            yield event.plain_result(page.text(markdown=True)).use_markdown(True)
+            return
+        for index, page in enumerate(results, 1):
+            data = page.query_card(slot, group.games, now, index, len(results))
+            image = await self.card(group, data["slot"], data)
+            if self.current_group(event) != group:
+                return
+            if clock().date() != now.date():
+                yield event.plain_result("日期刚刚更新，请再查一次哦～")
+                return
+            if image:
+                yield event.chain_result([Image.fromBytes(image)])
+            else:
+                yield event.plain_result(page.text(markdown=True)).use_markdown(True)
 
     @filter.permission_type(filter.PermissionType.ADMIN)
     @filter.command("播报状态", alias=COMMANDS - {"播报状态"})

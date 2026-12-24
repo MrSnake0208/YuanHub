@@ -4,7 +4,7 @@ from datetime import date, timedelta
 from io import BytesIO
 from pathlib import Path
 
-from .schedule import instant
+from .schedule import GAMES, instant
 
 SECTIONS = ("今日截止", "明日截止", "即将截止", "提前结束", "活动取消", "时间调整", "恢复进行", "活动开启", "进行中")
 HEADINGS = {"今天": "今日活动", "morning": "今日活动", "evening": "活动截止提醒", "updates": "活动动态"}
@@ -35,11 +35,43 @@ def timing(item, section, today):
     return end if item.end else "长期开放"
 
 
+def activity_row(item, title, games, now):
+    day = item.last_day
+    day_label = "长期"
+    if day:
+        offset = (day - now.date()).days
+        day_label = {0: "今天", 1: "明天"}.get(offset, "周" + "一二三四五六日"[day.weekday()])
+    deadline = item.deadline if item.end and len(item.end) > 10 else None
+    return {
+        "title": title, "games": [g for g in GAMES if g in games],
+        "date": day.strftime("%m/%d") if day else "", "day": day_label,
+        "time": deadline.strftime("%H:%M") if deadline else "",
+        "soon": item.before(now, now + timedelta(hours=72)),
+    }
+
+
 @dataclass
 class Page:
     heading: str
     rows: list = field(default_factory=list)
     keys: list = field(default_factory=list)
+    activities: list = field(default_factory=list)
+
+    def query_card(self, slot, games, now, index, total):
+        ending = slot == "快结束了"
+        title = "快结束了" if ending else "活动日历"
+        if slot in ("如鸢活动", "代号鸢活动"):
+            title = slot
+        elif not ending and len(games) == 1:
+            title = games[0] + "活动"
+        today = f"{now.month} 月 {now.day} 日 周" + "一二三四五六日"[now.weekday()]
+        return {
+            "slot": "ending" if ending else "calendar", "title": title,
+            "solo": title in ("如鸢活动", "代号鸢活动"),
+            "date": now.strftime("%m/%d") if ending else today,
+            "rows": self.activities,
+            "page": f"{index}/{total}" if total > 1 else "",
+        }
 
     def text(self, markdown=False):
         lines = [f"## {self.heading}" if markdown else self.heading]
@@ -80,8 +112,8 @@ def pages(reminders, slot, now):
     heading = f"{HEADINGS.get(slot, slot)} · {now.month} 月 {now.day} 日"
     page = Page(heading)
     for (sections, title, *_), groups in rows.items():
-        title = " ".join(title.split())
-        title = title.translate(str.maketrans("@<>[]*_#`\\~", "＠＜＞［］＊＿＃｀＼～"))
+        display_title = " ".join(title.split())
+        title = display_title.translate(str.maketrans("@<>[]*_#`\\~", "＠＜＞［］＊＿＃｀＼～"))
         for games, entry, keys in groups:
             game = "双服" if len(games) == 2 else entry.event.game
             detail = timing(entry.event, sections[-1], now.date())
@@ -92,6 +124,8 @@ def pages(reminders, slot, now):
                 yield page
                 page = Page(heading + "（续）")
             page.rows.append(row)
+            if entry.section == "进行中":
+                page.activities.append(activity_row(entry.event, display_title, games, now))
             page.keys.extend(keys)
     if page.rows:
         yield page

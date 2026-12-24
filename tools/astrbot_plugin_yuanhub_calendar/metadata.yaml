@@ -1,7 +1,7 @@
 name: astrbot_plugin_yuanhub_calendar
 display_name: YuanHub 活动与进膳提醒
 desc: 提供群内卡池和活动查询，按群发送早报、截止提醒与每日进膳。
-version: v1.2.1
+version: v1.3.1
 author: YuanHub
 astrbot_version: ">=4.27.3,<5"
 support_platforms:

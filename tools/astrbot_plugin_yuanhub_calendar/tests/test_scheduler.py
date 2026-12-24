@@ -78,7 +78,7 @@ class Scheduler(unittest.IsolatedAsyncioTestCase):
             use_markdown=lambda enabled: (text, enabled))
         return event
 
-    async def pools(self, command="卡池", **options):
+    async def query_replies(self, command="卡池", **options):
         event = self.message(command, admin=False, **options)
         event.plain_result.side_effect = lambda text: text
         event.chain_result.return_value = "image"
@@ -103,15 +103,15 @@ class Scheduler(unittest.IsolatedAsyncioTestCase):
         group = self.bot.groups["one"]
         self.module.fetch_pools = AsyncMock(return_value=[])
         for options in ({"platform": "other"}, {"group": None}, {"group": "b" * 32}):
-            self.assertEqual(await self.pools(**options), [])
-        self.assertEqual(await self.pools("卡池 two"), [])
+            self.assertEqual(await self.query_replies(**options), [])
+        self.assertEqual(await self.query_replies("卡池 two"), [])
         for change in ({"enabled": False}, {"categories": ("ACTIVITY",)}, {"games": ("如鸢",)}):
             self.bot.groups["one"] = replace(group, **change)
-            self.assertEqual(await self.pools("代号鸢卡池"), [])
+            self.assertEqual(await self.query_replies("代号鸢卡池"), [])
         self.module.fetch_pools.assert_not_awaited()
         self.module.fetch_pools.side_effect = lambda *_: self.bot.store.pause(group, True) or []
-        self.assertEqual(await self.pools(), [])
-        self.assertEqual(await self.pools(), [])
+        self.assertEqual(await self.query_replies(), [])
+        self.assertEqual(await self.query_replies(), [])
         self.module.fetch_pools.assert_awaited_once_with(self.bot.base, ("如鸢",), DAY.date())
 
     async def test_pool_queries_separate_games_cache_and_receipts(self):
@@ -121,21 +121,21 @@ class Scheduler(unittest.IsolatedAsyncioTestCase):
         self.module.fetch_pools = AsyncMock(return_value=[{"game": "如鸢"}])
         self.bot.card.return_value = b"png"
         for command in ("卡池", "卡池", "如鸢卡池", "代号鸢卡池"):
-            self.assertEqual(await self.pools(command), ["image"])
-        self.assertEqual(await self.pools(group="b" * 32), ["image"])
-        self.assertEqual(await self.pools("如鸢卡池", group="b" * 32), [])
+            self.assertEqual(await self.query_replies(command), ["image"])
+        self.assertEqual(await self.query_replies(group="b" * 32), ["image"])
+        self.assertEqual(await self.query_replies("如鸢卡池", group="b" * 32), [])
         self.assertEqual([c.args[1] for c in self.module.fetch_pools.await_args_list],
                          [("如鸢", "代号鸢"), ("如鸢",), ("代号鸢",)])
         self.assertEqual(self.bot.card.await_count, 3)
         self.now += timedelta(seconds=60)
         self.module.fetch_pools.side_effect = [RuntimeError(), [], []]
-        self.assertIn("稍后", (await self.pools())[0])
-        self.assertIn("没有开放", (await self.pools())[0])
+        self.assertIn("稍后", (await self.query_replies())[0])
+        self.assertIn("没有开放", (await self.query_replies())[0])
         self.now = DAY.replace(hour=23, minute=59, second=59)
         self.module.fetch_pools.side_effect = None
-        await self.pools()
+        await self.query_replies()
         self.now += timedelta(seconds=1)
-        await self.pools()
+        await self.query_replies()
         self.assertEqual(self.module.fetch_pools.await_args.args[2], self.now.date())
         self.assertEqual(self.bot.store.history(group.key), [])
         self.request.assert_not_called()
@@ -164,7 +164,7 @@ class Scheduler(unittest.IsolatedAsyncioTestCase):
         reply = session.get.return_value.__aenter__.return_value
         reply.status = 200
         reply.json = AsyncMock(return_value=payload)
-        text, = await self.pools()
+        text, = await self.query_replies()
         self.assertEqual(session.get.call_args_list, [
             call(self.bot.base + "/v1/recruitment/catalog", params={"game": game}, allow_redirects=False)
             for game in ("如鸢", "代号鸢")])
@@ -306,12 +306,72 @@ class Scheduler(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([c.args[1] for c in self.bot.card.await_args_list],
                          ["morning", "first", "second", "evening", "last"])
 
+    async def test_activity_images_obey_game_scope_and_pause(self):
+        events = [EVENT, replace(EVENT, game="代号鸢"), replace(EVENT, id="b", title="单服")]
+        self.feed = {(e.game, e.id): e for e in events}
+        await self.bot.refresh()
+        self.bot.card.return_value = b"png"
+        for name in ("今天", "活动日历", "快结束了", "如鸢活动", "代号鸢活动"):
+            event = self.message(name, admin=False)
+            event.get_message_str.return_value = "/" + name
+            self.assertEqual([r async for r in self.bot.query(event)], [event.chain_result.return_value])
+            _, slot, data = self.bot.card.await_args.args
+            self.assertEqual(slot, "ending" if name == "快结束了" else "calendar")
+            if name in ("如鸢活动", "代号鸢活动"):
+                self.assertTrue(data["solo"])
+                self.assertEqual(data["title"], name)
+                self.assertTrue(all(r["games"] == [name[:-2]] for r in data["rows"]))
+            else:
+                self.assertFalse(data["solo"])
+                self.assertEqual(len(data["rows"]), 2)
+                self.assertIn(["如鸢", "代号鸢"], [r["games"] for r in data["rows"]])
+        group = self.bot.groups["one"]
+        self.bot.groups["one"] = replace(group, games=("代号鸢",))
+        self.assertEqual(await self.query_replies("今天"), ["image"])
+        data = self.bot.card.await_args.args[2]
+        self.assertEqual(data["title"], "代号鸢活动")
+        self.assertEqual(len(data["rows"]), 1)
+        self.assertIn("没有符合条件", (await self.query_replies("如鸢活动"))[0])
+        self.assertEqual(await self.query_replies("活动日历", group="b" * 32), [])
+        self.assertEqual(await self.query_replies("活动日历", group=None), [])
+        self.bot.card.side_effect = lambda *_: self.bot.store.pause(group, True) or b"png"
+        self.assertEqual(await self.query_replies("快结束了"), [])
+        self.assertEqual(self.bot.store.history(group.key), [])
+        self.request.assert_not_called()
+
+    async def test_activity_pages_fall_back_individually(self):
+        self.feed = {(EVENT.game, str(i)): replace(EVENT, id=str(i), title=f"活动{i:02}")
+                     for i in range(11)}
+        await self.bot.refresh()
+        self.bot.card.side_effect = [b"png", None]
+        event = self.message("活动日历", admin=False)
+        first, (text, markdown) = [r async for r in self.bot.query(event)]
+        self.assertEqual(first, event.chain_result.return_value)
+        self.assertTrue(markdown)
+        self.assertIn("活动10", text)
+        self.assertNotIn("活动09", text)
+        cards = [c.args[2] for c in self.bot.card.await_args_list]
+        self.assertEqual([c["page"] for c in cards], ["1/2", "2/2"])
+        self.assertEqual([len(c["rows"]) for c in cards], [10, 1])
+        self.assertEqual([r["title"] for c in cards for r in c["rows"]], [f"活动{i:02}" for i in range(11)])
+
     async def test_group_query_groups_deadlines_without_claiming_delivery(self):
         events = [EVENT, replace(EVENT, id="b", title="另一个活动"),
                   replace(EVENT, id="c", start="2026-12-22", end="2026-12-23", title="未标时间")]
         self.feed = {(e.game, e.id): e for e in events}
         await self.bot.refresh()
-        (text, markdown), = [r async for r in self.bot.query(self.message("今天", admin=False))]
+        # An older renderer rejects the new card type.
+        del self.bot.card
+        session = MagicMock()
+        session.post.return_value.__aenter__.return_value.status = 400
+        self.module.aiohttp.ClientSession = MagicMock()
+        self.module.aiohttp.ClientSession.return_value.__aenter__.return_value = session
+        with patch.object(Path, "is_socket", return_value=True):
+            (text, markdown), = [r async for r in self.bot.query(self.message("今天", admin=False))]
+        self.assertEqual(session.post.call_args.args, ("http://localhost/card",))
+        data = session.post.call_args.kwargs["json"]
+        self.assertEqual(data["slot"], "calendar")
+        self.assertEqual(len(data["rows"]), 3)
         self.assertTrue(markdown)
         self.assertIn("**今天截止（时间未注明）**", text)
         self.assertEqual(text.count("**明天 04:59 截止**"), 1)

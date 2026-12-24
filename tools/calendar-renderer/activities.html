@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>活动日历</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:transparent}
+body{padding:8px}
+
+/* 绿、蓝只表示游戏；色带用珊瑚、茶褐等颜色表示紧急程度或变动 */
+.ru{--c:#2A6040;--bg:#D3EADB}
+.dai{--c:#385380;--bg:#D8E3F4}
+
+#card{
+  width:480px;
+  margin:0 auto;
+  padding:14px 14px 12px;
+  overflow:hidden;
+  color:#463624;
+  font:400 17px/1.4 'Noto Sans CJK SC','PingFang SC','Microsoft YaHei',sans-serif;
+  font-variant-numeric:tabular-nums;
+  background:
+    radial-gradient(320px 200px at 98% 0,rgba(255,192,135,.42),transparent 70%),
+    radial-gradient(300px 190px at 0 0,rgba(185,227,201,.48),transparent 70%),
+    linear-gradient(180deg,#FCF3E4,#F6E8D0);
+}
+.head{display:flex;align-items:center;gap:10px;padding:0 4px 12px}
+.logo{flex:none;display:block;width:42px;height:42px;object-fit:contain}
+h1{font-size:27px;font-weight:700;line-height:1.3;white-space:nowrap}
+.meta{margin-left:auto;line-height:1.35;text-align:right;white-space:nowrap}
+.sub{font-size:17px;font-weight:700;color:#7E4B14}
+.kicker{font-size:14px;color:#755F48}
+
+.sec{
+  display:grid;
+  overflow:hidden;
+  border-radius:16px;
+  background:#FFF;
+  box-shadow:0 4px 14px -8px rgba(110,70,25,.34);
+}
+.sec + .sec{margin-top:9px}
+.band{display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--band);color:#FFF}
+h3{font-weight:700;line-height:1.3;overflow-wrap:anywhere}
+.g{
+  padding:0 6px;
+  border-radius:7px;
+  background:var(--bg);
+  font-size:15px;
+  font-weight:700;
+  line-height:24px;
+  text-align:center;
+  white-space:nowrap;
+  color:var(--c);
+}
+.page{font-size:16px;font-weight:700;color:#755F48}
+.row + .row{border-top:1px solid rgba(90,70,51,.12)}
+.calendar .sec{grid-template-columns:36px minmax(0,1fr)}
+.calendar .band{min-height:90px}
+.calendar .band h2{font-size:21px;line-height:1;letter-spacing:.14em;writing-mode:vertical-rl;margin-bottom:-.14em;padding:6px 0}
+.calendar .rows{padding:3px 10px;align-self:center}
+.calendar .row{display:grid;grid-template-columns:68px minmax(0,1fr) auto;gap:9px;align-items:center;min-height:52px;padding:5px 0}
+.when{line-height:1.2;white-space:nowrap}
+.when b{display:block;font-size:20px;font-weight:700}
+.when b:only-child{line-height:1.4}
+.when.is-hot b{color:#B8432F}
+.when .clock{font-size:16px;color:#5F4B37}
+.when .none{font-size:13px;color:#755F48}
+.calendar h3{font-size:20px}
+.calendar .games{display:grid;grid-template-columns:42px 57px;gap:4px}
+.calendar .ru{grid-column:1}
+.calendar .dai{grid-column:2}
+.solo .row{grid-template-columns:68px minmax(0,1fr)}
+
+.ending .sec{grid-template-columns:62px minmax(0,1fr)}
+.ending .band h2{font-size:23px;line-height:1.3}
+.ending .band p{font-size:15px;line-height:1.3}
+.ending .rows{padding:2px 12px}
+.ending .row{display:grid;grid-template-columns:76px minmax(0,1fr);gap:10px;align-items:center;padding:9px 0 10px}
+.ending .clock{font-size:27px;font-weight:700;line-height:1.2;letter-spacing:-.02em;color:var(--band)}
+.ending .none{font-size:16px;font-weight:700;line-height:1.35;color:#755F48;white-space:pre-line}
+.ending h3{font-size:22px}
+.ending .games{display:flex;gap:5px;margin-top:4px}
+</style>
+</head>
+<body>
+<main id="card">
+  <header class="head">
+    <img class="logo" src="yuanhub-logo.webp" alt="YuanHub">
+    <h1></h1>
+    <div class="meta"><p class="sub"></p><p class="kicker"></p></div>
+  </header>
+</main>
+<script>
+function add(parent, tag, className, text = '') {
+  const node = document.createElement(tag)
+  node.className = className
+  node.textContent = text
+  parent.append(node)
+  return node
+}
+
+function games(parent, names) {
+  const labels = add(parent, 'div', 'games')
+  for (const name of names) add(labels, 'span', name === '如鸢' ? 'g ru' : 'g dai', name)
+}
+
+window.draw = ({slot, title, solo, date, page, rows}) => {
+  const card = document.querySelector('#card')
+  const ending = slot === 'ending'
+  card.classList.add(slot)
+  if (solo) card.classList.add('solo')
+  const heading = card.querySelector('h1')
+  heading.textContent = title
+  if (page) add(heading, 'span', 'page', ' ' + page)
+  card.querySelector('.sub').textContent = ending ? '未来 72 小时截止' : date
+  card.querySelector('.kicker').textContent = ending ? date + ' 北京时间' : '北京时间'
+
+  const sections = new Map()
+  for (const item of rows) {
+    const today = item.day === '今天'
+    const tomorrow = item.day === '明天'
+    const key = ending ? item.date : (item.soon ? '快截止' : '进行中')
+    if (!sections.has(key)) {
+      const section = add(card, 'section', 'sec')
+      const urgent = ending ? today : item.soon
+      section.style.setProperty('--band', urgent ? '#B8432F' : ending && tomorrow ? '#A9541F' : '#7A5A36')
+      const band = add(section, 'header', 'band')
+      add(band, 'h2', '', ending ? item.day : key)
+      if (ending) add(band, 'p', '', item.date)
+      sections.set(key, add(section, 'div', 'rows'))
+    }
+    const row = add(sections.get(key), 'article', 'row')
+    if (ending) {
+      add(row, 'p', item.time ? 'clock' : 'none', item.time || '时刻\n未注明')
+      const detail = add(row, 'div', '')
+      add(detail, 'h3', '', item.title)
+      games(detail, item.games)
+    } else {
+      const hot = today || tomorrow
+      const when = add(row, 'p', hot ? 'when is-hot' : 'when')
+      add(when, 'b', '', hot ? item.day : item.date || '长期')
+      if (item.date) add(when, 'span', item.time ? 'clock' : 'none', item.time || '时刻未注明')
+      add(row, 'h3', '', item.title)
+      if (!solo) games(row, item.games)
+    }
+  }
+}
+</script>
+</body>
+</html>

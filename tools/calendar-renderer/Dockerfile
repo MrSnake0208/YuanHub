@@ -10,7 +10,7 @@ COPY tools/release-card/package*.json ./
 RUN npm ci --include=dev --ignore-scripts --no-audit --no-fund
 
 FROM runtime
-COPY frontend/public/brand/yuanhub-logo.webp tools/calendar-renderer/card.html tools/calendar-renderer/pools.html tools/calendar-renderer/stamina.png tools/calendar-renderer/server.mjs ./
+COPY frontend/public/brand/yuanhub-logo.webp tools/calendar-renderer/card.html tools/calendar-renderer/pools.html tools/calendar-renderer/activities.html tools/calendar-renderer/stamina.png tools/calendar-renderer/server.mjs ./
 USER 65532:65532
 ENV HOME=/tmp
 CMD ["node", "server.mjs"]

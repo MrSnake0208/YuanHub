@@ -205,3 +205,24 @@ class Calendar(unittest.TestCase):
         self.assertIn("时间未注明", page.text())
         self.assertNotIn("23:59", page.text())
         self.assertEqual(self.plan("evening", DAY.replace(hour=20)), [])
+
+    def test_query_cards_share_inclusive_72_hour_window_and_date_only_rules(self):
+        limit = DAY + timedelta(hours=72)
+        self.sync(
+            replace(EVENT, id="edge", title="边界", end=limit.isoformat()),
+            replace(EVENT, id="late", title="稍晚", end=(limit + timedelta(seconds=1)).isoformat()),
+            replace(EVENT, id="day", title="仅日期", end="2026-12-24"),
+            replace(EVENT, id="day3", title="仅日期第三天", end="2026-12-26"),
+            replace(EVENT, id="long", title="长期", end=None),
+            replace(EVENT, id="past", end=DAY.isoformat()),
+            replace(EVENT, id="future", start=(DAY + timedelta(minutes=1)).isoformat()),
+            replace(EVENT, id="minute", title="即将", end=(DAY + timedelta(seconds=30)).isoformat()),
+        )
+        calendar, = pages(self.plan("活动日历"), "活动日历", DAY)
+        ending, = pages(self.plan("快结束了"), "快结束了", DAY)
+        self.assertEqual(len(calendar.activities), 6)
+        self.assertEqual(ending.activities, [r for r in calendar.activities if r["soon"]])
+        rows = {r["title"]: r for r in ending.activities}
+        self.assertEqual(set(rows), {"边界", "仅日期", "即将"})
+        self.assertEqual(rows["仅日期"]["time"], "")
+        self.assertEqual(calendar.activities[-1]["date"], "")
