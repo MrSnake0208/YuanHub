@@ -121,7 +121,7 @@ h1{
   box-shadow:0 4px 14px -8px rgba(110,70,25,.30);
 }
 .meal-name{font-size:18px;font-weight:700;color:var(--tea-deep)}
-.bowl{display:block;width:124px;height:101px;margin-top:2px}
+.bowl{display:block;width:108px;height:101px;object-fit:contain;margin-top:2px}
 .amount{
   display:flex;
   align-items:baseline;
@@ -154,7 +154,6 @@ h1{
 }
 .meal.is-waiting{background:rgba(255,253,247,.5);box-shadow:none}
 .is-waiting .bowl{opacity:.48}
-.is-waiting .steam{display:none}
 .is-waiting .meal-name,.is-waiting .amount{color:var(--muted)}
 
 /* 活动：左边看时间，右边看活动 */
@@ -249,37 +248,7 @@ h1{
 </article>
 
 <template id="bowl">
-  <svg class="bowl" viewBox="0 -12 98 80" aria-hidden="true">
-    <defs>
-      <linearGradient id="porcelain" x1="0" y1="0" x2=".7" y2="1">
-        <stop stop-color="#FCFDF8"/><stop offset="1" stop-color="#CBDACB"/>
-      </linearGradient>
-      <g id="blossom">
-        <g fill="#F2A7A4">
-          <ellipse cy="-4.4" rx="3.3" ry="4.3"/>
-          <ellipse cy="-4.4" rx="3.3" ry="4.3" transform="rotate(72)"/>
-          <ellipse cy="-4.4" rx="3.3" ry="4.3" transform="rotate(144)"/>
-          <ellipse cy="-4.4" rx="3.3" ry="4.3" transform="rotate(216)"/>
-          <ellipse cy="-4.4" rx="3.3" ry="4.3" transform="rotate(288)"/>
-        </g>
-        <circle r="2.2" fill="#FBE3A2"/>
-      </g>
-    </defs>
-    <ellipse cx="49" cy="63" rx="27" ry="3.6" fill="#8A6236" opacity=".14"/>
-    <g class="steam" fill="none" stroke="#E3C8A3" stroke-width="2.4" stroke-linecap="round">
-      <path d="M38 7C34 2 42 -1 38 -7"/><path d="M50 5C46 0 54 -3 50 -9"/><path d="M62 7C58 2 66 -1 62 -7"/>
-    </g>
-    <path d="M37 54L38 61Q49 65 60 61L61 54Z" fill="#C3D3C3"/>
-    <path d="M8 24C11 43 25 58 49 58C73 58 87 43 90 24Z" fill="url(#porcelain)" stroke="#AFC3B1" stroke-width="1.2"/>
-    <path d="M17 37C22 46 29 51 38 53.500" fill="none" stroke="#FFF" stroke-width="2.4" stroke-linecap="round"/>
-    <ellipse cx="49" cy="24" rx="41" ry="12.500" fill="#FBFCF6" stroke="#AFC3B1" stroke-width="1.2"/>
-    <ellipse cx="49" cy="25" rx="36" ry="9.500" fill="#FBE4C1"/>
-    <g fill="#FFFDF6"><ellipse cx="25" cy="25" rx="5" ry="3.200"/><ellipse cx="49" cy="30.500" rx="5" ry="3"/><ellipse cx="74" cy="25" rx="5" ry="3.200"/></g>
-    <g fill="#A894C8"><ellipse cx="45" cy="19" rx="2.200" ry="1.500"/><ellipse cx="60" cy="30" rx="2.200" ry="1.500"/><ellipse cx="33" cy="30" rx="2" ry="1.300"/></g>
-    <use href="#blossom" transform="translate(37 24) scale(1 .62)"/>
-    <use href="#blossom" transform="translate(54 23) scale(1.080 .66)"/>
-    <use href="#blossom" transform="translate(66 21) scale(.76 .48)"/>
-  </svg>
+  <img class="bowl" src="stamina.png" alt="">
 </template>
 
 <script>

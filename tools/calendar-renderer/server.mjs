@@ -13,7 +13,10 @@ async function render(data) {
     page.setDefaultTimeout(5000)
     await page.goto(template)
     await page.evaluate(data => window.draw(data), data)
-    await page.evaluate(() => document.fonts.ready.then(() => true))
+    await page.evaluate(async () => {
+      await document.fonts.ready
+      await Promise.all(Array.from(document.images, image => image.decode()))
+    })
     const card = page.locator('#card')
     if ((await card.boundingBox()).height > 3000) throw new Error('card too tall')
     return await card.screenshot({ omitBackground: true })
