@@ -1004,6 +1004,7 @@
               :load-mailbox="loadMailboxReport" :read-mailbox="readMailboxReport" :mailbox-revision="mailboxReportRevision"
               :load-agent-records="loadAgentRecords"
               :loading="acquiredLoading" :error="statsError" :change-count="onHeartPaperChange"
+              :pickup-version="pickupVersion" @count-hearts="openHeartStock" @update-operator="openOperatorEntry"
               :account-id="accountId" :game="agentGameFilter"
               :record-disabled="rewardEntryDisabled || rewardImportBusy || dailyBusy || mailboxBusy"
               @select-period="applyRangePreset" @select-range="applyCustomRange"
@@ -1058,7 +1059,7 @@ import { onXinzhiLoad, fallbackXinzhiIcon } from "../../api/images.js";
 import { xinzhiIconUrl } from "../../store/operatorCatalog.js";
 import { ref, computed, nextTick, watch, onMounted, onBeforeUnmount, shallowRef } from "vue";
 import { useViewportTier } from "../../composables/useViewportTier.js";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { useUnsavedChanges } from "../../utils/useUnsavedChanges.js";
 import {
   Archive,
@@ -1297,6 +1298,26 @@ const reportBook = computed({
     recentHarvestOverride.value = false;
   },
 });
+const pickupVersion = ref(0);
+let pickupRefreshPending = false;
+const router = useRouter();
+function openOperatorEntry() {
+  if (inventoryAccountReady.value) void router.push({ name: "operator-quick", query: { account: accountId.value, mode: "supplement" } });
+}
+
+async function openHeartStock() {
+  if (stockActionBlocked.value || !inventoryAccountReady.value) return;
+  const seq = inventoryContextSeq;
+  if (entityType.value !== "agent") {
+    entityType.value = "agent";
+    currentStockEntries.value = [];
+    currentFullBaselineAt.value = null;
+    error.value = "";
+  }
+  await Promise.all([setTab("manifest"), loadAgentCatalog()]);
+  if (!inventoryDisposed && seq === inventoryContextSeq && entityType.value === "agent" && activeTab.value === "manifest") await startStockEdit();
+}
+
 const acquiredLoading = ref(false);
 const acquiredError = ref("");
 const acquiredAllRecords = ref([]);
@@ -1685,8 +1706,8 @@ function applyCustomRange({ from, to }) {
   void loadAcquired();
 }
 
-function applyRangePreset(id) {
-  const today = inputDate(businessDate(new Date()));
+function applyRangePreset(id, referenceDay = businessDate(new Date())) {
+  const today = inputDate(referenceDay);
   let from = today;
   let to = today;
   // 今日 / 昨日 都是单日时段：起始与结束取同一天，心纸基准由数据层回看前一次扫描。
@@ -2405,6 +2426,10 @@ function flushInventoryRefreshSoon() {
   accountEventRefreshTimer = setTimeout(function () {
     accountEventRefreshTimer = null;
     if (document.visibilityState === "hidden") return;
+    if (pickupRefreshPending) {
+      pickupRefreshPending = false;
+      pickupVersion.value += 1;
+    }
     if (inventoryReportRefreshPending) {
       inventoryReportRefreshPending = false;
       if (activeTab.value === "acquired") void loadAcquired();
@@ -2431,6 +2456,11 @@ function handleInventoryAccountEvent(message) {
   if (isFavoritesChange(message, accountId.value)) invalidateFavorites();
   if (!message || data.preview || !inventoryAccountReady.value || (target && target !== accountId.value)) return;
   const event = message.event;
+  if (activeTab.value === "acquired" && reportBook.value === "heartPaper" &&
+      ["operator_current_changed", "operator_scan_import", "operator_heart_target", "operator_heart_pickup", "recruitment_changed"].includes(event)) {
+    pickupRefreshPending = true;
+    flushInventoryRefreshSoon();
+  }
   if (event === "mailbox_changed") scheduleInventoryEventRefresh(true);
   if ((event === "account_stream_open" && data.reconnected) ||
       (event === "inventory_import" && (data.accepted == null || data.accepted > 0)) ||
@@ -2445,7 +2475,7 @@ function onInventoryVisible(event) {
   if (document.visibilityState !== "visible" || (event.type === "pageshow" && !event.persisted) || !inventoryAccountReady.value) return;
   const now = Date.now();
   if (!event.persisted && now - lastInventoryResume < (hasLiveAccountEvents(accountId.value) ? 30_000 : 1_000)) {
-    if (inventoryReportRefreshPending || mailboxRefreshPending || inventoryEventRefreshPending) flushInventoryRefreshSoon();
+    if (pickupRefreshPending || inventoryReportRefreshPending || mailboxRefreshPending || inventoryEventRefreshPending) flushInventoryRefreshSoon();
     return;
   }
   lastInventoryResume = now;

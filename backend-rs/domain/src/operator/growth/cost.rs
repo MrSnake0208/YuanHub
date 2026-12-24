@@ -137,11 +137,11 @@ impl Cost {
             self.money += MONEY[i];
         }
     }
-    pub(super) fn stars(&mut self, from: i64, to: i64) {
+    pub(in crate::operator) fn stars(&mut self, from: i64, to: i64) {
         self.heart = HEART[(from - 1) as usize..(to - 1) as usize].iter().sum();
         self.money = self.heart * 2000;
     }
-    pub(super) fn awaken(&mut self) {
+    pub(in crate::operator) fn awaken(&mut self) {
         self.add("zhuangjinboli", 1);
         self.heart = 100;
         self.money = 300000;

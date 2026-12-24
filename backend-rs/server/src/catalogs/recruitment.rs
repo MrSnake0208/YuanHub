@@ -173,6 +173,27 @@ impl Catalogs {
             )),
         }
     }
+    pub(super) async fn pickup_recruitment(
+        &self, user: &str, account: &str, game: &str, tx: &mut Tx,
+    ) -> Result<(Catalog, Archive, Vec<Event>)> {
+        let catalog = self.recruit_catalog(tx).await?;
+        let (archive, _) = self.recruit_archive(user, account, game, tx).await?;
+        let mut events = Vec::new();
+        if archive.game_snapshot == game {
+            let filter = owner(user, account, doc! {
+                "deletedAt":null, "agentSnapshot.rarity":5, "poolSnapshot.game":game,
+            });
+            let mut rows = self.rows(EVENTS).find(filter)
+                .projection(doc! {"eventId":1, "poolId":1, "agentSnapshot":1, "poolSnapshot":1,
+                    "sortOrder":1, "acquiredDate":1, "createdAt":1, "importedAt":1})
+                .session(&mut *tx).await.map_err(mongo)?;
+            while let Some(row) = rows.next(&mut *tx).await {
+                events.push(decode(row.map_err(mongo)?)?);
+            }
+        }
+        Ok((catalog, archive, events))
+    }
+
     async fn recruitment_read(&self, c: Request) -> Result<Value> {
         let u = &c.actor;
         let a = c.required("account_id")?;

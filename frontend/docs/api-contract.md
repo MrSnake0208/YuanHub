@@ -586,6 +586,8 @@ PATCH 使用乐观锁，`expected_revision` 与 `reason` 必填：
 | `GET /v1/operator/growth-targets` | query `account_id` | `{account_id,items}` |
 | `PUT /v1/operator/growth-targets/{operatorId}` | query `account_id`；body `{level?,elite?,star_level?,heart_paper?,targets?,expected_revision}` | 目标对象/删除结果 |
 | `DELETE /v1/operator/growth-targets/{operatorId}` | query `account_id,expected_revision` | `true` |
+| `GET /v1/operator/heart-pickups` | query `account_id,game` | 本人该游戏的心纸估算摘要 |
+| `PUT /v1/operator/heart-pickups` | 同上，body 见下 | 更新后的同一批摘要 |
 | `GET /v1/operator/heart-targets` | query `account_id` | `{account_id,items}` |
 | `PUT /v1/operator/heart-targets/{operatorId}` | query `account_id`；body `{target_stage,awakening,expected_revision}` | 心纸目标对象 |
 | `DELETE /v1/operator/heart-targets/{operatorId}` | query `account_id,expected_revision` | `true` |
@@ -593,6 +595,18 @@ PATCH 使用乐观锁，`expected_revision` 与 `reason` 必填：
 标注对象：`{operator_id,growth_state,note,revision,updated_at}`。`growth_state` 只允许 `active`、`graduated`、`skip`；未返回的密探默认 `active`。`note=null` 明确清除备注，最长 1000 字符。
 
 目标对象：`{operator_id,level,elite,star_level,heart_paper,revision,updated_at}`。字段缺失保留旧值；`targets=null` 明确删除整组目标并返回空 data，YuanHub 前端清除时应优先调用 DELETE。`level` 为 0..100，`elite` 为 0..17，`star_level` 为 0..31，`heart_paper` 为 0..1000000。所有写操作使用 `expected_revision` 乐观锁。
+
+心纸估算返回 `{account_id,game,revision,join_date,today,items}`。仅限本人的子账号，游戏必须匹配。日期为 YYYY-MM-DD，统计日按上海时间 05:00 切换。读取不保存估算。按密探 ID 索引的 `items` 只含适用金卡：
+
+- `latest` 是最近覆盖本人的盘点（`record_id,date,holding,explicit`）。`as_of,spent,holding,total,duplicates,drawn,picked` 属于同一个可用结果，没有计入的招募次数或手填值时，若总片数不足 80，或上个可用结算点为自动 0 次且总片数增长不足 80，返回 `duplicates=0,auto=true`。其余情况 `auto=false`，无法确定时次数和捡到的片数为空。站内配对升星只在已用与持有之间转移。重复次数含累抽自选。
+- `current,target,eta,days_per_piece,start,launched` 给出当前化极、目标差额、预计日期、速度和起算依据。`issue` 为空时可正常展示，`operator,bag,stage,holding,awaken,draws` 分别提示更新密探、重新盘点、确认阶段、核对持有、确认觉醒、核对次数。盘点后升星时，若 `total` 足够则按当前阶段更新 `spent,holding`，否则返回 `issue="bag"`，保留上次捡取结果，`latest.holding` 仅代表盘点时持有数。冲突时不展示旧差额与预计日。
+- `recorded,manual,pending,later,undated_choices,suggested,included_total` 分别给出按记录估算的次数、手填与新增、待核对次数、明确在盘点之后的次数、待核对的自选次数、建议预填合计以及勾选整批后的合计。预填不自动扣减。`range,candidate,missed,basis` 用于核对阶段、漏扫提示和并发校验。接口不返回出货明细。
+
+PUT 必传 `expected_revision` 和 `action`，初始版本 0。`join` 携带 `join_date`（null 清除）。单人动作带 `operator_id,basis`（原样传回本次读取值）。`draws` 带非负整数 `total` 和布尔 `included`（是否已包含待核对批次），`auto` 恢复按招募估算，`stage` 带候选范围内的 `stage`，`awaken` 带布尔 `awakened`，`holding` 确认当次持有。
+
+批量补次数用 `{action:"draws_batch",expected_revision,items:[{operator_id,basis,total}]}`。每批 1–200 位，密探 ID 不能重复。每项等同 `draws` 且 `included=false`，`total` 为非负整数，表示重复次数。仅允许 `duplicates=null`、`issue=""`、`pending=0` 的密探。输入或资格不符返回 422。
+
+版本或任一依据变化返回 409 `heart_pickup_revision_conflict`，重读后重新核对。整批成功才保存，版本只加 1，发布一次 `operator_heart_pickup`。只保留该账号、游戏的入坑日与每人最新核对，不更改库存、招募、密探或交换档案。删除子账号时一并清除。
 
 心纸目标对象：`{operator_id,target_stage,awakening,revision,updated_at}`。这是心纸统计单独维护的目标，与上面的养成目标互不影响：`target_stage` 为化极阶段 `(星-1)*6+节点+1`，取值 1..25，25 即 5 星；`awakening=true` 表示目标为觉醒，此时 `target_stage` 必须为 25。PUT 为整体覆盖，`expected_revision=0` 表示新建；删除即恢复默认推算，写操作冲突返回 `heart_target_revision_conflict`。
 

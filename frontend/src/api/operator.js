@@ -256,6 +256,14 @@ export function deleteOperatorGrowthTarget({ accountId, operatorId, expectedRevi
 
 // —— 心纸统计独立目标（与养成规划目标互相独立） ——
 
+export function operatorHeartPickups(accountId, game, body) {
+  const query = new URLSearchParams({ account_id: accountId, game })
+  return request(PATH + '/heart-pickups?' + query, {
+    method: body ? 'PUT' : 'GET', auth: true, expectedUserId: captureAuthSession()?.userId,
+    fresh: true, body
+  })
+}
+
 export function getOperatorHeartTargets(accountId, onRevalidated) {
   const params = new URLSearchParams()
   if (accountId != null && accountId !== '') params.set('account_id', accountId)

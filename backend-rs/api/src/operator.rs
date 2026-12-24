@@ -93,6 +93,10 @@ pub fn routes<S: Clone + Send + Sync + 'static>(app: App) -> Router<S> {
             "/v1/operator/growth-targets/{operatorId}",
             route!(put, PutGrowth).merge(route!(delete, DeleteGrowth)),
         )
+        .route(
+            "/v1/operator/heart-pickups",
+            route!(get, HeartPickups).merge(route!(put, PutHeartPickup)),
+        )
         .route("/v1/operator/heart-targets", route!(get, HeartTargets))
         .route(
             "/v1/operator/heart-targets/{operatorId}",
@@ -154,7 +158,7 @@ async fn handle(
         strict::parameter(&req, "account_id")?
     };
     let game = match op {
-        Rules | Patch | Milestones | SaveMilestones | ResetHistory => {
+        Rules | Patch | Milestones | SaveMilestones | ResetHistory | HeartPickups | PutHeartPickup => {
             Some(strict::parameter(&req, "game")?)
         }
         Current | Records => strict::parameter(&req, "game").ok(),
@@ -220,7 +224,7 @@ async fn handle(
             op,
             Create
                 | PutGrowth
-                | PutHeart
+                | PutHeart | PutHeartPickup
                 | Import
                 | ImportPreview
                 | Update
@@ -239,7 +243,7 @@ async fn handle(
                     | Import
                     | ImportPreview
                     | PutGrowth
-                    | PutHeart
+                    | PutHeart | PutHeartPickup
                     | UpgradePreview
                     | UpgradeExecute
             ),
@@ -331,7 +335,7 @@ async fn handle(
     if op.reset()
         || matches!(
             op,
-            Rules | Relationships | ChangeRelationships | Milestones | SaveMilestones
+            Rules | Relationships | ChangeRelationships | Milestones | SaveMilestones | HeartPickups | PutHeartPickup
         )
     {
         no_store(&mut r)

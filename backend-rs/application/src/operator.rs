@@ -38,6 +38,8 @@ pub enum Op {
     GrowthTargets,
     PutGrowth,
     DeleteGrowth,
+    HeartPickups,
+    PutHeartPickup,
     HeartTargets,
     PutHeart,
     DeleteHeart,

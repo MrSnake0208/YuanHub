@@ -249,6 +249,7 @@ fn business_allowed(route: &str) -> bool {
         | "/v1/operator/records" | "/v1/operator/records/{recordId}" | "/v1/operator/export"
         | "/v1/operator/growth-targets"
         | "/v1/operator/growth-targets/{operatorId}"
+        | "/v1/operator/heart-pickups"
         | "/v1/operator/heart-targets"
         | "/v1/operator/training-workspace"
         | "/v1/operator/training-workspace/import-local"

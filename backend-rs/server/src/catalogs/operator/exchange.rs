@@ -133,7 +133,7 @@ impl Catalogs {
             Value::Array(out)
         })
     }
-    async fn current_rows(
+    pub(super) async fn current_rows(
         &self,
         u: &str,
         a: &str,

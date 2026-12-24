@@ -8,6 +8,7 @@ pub mod current;
 pub mod exchange;
 pub mod profile;
 pub mod growth;
+pub mod heart_pickup;
 pub mod inference;
 pub mod training;
 pub mod panel;

@@ -18,6 +18,7 @@ mod files;
 mod growth;
 pub mod panels;
 pub(super) mod planning;
+mod pickups;
 mod targets;
 pub(super) const HEARTS: &str = "operator_heart_target";
 pub(super) const UPGRADES: &str = "operator_upgrade_transaction";
@@ -157,6 +158,7 @@ impl Store for Catalogs {
             Reviews | CloseReview => self.reviews(&c).await,
             Import | ImportPreview => self.import_operators(&c).await,
             Export => self.export_operators(&c).await,
+            HeartPickups | PutHeartPickup => self.heart_pickups(&c).await,
             GrowthTargets | PutGrowth | DeleteGrowth | HeartTargets | PutHeart | DeleteHeart => {
                 self.targets(&c).await
             }

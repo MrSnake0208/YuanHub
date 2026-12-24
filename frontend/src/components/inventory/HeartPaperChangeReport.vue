@@ -1,7 +1,8 @@
 <template>
-  <div class="sh-heart-report">
-    <!-- 顶部范围 -->
-    <div class="sh-heart-top">
+  <HeartSchedule ref="report" :active="schedule" :batch="pickups" :loading="pickupLoading" :empty-period="emptyPeriod"
+    :rows="scheduleEntries" :selected-id="selectedRow?.id" :mobile-detail="mobileDetail" :save="savePickup"
+    @batch="openBatch" @switch-view="switchView" @select="selectAgent" @show-list="mobileDetail = false" @count-hearts="emit('count-hearts')">
+    <template #filters>
       <div class="sh-heart-filters">
         <div class="sh-seg" role="group" aria-label="密探范围">
           <button
@@ -30,9 +31,10 @@
           </button>
         </div>
       </div>
-    </div>
+    </template>
 
-    <div class="sh-heart-overview" :class="{ 'is-single-day': singleDay }">
+    <template #overview>
+      <div class="sh-heart-overview" :class="{ 'is-single-day': singleDay }">
       <!-- 4 指标统一条 -->
       <section class="sh-kpi-strip" aria-label="心纸汇总指标">
         <div class="sh-kpi-cell">
@@ -124,10 +126,9 @@
       </section>
 
       <p v-if="noScanInDay" class="sh-heart-scan-hint sh-muted">{{ scanHint }}</p>
-    </div>
-
-    <!-- 同页左右分栏：左 密探变化排行（默认仅列有变化 + 另有 N 位），右 密探详情与原位修正 -->
-    <div class="sh-split" :class="{ 'is-mobile-detail': mobileDetail }">
+      </div>
+    </template>
+    <template #master>
       <section class="sh-card sh-report-panel sh-split-master">
         <div class="sh-card-head">
           <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
@@ -214,9 +215,10 @@
                 v-if="sortBy === 'gap'"
                 class="sh-num"
                 :class="gapChipTone(row)"
-                style="min-width: 34px; font-size: 11px; text-align: right;"
+                style="min-width: 76px; font-size: 11px; text-align: right;"
               >
                 {{ gapChip(row) }}
+                <small v-if="etaChip(row)" class="hp-eta">{{ etaChip(row) }}</small>
               </span>
             </div>
           </button>
@@ -237,6 +239,8 @@
         </div>
       </section>
 
+    </template>
+    <template #default>
       <!-- 右侧详情：密探持有趋势 + 扫描日原位修正 -->
       <section v-if="selectedRow" class="sh-card sh-report-panel sh-split-detail">
         <button
@@ -246,7 +250,7 @@
           @click="backToAgents"
         >
           <ArrowLeft :size="15" />
-          <span>返回密探列表</span>
+          <span>{{ schedule ? '返回升星日程' : '返回密探列表' }}</span>
         </button>
 
         <div class="sh-card-head">
@@ -284,7 +288,12 @@
                 <span class="sh-mini-tag">{{ selectedRow.agent.el }}</span>
                 <Star v-if="selectedRow.isFav" :size="13" class="sh-fav-star" />
               </div>
-              <div class="sh-num" style="font-size: 12px; margin-top: 3px; display: flex; gap: 10px;">
+              <div v-if="schedule" class="sh-num" style="font-size: 12px; margin-top: 3px;">
+                <template v-if="currentStage">现在 {{ currentStage }}，</template>
+                <template v-if="pickup?.issue === 'bag'">{{ dayParts(pickup.latest.date, pickups.today).short }} 盘点时有 {{ pickup.latest.holding == null ? '—' : fmt(pickup.latest.holding) + ' 片' }}</template>
+                <template v-else>持有 {{ selectedRow.holding == null ? '—' : fmt(selectedRow.holding) + ' 片' }}</template>
+              </div>
+              <div v-else class="sh-num" style="font-size: 12px; margin-top: 3px; display: flex; gap: 10px;">
                 <span>攒下 <b class="sh-pos">{{ selectedRow.gain }}</b></span>
                 <span>养成 <b :class="selectedRow.used ? '' : 'sh-muted'">{{ selectedRow.used ? selectedRow.used : '0' }}</b></span>
                 <span>当前 <b>{{ fmt(selectedRow.holding) }}</b></span>
@@ -315,6 +324,11 @@
             <ArrowUpRight :size="13" />
           </button>
         </div>
+
+        <HeartPickupPanel v-if="pickup || (pickupLoading && eligible(selectedRow))" :key="selectedRow.id"
+          :info="recentTargets.has(selectedRow.id) ? { ...pickup, eta: null } : pickup" :loading="pickupLoading" :batch="pickups" :save="savePickup"
+          :operator-id="selectedRow.id" :name="selectedRow.agent.name" :target="gapEntry(selectedRow)" @batch="openBatch" @focus-list="focusList"
+          @update-operator="$emit('update-operator')" @count-hearts="$emit('count-hearts')" @fix-holding="fixHolding" />
 
         <!-- 心纸目标浮层：在原位弹出，不推挤详情布局 -->
         <PlannerGrowthOverlay
@@ -427,7 +441,7 @@
             tabindex="-1"
           >
             <span class="sh-num sh-no-wrap" style="font-weight: 700;">
-              {{ pt.short }} <small class="sh-muted">{{ pt.dow }}</small>
+              {{ pt === extraScan ? dayParts(pt.date, pickups?.today || businessDate()).short : pt.short }} <small class="sh-muted">{{ pt.dow }}</small>
             </span>
 
             <div>
@@ -469,7 +483,7 @@
               style="font-weight: 800; text-align: right;"
               :class="pt.delta > 0 ? 'sh-pos' : pt.delta < 0 ? 'sh-neg' : 'sh-muted'"
             >
-              {{ pt.delta == null ? '期初' : pt.delta === 0 ? '0' : signed(pt.delta) }}
+              {{ pt === extraScan ? '最近盘点' : pt.delta == null ? '期初' : pt.delta === 0 ? '0' : signed(pt.delta) }}
             </span>
 
             <button
@@ -494,8 +508,9 @@
         </div>
         <p v-if="saveError" class="sh-edit-error" role="alert">{{ saveError }}</p>
       </section>
-    </div>
-  </div>
+    </template>
+  </HeartSchedule>
+  <DuplicateBatch v-if="batchAnchor && pickups" :batch="pickups" :save="savePickup" @close="closeBatch" />
 </template>
 
 <script setup>
@@ -518,8 +533,15 @@ import {
   getOperatorHeartTargets,
   putOperatorHeartTarget
 } from '../../api/operator.js'
+import { calculateAwakeningRequirements, calculateStarRequirements } from '../../data/operatorRequirements.js'
 import { operatorHuaji } from '../../utils/operatorHuaji.js'
 import PlannerGrowthOverlay from '../operator/PlannerGrowthOverlay.vue'
+import DuplicateBatch from './DuplicateBatch.vue'
+import HeartSchedule from './HeartSchedule.vue'
+import { scheduleRows } from '../../data/inventory/heartSchedule.js'
+import HeartPickupPanel from './HeartPickupPanel.vue'
+import { dayParts } from '../../data/inventory/heartPickup.js'
+import { isMovieOperator } from '../../utils/operatorForms.js'
 import OperatorImage from '@/components/operator/OperatorImage.vue'
 import { getOperator } from '@/store/operatorCatalog.js'
 import { avatarUrl } from '../../api/images.js'
@@ -533,11 +555,17 @@ const props = defineProps({
   to: { type: String, required: true },
   favorites: { type: Set, required: true },
   changeCount: { type: Function, required: true },
+  pickups: Object,
+  schedule: Boolean,
+  emptyPeriod: Boolean,
+  pickupLoading: Boolean,
+  pickupVersion: Number,
+  savePickup: Function,
   periodDays: { type: Number, required: true },
   accountId: { type: String, default: '' },
   game: { type: String, default: '' }
 })
-const emit = defineEmits(['jump-history'])
+const emit = defineEmits(['switch-view', 'jump-history', 'update-operator', 'count-hearts', 'reload-pickups'])
 const { failed: failedIcons, onXinzhiLoad, onXinzhiError } = useXinzhiIcon()
 const failedAvatars = reactive(new Set())
 const scope = usePersistedTab('yh_inventory_stats_heart_scope', 'all', ['all', 'fav', 'gold'])
@@ -564,6 +592,24 @@ const showTip = ref(false)
 const mobileDetail = ref(false)
 const detailBack = ref(null)
 const selectedAgentId = ref('')
+const report = ref(null)
+const batchAnchor = ref(null)
+function openBatch(anchor) {
+  batchAnchor.value = anchor
+  if (selectedRow.value) selectedAgentId.value = selectedRow.value.id
+}
+async function focusList() {
+  mobileDetail.value = false
+  await nextTick()
+  report.value?.focusList()
+}
+async function closeBatch() {
+  const anchor = batchAnchor.value
+  batchAnchor.value = null
+  await nextTick()
+  if (anchor.isConnected) anchor.focus({ preventScroll: true })
+  else focusList()
+}
 const editingDate = ref('')
 const editDraft = ref(null)
 const editInput = ref([])
@@ -591,6 +637,7 @@ watch([granularity, scope], () => {
 
 async function loadHeartGap() {
   const account = props.accountId
+  if (props.emptyPeriod && !scheduleAgents.value.length) return
   if (!account) {
     gapStatus.value = 'idle'
     gapCurrent.value = {}
@@ -627,6 +674,7 @@ async function loadHeartGap() {
 }
 
 onMounted(loadHeartGap)
+watch(() => props.pickupVersion, loadHeartGap)
 watch([() => props.accountId, () => props.game], () => {
   closeHeartTarget()
   void loadHeartGap()
@@ -645,29 +693,87 @@ function setScope(next) {
   showStill.value = false
 }
 
-const allRows = computed(() => history.value.agents.map(item => ({
-  id: item.id,
-  agent: AGENT_MAP[item.id] || { id: item.id, name: item.name, q: item.rarity },
-  gain: item.saved,
-  used: item.used,
-  holding: item.holding,
-  isFav: props.favorites.has(item.id),
-  series: item.series
-})))
+const allRows = computed(() => {
+  const agents = [...history.value.agents]
+  const ids = new Set(agents.map(a => a.id))
+  for (const [id, item] of Object.entries(props.pickups?.items || {})) {
+    if (!ids.has(id) && item.latest && (props.schedule || item.latest.date <= props.to) && AGENT_MAP[id]) {
+      agents.push({ id, saved: 0, used: 0, holding: item.missed ? null : item.latest.holding, series: [] })
+    }
+  }
+  return agents.map(item => {
+    const info = props.pickups?.items[item.id]
+    // 站内升星或撤销后的余额只更新「当前」，不改扫描记录和区间变动。
+    const settled = info?.latest && !info.issue && !info.missed && (props.schedule || info.latest.date <= props.to)
+    return {
+      id: item.id,
+      agent: AGENT_MAP[item.id] || { id: item.id, name: item.name, q: item.rarity },
+      gain: item.saved,
+      used: item.used,
+      holding: settled ? info.holding : item.holding,
+      isFav: props.favorites.has(item.id),
+      series: item.series
+    }
+  })
+})
+
+function eligible(row) {
+  return row?.agent.q === 5 && !isMovieOperator(row.agent)
+}
+function pickupFor(row) {
+  return eligible(row) ? props.pickups?.items?.[row.id] : null
+}
+const pickup = computed(() => pickupFor(selectedRow.value))
+const currentStage = computed(() => {
+  const current = pickup.value?.current
+  return heartTargetStageLabel({ target: current?.stage, awakening: current?.awakened }).replace(' · ', ' ')
+})
+function etaChip(row) {
+  const item = pickupFor(row)
+  return item?.eta && item.wait_days >= 0 && !item.issue && !recentTargets.has(row.id)
+    ? '约 ' + dayParts(item.eta, props.pickups.today).short : ''
+}
+function fixHolding() {
+  const latest = pickup.value?.latest
+  const point = selectedAgentHistory.value.find(pt => pt.recordId === latest?.record_id)
+  if (point) {
+    setScanMode(true)
+    startEdit(point)
+  } else if (latest?.explicit) {
+    extraScan.value = { ...dayInfo(latest.date), recordId: latest.record_id, holding: latest.holding, delta: null }
+    startEdit(extraScan.value)
+  } else emit('count-hearts')
+}
 
 const favCount = computed(() => allRows.value.filter(r => r.isFav).length)
 const goldCount = computed(() => allRows.value.filter(r => r.agent.q === 5).length)
 
 // 密探当前养成条目：图鉴资料 + 该子账号已扫描的养成数据。
 function entryFor(row) {
+  const current = pickupFor(row)?.current
+  if (current) return { ...row.agent, huaji: { ...current, owned: true } }
   return row ? { ...row.agent, ...(gapCurrent.value[row.id] || {}) } : null
 }
 
+const recentTargets = reactive(new Set())
+watch(() => props.pickups, () => recentTargets.clear())
 const heartGaps = computed(() => {
   const result = {}
-  if (gapStatus.value !== 'ready') return result
   for (const row of allRows.value) {
-    result[row.id] = heartGapFor(entryFor(row), gapTargets.value[row.id], row.holding)
+    const info = pickupFor(row)
+    if (info?.issue) result[row.id] = { state: 'waiting' }
+    else if (info?.target && !recentTargets.has(row.id)) result[row.id] = info.target
+    else if (gapStatus.value === 'ready') {
+      const entry = entryFor(row)
+      if (info) {
+        const target = heartGapFor(entry, gapTargets.value[row.id], 0)
+        if (target.state === 'ok') {
+          const cost = calculateStarRequirements(1, target.target).heart + (target.awakening ? calculateAwakeningRequirements().heart : 0)
+          target.gap = Math.max(0, cost - info.total)
+        }
+        result[row.id] = target
+      } else result[row.id] = heartGapFor(entry, gapTargets.value[row.id], row.holding)
+    }
   }
   return result
 })
@@ -686,6 +792,7 @@ function gapChip(row) {
   if (!info) return '—'
   if (info.state === 'ok') return info.gap > 0 ? '差 ' + info.gap : '够了'
   if (info.state === 'full') return '已满'
+  if (info.state === 'waiting') return pickupFor(row)?.issue === 'awaken' ? '待确认' : '待更新'
   if (info.state === 'pending') return '待确认'
   return '—'
 }
@@ -699,6 +806,7 @@ function gapDetail(row) {
   const info = gapEntry(row)
   if (!info) return '心纸目标 —'
   if (info.state === 'unowned') return '未拥有 · 招募心纸未计入'
+  if (info.state === 'waiting') return pickupFor(row)?.issue === 'awaken' ? '觉醒待确认' : '心纸目标待更新'
   if (info.state === 'pending') return '化极待确认'
   if (info.state === 'full') return '已满'
   const label = heartTargetStageLabel(info)
@@ -720,7 +828,7 @@ function heartTargetChoicesFor(row) {
 // 未拥有、待确认（SP 或缺数据）、已满都没有可设置的下一阶段，不显示入口。
 function canEditHeartTarget(row) {
   const info = gapEntry(row)
-  if (!info || (info.state !== 'ok' && info.state !== 'unknown')) return false
+  if (gapStatus.value !== 'ready' || !info || (info.state !== 'ok' && info.state !== 'unknown')) return false
   const choices = heartTargetChoicesFor(row)
   return choices.groups.length > 0 || choices.awakening
 }
@@ -784,6 +892,11 @@ function applyHeartTarget(operatorId, item) {
   if (item) next[operatorId] = item
   else delete next[operatorId]
   gapTargets.value = next
+  selectedAgentId.value = operatorId
+  if (props.pickups?.items[operatorId]) {
+    recentTargets.add(operatorId)
+    emit('reload-pickups')
+  }
 }
 
 function heartTargetErrorMessage(error) {
@@ -893,7 +1006,7 @@ const sortedScopedRows = computed(() => {
 })
 
 const shouldShowAll = computed(
-  () => showStill.value || sortBy.value === 'holding' || sortBy.value === 'gap' || !!searchText.value
+  () => showStill.value || (!!props.pickups && !changedCount.value) || sortBy.value === 'holding' || sortBy.value === 'gap' || !!searchText.value
 )
 
 const visibleRows = computed(() =>
@@ -906,9 +1019,39 @@ const hiddenStillCount = computed(() =>
   shouldShowAll.value ? 0 : sortedScopedRows.value.length - visibleRows.value.length
 )
 
-const selectedRow = computed(
-  () => visibleRows.value.find(r => r.id === selectedAgentId.value) || visibleRows.value[0]
-)
+const scheduleAgents = computed(() => props.schedule
+  ? allRows.value.filter(row => pickupFor(row)?.latest?.date) : [])
+watch(() => !props.emptyPeriod || scheduleAgents.value.length > 0, visible => {
+  if (visible && gapStatus.value === 'idle') void loadHeartGap()
+})
+const scheduleEntries = computed(() => scheduleRows(scheduleAgents.value, props.pickups))
+const selectedRow = computed(() => {
+  if (!props.schedule) return visibleRows.value.find(r => r.id === selectedAgentId.value) || visibleRows.value[0]
+  const selected = scheduleAgents.value.find(row => row.id === selectedAgentId.value)
+  if (selected) return selected
+  const rows = scheduleEntries.value
+  const first = rows.filter(row => row.status === 'scheduled').sort((a, b) => a.eta.localeCompare(b.eta) || a.gap - b.gap)[0]
+    || rows.find(row => row.status === 'ready') || rows.find(row => row.status === 'check') || rows.find(row => row.blank)
+  return scheduleAgents.value.find(row => row.id === first?.id)
+})
+watch(() => selectedRow.value?.id, id => {
+  if (props.schedule && id) selectedAgentId.value = id
+}, { immediate: true })
+
+function switchView(schedule) {
+  if (schedule === props.schedule) return
+  const row = selectedRow.value
+  if (row && pickupFor(row)) {
+    selectedAgentId.value = row.id
+    if (!schedule) {
+      if (scope.value === 'fav' && !row.isFav) scope.value = 'all'
+      if (!row.agent.name.toLowerCase().includes(searchText.value.toLowerCase())) searchText.value = ''
+      if (!row.gain && !row.used) showStill.value = true
+    }
+  }
+  mobileDetail.value = false
+  emit('switch-view', schedule)
+}
 
 const selectedAgentHistory = computed(() => (selectedRow.value?.series || []).map(point => ({
   ...dayInfo(point.day), recordId: point.id, holding: point.stock, delta: point.delta,
@@ -918,7 +1061,11 @@ const reversedAgentHistory = computed(() => [...selectedAgentHistory.value].reve
 const changedScans = computed(() => reversedAgentHistory.value.filter((point, index, points) =>
   index === 0 || index === points.length - 1 || point.delta !== 0
 ))
-const visibleScans = computed(() => showAllScans.value ? reversedAgentHistory.value : changedScans.value)
+const extraScan = ref(null)
+const visibleScans = computed(() => {
+  const rows = showAllScans.value ? reversedAgentHistory.value : changedScans.value
+  return extraScan.value && !rows.some(p => p.recordId === extraScan.value.recordId) ? [extraScan.value, ...rows] : rows
+})
 const hiddenScanCount = computed(() => reversedAgentHistory.value.length - changedScans.value.length)
 
 const rhythmBuckets = computed(() => {
@@ -1028,21 +1175,36 @@ function focusSparkPoint(point, index) {
   sparkFocus.value = index
 }
 
+let scrollBack = 0
 function selectAgent(id) {
   selectedAgentId.value = id
   if (correctedAgentId.value !== id) correctedAgentId.value = ''
+  if (props.schedule && isDesktop.value) return
+  scrollBack = window.scrollY
   mobileDetail.value = true
-  if (isPhone.value) nextTick(() => detailBack.value?.focus())
+  if (props.schedule) nextTick(() => {
+    detailBack.value?.focus({ preventScroll: true })
+    detailBack.value?.closest('.sh-split-detail')?.scrollIntoView({ block: 'start', behavior: 'instant' })
+  })
+  else if (isPhone.value) nextTick(() => detailBack.value?.focus())
 }
 
 function backToAgents() {
   const list = detailBack.value?.closest('.sh-split')
   mobileDetail.value = false
-  nextTick(() => list?.querySelector('.sh-agent-row[aria-pressed="true"]')?.focus())
+  nextTick(() => {
+    const row = list?.querySelector(props.schedule ? '.hs-master .is-selected' : '.sh-agent-row[aria-pressed="true"]')
+    if (props.schedule) {
+      window.scrollTo({ top: scrollBack, behavior: 'instant' })
+      row?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+    }
+    row?.focus({ preventScroll: props.schedule })
+  })
 }
 
 watch([() => selectedRow.value?.id, () => props.from, () => props.to], () => {
   editingDate.value = ''
+  extraScan.value = null
   saveError.value = ''
   highlightedScan.value = ''
   sparkFocus.value = 0
@@ -1099,6 +1261,7 @@ function startEdit(pt) {
 
 async function finishEdit(point, scrollTop = scanTable.value?.scrollTop) {
   editingDate.value = ''
+  extraScan.value = null
   saveError.value = ''
   await nextTick()
   if (!scanTable.value) return
@@ -1137,3 +1300,23 @@ async function saveEdit(point, undo = false) {
   }
 }
 </script>
+
+<style>
+.hp-eta { display: block; color: var(--ink-60); font-size: 10.5px; font-weight: 700; white-space: nowrap; }
+@media not all and (max-width: 1199px) {
+  /* 详情多了一块，给下方扫描记录留出高度 */
+  .sh-heart-report .sh-split { height: clamp(500px, calc(100dvh - 398px), 600px); }
+}
+/* 有没有「改目标」头部都一样高，处理完提示后下方不移位 */
+.sh-heart-report .sh-split-detail .sh-card-head .sh-num.sh-muted { min-height: 24px; }
+@media (max-width: 1199px) {
+  .sh-heart-report.hs .sh-split-detail,
+  .sh-heart-report.hs .hs-master .is-selected {
+    scroll-margin-top: calc(var(--mobile-shell-follow-top, 72px) + 12px);
+  }
+}
+@media (max-width: 767px) {
+  .sh-heart-report .sh-split-detail .sh-card-head { position: relative; }
+  .sh-heart-report .sh-split-detail .sh-card-head > .sh-btn-text { position: absolute; top: 12px; right: 10px; }
+}
+</style>
