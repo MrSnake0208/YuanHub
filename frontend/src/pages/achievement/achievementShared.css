@@ -138,7 +138,9 @@
 .achievement-filter-label { color: var(--ink); font-weight: 700; white-space: nowrap; }
 .achievement-main .achievement-filter-options button { border: 1px solid transparent; border-radius: 7px; background: color-mix(in srgb, var(--paper) 24%, transparent); color: var(--ink-60); font-weight: 600; white-space: normal; overflow-wrap: anywhere; }
 .achievement-main .achievement-filter-options button:hover { color: var(--ink); background: color-mix(in srgb, var(--surface) 70%, transparent); }
-.achievement-main .achievement-filter-options button[aria-pressed="true"] { border-color: var(--achievement-ornament); background: var(--surface); color: var(--achievement-gold); box-shadow: 0 1px 3px rgba(var(--theme-shadow-rgb, 73, 59, 44), .04); }
+.achievement-filter-options .achievement-operator-select { flex: 0 0 112px; }
+.achievement-main .achievement-filter-options button[aria-pressed="true"],
+.achievement-main .achievement-operator-select.is-selected button { border-color: var(--achievement-ornament); background: var(--surface); color: var(--achievement-gold); box-shadow: 0 1px 3px rgba(var(--theme-shadow-rgb, 73, 59, 44), .04); }
 .achievement-filter-options .achievement-check { cursor: pointer; }
 .achievement-filter-options small { color: var(--ink-60); overflow-wrap: anywhere; }
 .achievement-main .achievement-note-toggle { display: inline-flex; justify-content: center; align-items: center; gap: 6px; white-space: nowrap; }

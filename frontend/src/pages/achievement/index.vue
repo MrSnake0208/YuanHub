@@ -37,7 +37,7 @@
               <template v-else-if="state.catalog">
                 <div class="achievement-toolbar">
                   <div class="achievement-search-row">
-                    <label class="achievement-search"><Search :size="16" aria-hidden="true" /><input v-model="filters.query" type="search" aria-label="搜索成就、完成条件或奖励名称" placeholder="搜索成就、条件或奖励"></label>
+                    <label class="achievement-search"><Search :size="16" aria-hidden="true" /><input v-model="filters.query" type="search" aria-label="搜索成就、条件、奖励或密探" placeholder="搜索成就、条件、奖励或密探"></label>
                     <button v-if="hasFilters" class="achievement-reset" type="button" @click="resetFilters"><X :size="15" aria-hidden="true" />清除筛选</button>
                   </div>
                   <div class="achievement-filter-panel">
@@ -67,6 +67,16 @@
                       </div>
                     </div>
                     <div id="achievement-advanced-filters" v-show="moreFiltersOpen" class="achievement-advanced-filters">
+                      <div class="achievement-filter-band">
+                        <div class="achievement-filter-row">
+                          <span class="achievement-filter-label">人物</span>
+                          <div class="achievement-filter-options" role="group" aria-label="成就人物筛选">
+                            <button type="button" value="" :aria-pressed="!filters.person" @click="filters.person = ''">全部</button>
+                            <button v-for="person in personOptions" :key="person" type="button" :value="person" :aria-pressed="filters.person === person" @click="filters.person = person">{{ person }}</button>
+                            <PlannerSelect v-if="operatorOptions.length" v-model="filters.person" class="achievement-operator-select" :class="{ 'is-selected': selectedOperator }" compact label="指定密探" placeholder="指定密探" :options="operatorOptions" />
+                          </div>
+                        </div>
+                      </div>
                       <div class="achievement-filter-band">
                         <div class="achievement-filter-row">
                           <span class="achievement-filter-label">奖励</span>
@@ -111,7 +121,7 @@
                 </div>
                 <section v-if="rewardSources.length" class="achievement-reward-sources" aria-label="分类积分奖励来源">
                   <h2>分类积分奖励来源</h2>
-                  <p>以下奖励需累计分类积分获得，并非单条成就直接奖励。<template v-if="filters.status || filters.favorite || filters.hidden || filters.metric">状态、关注、隐藏及关联进度筛选仅作用于单条成就。</template></p>
+                  <p>以下奖励需累计分类积分获得，并非单条成就直接奖励。<template v-if="filters.status || filters.person || filters.favorite || filters.hidden || filters.metric">状态、人物、关注、隐藏及关联进度筛选仅作用于单条成就。</template></p>
                   <ul><li v-for="source in rewardSources" :key="`${source.category_id}:${source.at}`"><strong class="achievement-reward-item"><AchievementRewardIcon :reward="source" />{{ achievementRewardName(source) }} × {{ source.quantity }}</strong><span>{{ source.category_name }} · 累计 {{ source.at }} 分</span></li></ul>
                 </section>
                 <div v-if="pageGroups.length" class="achievement-groups" tabindex="-1" aria-label="成就列表">
@@ -149,6 +159,7 @@ import { Archive, ChevronDown, CircleCheck, NotebookPen, Search, SlidersHorizont
 import SiteFooter from '../../components/SiteFooter.vue'
 import CompactToolHeader from '../../components/CompactToolHeader.vue'
 import DataAccountContextBar from '../../components/DataAccountContextBar.vue'
+import PlannerSelect from '../../components/operator/PlannerSelect.vue'
 import { auth } from '../../store/auth.js'
 import { FEATURE_KEYS, isFeatureEnabled } from '../../config/features.js'
 import { dialog } from '../../utils/dialog.js'
@@ -167,7 +178,7 @@ const enabled = isFeatureEnabled(FEATURE_KEYS.ACHIEVEMENT_ARCHIVE)
 const route = useRoute()
 const model = enabled ? useAchievement() : null
 // 路由会阻断关闭的入口；模板仍保留关闭状态，避免测试/直接挂载触发私有请求。
-const { state, identity, accountId, account, game, publicGame, available, writable, entries, filters, page, batchMode, selected, filtered, pageEntries, summary, unreviewedCount, recordFor, capture, matches, refresh, loadAccounts, save, undo, selectEntries, toggleSelection, resetFilters } = model || {
+const { state, identity, accountId, account, game, publicGame, available, writable, entries, filters, personOptions, operatorOptions, page, batchMode, selected, filtered, pageEntries, summary, unreviewedCount, recordFor, capture, matches, refresh, loadAccounts, save, undo, selectEntries, toggleSelection, resetFilters } = model || {
   state: {}, summary: {}, filters: {}, entries: [], filtered: [], pageEntries: [], selected: [], recordFor() {}
 }
 watch(() => route?.query?.linked_metric, value => { if (enabled) filters.metric = value === 'yuan_bond_variants' ? value : '' }, { immediate: true })
@@ -180,7 +191,10 @@ const summaryItems = [
   { key: 'favorite', label: '我的关注' }
 ]
 const moreFiltersOpen = ref(false), moreFiltersTrigger = ref(null)
+const selectedOperator = computed(() => operatorOptions.value.find(option => option.value === filters.person))
+const personLabel = computed(() => filters.person && '人物：' + (selectedOperator.value?.label || filters.person))
 const activeAdvancedFilters = computed(() => [
+  { key: 'person', label: personLabel.value, active: filters.person, clear: '' },
   { key: 'reward', label: '奖励：' + (filters.rewardExclude ? '不含' : '') + filters.reward?.trim(), active: filters.reward?.trim() },
   { key: 'metric', label: '羁绊已记录种数', active: filters.metric, clear: '' },
   { key: 'favorite', label: '仅看关注', active: filters.favorite, clear: false },
@@ -209,10 +223,11 @@ const pageGroups = computed(() => (state.catalog?.categories || []).map(category
 }).filter(group => group.entries.length || (group.pointTrack && filters.category === group.category_id)))
 const exchangeOpen = ref(false), exchangePanel = ref(null), batchTrigger = ref(null), editors = reactive({})
 const pageCount = computed(() => Math.max(1, Math.ceil((filtered.value?.length || 0) / PAGE_SIZE)))
-const hasFilters = computed(() => !!(filters.query?.trim() || filters.status || filters.category || filters.favorite || filters.reward?.trim() || filters.metric || filters.hidden))
+const hasFilters = computed(() => !!(filters.query?.trim() || filters.status || filters.category || activeAdvancedFilters.value.length))
 const filterDescription = computed(() => [
   filters.query?.trim() && '搜索“' + filters.query.trim() + '”',
   filters.category && state.catalog?.categories.find(item => item.category_id === filters.category)?.name,
+  personLabel.value,
   filters.reward?.trim() && (filters.rewardExclude ? `不含“${filters.reward.trim()}”奖励` : `奖励“${filters.reward.trim()}”`),
   filters.metric && '关联进度：羁绊已记录种数',
   STATUS_FILTER_LABELS[filters.status],

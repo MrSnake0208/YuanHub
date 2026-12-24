@@ -3,6 +3,8 @@ import * as api from '../../api/achievement.js'
 import { useAccountList } from '../../composables/useAccountList.js'
 import { activeAccount, DEFAULT_ACCOUNT_GAME } from '../../store/activeAccount.js'
 import { auth } from '../../store/auth.js'
+import { operatorName } from '../../store/operatorCatalog.js'
+import { leadOptions } from './people.js'
 import { completionStatus, emptyRecord, filterAchievements, isUnreviewed, MAX_BATCH_RECORDS, PAGE_SIZE, summarizeAchievements } from './rules.js'
 
 export function useAchievement() {
@@ -16,7 +18,16 @@ export function useAchievement() {
   const writable = computed(() => available.value && !!state.archive && !!state.catalog && !state.loading && !state.busy)
   const records = computed(() => available.value ? state.archive?.records || [] : [])
   const entries = computed(() => state.catalog?.entries || [])
-  const filters = reactive({ query: '', category: '', reward: '', rewardExclude: false, status: '', favorite: false, hidden: false, metric: '', completedLast: true })
+  const filters = reactive({ query: '', category: '', person: '', reward: '', rewardExclude: false, status: '', favorite: false, hidden: false, metric: '', completedLast: true })
+  const operatorIds = computed(() => new Set(entries.value.flatMap(entry => entry.operator_ids || [])))
+  const personOptions = computed(() => operatorIds.value.size ? [...leadOptions, '密探'] : leadOptions)
+  const operatorOptions = computed(() => [...operatorIds.value]
+    .map(id => ({ value: id, label: operatorName(id, '') })).filter(option => option.label)
+    .sort((a, b) => a.label.localeCompare(b.label, 'zh-CN')))
+  const operatorNames = computed(() => new Map(operatorOptions.value.map(({ value, label }) => [value, label])))
+  watch(operatorIds, ids => {
+    if (state.catalog && filters.person && !personOptions.value.includes(filters.person) && !ids.has(filters.person)) filters.person = ''
+  })
   const page = ref(0), batchMode = ref(false), selected = ref([])
   let selectionSpansPages = false
   const filtered = computed(() => {
@@ -29,7 +40,7 @@ export function useAchievement() {
         : record.status === 'completed' && (filters.status === 'incomplete' || (!filters.status && filters.completedLast))
       return holding ? { ...record, status: 'incomplete' } : record
     })
-    return filterAchievements(entries.value, visibleRecords, filters, state.catalog?.categories || [], state.catalog?.legacy_rewards || {})
+    return filterAchievements(entries.value, visibleRecords, filters, state.catalog?.categories || [], state.catalog?.legacy_rewards || {}, operatorNames.value)
   })
   const pageEntries = computed(() => filtered.value.slice(page.value * PAGE_SIZE, (page.value + 1) * PAGE_SIZE))
   const summary = computed(() => summarizeAchievements(entries.value, records.value))
@@ -123,7 +134,7 @@ export function useAchievement() {
     if (!selected.value.length) selectionSpansPages = false
     selected.value = selected.value.includes(id) ? selected.value.filter(value => value !== id) : [...selected.value, id]
   }
-  function resetFilters() { Object.assign(filters, { query: '', category: '', reward: '', rewardExclude: false, status: '', favorite: false, hidden: false, metric: '' }) }
+  function resetFilters() { Object.assign(filters, { query: '', category: '', person: '', reward: '', rewardExclude: false, status: '', favorite: false, hidden: false, metric: '' }) }
   watch(filters, () => { clearRemoval(); page.value = 0; selectEntries([]) }, { flush: 'sync' })
   watch(page, () => { if (!selectionSpansPages) selectEntries([]) }, { flush: 'sync' })
   watch([filtered, pageEntries], ([results, pageResults]) => {
@@ -136,5 +147,5 @@ export function useAchievement() {
   })
   watch([identity, accountId, game, available], () => { reset(); refresh() }, { immediate: true, flush: 'sync' })
   onScopeDispose(() => { alive = false; generation++; clearRemoval() })
-  return { state, identity, accountId, account, game, publicGame, available, writable, entries, records, filters, page, batchMode, selected, filtered, pageEntries, summary, unreviewedCount, recordFor, capture, matches, refresh, loadAccounts, save, undo, selectEntries, toggleSelection, resetFilters }
+  return { state, identity, accountId, account, game, publicGame, available, writable, entries, records, filters, personOptions, operatorOptions, page, batchMode, selected, filtered, pageEntries, summary, unreviewedCount, recordFor, capture, matches, refresh, loadAccounts, save, undo, selectEntries, toggleSelection, resetFilters }
 }

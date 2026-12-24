@@ -1,6 +1,7 @@
 import { downloadJson } from '../../utils/downloadFile.js'
 import { backupFilename } from '../../utils/backupFile.js'
 import { achievementRewardSearchNames } from './rewardImages.js'
+import { matchesPerson } from './people.js'
 
 export const STATUS_LABELS = Object.freeze({ incomplete: '未完成', completed: '已完成', abandoned: '已放弃' })
 export const STATUS_FILTER_LABELS = Object.freeze({ ...STATUS_LABELS, unreviewed: '未核对' })
@@ -53,7 +54,7 @@ export function summarizeAchievements(entries, records) {
   return result
 }
 
-export function filterAchievements(entries, records, filters, categories = [], legacyRewards = {}) {
+export function filterAchievements(entries, records, filters, categories = [], legacyRewards = {}, operatorNames = new Map()) {
   const byId = new Map(records.map(record => [record.achievement_id, record]))
   const query = filters.query.trim().toLocaleLowerCase()
   const reward = (filters.reward || '').trim().toLocaleLowerCase()
@@ -65,13 +66,15 @@ export function filterAchievements(entries, records, filters, categories = [], l
       : entry.rewards.some(item => matchesReward(item, reward))
     const rewardKnown = entry.rewards != null || legacyReward.trim() !== ''
     return (!filters.category || entry.category_id === filters.category) &&
+      (!filters.person || matchesPerson(entry, filters.person, categories)) &&
       (!filters.metric || entry.linked_metric === filters.metric) &&
       (!filters.status || (filters.status === 'unreviewed' ? isUnreviewed(record) : trackingStatus(record) === filters.status)) &&
       (!filters.favorite || record.favorite) &&
       (!filters.hidden || entry.is_hidden === true) &&
       (!reward || (filters.rewardExclude ? rewardKnown && !rewardMatches : rewardMatches)) &&
       (!query || [entry.name, entry.condition, ...(entry.rewards?.flatMap(achievementRewardSearchNames) || []), legacyReward]
-        .join(' ').toLocaleLowerCase().includes(query))
+        .join(' ').toLocaleLowerCase().includes(query) ||
+        entry.operator_ids?.some(id => operatorNames.get(id)?.toLocaleLowerCase().includes(query)))
   }).sort((a, b) =>
     (categories.findIndex(c => c.category_id === a.category_id) - categories.findIndex(c => c.category_id === b.category_id)) ||
     Number(trackingStatus(byId.get(a.achievement_id)) === 'abandoned') - Number(trackingStatus(byId.get(b.achievement_id)) === 'abandoned') ||
