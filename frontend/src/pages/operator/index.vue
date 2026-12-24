@@ -6853,11 +6853,11 @@ async function saveEdit() {
   }
   const op = editingOp.value;
   const combatStats = editForm.value.combatStats || {};
-  const optionalNonNegativeNumber = function (value) {
+  const optionalNonNegativeInteger = function (value) {
     return (
       value === "" ||
       value == null ||
-      (Number.isFinite(Number(value)) && Number(value) >= 0)
+      (Number.isSafeInteger(Number(value)) && Number(value) >= 0)
     );
   };
   for (const key of ODDITY_KEYS) {
@@ -6869,11 +6869,10 @@ async function saveEdit() {
     }
   }
   if (
-    !optionalNonNegativeNumber(combatStats.manualAttack) ||
-    !optionalNonNegativeNumber(combatStats.manualHp)
+    !optionalNonNegativeInteger(combatStats.manualAttack) ||
+    !optionalNonNegativeInteger(combatStats.manualHp)
   ) {
-    editNotice.value =
-      "攻击力、生命力和奇闻属性需为非负数，且不能超过公共图鉴给出的上限";
+    editNotice.value = "攻击力、生命力须为非负整数";
     editNoticeError.value = true;
     return;
   }

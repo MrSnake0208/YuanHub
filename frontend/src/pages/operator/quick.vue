@@ -1214,7 +1214,7 @@ async function commitSave() {
         patch: {
           expected_revision: downgrade.expectedRevision,
           huaji: downgrade.huaji,
-          reason: 'quick_entry',
+          reason: 'manual_correction',
         },
       })
       awakenedDowngrades.shift()
