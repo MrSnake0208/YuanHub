@@ -2942,7 +2942,7 @@
   .operator-mobile-toolbar .current-sort-field select { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; opacity: 0; cursor: pointer; }
 
   .operator-mobile-toolbar :deep(.pf-status-row) { display: block; grid-area: 2 / 1 / 3 / -1; min-width: 0; }
-  .operator-mobile-toolbar.growth-overview-filters :deep(.pf-status-row) { grid-column-end: 3; }
+  .operator-mobile-toolbar.growth-overview-filters :deep(.pf-status-row) { grid-column-end: 2; }
   .operator-mobile-toolbar.growth-overview-filters :deep(.pf-status-row .current-status-filter),
   .operator-mobile-toolbar :deep(.current-status-filter) {
     display: flex;
@@ -2995,11 +2995,15 @@
     color: var(--ink-60);
   }
   .operator-mobile-toolbar.growth-overview-filters .current-favorite-sort {
-    grid-area: 2 / 3;
+    grid-area: 2 / 2 / 3 / -1;
     justify-self: end;
-    width: 28px;
+    width: 100%;
+    contain: inline-size;
     height: 28px;
     min-height: 28px;
+    gap: 4px;
+    font: 500 13px var(--font-b);
+    white-space: nowrap;
     padding: 0;
     border: 0;
     background: transparent;

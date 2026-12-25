@@ -897,19 +897,19 @@
                 </div>
                 <button
                   class="current-favorite-sort"
-                  :class="{ on: favoriteFirst && currentSort.mode === 'default', 'touch-target': isPhone }"
+                  :class="{ on: favoriteFirst, 'touch-target': isPhone }"
                   type="button"
-                  :disabled="currentSort.mode !== 'default'"
-                  :aria-pressed="favoriteFirst && currentSort.mode === 'default'"
+                  :aria-pressed="favoriteFirst"
                   :aria-label="isPhone ? '特别关注优先' : undefined"
-                  :title="currentSort.mode === 'default' ? '同一分组内特别关注优先' : '切回默认排序后恢复特别关注优先'"
+                  :title="currentSort.mode === 'default' ? '同一分组内特别关注优先' : '特别关注排在最前，组内按所选字段排序'"
                   @click="setFavoriteFirst(!favoriteFirst)"
                 >
                   <Star
                     :size="isPhone ? 15 : 13"
-                    :fill="favoriteFirst && (!isPhone || currentSort.mode === 'default') ? 'currentColor' : 'none'"
+                    :fill="favoriteFirst ? 'currentColor' : 'none'"
                     aria-hidden="true"
-                  /><template v-if="!isPhone"><span class="current-favorite-prefix">特别</span>关注<span class="current-favorite-suffix">优先</span></template>
+                  /><template v-if="isPhone">关注优先</template>
+                  <template v-else><span class="current-favorite-prefix">特别</span>关注<span class="current-favorite-suffix">优先</span></template>
                 </button>
                 <div v-if="!isPhone && auth.isLoggedIn" id="current-manage-items" class="current-manage-items">
                 <button v-if="auth.isLoggedIn" type="button" class="current-batch-toggle current-organization-toggle"
@@ -3925,17 +3925,24 @@ const CURRENT_PROF_ORDER = {
   混沌: 6,
 };
 
+function compareFavorites(a, b) {
+  if (!favoriteFirst.value) return 0;
+  return Number(favoriteAgentIds.value.has(b.id)) - Number(favoriteAgentIds.value.has(a.id));
+}
+
+function compareGrowthEntries(a, b) {
+  const { mode, direction } = currentSort.value;
+  if (mode === 'default') return compareCurrentEntries(a, b);
+  return compareFavorites(a, b) || compareOperatorEntries(a, b, mode, direction);
+}
+
 function compareCurrentEntries(a, b) {
   let difference = compareOperatorOrganization(a.id, operatorStatus(a), b.id, operatorStatus(b), organizationRanks.value);
   if (difference) return difference;
 
   // 未置顶的特别关注只在同一状态内提前。
-  if (favoriteFirst.value) {
-    difference =
-      Number(favoriteAgentIds.value.has(b.id)) -
-      Number(favoriteAgentIds.value.has(a.id));
-    if (difference) return difference;
-  }
+  difference = compareFavorites(a, b);
+  if (difference) return difference;
 
   difference = (Number(b.rarity) || 0) - (Number(a.rarity) || 0);
   if (difference) return difference;
@@ -4064,8 +4071,7 @@ const filteredCurrent = computed(() => {
   const draftUpgradeId = activeGrowthAction.value?.draftUpgradeId;
   const upgrading = draftUpgradeId && ownedCurrentEntries.value.find(entry => entry.id === draftUpgradeId);
   if (upgrading && !results.includes(upgrading)) results.push(upgrading);
-  return results.sort(currentSort.value.mode === 'default' ? compareCurrentEntries
-    : (a, b) => compareOperatorEntries(a, b, currentSort.value.mode, currentSort.value.direction));
+  return results.sort(compareGrowthEntries);
 });
 const filteredRelationships = computed(() => currentResults(relationshipFilterState.value).sort(compareCurrentEntries));
 const imageFilteredIds = computed(() => filteredCurrent.value.map(entry => entry.id));
@@ -4075,8 +4081,7 @@ const boxImageReady = computed(() => auth.isLoggedIn && !accountsLoading.value &
   currentLoadedKey.value === accountId.value + ':' + gameFilter.value);
 const boxImageEntries = computed(() => {
   if (!shareModalOpen.value || !boxImageReady.value) return [];
-  const entries = ownedCurrentEntries.value.slice().sort(currentSort.value.mode === 'default' ? compareCurrentEntries
-    : (a, b) => compareOperatorEntries(a, b, currentSort.value.mode, currentSort.value.direction));
+  const entries = ownedCurrentEntries.value.slice().sort(compareGrowthEntries);
   return entries.map(entry => {
     // Export saved growth and equipment, never the card's unsaved editing drafts.
     const stones = inventoryPanelStones(entry.id, starLoadoutCurrent.value) || Object.fromEntries(
@@ -9661,7 +9666,7 @@ p.editor-open-toast {
 }
 .current-sort-field select:hover,
 .current-sort-direction:hover,
-.current-favorite-sort:hover:not(:disabled) {
+.current-favorite-sort:hover {
   border-color: var(--accent);
   color: var(--theme-accent-text, var(--accent-strong));
 }
@@ -9674,10 +9679,6 @@ p.editor-open-toast {
 .current-favorite-sort:focus-visible {
   outline: 2px solid var(--theme-focus, var(--brand-blue));
   outline-offset: 2px;
-}
-.current-favorite-sort:disabled {
-  opacity: 0.55;
-  cursor: default;
 }
 .current-filter-reset {
   border: 1px solid var(--line);
