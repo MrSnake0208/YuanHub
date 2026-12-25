@@ -184,7 +184,7 @@
                 <RewardDateTimePicker v-if="!ledgerMode" v-model:date="manual.date" v-model:clock="manual.clock" :disabled="manualFieldsDisabled" @update:date="clearPreview" @update:clock="clearPreview" />
                 <label v-for="{ field, name } in staminaFields" :key="field" class="stamina-field">
                   <span>{{ name }}体力<small v-if="!ledgerMode">本次派遣</small></span>
-                  <span class="stamina-input"><Flame :size="16" aria-hidden="true" /><input v-model="manual[field]" type="text" inputmode="numeric" :aria-label="name + '体力'" placeholder="选填，用于统计派遣时长" @input="clearPreview" /><span>点</span></span>
+                  <span class="stamina-input"><Flame :size="16" aria-hidden="true" /><input v-model="manual[field]" type="text" inputmode="numeric" :aria-label="name + '体力'" placeholder="选填，用于统计时长" @input="clearPreview" /><span>点</span></span>
                 </label>
                 <p v-if="!ledgerMode" class="baseline-note"><History :size="14" aria-hidden="true" /><span>{{ manualBeforeLatestSnapshot ? '这笔奖励早于最近一次已知盘点，已在盘点中计入的部分只补历史，不会再次增加库存。' : '按实际获得时间记录。已在后续盘点中计入的部分只补历史，不会再次增加库存；奖励记录不能代替完整盘点。' }}</span></p>
               </div>
