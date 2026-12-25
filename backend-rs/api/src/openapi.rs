@@ -98,7 +98,9 @@ endpoints! {
     "/open-api/operator/daily-tasks" => get(daily),
     "/open-api/operator/daily-tasks/{entryId}/completion" => put(daily),
     "/open-api/operator/catalog" => get(catalog),
+    "/open-api/achievements/sync" => post(data),
     "/open-api/achievements/catalog" => get(achievements),
+    "/open-api/achievements/scan-catalog" => get(scan_catalog),
     "/open-api/calendar/events" => get(calendar),
     "/open-api/calendar/broadcast" => get(calendar_broadcast),
     "/open-api/calendar/subscriptions" => get(calendar),
@@ -434,6 +436,7 @@ async fn data(State(a): State<App>, route: MatchedPath, req: Request) -> Respons
     let scopes: &[i32] = match path {
         "inventory/account" | "operator/account" => &[],
         "inventory/current" => &[10001],
+        "achievements/sync" => &[60001],
         "inventory/import" => &[10002],
         "inventory/export" => &[10003],
         "operator/scan-import/preview" | "operator/scan-import/commit" => &[20004],
@@ -498,6 +501,12 @@ async fn data(State(a): State<App>, route: MatchedPath, req: Request) -> Respons
         return match a.accounts.require(&g.user, &g.account).await {
             Ok(row) => ok(crate::account::account(row)),
             Err(e) => failure(denied(e.0, e.1, e.2)),
+        };
+    }
+    if path == "achievements/sync" {
+        return match a.store.achievement_sync(&g, body).await {
+            Ok(v) => private(ok(v)),
+            Err(e) => failure(e),
         };
     }
     if path == "inventory/import" {
@@ -674,6 +683,18 @@ async fn roster(
     }
 }
 
+async fn scan_catalog(State(a): State<App>, req: Request) -> Response {
+    let q = query(&req);
+    let game = q.get("game").map(String::as_str).unwrap_or_default();
+    match a.store.achievement_scan_catalog(game).await {
+        Ok(value) => match serde_json::to_vec(&value) {
+            Ok(bytes) => public_catalog(req.headers(), bytes),
+            Err(_) => StatusCode::SERVICE_UNAVAILABLE.into_response(),
+        },
+        Err(e) => failure(e),
+    }
+}
+
 async fn achievements(State(a): State<App>, req: Request) -> Response {
     let q = query(&req);
     let result = a
@@ -742,6 +763,11 @@ async fn catalog(State(a): State<App>, h: HeaderMap) -> Response {
                 .into_response(),
         );
     };
+    public_catalog(&h, bytes)
+}
+
+fn public_catalog(h: &HeaderMap, bytes: Vec<u8>) -> Response {
+    let media = (header::CONTENT_TYPE, "application/json;charset=UTF-8");
     let etag = format!(
         "\"{}\"",
         account::digest(std::str::from_utf8(&bytes).unwrap_or_default())

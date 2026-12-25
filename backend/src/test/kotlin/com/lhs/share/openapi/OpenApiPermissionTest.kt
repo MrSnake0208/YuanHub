@@ -38,7 +38,8 @@ class OpenApiPermissionTest {
     fun listAll_returns_key_code_desc_entries() {
         val list = OpenApiPermission.listAll()
 
-        assertEquals(16, list.size)
+        assertEquals(17, list.size)
+        assertEquals(60001, OpenApiPermission.codeByKey("achievement:sync:write"))
         val read = list.first { it.scope == "inventory:read" }
         assertEquals("库存数据读取", read.description)
 

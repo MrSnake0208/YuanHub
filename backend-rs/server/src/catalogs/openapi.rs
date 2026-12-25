@@ -341,6 +341,14 @@ impl Store for Catalogs {
         }
         self.run_tool(&p.grant, call).await.map_err(Error::Operator)
     }
+    async fn achievement_sync(&self, grant: &Grant, body: Value) -> Result<Value> {
+        self.merge_achievement_scan(&grant.user, &grant.account, body)
+            .await
+            .map_err(Error::Catalog)
+    }
+    async fn achievement_scan_catalog(&self, game: &str) -> Result<Value> {
+        self.public_scan_catalog(game).await.map_err(Error::Catalog)
+    }
     async fn achievements(&self, h: &str, game: &str) -> Result<Value> {
         check_read_key(&self.tokens.catalog, h, "成就目录")?;
         self.player(game, false).await.map_err(Error::Catalog)
@@ -401,7 +409,7 @@ impl Store for Catalogs {
         self.feature("syncDownload")?;
         if matches!(
             scopes,
-            [10002 | 20002 | 20004 | 30003 | 30005 | 50002 | 50004]
+            [10002 | 20002 | 20004 | 30003 | 30005 | 50002 | 50004 | 60001]
         ) {
             self.feature("dataSync")?
         }

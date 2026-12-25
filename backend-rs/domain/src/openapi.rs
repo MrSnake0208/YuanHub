@@ -16,6 +16,7 @@ pub const PERMISSIONS: &[(i32, &str, &str)] = &[
         "按储备方案自动刷历练（管理员预览）",
     ),
     (20007, "operator:panel:read", "密探面板计算"),
+    (60001, "achievement:sync:write", "同步成就状态和进度"),
     (
         30003,
         "star:sync:write",
@@ -202,6 +203,8 @@ mod tests {
             &[10001],
             true
         ));
-        assert_eq!(PERMISSIONS.len(), 18);
+        assert_eq!(PERMISSIONS.len(), 19);
+        assert_eq!(keys(&[60001]), ["achievement:sync:write"]);
+        assert!(!BASE.contains(&60001) && !EXTRA.contains(&60001));
     }
 }

@@ -73,6 +73,37 @@ class AchievementService(
             persist(owner, current, records.values.toList())
         }
 
+    fun syncScan(userId: String, accountId: String, request: AchievementScanRequest): AchievementScanResult = write {
+        val owner = account(userId, accountId)
+        if (request.accountId != accountId || request.game != owner.game) invalid("连接账号或游戏与扫描结果不一致")
+        val current = load(owner)
+        val entries = catalog.catalog(owner.game).entries.associateBy { it.achievementId }
+        val records = current.records.associateBy { it.achievementId }.toMutableMap()
+        val conflicts = mutableMapOf<String, String>()
+        val revisions = mutableMapOf<String, Long>()
+        var updated = 0
+        for (patch in request.records) {
+            val id = patch.achievementId
+            val entry = entries[id]
+            val old = records[id]
+            // Older scanners may include gold-frame rows. Ignore their status and progress.
+            if (patch.status == "pending") continue
+            val reason = scanConflict(old, patch, entry, request.reviews[id])
+            if (reason != null) {
+                conflicts[id] = reason
+                if (old != null && reason in setOf("completed", "abandoned")) revisions[id] = old.revision
+                continue
+            }
+            val next = apply(old, scanFields(old, patch, checkNotNull(entry)), entry, false)
+            if (!sameContent(old, next)) {
+                records[id] = stamp(old, next, currentRevision(current) + 1, "maayuan")
+                updated++
+            }
+        }
+        persist(owner, current, records.values.toList())
+        AchievementScanResult(accountId, updated, request.records.size - updated - conflicts.size, conflicts, revisions)
+    }
+
     fun preview(userId: String, request: AchievementImportRequest): AchievementPreviewResponse {
         val owner = account(userId, request.accountId)
         val preview = plan(owner, load(owner), request).preview
