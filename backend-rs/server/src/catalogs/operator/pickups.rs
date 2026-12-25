@@ -66,6 +66,10 @@ impl Catalogs {
             Ok(files::digest(&bytes))
         };
         if saving {
+            // 过渡版保留已存的传闻标记，等旧槽排空后再开放修改。
+            if matches!(c.body["action"].as_str(), Some("rumor" | "rumor_batch")) {
+                return Err(invalid("unsupported action"));
+            }
             let revision = settings.revision;
             settings.change(&c.body, &facts, today, basis)?;
             owner.insert(

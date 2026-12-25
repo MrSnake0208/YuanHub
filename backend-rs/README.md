@@ -185,6 +185,8 @@ SHARE_SES_CLOSURE_COMPLETED_TEMPLATE_ID=505
 
 ### 站内库存
 
+过渡版本仍要求新增派遣流水填写体力，暂不开放传闻领取标记修改。已有的无体力流水可读取和重放，保存其他心纸设置时保留传闻标记。
+
 仅渠道含「派遣」的奖励流水可选填 `stamina_cost`，未填时列表和导出省略该字段。详见[库存交换协议](../frontend/docs/exchange-specs/inventory-v2.md)。
 
 自动建索引开启时，`inventory_deleted_records` 同时建立外层记录号唯一索引和内嵌 `record.*` 索引。切换前需核对历史备份的内嵌归属和记录号唯一性，旧数据若有冲突会导致建索引失败。
