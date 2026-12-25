@@ -2182,6 +2182,29 @@ describe('普通奖励混合录入', () => {
     else for (const record of records) expect(record).not.toHaveProperty('stamina_cost')
   })
 
+  it('洛阳和寿春一起领取时一次提交两条流水，分别记录体力', async () => {
+    inventoryApi.importInventory.mockResolvedValue(success)
+    const wrapper = mountWorkspace({ compact: true, game: '代号鸢' })
+    await wrapper.vm.openManual(); await flushPromises()
+    await clickElement(document.querySelector('.channel-choices input[value="洛阳+寿春"]'))
+    await clickElement(document.querySelector('.luoyang-grid [aria-label^="添加白金币"]'))
+    await clickElement(document.querySelector('.agent-grid [aria-label^="添加测试密探"]'))
+    for (const [name, value] of [['洛阳', '20'], ['寿春', '40']]) {
+      const input = document.querySelector(`[aria-label="${name}体力"]`)
+      input.value = value
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+    await clickElement(document.querySelector('.ledger-primary'))
+    expect(inventoryApi.importInventory).toHaveBeenCalledTimes(1)
+    const { records } = inventoryApi.importInventory.mock.calls[0][0]
+    expect(records).toMatchObject([
+      { acquisition_channel: '派遣-洛阳', entity_type: 'item', stamina_cost: 20, entries: [{ id: 'baijinbi' }] },
+      { acquisition_channel: '派遣-寿春', entity_type: 'agent', stamina_cost: 40, entries: [{ id: 'agent_test' }] },
+    ])
+    expect(records[0].effective_at).toBe(records[1].effective_at)
+    expect(records[0].record_id).not.toBe(records[1].record_id)
+  })
+
   it.each([['洛阳', '白金币'], ['寿春', '测试密探']])('切换固定%s渠道仅保留匹配类型和ID', async (channel, name) => {
     await openMixed()
     const choice = document.querySelector(`.channel-choices input[value="派遣-${channel}"]`)
@@ -2288,7 +2311,7 @@ describe('库存页紧凑录入', () => {
     const wrapper = mountWorkspace({ compact: true })
     await wrapper.vm.openManual(); await flushPromises()
     const channels = document.querySelectorAll('.channel-choices input[type="radio"]')
-    expect(Array.from(channels, input => input.value)).toEqual(REWARD_CHANNELS.map(channel => channel.id))
+    expect(Array.from(channels, input => input.value)).toEqual(REWARD_CHANNELS.flatMap(({ id }) => id === '派遣-寿春' ? [id, '洛阳+寿春'] : [id]))
     expect(document.querySelector('.channel-choices input:checked').value).toBe('手动补录')
     expect(document.body.querySelector('.whitecoin-shortcuts')).toBeNull()
     const now = bodyButton('现在')

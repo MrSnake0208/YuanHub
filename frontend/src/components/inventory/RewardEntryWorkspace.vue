@@ -169,8 +169,8 @@
                 <component :is="channelIcons[channel.icon]" :size="20" aria-hidden="true" /><span><b>{{ channel.label }}</b><small>{{ channel.hint }}</small></span><span v-if="manual.channel === channel.id" class="channel-check"><Check :size="11" aria-hidden="true" /></span>
               </button>
             </div>
-            <div v-if="!ledgerMode || manual.channel === '手动补录' || isDispatchChannel" :class="ledgerMode ? 'ledger-channel-extra' : 'manual-contents'">
-              <div class="reward-metadata">
+            <div v-if="!ledgerMode || manual.channel === '手动补录' || staminaFields.length" :class="ledgerMode ? 'ledger-channel-extra' : 'manual-contents'">
+              <div class="reward-metadata" :class="{ 'combo-stamina': dispatchCombo }">
                 <div v-if="!dailyMode && manual.channel === '手动补录' && !manual.presets.length" class="custom-channel-field">
                   <span><label :for="customChannelInputId">自定义渠道名称</label><small>选常见渠道或自行填写</small></span>
                   <div class="custom-channel-controls">
@@ -182,7 +182,10 @@
                   </div>
                 </div>
                 <RewardDateTimePicker v-if="!ledgerMode" v-model:date="manual.date" v-model:clock="manual.clock" :disabled="manualFieldsDisabled" @update:date="clearPreview" @update:clock="clearPreview" />
-                <label v-if="isDispatchChannel" class="stamina-field"><span>消耗体力<small v-if="!ledgerMode">本次派遣</small></span><span class="stamina-input"><Flame :size="16" aria-hidden="true" /><input v-model="manual.stamina" type="text" inputmode="numeric" aria-label="消耗体力" placeholder="选填，用于统计派遣时长" @input="clearPreview" /><span>点</span></span></label>
+                <label v-for="{ field, name } in staminaFields" :key="field" class="stamina-field">
+                  <span>{{ name }}体力<small v-if="!ledgerMode">本次派遣</small></span>
+                  <span class="stamina-input"><Flame :size="16" aria-hidden="true" /><input v-model="manual[field]" type="text" inputmode="numeric" :aria-label="name + '体力'" placeholder="选填，用于统计派遣时长" @input="clearPreview" /><span>点</span></span>
+                </label>
                 <p v-if="!ledgerMode" class="baseline-note"><History :size="14" aria-hidden="true" /><span>{{ manualBeforeLatestSnapshot ? '这笔奖励早于最近一次已知盘点，已在盘点中计入的部分只补历史，不会再次增加库存。' : '按实际获得时间记录。已在后续盘点中计入的部分只补历史，不会再次增加库存；奖励记录不能代替完整盘点。' }}</span></p>
               </div>
               <div v-if="manual.channel === '派遣-寿春' && !manual.presets.length" :class="ledgerMode ? 'ledger-dispatch-purpose' : 'manual-contents'">
@@ -247,17 +250,19 @@
             </section>
             <section v-else-if="!dailyMode && !snapshotBackfill" class="reward-picker" aria-label="选择奖励">
               <div v-if="!ledgerMode" class="picker-heading"><h4>{{ manual.entityType === 'agent' ? '选择密探心纸' : '选择奖励道具' }}</h4><span v-if="!compact">{{ manual.presets.length ? '日常来源在本次入账中调整；其他奖励请选择普通补录' : '点击图标增加，选中后从左下角减少' }}</span></div>
-              <div :class="ledgerMode ? 'ledger-picker-controls' : 'manual-contents'">
+              <template v-for="group in pickerGroups" :key="group.channel">
+              <h4 v-if="dispatchCombo" class="ledger-step">{{ group.name }}</h4>
+              <div v-if="group.channel !== '派遣-洛阳'" :class="ledgerMode ? 'ledger-picker-controls' : 'manual-contents'">
               <div v-if="manual.channel === '手动补录'" class="type-options" role="group" aria-label="奖励类型"><button v-for="type in [{ id: 'item', label: '背包道具' }, { id: 'agent', label: '密探心纸' }]" :key="type.id" type="button" :disabled="!!manual.presets.length" :class="{ selected: manual.entityType === type.id }" :aria-pressed="manual.entityType === type.id" @click="changeType(type.id)">{{ type.label }}</button></div>
               <p v-if="manual.channel === '手动补录' && !manual.presets.length" class="shortcut-note">可切换类型继续添加，已选内容会保留。</p>
-              <div v-if="manual.channel !== '派遣-洛阳'" class="picker-tools">
+              <div class="picker-tools">
                 <label class="search-field"><Search :size="16" aria-hidden="true" /><input v-model="search" type="text" :aria-label="manual.entityType === 'agent' ? '搜索密探姓名' : '搜索奖励道具'" :placeholder="manual.entityType === 'agent' ? '搜索密探姓名…' : '搜索道具名称…'" /><button v-if="search" type="button" class="clear-search" aria-label="清空搜索" @click="search = ''"><X :size="14" aria-hidden="true" /></button></label>
                 <div v-if="manual.entityType === 'agent'" class="rarity-options" role="group" aria-label="密探品质筛选"><button v-for="quality in qualities" :key="quality.id" type="button" :class="{ selected: rarity === quality.id }" :aria-pressed="rarity === quality.id" @click="rarity = quality.id">{{ quality.label }}</button></div>
                 <label v-if="manual.entityType === 'agent'" class="prof-filter">属性<select v-model="agentProf" aria-label="密探属性筛选"><option value="">全部</option><option v-for="prof in AGENT_PROFS" :key="prof" :value="prof">{{ prof }}</option></select></label>
               </div>
               </div>
-              <div class="reward-grid" :class="{ 'agent-grid': manual.entityType === 'agent', 'luoyang-grid': manual.channel === '派遣-洛阳' }">
-                <div v-for="entity in visibleOptions" :key="rewardKey(entity)" class="reward-tile-wrap" :style="{ '--quality': qualityColor(entity.rarity) }">
+              <div class="reward-grid" :class="{ 'agent-grid': group.entityType === 'agent', 'luoyang-grid': group.channel === '派遣-洛阳' }">
+                <div v-for="entity in group.visible" :key="rewardKey(entity)" class="reward-tile-wrap" :style="{ '--quality': qualityColor(entity.rarity) }">
                   <button type="button" class="reward-tile" :disabled="!!manual.presets.length" :class="{ chosen: selectedReward(entity), 'is-agent': entity.entity_type === 'agent' }" :aria-label="`添加${entity.name}，${selectedCountLabel(entity)}`" @click="addReward(entity)">
                     <span class="tile-image">
                       <img v-if="!failedImages.has(iconSrc(entity))" v-batch-image="iconSrc(entity)" class="xinzhi-icon"
@@ -280,8 +285,9 @@
                   </label>
                 </div>
               </div>
-              <p v-if="!visibleOptions.length" class="empty-search">{{ manual.entityType === 'agent' ? '没有匹配的密探。' : '没有匹配的奖励。' }}</p>
-              <p class="picker-caption">{{ entryOptions.length }} {{ manual.entityType === 'agent' ? '位密探可选' : '种道具可选' }}<span v-if="search || rarity || agentProf"> · 当前显示 {{ visibleOptions.length }} 项</span></p>
+              <p v-if="!group.visible.length" class="empty-search">{{ group.entityType === 'agent' ? '没有匹配的密探。' : '没有匹配的奖励。' }}</p>
+              <p v-if="!dispatchCombo || group.entityType === 'agent'" class="picker-caption">{{ group.options.length }} {{ group.entityType === 'agent' ? '位密探可选' : '种道具可选' }}<span v-if="search || rarity || agentProf"> · 当前显示 {{ group.visible.length }} 项</span></p>
+              </template>
             </section>
             <template v-if="officialAffairs">
               <details class="training-help"><summary><span>仅记录库存内道具</span><span>公务奖励说明<ChevronDown :size="12" aria-hidden="true" /></span></summary><p id="training-note" class="shortcut-note">五铢钱、建筑材料箱、功绩筹不计入库存。决策事件选择「声东击西」只获得五铢钱，无需记录。实际奖励有出入时，可以切换到「按材料填写」。</p></details>
@@ -329,7 +335,7 @@
                 <p v-else-if="manualBeforeLatestSnapshot" class="baseline-note">这笔奖励早于最近一次已知盘点，已在盘点中计入的部分只补历史，不会再次增加库存。</p>
               </template>
               <div v-if="!compact || dailyMode" class="receipt-heading"><span class="eyebrow">本次入账</span><span class="receipt-mark" aria-hidden="true"><ScrollText :size="20" /></span><h4>奖励清单</h4></div>
-              <div class="basket-heading" :class="{ 'ledger-rule': ledgerMode }"><span :class="{ 'sr-only': ledgerMode }" role="status" aria-live="polite" aria-atomic="true">已选 <b>{{ basketEntries.length }}</b> 项</span><button v-if="trainingByRuns || basketEntries.length" type="button" class="text-button" @click="clearBasket">清空</button></div>
+              <div class="basket-heading" :class="{ 'ledger-rule': ledgerMode }"><span :class="{ 'sr-only': ledgerMode }" role="status" aria-live="polite" aria-atomic="true">已选 <b>{{ basketEntries.length }}</b> 项</span><button v-if="trainingByRuns || basketEntries.length || hasComboStamina" type="button" class="text-button" @click="clearBasket">清空</button></div>
               <div v-if="!basketEntries.length" class="basket-empty"><PackageOpen v-if="!ledgerMode" :size="32" aria-hidden="true" /><span>{{ trainingByRuns ? (officialAffairs ? '请选择公务类型、档位和次数' : mainStage ? '请选择主线关卡并填写扫荡次数' : '请选择历练类型、关卡和次数') : dailyMode ? '勾选上方已经领取的日常项目' : ledgerMode ? '从左侧选取本次奖励' : '从候选区选取本次奖励' }}</span><small v-if="!ledgerMode">{{ trainingByRuns ? '必得材料将自动计算' : '选中后可在这里调整数量' }}</small></div>
               <ul v-else class="basket-list"><li v-for="entry in basketEntries" :key="rewardKey(entry)"><span class="basket-name" :class="{ 'training-material': manual.channel === '历练' }"><span v-if="compact && !dailyMode || manual.channel === '历练'" class="reward-item-icon" aria-hidden="true"><img class="xinzhi-icon" @load="onXinzhiLoad" v-if="!failedImages.has(iconSrc(entry))" :src="iconSrc(entry)" :data-rarity="xinzhiRarity(entry.id, agentRarityById.get(entry.id))" alt="" width="32" height="32" loading="lazy" @error="fallbackItemIcon($event) || fallbackXinzhiIcon($event) || failedImages.add(iconSrc(entry))" /><span v-else>{{ entry.name.slice(0, 1) }}</span></span><span>{{ entry.name }}</span></span><strong v-if="trainingByRuns" class="training-count">+{{ entry.count }}</strong><template v-else><div class="quantity-control"><button type="button" :aria-label="`减少${entry.name}`" @click="adjustReward(entry, -1)"><Minus :size="12" aria-hidden="true" /></button><input :value="entry.count" type="text" inputmode="numeric" :aria-label="entry.channel ? entry.channel + entry.itemName + '数量' : `${entry.name}数量`" @input="setCount(entry, $event.target.value)" /><button type="button" :aria-label="`增加${entry.name}`" @click="adjustReward(entry, 1)"><Plus :size="12" aria-hidden="true" /></button></div><button type="button" class="remove-reward" :aria-label="`移除${entry.name}`" @click="removeReward(entry.id, entry.entity_type)"><X :size="13" aria-hidden="true" /></button></template></li></ul>
               <p v-if="officialCostRow" class="shortcut-note" role="status">{{ officialUse?.completed ? '已同时扣减' : '同时扣减' }}：鸡炙 −{{ Math.abs(officialCostRow.count).toLocaleString() }}（{{ officialCostRow.before.toLocaleString() }} → {{ officialCostRow.after.toLocaleString() }}）</p>
@@ -341,7 +347,7 @@
               <div v-if="ledgerMode" class="ledger-footer">
                 <div v-if="basketEntries.length" class="ledger-total"><span>合计</span><strong>{{ basketEntries.length }} 种 · {{ basketTotal }} 件</strong><button type="button" class="text-button basket-jump" aria-label="查看已选奖励" @click="rewardReceipt?.focus()">已选 {{ basketEntries.length }} 项</button></div>
                 <button v-if="ledgerConfirmation" type="button" class="ledger-primary" :disabled="confirmationDisabled" :aria-describedby="ledgerSaveHint ? ledgerSaveHintId : undefined" @click="submit">{{ confirmationLabel }}</button>
-                <button v-else type="submit" class="ledger-primary" :disabled="manualFieldsDisabled || !trainingByRuns && !basketEntries.length || snapshotSaveBlocked" :aria-describedby="ledgerSaveHint ? ledgerSaveHintId : undefined">{{ busy ? '保存中…' : checkingBaseline ? '核对中…' : '保存记录' }}</button>
+                <button v-else type="submit" class="ledger-primary" :disabled="manualFieldsDisabled || !trainingByRuns && !basketEntries.length && !hasComboStamina || snapshotSaveBlocked" :aria-describedby="ledgerSaveHint ? ledgerSaveHintId : undefined">{{ busy ? '保存中…' : checkingBaseline ? '核对中…' : '保存记录' }}</button>
                 <p v-if="ledgerSaveHint" :id="ledgerSaveHintId" class="ledger-hint">{{ ledgerSaveHint }}</p>
               </div>
             </aside>
@@ -450,7 +456,8 @@ import { workspaceFromRemote, workspaceBody } from '../../data/operatorPlannerRe
 import { getDailyZhuyuPreference, saveDailyZhuyuPreference } from '../../api/dailyZhuyuPreference.js'
 import { monthlyCardTier, monthlyCardTiers } from '../../data/monthlyCard.js'
 import { buildRewardDocument, buildReportDocument, parseRewardReport } from '../../data/inventory/rewardImport.js'
-import { REWARD_CHANNELS, SHOUCHUN_DISPATCH_CHANNEL, CUSTOM_REWARD_CHANNEL_PRESETS, DAILY_REWARD_PRESETS, dailyRewardRecordId, validateRewardAnnotation, rewardOptionsForChannel, validateManualRewardChannel, manualAcquisitionChannel, manualRewardTimestamp } from '../../data/inventory/rewardChannels.js'
+import { REWARD_CHANNELS, DISPATCH_COMBO, SHOUCHUN_DISPATCH_CHANNEL, CUSTOM_REWARD_CHANNEL_PRESETS, DAILY_REWARD_PRESETS, dailyRewardRecordId, validateRewardAnnotation, rewardOptionsForChannel, validateManualRewardChannel, manualAcquisitionChannel, manualRewardTimestamp } from '../../data/inventory/rewardChannels.js'
+import { MAX_STAMINA_COST } from '../../data/inventory/exchange.js'
 import { agentMatchesGame } from '../../data/inventory/agentManifest.js'
 import { AGENT_PROFS } from '../../data/inventory/catalog.js'
 import { TRAINING_REWARD_GROUPS, TRAINING_REWARD_LEVELS, DEFAULT_TRAINING_REWARD_LEVELS, calculateTrainingRewards, calculateTrainingRewardBatch, trainingRewardUnavailableReason } from '../../data/inventory/trainingRewards.js'
@@ -481,7 +488,8 @@ const snapshotStock = ref(null)
 const snapshotStockError = ref(false)
 let manualBeforeBackfill
 const ledgerChannels = computed(() => snapshotBackfill.value
-  ? REWARD_CHANNELS.filter(channel => channel.entityType !== 'item') : REWARD_CHANNELS)
+  ? REWARD_CHANNELS.filter(channel => channel.entityType !== 'item')
+  : REWARD_CHANNELS.flatMap(channel => channel.id === SHOUCHUN_DISPATCH_CHANNEL ? [channel, DISPATCH_COMBO] : [channel]))
 const rewardOperations = computed(() => snapshotBackfill.value ? [{ id: 'gain', name: '获得' }]
   : [{ id: 'gain', name: '获得' }, { id: 'use', name: '使用' }, { id: 'exchange', name: '兑换' }])
 const ledgerMode = computed(() => props.compact && !props.compactDaily && !dailyMode.value && mode.value === 'manual')
@@ -653,7 +661,7 @@ function localRewardTime(date = new Date()) {
   return { date: local.slice(0, 10), clock: local.slice(11, 19) }
 }
 function freshManual() {
-  return { ...localRewardTime(), channel: props.compact ? '手动补录' : '派遣-洛阳', customChannel: props.compact ? '手动记录' : '', entityType: 'item', stamina: '', entries: [], presets: [], whiteCoinPurpose: '', dispatchPurpose: 'income', training: freshTraining(), jizhiQuantity: '' }
+  return { ...localRewardTime(), channel: props.compact ? '手动补录' : '派遣-洛阳', customChannel: props.compact ? '手动记录' : '', entityType: 'item', stamina: '', luoyangStamina: '', shouchunStamina: '', entries: [], presets: [], whiteCoinPurpose: '', dispatchPurpose: 'income', training: freshTraining(), jizhiQuantity: '' }
 }
 function freshTrainingSelection() { return { key: ++trainingSelectionKey, groupId: '', level: '', runs: '1' } }
 function trainingUnavailableReason(channel, game) {
@@ -707,7 +715,7 @@ watch([officialAffairsActive, () => props.accountId, () => props.game, () => aut
 const ledgerTimeBaseline = ref({ date: manual.value.date, clock: manual.value.clock })
 const channelNotice = ref('')
 const rewardReceipt = ref(null)
-const currentChannelLabel = computed(() => REWARD_CHANNELS.find(channel => channel.id === manual.value.channel)?.label || manual.value.channel)
+const currentChannelLabel = computed(() => ledgerChannels.value.find(channel => channel.id === manual.value.channel)?.label || manual.value.channel)
 const ledgerTime = computed(() => {
   const { date, clock } = manual.value
   let timestamp
@@ -1169,16 +1177,27 @@ async function submitDaily() {
   if (submission.current() && dailyMode.value && previewed.value && selectedRecords.value.length && !error.value) await submitReward(submission)
 }
 
-const entryOptions = computed(() => manual.value.channel ? rewardOptionsForChannel(manual.value.channel, entities.value, manual.value.entityType) : [])
-const visibleOptions = computed(() => {
+const dispatchCombo = computed(() => manual.value.channel === DISPATCH_COMBO.id)
+const hasComboStamina = computed(() => dispatchCombo.value && DISPATCH_COMBO.parts.some(part => manual.value[part.field] !== ''))
+const optionGroups = computed(() => {
+  const { channel, entityType } = manual.value
+  if (!channel) return []
+  const parts = dispatchCombo.value ? DISPATCH_COMBO.parts : [{ channel, entityType }]
+  return parts.map(part => ({ ...part, options: rewardOptionsForChannel(part.channel, entities.value, part.entityType) }))
+})
+const pickerGroups = computed(() => optionGroups.value.map(group => ({
+  ...group, visible: group.channel === '派遣-洛阳' ? group.options : filterOptions(group.options),
+})))
+function filterOptions(options) {
   const query = search.value.trim().toLowerCase()
-  return entryOptions.value.filter(entity =>
+  return options.filter(entity =>
     (!rarity.value || entity.rarity === rarity.value) &&
     (!agentProf.value || (Array.isArray(entity.prof) ? entity.prof.includes(agentProf.value) : entity.prof === agentProf.value)) &&
     (!query || (entity.entity_type === 'item' ? itemMatchesQuery(entity, query)
       : entity.name.toLowerCase().includes(query) || entity.id.toLowerCase().includes(query))))
-})
+}
 const isDispatchChannel = computed(() => manualAcquisitionChannel(manual.value.channel, manual.value.customChannel).includes('派遣'))
+const staminaFields = computed(() => dispatchCombo.value ? DISPATCH_COMBO.parts : isDispatchChannel.value ? [{ field: 'stamina', name: '消耗' }] : [])
 const manualBeforeLatestSnapshot = computed(() => {
   if (officialAffairs.value && !ledgerBackfillSelected.value) return false
   if (!props.latestInventoryAt || !manual.value.date || !manual.value.clock) return false
@@ -1536,15 +1555,21 @@ function changeChannel(channel) {
   manual.value.jizhiQuantity = ''
   manual.value.presets = []; manual.value.whiteCoinPurpose = ''
   manual.value.dispatchPurpose = snapshotBackfill.value && channel === SHOUCHUN_DISPATCH_CHANNEL ? 'annotation' : 'income'
+  const draft = manual.value
+  const next = DISPATCH_COMBO.parts.find(part => part.channel === channel)
+  const retained = dispatchCombo.value && next ? draft[next.field] : ''
+  for (const part of DISPATCH_COMBO.parts) {
+    draft[part.field] = channel === DISPATCH_COMBO.id && part.channel === draft.channel ? draft.stamina : ''
+  }
+  draft.stamina = retained
   manual.value.channel = channel
-  manual.value.entityType = REWARD_CHANNELS.find(item => item.id === channel).entityType || manual.value.entityType
+  manual.value.entityType = dispatchCombo.value ? 'agent' : REWARD_CHANNELS.find(item => item.id === channel).entityType || manual.value.entityType
   if (!snapshotBackfill.value) {
-    const allowed = new Set(entryOptions.value.map(rewardKey))
+    const allowed = new Set(optionGroups.value.flatMap(group => group.options.map(rewardKey)))
     manual.value.entries = manual.value.entries.filter(entry => allowed.has(rewardKey(entry)))
   }
   const removed = previousCount - basketEntries.value.length
   channelNotice.value = removed > 0 ? `已移除 ${removed} 项不适用于「${currentChannelLabel.value}」的奖励` : ''
-  manual.value.stamina = ''
   search.value = ''; rarity.value = 0; agentProf.value = ''
   clearPreview()
 }
@@ -1593,6 +1618,7 @@ function removeReward(id, entityType = 'item') {
   clearPreview()
 }
 function clearBasket() {
+  if (dispatchCombo.value) for (const part of DISPATCH_COMBO.parts) manual.value[part.field] = ''
   const trainingMode = manual.value.training.mode
   manual.value.training = { ...freshTraining(manual.value.channel), mode: trainingMode }
   manual.value.entries = []; manual.value.presets = []; manual.value.whiteCoinPurpose = ''; clearPreview()
@@ -1620,14 +1646,24 @@ async function previewManual(submission = captureRewardSubmission()) {
     const base = { record_type: 'reward_delta', entity_type: draft.entityType, effective_at: effectiveAt }
     if (isDispatchChannel.value && draft.stamina !== '') base.stamina_cost = count(draft.stamina)
     const entries = trainingByRuns.value ? trainingCalculation.value.entries : draft.entries
-    const groups = ['item', 'agent'].map(entity_type => ({ entity_type, entries: entries.filter(entry => (entry.entity_type || draft.entityType) === entity_type) })).filter(group => group.entries.length)
+    const parts = dispatchCombo.value ? DISPATCH_COMBO.parts : [{ entityType: 'item' }, { entityType: 'agent' }]
+    const groups = parts.map(part => {
+      const rewards = entries.filter(entry => (entry.entity_type || draft.entityType) === part.entityType)
+      const group = { entity_type: part.entityType, acquisition_channel: part.channel ?? manualAcquisitionChannel(draft.channel, draft.customChannel), entries: rewards }
+      if (part.field && draft[part.field] !== '') {
+        if (!rewards.length) throw new TypeError(`已填写${part.name}体力，请选择${part.name}奖励或清空该地体力。`)
+        const cost = count(draft[part.field])
+        if (!Number.isInteger(cost) || cost < 0 || cost > MAX_STAMINA_COST) throw new TypeError(`${part.name}体力必须是 0 至 ${MAX_STAMINA_COST} 的整数`)
+        group.stamina_cost = cost
+      }
+      return group
+    }).filter(group => group.entries.length)
     const records = draft.presets.length ? draft.presets.map(preset => ({
       ...base, record_id: dailyRewardRecordId(preset.id, effectiveAt), acquisition_channel: preset.channel,
       entries: [{ id: preset.itemId, name: preset.itemName, count: count(preset.count) }],
-    })) : groups.map(group => ({ ...base, entity_type: group.entity_type, record_id: `yuanhub:reward:${createUuid()}`,
-      acquisition_channel: manualAcquisitionChannel(draft.channel, draft.customChannel),
+    })) : groups.map(group => ({ ...base, ...group, record_id: `yuanhub:reward:${createUuid()}`,
       entries: group.entries.map(entry => ({ id: entry.id, name: entry.name, count: count(entry.count) })) }))
-    records.forEach(record => validateManualRewardChannel(record, entities.value, draft.channel))
+    records.forEach(record => validateManualRewardChannel(record, entities.value, dispatchCombo.value ? record.acquisition_channel : draft.channel))
     if (base.stamina_cost !== undefined && groups.length > 1) throw new TypeError('为避免重复统计体力，请清空体力后一起录入，或将背包道具和密探心纸分开录入。已选内容已保留。')
     const doc = buildRewardDocument(records, targetAccount, entities.value)
     const annotate = protectedReward.value
@@ -1900,6 +1936,9 @@ onBeforeUnmount(() => {
 .channel-choices b { font-size: 13px; white-space: nowrap; }
 .ledger-channel-extra { display: flex; align-items: start; flex-wrap: wrap; gap: 8px 16px; margin-top: 12px; padding: 12px; border-radius: 10px; background: var(--cream); }
 .ledger-channel-extra .reward-metadata { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
+.ledger-channel-extra .combo-stamina { width: 100%; min-width: 0; }
+.ledger-channel-extra .combo-stamina .stamina-field { flex: 1 1 252px; min-width: 0; flex-direction: column; align-items: start; }
+.luoyang-grid + .ledger-step { margin-top: 16px; }
 .ledger-channel-extra .reward-metadata:has(.custom-channel-field), .ledger-dispatch-purpose { flex: 1 1 240px; min-width: 0; }
 .ledger-channel-extra :is(label, .custom-channel-field) > span:first-child, .ledger-dispatch-purpose .whitecoin-purpose { font-size: 13px; font-weight: 600; }
 .ledger-channel-extra :is(label, .custom-channel-field) small { font-size: 12px; }

@@ -44,6 +44,13 @@ export function validateRewardAnnotation(current, effectiveAt, entityType, entry
 }
 
 export const SHOUCHUN_DISPATCH_CHANNEL = '派遣-寿春'
+export const DISPATCH_COMBO = Object.freeze({
+  id: '洛阳+寿春', label: '洛阳+寿春', icon: 'bird',
+  parts: [
+    { channel: '派遣-洛阳', name: '洛阳', entityType: 'item', field: 'luoyangStamina' },
+    { channel: SHOUCHUN_DISPATCH_CHANNEL, name: '寿春', entityType: 'agent', field: 'shouchunStamina' },
+  ],
+})
 export const BASE_INTEL_CHANNEL = '据点情报'
 
 export const REWARD_CHANNELS = Object.freeze([
