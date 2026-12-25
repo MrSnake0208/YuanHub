@@ -84,7 +84,7 @@ button { padding: 0; }
   .reward-panel { max-height: calc(var(--modal-viewport-height, 100dvh) - 48px); }
 }
 .reward-panel::before { position: absolute; inset: 5px; }
-.reward-dialog-scroll { min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; scroll-padding-block: 20px; padding-bottom: max(0px, env(safe-area-inset-bottom)); }
+.reward-dialog-scroll { position: relative; min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; scroll-padding-block: 20px; padding-bottom: max(0px, env(safe-area-inset-bottom)); }
 .reward-dialog-scroll :is(button, input, textarea, select, [tabindex]):focus-visible { scroll-margin-block: 18px; }
 .panel-heading { z-index: 1; display: flex; align-items: center; gap: 15px; flex: 0 0 auto; padding: 22px 26px 20px; position: relative; }
 .heading-emblem { flex-shrink: 0; width: 48px; height: 48px; display: grid; place-items: center; }
@@ -358,6 +358,7 @@ fieldset { margin: 0; padding: 0; min-width: 0; }
   .compact-manual:not(.is-short-viewport) :deep(.ledger-slip) { display: flex; flex-direction: column; border-left: 1px solid var(--line); }
   .compact-manual:not(.is-short-viewport) :deep(.ledger-slip-body) { flex: 1; min-height: 0; border-top: 0; }
   .compact-manual:not(.is-short-viewport) :deep(:is(.ledger-input, .ledger-slip-body)) {
+    position: relative;
     overflow-y: auto;
     overscroll-behavior: contain;
     scroll-padding-block: 12px;
