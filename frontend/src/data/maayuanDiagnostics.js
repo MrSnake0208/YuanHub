@@ -1,4 +1,8 @@
+import { itemName } from '../store/itemCatalog.js'
+import { operatorName } from '../store/operatorCatalog.js'
+
 export const diagnosticFeatureLabels = {
+  reward_screenshot: '奖励截图',
   operator_info_collection: '密探信息采集',
   inventory_bag_scan: '背包识别'
 }
@@ -35,6 +39,12 @@ export function diagnosticReasonLabel(issue) {
 }
 
 export function diagnosticIssueTitle(issue) {
+  if (Object.hasOwn(rewardLabels, issue.code)) {
+    const name = issue.code.startsWith('reward_count_')
+      ? (issue.subject.startsWith('char_') ? operatorName(issue.subject) : itemName(issue.subject))
+      : diagnosticFeatureLabels.reward_screenshot
+    return name + ' · ' + rewardLabels[issue.code]
+  }
   if (['bag_item_missing', 'bag_count_suspect'].includes(issue.code)) {
     return `${diagnosticFeatureLabels.inventory_bag_scan} · ${diagnosticCodeLabels[issue.code]} · ${diagnosticReasonLabel(issue)}`
   }
@@ -48,7 +58,15 @@ export function diagnosticIssueTitle(issue) {
   return `${label} · ${Object.hasOwn(diagnosticStageLabels, issue.subject) ? diagnosticStageLabels[issue.subject] : '采集阶段'}`
 }
 
+const rewardLabels = {
+  reward_unrecognized: '整张没认出',
+  reward_unknown_heart: '心纸认不出',
+  reward_count_blank: '数量留空',
+  reward_count_changed: '数量被改'
+}
+
 export const diagnosticCodeLabels = {
+  ...rewardLabels,
   bag_item_missing: '背包漏扫',
   bag_count_suspect: '背包数量可疑',
   collector_exception: '采集异常',
@@ -150,5 +168,6 @@ export function diagnosticCodeLabel(code) {
 }
 
 export function diagnosticReason(reason) {
+  if (Object.hasOwn(rewardLabels, reason)) return { label: rewardLabels[reason] }
   return Object.hasOwn(diagnosticReasons, reason) ? diagnosticReasons[reason] : { label: reason }
 }

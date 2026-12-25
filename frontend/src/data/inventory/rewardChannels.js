@@ -56,7 +56,7 @@ export const BASE_INTEL_CHANNEL = '据点情报'
 export const REWARD_CHANNELS = Object.freeze([
   { id: '派遣-洛阳', label: '派遣 · 洛阳', hint: '鸟食、白金币与兵书全卷', entityType: 'item', icon: 'bird' },
   { id: SHOUCHUN_DISPATCH_CHANNEL, label: '派遣 · 寿春', hint: '密探心纸', entityType: 'agent', icon: 'flower' },
-  { id: BASE_INTEL_CHANNEL, label: BASE_INTEL_CHANNEL, hint: '密探心纸', entityType: 'agent', icon: 'scroll' },
+  { id: BASE_INTEL_CHANNEL, label: BASE_INTEL_CHANNEL, hint: '密探心纸与进阶材料', entityType: null, icon: 'scroll' },
   { id: '历练', label: '历练', hint: '兵书与修为材料', entityType: 'item', icon: 'book' },
   { id: OFFICIAL_AFFAIRS_CHANNEL, label: OFFICIAL_AFFAIRS_CHANNEL, hint: '突破、修为与兵书残卷', entityType: 'item', icon: 'clipboard' },
   { id: MAIN_STAGE_CHANNEL, label: MAIN_STAGE_CHANNEL, hint: '兵书残卷', entityType: 'item', icon: 'book' },
@@ -64,6 +64,7 @@ export const REWARD_CHANNELS = Object.freeze([
 ])
 const OTHER_REWARD_CHANNEL = '手动补录'
 const LUOYANG_IDS = new Set(['jizhi', 'sherou', 'mazi', 'zhuyu', 'baijinbi', 'bingshuquanjuan'])
+const BASE_INTEL_IDS = new Set(['bingshucanjuan', 'yingqiongyao', 'diguanghe', 'jincuodao', 'jianjia', 'qingtingyan', 'yuanyu'])
 const TRAINING_REWARD_IDS = new Set(TRAINING_REWARD_GROUPS.flatMap(group => group.stages.flatMap(stage => Object.keys(stage.rewards))))
 
 export function manualAcquisitionChannel(channel, customChannel) {
@@ -75,7 +76,7 @@ function isSpAgent(entity) {
   return entity?.entity_type === 'agent' && isHiddenAgent(entity)
 }
 
-export function rewardOptionsForChannel(channel, entities, fallbackType = 'item') {
+export function rewardOptionsForChannel(channel, entities, fallbackType = channel === BASE_INTEL_CHANNEL ? 'agent' : 'item') {
   const preset = REWARD_CHANNELS.find(item => item.id === channel)
   if (!preset) throw new TypeError('请选择获取渠道')
   const type = preset.entityType || fallbackType
@@ -84,6 +85,7 @@ export function rewardOptionsForChannel(channel, entities, fallbackType = 'item'
     if (isSpAgent(entity)) return false
     if (channel === '手动补录' && type === 'item' && FRONTEND_HIDDEN_ITEM_IDS.includes(entity.id)) return false
     if (channel === '派遣-洛阳') return LUOYANG_IDS.has(entity.id)
+    if (channel === BASE_INTEL_CHANNEL && type === 'item') return BASE_INTEL_IDS.has(entity.id)
     if (channel === '历练') return TRAINING_REWARD_IDS.has(entity.id) || (entity.category ?? getItem(entity.id)?.category) === '修为进阶材料'
     if (channel === OFFICIAL_AFFAIRS_CHANNEL) return OFFICIAL_AFFAIRS_ITEM_IDS.has(entity.id)
     if (channel === MAIN_STAGE_CHANNEL) return entity.id === MAIN_STAGE_REWARD_ID

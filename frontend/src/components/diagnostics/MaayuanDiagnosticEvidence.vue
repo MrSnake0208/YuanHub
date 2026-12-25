@@ -1,6 +1,15 @@
 <template>
   <div class="diagnostic-evidence">
     <MaayuanDiagnosticStarSummary v-if="event?.manifest?.feature === 'star_backpack_scan' && event.manifest.star_summary" :summary="event.manifest.star_summary" />
+    <section v-if="reward" class="diagnostic-section">
+      <h3>{{ { dispatch: '派遣', intel: '据点情报', unknown: '来源未识别' }[reward.source] }} · {{ reward.version }}</h3>
+      <p v-if="reward.failure">整张没认出 · {{ { 'too-small': '图太小', 'no-reward': '没找到奖励', 'decode-failed': '读取失败' }[reward.failure] }}</p>
+      <p v-for="cell in reward.cells" :key="cell.row + '-' + cell.col">
+        第 {{ cell.row + 1 }} 行第 {{ cell.col + 1 }} 格 · {{ diagnosticCodeLabels[cell.code] }}<br />
+        {{ cell.name || '未知心纸' }} · 识别 {{ cell.count ?? '留空' }}（{{ Math.round(cell.score * 100) }}%）
+        <span v-if="cell.entity_id" class="reward-final">→ {{ cell.final_count ? '保存 ' + cell.final_count : '未记入' }}</span>
+      </p>
+    </section>
     <section class="diagnostic-section" aria-label="事件证据">
       <h3>证据</h3>
       <p v-if="loading" role="status">正在加载事件和证据…</p>
@@ -53,7 +62,7 @@
     </section>
     <MaayuanDiagnosticLog v-if="event?.log" :event-id="event.id" :log="event.log" />
     <MaayuanDiagnosticTrace v-if="event?.trace?.length" :trace="event.trace" :issues="event.summary?.issues || []" :issue="issue" :images="event.images" />
-    <p v-else-if="event" class="diagnostic-muted diagnostic-trace-empty">本次上报未包含识别轨迹</p>
+    <p v-else-if="event && !reward" class="diagnostic-muted diagnostic-trace-empty">本次上报未包含识别轨迹</p>
     <details v-if="event" class="diagnostic-section diagnostic-raw">
       <summary>原始数据</summary>
       <button type="button" @click="copyManifest">复制 manifest JSON</button><span v-if="copyMessage" role="status">{{ copyMessage }}</span>
@@ -78,7 +87,7 @@ import { copyText } from '../../utils/copyText.js'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { getDiagnosticEvent, getDiagnosticMedia } from '@/api/maayuanDiagnostics.js'
 import { discardPrivateImage, getPrivateImage, privateImageSession } from '@/api/privateImageCache.js'
-import { diagnosticImageLabels, diagnosticReason } from '@/data/maayuanDiagnostics.js'
+import { diagnosticCodeLabels, diagnosticImageLabels, diagnosticReason } from '@/data/maayuanDiagnostics.js'
 import { itemName } from '@/store/itemCatalog.js'
 import { operatorName } from '@/store/operatorCatalog.js'
 import { useModalFocus } from '@/composables/useModalFocus.js'
@@ -99,7 +108,7 @@ const operatorImages = computed(() => (event.value?.images || []).filter(image =
 const noOperatorImages = computed(() => props.issue.subjectKind === 'operator' && event.value?.images.length > 0 && !operatorImages.value.length)
 const visibleImages = computed(() => props.issue.subjectKind !== 'operator' || (noOperatorImages.value && showOtherImages.value)
   ? event.value?.images || [] : operatorImages.value)
-const primaryImage = computed(() => visibleImages.value.find(image => image.role === 'last_frame'))
+const primaryImage = computed(() => visibleImages.value.find(image => image.role === 'last_frame' || image.role === 'reward_screenshot'))
 const orderedImages = computed(() => primaryImage.value ? [primaryImage.value, ...visibleImages.value.filter(image => image !== primaryImage.value)] : visibleImages.value)
 const imageOwners = computed(() => [...new Set((event.value?.images || []).map(image => image.operatorId
   ? `${props.operatorNames[image.operatorId] || image.operatorId}（其他密探）` : '未识别密探'))].join('、'))
@@ -107,6 +116,7 @@ const zoom = ref(null), zoomPanel = ref(null), zoomClose = ref(null)
 const zoomOpen = computed(() => Boolean(zoom.value))
 const zoomImages = computed(() => orderedImages.value.filter(image => !image.expired && image.status === 'ready' && urls.value[image.assetId] && !imageErrors.value[image.assetId]))
 const zoomIndex = computed(() => zoomImages.value.findIndex(image => image.assetId === zoom.value?.assetId))
+const reward = computed(() => event.value?.manifest?.reward)
 const manifestText = computed(() => JSON.stringify(event.value?.manifest, null, 2))
 const resolution = computed(() => event.value?.manifest?.client?.resolution?.split('x').map(Number) || [])
 const bagCells = computed(() => event.value?.bagCells || event.value?.manifest?.bag_cells || [])
@@ -141,6 +151,7 @@ function resetEvidence() {
   copyMessage.value = ''
 }
 function imageLabel(image) {
+  if (image.role === 'reward_screenshot') return '奖励截图'
   if (image.role === 'star_page') return `星石页面 · 第 ${event.value.images.indexOf(image) + 1} 张`
   if (image.role === 'bag_page') return `${diagnosticImageLabels.bag_page} · 第 ${event.value.images.indexOf(image) + 1} 页`
   return `${diagnosticImageLabels[image.role] || '证据图片'} · ${props.operatorNames[image.operatorId] || image.operatorId || '未识别密探'}`
@@ -261,6 +272,7 @@ const backdropClose = useBackdropClose(() => { zoom.value = null })
 </script>
 
 <style scoped>
+.reward-final { white-space: nowrap; }
 .diagnostic-bag-cells { min-width: 0; }
 .diagnostic-bag-table-scroll { max-width: 100%; overflow-x: auto; }
 .diagnostic-bag-cells table { width: 100%; min-width: 640px; border-collapse: collapse; }

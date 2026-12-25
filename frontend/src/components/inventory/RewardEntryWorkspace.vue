@@ -132,6 +132,11 @@
             <div v-if="ledgerMode" ref="ledgerError"></div>
             <component :is="ledgerMode ? 'fieldset' : 'div'" :class="!ledgerMode && 'manual-contents'" :disabled="ledgerMode ? manualFieldsDisabled : undefined">
               <legend v-if="ledgerMode" class="sr-only">填写奖励流水</legend>
+              <RewardScreenshotEntry v-if="ledgerMode && !snapshotBackfill && !manual.presets.length && !result"
+                :key="auth.sessionGeneration" :sharing="sharing" :send-failure="sendFailure" @sharing="setAllowed"
+                ref="screenshotEntry" :disabled="manualFieldsDisabled || ledgerConfirmation || operation !== 'gain'"
+                :entities="entities" :catalog-pending="catalogPending" :catalog-unavailable="agentCatalogUnavailable"
+                @retry-catalog="loadCatalog" @apply="applyScreenshot" @pick-manual="focusPicker" />
           <div v-if="!compact || dailyMode" class="whitecoin-shortcuts">
             <p v-if="dailyMode" class="shortcut-note">游戏日 {{ dailyDate }} · 北京时间 05:00 切换。仅记录已经领取的奖励。</p>
             <p v-if="dailyLoading" role="status" class="shortcut-note">正在核对已记录项目…</p>
@@ -253,7 +258,7 @@
               <template v-for="group in pickerGroups" :key="group.channel">
               <h4 v-if="dispatchCombo" class="ledger-step">{{ group.name }}</h4>
               <div v-if="group.channel !== '派遣-洛阳'" :class="ledgerMode ? 'ledger-picker-controls' : 'manual-contents'">
-              <div v-if="manual.channel === '手动补录'" class="type-options" role="group" aria-label="奖励类型"><button v-for="type in [{ id: 'item', label: '背包道具' }, { id: 'agent', label: '密探心纸' }]" :key="type.id" type="button" :disabled="!!manual.presets.length" :class="{ selected: manual.entityType === type.id }" :aria-pressed="manual.entityType === type.id" @click="changeType(type.id)">{{ type.label }}</button></div>
+              <div v-if="rewardTypes.length" class="type-options" role="group" aria-label="奖励类型"><button v-for="type in rewardTypes" :key="type.id" type="button" :disabled="!!manual.presets.length" :class="{ selected: manual.entityType === type.id }" :aria-pressed="manual.entityType === type.id" @click="changeType(type.id)">{{ type.label }}</button></div>
               <p v-if="manual.channel === '手动补录' && !manual.presets.length" class="shortcut-note">可切换类型继续添加，已选内容会保留。</p>
               <div class="picker-tools">
                 <label class="search-field"><Search :size="16" aria-hidden="true" /><input v-model="search" type="text" :aria-label="manual.entityType === 'agent' ? '搜索密探姓名' : '搜索奖励道具'" :placeholder="manual.entityType === 'agent' ? '搜索密探姓名…' : '搜索道具名称…'" /><button v-if="search" type="button" class="clear-search" aria-label="清空搜索" @click="search = ''"><X :size="14" aria-hidden="true" /></button></label>
@@ -417,6 +422,11 @@
         </div>
         <button type="button" class="outline-button" @click="startNext">{{ dailyMode ? '继续打卡' : officialAffairs ? '继续记录' : mode === 'manual' ? '再添加一条' : '继续导入' }}<ArrowRight :size="14" aria-hidden="true" /></button>
       </div>
+      <div v-if="result && reportPrompt" class="report-prompt" :class="{ shared: sharing }">
+        <span>没认好？允许把有问题的截图发给我们改进识别</span>
+        <button type="button" class="text-button touch-target" :disabled="sharing" @click="setAllowed(true)">允许</button>
+        <span v-if="sharing" role="status">已允许，可在「对照原图」里关闭</span>
+      </div>
       </Teleport>
               <footer v-if="mode === 'report' || (operation === 'gain' && (!compact || dailyMode))" class="panel-footnote"><Info :size="13" aria-hidden="true" />{{ mode === 'report' ? '奖励记录统计获得量，盘点记录保存库存总量。导入保留原记录时间，同一条记录不会重复导入。' : '历史奖励会补齐获得量；已被较新库存快照覆盖的部分，不重复增加库存。' }}</footer>
             </div>
@@ -456,7 +466,7 @@ import { workspaceFromRemote, workspaceBody } from '../../data/operatorPlannerRe
 import { getDailyZhuyuPreference, saveDailyZhuyuPreference } from '../../api/dailyZhuyuPreference.js'
 import { monthlyCardTier, monthlyCardTiers } from '../../data/monthlyCard.js'
 import { buildRewardDocument, buildReportDocument, parseRewardReport } from '../../data/inventory/rewardImport.js'
-import { REWARD_CHANNELS, DISPATCH_COMBO, SHOUCHUN_DISPATCH_CHANNEL, CUSTOM_REWARD_CHANNEL_PRESETS, DAILY_REWARD_PRESETS, dailyRewardRecordId, validateRewardAnnotation, rewardOptionsForChannel, validateManualRewardChannel, manualAcquisitionChannel, manualRewardTimestamp } from '../../data/inventory/rewardChannels.js'
+import { REWARD_CHANNELS, DISPATCH_COMBO, BASE_INTEL_CHANNEL, SHOUCHUN_DISPATCH_CHANNEL, CUSTOM_REWARD_CHANNEL_PRESETS, DAILY_REWARD_PRESETS, dailyRewardRecordId, validateRewardAnnotation, rewardOptionsForChannel, validateManualRewardChannel, manualAcquisitionChannel, manualRewardTimestamp } from '../../data/inventory/rewardChannels.js'
 import { MAX_STAMINA_COST } from '../../data/inventory/exchange.js'
 import { agentMatchesGame } from '../../data/inventory/agentManifest.js'
 import { AGENT_PROFS } from '../../data/inventory/catalog.js'
@@ -467,6 +477,8 @@ import { drawBackfillCutoff, drawResourcePreview } from '../../data/inventory/dr
 import { businessDate, businessDayStartIso, nextBusinessDayStartIso } from '../../utils/businessDay.js'
 import { confirmDisplayedReads, hasRestoredRead } from '../../api/readCache.js'
 import { getMailboxDailyStatus } from '../../api/mailboxReserve.js'
+import { useScreenshotReports } from '../../utils/rewardScreenshot/report.js'
+import RewardScreenshotEntry from './RewardScreenshotEntry.vue'
 import RewardDateTimePicker from './RewardDateTimePicker.vue'
 
 const props = defineProps({ accountId: { type: String, default: '' }, accountName: { type: String, default: '当前账号' }, game: { type: String, default: '' }, latestInventoryAt: { type: String, default: '' }, disabled: Boolean, compact: Boolean, compactDaily: Boolean, homeDaily: Boolean, resourceBusy: Boolean, beforeClose: Function })
@@ -605,6 +617,16 @@ const resultBox = ref(null)
 const heading = ref(null)
 const dialogEl = ref(null)
 const scrollBody = ref(null)
+const screenshotEntry = ref(null)
+const { allowed: sharing, setAllowed, asked: reportPrompt, saved: offerReports, reset: resetReports, sendFailure } = useScreenshotReports(props)
+const catalogPending = ref(false)
+const rewardTypes = computed(() => {
+  if (snapshotBackfill.value) return []
+  const agent = { id: 'agent', label: '密探心纸' }
+  if (manual.value.channel === BASE_INTEL_CHANNEL) return [agent, { id: 'item', label: '材料' }]
+  if (manual.value.channel === '手动补录') return [{ id: 'item', label: '背包道具' }, agent]
+  return []
+})
 const { viewportStyle, shortViewport, revealFocusedControl } = useModalViewport(() => !props.compactDaily && !!mode.value, scrollBody, dialogEl)
 const lockNotice = ref(null)
 const manualButton = ref(null)
@@ -796,6 +818,8 @@ function editLedgerTime() {
 }
 switchDraftBaseline = JSON.stringify(manual.value)
 function resetManual() {
+  resetReports()
+  screenshotEntry.value?.reset()
   manual.value = freshManual(); monthlyTierTouched = false; channelNotice.value = ''
   officialUse.value = null
   editingLedgerTime.value = false
@@ -898,6 +922,8 @@ const ledgerSaveHint = computed(() => {
   if (busy.value || checkingBaseline.value) return ''
   if (result.value) return '本次记录已处理。'
   if (props.disabled) return '选择可用账号后可保存。'
+  const missing = screenshotEntry.value?.missing
+  if (missing) return `还有 ${missing} 种没填数量，保存时不会记入`
   return ''
 })
 const dailyRewardTotal = computed(() => {
@@ -1294,6 +1320,7 @@ async function showError(message) {
 }
 async function loadCatalog() {
   const seq = ++catalogSeq
+  catalogPending.value = true
   const targetAccount = props.accountId
   const targetGame = props.game
   const targetMode = mode.value
@@ -1320,7 +1347,7 @@ async function loadCatalog() {
       await showError(err.message || '奖励目录加载失败')
     }
   }
-  finally { if (seq === catalogSeq) catalogLoading.value = false }
+  finally { if (seq === catalogSeq) catalogPending.value = catalogLoading.value = false }
 }
 async function open(nextMode, trigger, daily = false) {
   if (props.disabled || locked.value || (daily && !props.accountId)) return
@@ -1547,10 +1574,16 @@ function changeCustomChannelPreset(value) {
   }
   nextTick(() => customChannelInput.value?.focus())
 }
-function changeChannel(channel) {
+function allowedRewardKeys() {
+  const options = rewardTypes.value.length
+    ? rewardTypes.value.flatMap(type => rewardOptionsForChannel(manual.value.channel, entities.value, type.id))
+    : optionGroups.value.flatMap(group => group.options)
+  return new Set(options.map(rewardKey))
+}
+function changeChannel(channel, manualKeys = null) {
   if (channel === manual.value.channel || locked.value) return
   const previousCount = basketEntries.value.length
-  if (trainingChannel.value) manual.value.entries = []
+  if (trainingChannel.value && !manualKeys) manual.value.entries = []
   manual.value.training = freshTraining(channel)
   manual.value.jizhiQuantity = ''
   manual.value.presets = []; manual.value.whiteCoinPurpose = ''
@@ -1563,12 +1596,14 @@ function changeChannel(channel) {
   }
   draft.stamina = retained
   manual.value.channel = channel
-  manual.value.entityType = dispatchCombo.value ? 'agent' : REWARD_CHANNELS.find(item => item.id === channel).entityType || manual.value.entityType
+  manual.value.entityType = dispatchCombo.value || channel === BASE_INTEL_CHANNEL ? 'agent' : REWARD_CHANNELS.find(item => item.id === channel).entityType || manual.value.entityType
   if (!snapshotBackfill.value) {
-    const allowed = new Set(optionGroups.value.flatMap(group => group.options.map(rewardKey)))
+    const allowed = allowedRewardKeys()
     manual.value.entries = manual.value.entries.filter(entry => allowed.has(rewardKey(entry)))
   }
-  const removed = previousCount - basketEntries.value.length
+  const removed = manualKeys
+    ? [...manualKeys].filter(key => !selectedRewards.value.has(key)).length
+    : previousCount - basketEntries.value.length
   channelNotice.value = removed > 0 ? `已移除 ${removed} 项不适用于「${currentChannelLabel.value}」的奖励` : ''
   search.value = ''; rarity.value = 0; agentProf.value = ''
   clearPreview()
@@ -1587,6 +1622,66 @@ function selectDailyPreset(preset) {
   search.value = ''; rarity.value = 0; agentProf.value = ''
   clearPreview()
 }
+function focusPicker() {
+  const picker = scrollBody.value?.querySelector('.reward-picker')
+  picker?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+  const target = picker?.querySelector('.search-field input') ?? picker?.querySelector('.reward-tile')
+  target?.focus({ preventScroll: true })
+}
+
+// 清单条目被移除后，同名的新条目不继承旧截图的数量。
+let screenshotAmounts = new WeakMap()
+const removedScreenshotKeys = new Set()
+watch(screenshotEntry, () => {
+  screenshotAmounts = new WeakMap()
+  removedScreenshotKeys.clear()
+})
+function screenshotCount(entry) {
+  const applied = screenshotAmounts.get(entry)
+  return applied ? Math.min(applied.requested, Math.max(0, (Number(entry.count) || 0) - applied.manual)) : 0
+}
+function applyScreenshot({ channel, rewards }) {
+  if (manualFieldsDisabled.value || ledgerConfirmation.value || operation.value !== 'gain') return
+  channelNotice.value = ''
+  if (channel && channel !== manual.value.channel) {
+    const manualKeys = new Set(manual.value.entries.filter(entry => Number(entry.count) > screenshotCount(entry)).map(rewardKey))
+    if (manualKeys.size && channel !== BASE_INTEL_CHANNEL && channel !== DISPATCH_COMBO.id) {
+      const other = DISPATCH_COMBO.parts.find(part => part.channel !== channel)
+      const options = rewardOptionsForChannel(other.channel, entities.value, other.entityType)
+      if (options.some(entry => manualKeys.has(rewardKey(entry)))) channel = DISPATCH_COMBO.id
+    }
+    changeChannel(channel, manualKeys)
+  }
+  for (const entry of manual.value.entries) {
+    const previous = screenshotAmounts.get(entry)
+    if (!previous) continue
+    const key = rewardKey(entry)
+    const desired = rewards.get(key)?.count || 0
+    const applied = screenshotCount(entry)
+    const delta = Math.max(-applied, desired - previous.requested)
+    const current = Number(entry.count) || 0
+    const count = current + delta
+    if (count <= 0) removeReward(entry.id, entry.entity_type)
+    else if (delta) entry.count = count
+    if (desired) screenshotAmounts.set(entry, { manual: current - applied, initialManual: previous.initialManual, requested: desired })
+    else screenshotAmounts.delete(entry)
+    rewards.delete(key)
+  }
+  for (const { id, name, entity_type, count } of rewards.values()) {
+    if (!count) continue
+    let entry = selectedReward({ id, entity_type })
+    const existing = Number(entry?.count) || 0
+    if (entry) entry.count = existing + count
+    else {
+      manual.value.entries.push({ id, name, entity_type, count })
+      entry = manual.value.entries.at(-1)
+    }
+    screenshotAmounts.set(entry, { manual: existing, initialManual: existing, requested: count })
+  }
+  // 补图或撤销后只认本次重新填入的条目。
+  removedScreenshotKeys.clear()
+  clearPreview()
+}
 function changeType(type) {
   if (locked.value || type === manual.value.entityType) return
   manual.value.entityType = type; search.value = ''; rarity.value = 0; agentProf.value = ''; clearPreview()
@@ -1599,9 +1694,13 @@ function addReward(entity) {
 function adjustReward(entry, delta) {
   const value = Number(entry.count)
   const step = (entry.entity_type || 'item') === 'item' && (entry.id === 'baijinbi' || entry.itemId === 'baijinbi') ? 10 : 1
-  const next = (Number.isInteger(value) ? value : 0) + delta * step
+  const next = Math.min(2147483647, (Number.isInteger(value) ? value : 0) + delta * step)
   if (next <= 0) removeReward(entry.id, entry.entity_type)
-  else { entry.count = Math.min(2147483647, next); clearPreview() }
+  else {
+    const applied = screenshotAmounts.get(entry)
+    if (applied && delta > 0 && screenshotCount(entry) < applied.requested) applied.manual = next - screenshotCount(entry)
+    setCount(entry, next)
+  }
 }
 function decreaseRewardFromTile(entity, event) {
   const entry = selectedReward(entity)
@@ -1612,12 +1711,16 @@ function decreaseRewardFromTile(entity, event) {
 }
 function setCount(entry, value) { entry.count = value; clearPreview() }
 function removeReward(id, entityType = 'item') {
+  const key = rewardKey({ id, entity_type: entityType })
+  if (screenshotAmounts.has(selectedRewards.value.get(key))) removedScreenshotKeys.add(key)
   manual.value.entries = manual.value.entries.filter(entry => entry.id !== id || entry.entity_type !== entityType)
   manual.value.presets = manual.value.presets.filter(entry => entry.id !== id)
   if (!manual.value.presets.length) manual.value.whiteCoinPurpose = ''
   clearPreview()
 }
 function clearBasket() {
+  removedScreenshotKeys.clear()
+  screenshotEntry.value?.reset()
   if (dispatchCombo.value) for (const part of DISPATCH_COMBO.parts) manual.value[part.field] = ''
   const trainingMode = manual.value.training.mode
   manual.value.training = { ...freshTraining(manual.value.channel), mode: trainingMode }
@@ -1722,6 +1825,20 @@ function selectAll() { rows.value.forEach(row => { row.selected = !row.error }) 
 function selectFailed() { rows.value.forEach(row => { row.selected = !row.error && !!row.status?.includes('上报失败') }) }
 function toggleDetails(key) { if (expandedRows.value.has(key)) expandedRows.value.delete(key); else expandedRows.value.add(key) }
 const retryRewardMessage = '鸡炙已扣减，公务奖励入账尚未确认。请点「原样重试」完成奖励入账。'
+function collectScreenshotProblems(records) {
+  if (!screenshotEntry.value || trainingByRuns.value) return
+  try {
+    const saved = new Map(records.flatMap(record =>
+      record.entries.map(entry => [record.entity_type + ':' + entry.id, Number(entry.count)])))
+    const allowed = removedScreenshotKeys.size ? allowedRewardKeys() : null
+    offerReports(screenshotEntry.value.problems(key => {
+      if (!saved.has(key)) return removedScreenshotKeys.has(key) && allowed?.has(key) ? 0 : undefined
+      const entry = selectedRewards.value.get(key)
+      const applied = screenshotAmounts.get(entry)
+      if (applied) return Math.max(0, saved.get(key) - applied.initialManual)
+    }))
+  } catch { /* 截图诊断失败不影响已确认的入簿结果。 */ }
+}
 function submit() {
   return submitReward(captureRewardSubmission())
 }
@@ -1813,6 +1930,7 @@ async function submitReward({ targetAccount, targetGame, targetDraft, current, r
     if (props.compactDaily && businessDate(pendingDocument.value.records[0]?.effective_at) === dailyDate.value) {
       manual.value.presets.forEach(preset => dailyRecorded.value.add(preset.id))
     }
+    collectScreenshotProblems(pendingDocument.value.records)
     result.value = response; pendingDocument.value = null
     window.dispatchEvent(new CustomEvent('yuanhub:mailbox-updated', { detail: { accountId: targetAccount, userId: requestOptions.expectedUserId, source: 'reward' } }))
     if (snapshotBackfill.value) {
@@ -1825,7 +1943,8 @@ async function submitReward({ targetAccount, targetGame, targetDraft, current, r
     emit('imported', targetAccount)
     await nextTick()
     resultBox.value?.focus({ preventScroll: true })
-    if (ledgerMode.value) resultBox.value?.scrollIntoView({ block: 'nearest' })
+    if (ledgerMode.value && reportPrompt.value) ledgerFeedback.value?.scrollIntoView({ block: 'center' })
+    else if (ledgerMode.value) resultBox.value?.scrollIntoView({ block: 'nearest' })
     else if (resultBox.value) revealFocusedControl()
   } catch (err) {
     if (current()) {
@@ -2172,6 +2291,10 @@ fieldset { border: 0; }
 .row-error { color: var(--theme-danger-text, var(--rouge)); }
 .empty-search, .loading-state { color: var(--ink-60); }
 .result { background: var(--cream); border: 1px solid var(--reward-gold-soft); border-radius: 12px; }
+.report-prompt { position: relative; display: flex; justify-content: center; align-items: center; gap: 8px; color: var(--ink-60); font-size: 12px; line-height: 1.5; padding: 4px 0; }
+.report-prompt button { flex: none; min-height: 32px; color: var(--tea); font-weight: 600; }
+.report-prompt.shared > :is(button, span:first-child) { visibility: hidden; }
+.report-prompt [role="status"] { position: absolute; text-align: center; }
 .result > svg { color: var(--reward-gold); }
 .sr-only { border: 0; }
 @media (max-width: 767px) {

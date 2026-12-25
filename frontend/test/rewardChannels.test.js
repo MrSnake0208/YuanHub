@@ -43,13 +43,21 @@ test('补标必须由白金币自身的完整或列出条目基线覆盖，不�
 test('洛阳只提供四种鸟食、白金币与兵书全卷，不能通过类型选择带入心纸', () => {
   assert.deepEqual(rewardOptionsForChannel('派遣-洛阳', entities, 'agent').map(entry => entry.id), ['mazi', 'jizhi', 'sherou', 'zhuyu', 'baijinbi', 'bingshuquanjuan'])
 })
-test('寿春和据点情报仅提供心纸，并补齐品质以支持筛选', () => {
+test('寿春和据点情报默认提供心纸，并补齐品质以支持筛选', () => {
   for (const channel of ['派遣-寿春', '据点情报']) {
-    const options = rewardOptionsForChannel(channel, entities, 'item')
+    const options = rewardOptionsForChannel(channel, entities)
     assert.equal(options.length, AGENT_CATALOG.length - 2)
     assert.ok(options.every(entry => entry.entity_type === 'agent' && entry.rarity))
     assert.equal(options.some(entry => /sp$/i.test(entry.id)), false)
   }
+})
+test('据点情报仅允许指定的七种材料，寿春仍只允许心纸', () => {
+  const ids = ['bingshucanjuan', 'yingqiongyao', 'diguanghe', 'jincuodao', 'jianjia', 'qingtingyan', 'yuanyu']
+  assert.deepEqual(new Set(rewardOptionsForChannel('据点情报', entities, 'item').map(entry => entry.id)), new Set(ids))
+  const record = { acquisition_channel: '据点情报', entity_type: 'item', entries: ids.map(id => ({ id, count: 1 })) }
+  assert.doesNotThrow(() => validateManualRewardChannel(record, entities))
+  assert.throws(() => validateManualRewardChannel({ ...record, entries: [{ id: 'bingshuquanjuan', count: 1 }] }, entities), /奖励范围/)
+  assert.throws(() => validateManualRewardChannel({ ...record, acquisition_channel: '派遣-寿春' }, entities), /奖励范围/)
 })
 test('历练仅提供两种兵书与修为进阶材料', () => {
   const expected = ITEM_CATALOG.filter(entry => entry.category === '修为进阶材料' || ['bingshuquanjuan', 'bingshucanjuan'].includes(entry.id))

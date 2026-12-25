@@ -108,7 +108,7 @@ export function invalidateReads(user, account, domains) {
 export function invalidateWrite(path, body, user) {
   const [pathname, query] = path.split('?')
   if (/(?:\/preview|-preview|\/panel\/current)$/.test(pathname)) return
-  if (pathname === '/v1/inventory/mailbox-reserve/sync') return
+  if (pathname === '/v1/inventory/mailbox-reserve/sync' || pathname === '/v1/inventory/reward-screenshots/diagnostics') return
   const account = new URLSearchParams(query).get('account_id') || body?.account_id
   if (/^\/v1\/accounts(?:\/[^/]+)?$/.test(pathname)) {
     invalidateReads(user, pathname.split('/')[3], null)

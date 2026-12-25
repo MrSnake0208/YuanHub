@@ -78,7 +78,7 @@ export async function request(
 ) {
   const gameChange = /^\/v1\/accounts\/[^/]+\/game(?:-check)?$/.test(path)
   const closure = path === '/user/closure' || path === '/user/closure/code'
-  const sensitive = closure || gameChange || /^\/(?:user\/(?:open-api\/tokens?|operator-match\/connections|integration-tokens)|v1\/operator\/training-run)(?:\/|\?|$)/.test(path)
+  const sensitive = closure || gameChange || path.startsWith('/v1/inventory/reward-screenshots/diagnostics?') || /^\/(?:user\/(?:open-api\/tokens?|operator-match\/connections|integration-tokens)|v1\/operator\/training-run)(?:\/|\?|$)/.test(path)
   // 连接管理里只有绑定本人、没有明文密钥的只读列表允许在同一会话内续期一次。
   const connectionList = auth && expectedUserId && method === 'GET' && body === undefined &&
     ['/user/open-api/tokens', '/user/operator-match/connections', '/user/integration-tokens'].includes(path)
