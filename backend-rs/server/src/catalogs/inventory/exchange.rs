@@ -199,13 +199,6 @@ impl Catalogs {
                     persisted.insert(key);
                     check_existing(r, d, mode != Mode::Import)?
                 } else {
-                    // 过渡版仅限制新增记录，回退后仍可读取和重放已有流水。
-                    if r.record_type == REWARD
-                        && r.stamina_cost.is_none()
-                        && r.acquisition_channel.as_deref().is_some_and(|s| s.contains("派遣"))
-                    {
-                        return Err(invalid().at(&r.record_id, None));
-                    }
                     let game = &games[&r.account_id];
                     for e in &r.entries {
                         let at = |x: Error| x.at(&r.record_id, Some(&e.id));
