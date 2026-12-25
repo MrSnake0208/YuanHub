@@ -298,12 +298,8 @@ impl Record {
                 .acquisition_channel
                 .as_ref()
                 .is_some_and(|s| s.contains("派遣"));
-        if dispatch != self.stamina_cost.is_some() {
-            return Err(fail(if dispatch {
-                "stamina_cost is required for dispatch rewards"
-            } else {
-                "stamina_cost is only allowed for dispatch rewards"
-            }));
+        if !dispatch && self.stamina_cost.is_some() {
+            return Err(fail("stamina_cost is only allowed for dispatch rewards"));
         }
         if self.stamina_cost.is_some_and(|n| !(0..=MAX).contains(&n)) {
             return Err(invalid());
@@ -687,8 +683,15 @@ mod tests {
     #[test]
     fn exchange_omission_null_value_and_stable_order() {
         let mut v = json!({"format":"myshare-inventory-exchange","version":2,"producer":{"platform":"local"},"exported_at":t(10),"records":[row(1,Some("full"),&[]),row(1,None,&[("x",2)])]});
+        v["records"][1]["acquisition_channel"] = json!("日常派遣-洛阳");
         let batch = Exchange::parse(v.clone(), Mode::Import).unwrap();
         assert_eq!(batch.records[0].record_type, REWARD);
+        assert!(json!(batch.records[0]).get("stamina_cost").is_none());
+        v["records"][1]["stamina_cost"] = Value::Null;
+        assert!(Exchange::parse(v.clone(), Mode::Import).is_err());
+        v["records"][1]["stamina_cost"] = json!(0);
+        let zero = Exchange::parse(v.clone(), Mode::Import).unwrap();
+        assert!(zero.records[0].duplicate(&batch.records[0]).is_err());
         v["records"][1]["entries"][0]["name"] = Value::Null;
         assert!(Exchange::parse(v.clone(), Mode::Import).is_err());
         v["records"][1]["entries"][0]["name"] = json!("x");

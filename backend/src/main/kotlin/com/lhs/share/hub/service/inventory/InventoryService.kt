@@ -469,14 +469,12 @@ class InventoryService(
     }
 
     private fun validateStaminaCost(record: InventoryRecordRequest) {
+        val cost = record.staminaCost ?: return
         val isDispatchReward = record.recordType == REWARD_DELTA && record.acquisitionChannel?.contains("派遣") == true
-        if (isDispatchReward && record.staminaCost == null) {
-            throw schemaError("stamina_cost is required for dispatch rewards", record.recordId)
-        }
-        if (!isDispatchReward && record.staminaCost != null) {
+        if (!isDispatchReward) {
             throw schemaError("stamina_cost is only allowed for dispatch rewards", record.recordId)
         }
-        if (record.staminaCost != null && (record.staminaCost < 0 || record.staminaCost > MAX_COUNT)) {
+        if (cost < 0 || cost > MAX_COUNT) {
             throw schemaError("stamina_cost is outside the supported range", record.recordId)
         }
     }

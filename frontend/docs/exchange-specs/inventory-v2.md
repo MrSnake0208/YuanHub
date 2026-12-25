@@ -31,7 +31,7 @@ Schema：[`schemas/inventory-exchange-v2.schema.json`](./schemas/inventory-excha
 | `record_type` | 是 | `reward_delta` 或 `stock_snapshot` |
 | `entity_type` | 是 | `item` 或 `agent` |
 | `acquisition_channel` | 否 | 1..64 字符；如 `背包`、`据点情报`、`派遣-洛阳` |
-| `stamina_cost` | 条件必填 | 仅派遣奖励允许，整数 0..2147483647 |
+| `stamina_cost` | 否 | 仅派遣奖励允许，整数 0..2147483647 |
 | `effective_at` | 是 | RFC 3339 业务时间 |
 | `snapshot_scope` | 条件必填 | 快照使用 `full` 或 `listed`；奖励不得携带 |
 | `entries` | 是 | 条目数组 |
@@ -41,7 +41,8 @@ Schema：[`schemas/inventory-exchange-v2.schema.json`](./schemas/inventory-excha
 - 表示一次实际获得量，`entries` 至少一项。
 - 每个 `count` 是 1..2147483647 的整数。
 - 不携带 `snapshot_scope`。
-- 当 `acquisition_channel` 包含“派遣”时，`stamina_cost` 必填；其他情况下不得携带。
+- 当 `acquisition_channel` 包含“派遣”时，可选填 `stamina_cost`。未知时省略字段，不能传 `null` 或用 0 代替。其他记录不得携带该字段。
+- 同一 `record_id` 重试时须保留原来的体力值或省略状态。接收端需先支持省略体力，发送端再启用选填。
 - 同一时间的记录先应用奖励，再应用库存快照。
 
 示例：[`examples/inventory-reward-delta.json`](./examples/inventory-reward-delta.json)

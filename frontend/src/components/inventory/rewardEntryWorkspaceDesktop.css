@@ -327,6 +327,7 @@ fieldset { margin: 0; padding: 0; min-width: 0; }
 .compact-entry .panel-heading { padding: 16px 20px; }
 .compact-entry .heading-copy .eyebrow { display: none; }
 .legacy-manual :is(.whitecoin-shortcuts, .channel-section, .training-mode-section) { grid-column: 1 / -1; }
+.legacy-manual .reward-metadata:has(.stamina-field) { grid-template-columns: minmax(0, 1fr) 230px; }
 .compact-manual .reward-panel { width: min(1040px, 100%); }
 .compact-manual:not(.is-short-viewport) .reward-panel { height: min(720px, calc(var(--modal-viewport-height, 100vh) - 48px)); }
 @supports (height: 100dvh) {

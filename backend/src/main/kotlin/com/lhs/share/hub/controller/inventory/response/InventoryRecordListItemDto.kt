@@ -1,5 +1,6 @@
 package com.lhs.share.hub.controller.inventory.response
 
+import com.fasterxml.jackson.annotation.JsonInclude
 import com.lhs.share.hub.repository.entity.InventoryRecord
 import com.lhs.share.hub.repository.entity.RecordEntry
 import io.swagger.v3.oas.annotations.media.Schema
@@ -17,6 +18,7 @@ data class InventoryRecordListItemDto(
     val recordType: String,
     val entityType: String,
     val acquisitionChannel: String?,
+    @field:JsonInclude(JsonInclude.Include.NON_NULL)
     val staminaCost: Long?,
     val effectiveAt: Instant,
     val receivedAt: Instant,

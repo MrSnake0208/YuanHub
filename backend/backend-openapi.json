@@ -11646,7 +11646,7 @@
           "stamina_cost": {
             "type": "integer",
             "format": "int64",
-            "description": "派遣消耗体力数；acquisition_channel 包含‘派遣’时必填，其他渠道不得携带",
+            "description": "acquisition_channel 包含‘派遣’时可选填消耗体力，其他渠道不得携带",
             "maximum": 2147483647,
             "minimum": 0
           },

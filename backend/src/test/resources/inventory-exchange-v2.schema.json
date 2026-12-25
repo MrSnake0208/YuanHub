@@ -95,7 +95,6 @@
             "required": ["acquisition_channel"],
             "properties": { "acquisition_channel": { "pattern": "派遣" } }
           },
-          "then": { "required": ["stamina_cost"] },
           "else": { "not": { "required": ["stamina_cost"] } }
         }
       ],

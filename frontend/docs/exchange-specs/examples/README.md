@@ -2,7 +2,7 @@
 
 库存 v2：
 
-- [`inventory-reward-delta.json`](./inventory-reward-delta.json)：派遣奖励增量，展示条件必填的 `stamina_cost`。
+- [`inventory-reward-delta.json`](./inventory-reward-delta.json)：派遣奖励增量，示例填写了可选的 `stamina_cost`，体力未知时省略该字段。
 - [`inventory-full-snapshot.json`](./inventory-full-snapshot.json)：物品全量库存快照。
 - [`inventory-listed-agent-snapshot.json`](./inventory-listed-agent-snapshot.json)：密探心纸局部库存快照。
 - [`../../../public/inventory-import-example.json`](../../../public/inventory-import-example.json)：站内下载入口使用的较完整库存导入样例。

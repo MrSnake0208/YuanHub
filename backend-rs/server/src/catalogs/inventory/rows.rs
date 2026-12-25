@@ -147,10 +147,10 @@ pub(super) fn dto(
         .flat_map(|p| p.entries.iter())
         .map(|e| (&e.id, e.count))
         .collect();
-    Ok(json!({
+    let mut item = json!({
         "account_id":r.account_id, "record_id":r.record_id,
         "record_type":r.record_type, "entity_type":r.entity_type,
-        "acquisition_channel":r.acquisition_channel, "stamina_cost":r.stamina_cost,
+        "acquisition_channel":r.acquisition_channel,
         "effective_at":r.effective_at, "received_at":time(d,"receivedAt")?,
         "stock_effect":string(d,"stockEffect")?.as_deref().unwrap_or(APPLIED),
         "transaction_id":string(d,"transactionId")?,
@@ -158,7 +158,11 @@ pub(super) fn dto(
         "resource_revision":opt(d,"resourceRevision",number)?,
         "snapshot_scope":r.snapshot_scope, "paired_record_id":paired,
         "previous_snapshot_at":prior.map(|p|p.effective_at)
-    }))
+    });
+    if let Some(cost) = r.stamina_cost {
+        item["stamina_cost"] = json!(cost);
+    }
+    Ok(item)
 }
 impl Catalogs {
     pub(in crate::catalogs) async fn inventory_indexes(&self) -> Result<()> {
@@ -209,6 +213,7 @@ mod tests {
         assert_eq!(decoded.entries[0].original, Some(2));
         assert_eq!(decoded.effective_at, at);
         let v = dto(&d, None, None).unwrap();
+        assert!(v.get("stamina_cost").is_none());
         assert_eq!(v["entries"][0]["corrected"], true);
         assert_eq!(v.get("transaction_id"), Some(&Value::Null));
         assert!(!v.to_string().contains("private"));

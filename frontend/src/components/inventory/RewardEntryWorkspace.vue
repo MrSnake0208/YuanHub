@@ -169,7 +169,7 @@
                 <component :is="channelIcons[channel.icon]" :size="20" aria-hidden="true" /><span><b>{{ channel.label }}</b><small>{{ channel.hint }}</small></span><span v-if="manual.channel === channel.id" class="channel-check"><Check :size="11" aria-hidden="true" /></span>
               </button>
             </div>
-            <div v-if="!ledgerMode || manual.channel === '手动补录' || requiresStamina" :class="ledgerMode ? 'ledger-channel-extra' : 'manual-contents'">
+            <div v-if="!ledgerMode || manual.channel === '手动补录' || isDispatchChannel" :class="ledgerMode ? 'ledger-channel-extra' : 'manual-contents'">
               <div class="reward-metadata">
                 <div v-if="!dailyMode && manual.channel === '手动补录' && !manual.presets.length" class="custom-channel-field">
                   <span><label :for="customChannelInputId">自定义渠道名称</label><small>选常见渠道或自行填写</small></span>
@@ -182,7 +182,7 @@
                   </div>
                 </div>
                 <RewardDateTimePicker v-if="!ledgerMode" v-model:date="manual.date" v-model:clock="manual.clock" :disabled="manualFieldsDisabled" @update:date="clearPreview" @update:clock="clearPreview" />
-                <label v-if="requiresStamina" class="stamina-field"><span>消耗体力<small v-if="!ledgerMode">本次派遣</small></span><span class="stamina-input"><Flame :size="16" aria-hidden="true" /><input v-model="manual.stamina" type="text" inputmode="numeric" aria-label="消耗体力" placeholder="填写实际消耗" @input="clearPreview" /><span>点</span></span></label>
+                <label v-if="isDispatchChannel" class="stamina-field"><span>消耗体力<small v-if="!ledgerMode">本次派遣</small></span><span class="stamina-input"><Flame :size="16" aria-hidden="true" /><input v-model="manual.stamina" type="text" inputmode="numeric" aria-label="消耗体力" placeholder="选填，用于统计派遣时长" @input="clearPreview" /><span>点</span></span></label>
                 <p v-if="!ledgerMode" class="baseline-note"><History :size="14" aria-hidden="true" /><span>{{ manualBeforeLatestSnapshot ? '这笔奖励早于最近一次已知盘点，已在盘点中计入的部分只补历史，不会再次增加库存。' : '按实际获得时间记录。已在后续盘点中计入的部分只补历史，不会再次增加库存；奖励记录不能代替完整盘点。' }}</span></p>
               </div>
               <div v-if="manual.channel === '派遣-寿春' && !manual.presets.length" :class="ledgerMode ? 'ledger-dispatch-purpose' : 'manual-contents'">
@@ -191,7 +191,7 @@
                     <option value="income">增加库存（新增收入）</option><option value="annotation">已包含在库存中，仅补记录</option>
                   </select>
                 </label>
-                <p v-if="showDispatchPurposeHelp" id="dispatch-purpose-help" class="shortcut-note">按实际领取时间填写全部碎片与体力。只补记录需要每个碎片都有覆盖领取时间的盘点；缺少覆盖时请先核对并盘点。</p>
+                <p v-if="showDispatchPurposeHelp" id="dispatch-purpose-help" class="shortcut-note">按实际领取时间填写全部碎片，体力可留空。只补记录需要每个碎片都有覆盖领取时间的盘点；缺少覆盖时请先核对并盘点。</p>
                 <p v-if="dispatchAnnotation && error && !pendingDocument" id="dispatch-purpose-error" class="shortcut-note">{{ error }}</p>
               </div>
             </div>
@@ -368,7 +368,10 @@
 
       <Teleport v-if="previewed || result" :to="ledgerFeedback || 'body'" :disabled="!ledgerFeedback">
       <div v-if="previewed && (!compact || mode === 'report' || pendingDocument || dispatchAnnotation) && (!dailyMode || pendingDocument)" class="preview-section">
-        <p v-if="dispatchAnnotation" class="shortcut-note" role="status">{{ annotationPreview?.can_confirm ? '本次仅补充历史与获得报告，库存数量不增加。' : '预览已失效，请重新预览。' }}消耗体力：{{ selectedRecords[0]?.stamina_cost }} 点。</p>
+        <p v-if="dispatchAnnotation" class="shortcut-note" role="status">
+          {{ annotationPreview?.can_confirm ? '本次仅补充历史与获得报告，库存数量不增加。' : '预览已失效，请重新预览。' }}
+          <template v-if="selectedRecords[0]?.stamina_cost != null">消耗体力：{{ selectedRecords[0].stamina_cost }} 点。</template>
+        </p>
         <p v-if="mode === 'manual' && manual.channel === '历练'" class="shortcut-note">子账号：{{ accountName }} · 游戏：{{ game || '未指定' }}。已同步或录入过的同一笔奖励，请勿再次补录；换一种录入方式仍可能重复计数。</p>
         <div class="preview-heading">
           <h4>{{ mode === 'manual' ? '确认本次流水' : '报告中的库存记录' }}</h4>
@@ -1175,7 +1178,7 @@ const visibleOptions = computed(() => {
     (!query || (entity.entity_type === 'item' ? itemMatchesQuery(entity, query)
       : entity.name.toLowerCase().includes(query) || entity.id.toLowerCase().includes(query))))
 })
-const requiresStamina = computed(() => manual.value.channel.includes('派遣') || (manual.value.channel === '手动补录' && manual.value.customChannel.trim().includes('派遣')))
+const isDispatchChannel = computed(() => manualAcquisitionChannel(manual.value.channel, manual.value.customChannel).includes('派遣'))
 const manualBeforeLatestSnapshot = computed(() => {
   if (officialAffairs.value && !ledgerBackfillSelected.value) return false
   if (!props.latestInventoryAt || !manual.value.date || !manual.value.clock) return false
@@ -1613,12 +1616,11 @@ async function previewManual(submission = captureRewardSubmission()) {
     validateOfficialCost()
     if (draft.presets.length && !['income', 'annotation'].includes(draft.whiteCoinPurpose)) throw new Error('请选择新增收入或补标已盘点收入')
     const effectiveAt = snapshotTimestamp.value ?? (officialAffairsActive.value && !ledgerBackfillSelected.value ? new Date().toISOString() : manualRewardTimestamp(draft.date, draft.clock))
-    const base = { record_type: 'reward_delta', entity_type: draft.entityType, effective_at: effectiveAt,
-      ...(requiresStamina.value ? { stamina_cost: /^\d+$/.test(draft.stamina) ? Number(draft.stamina) : undefined } : {}) }
     const count = value => /^\d+$/.test(String(value)) ? Number(value) : NaN
+    const base = { record_type: 'reward_delta', entity_type: draft.entityType, effective_at: effectiveAt }
+    if (isDispatchChannel.value && draft.stamina !== '') base.stamina_cost = count(draft.stamina)
     const entries = trainingByRuns.value ? trainingCalculation.value.entries : draft.entries
     const groups = ['item', 'agent'].map(entity_type => ({ entity_type, entries: entries.filter(entry => (entry.entity_type || draft.entityType) === entity_type) })).filter(group => group.entries.length)
-    if (requiresStamina.value && groups.length > 1) throw new TypeError('派遣奖励请按背包道具、密探心纸分别录入，并填写各自实际消耗的体力。已选内容已保留。')
     const records = draft.presets.length ? draft.presets.map(preset => ({
       ...base, record_id: dailyRewardRecordId(preset.id, effectiveAt), acquisition_channel: preset.channel,
       entries: [{ id: preset.itemId, name: preset.itemName, count: count(preset.count) }],
@@ -1626,6 +1628,7 @@ async function previewManual(submission = captureRewardSubmission()) {
       acquisition_channel: manualAcquisitionChannel(draft.channel, draft.customChannel),
       entries: group.entries.map(entry => ({ id: entry.id, name: entry.name, count: count(entry.count) })) }))
     records.forEach(record => validateManualRewardChannel(record, entities.value, draft.channel))
+    if (base.stamina_cost !== undefined && groups.length > 1) throw new TypeError('为避免重复统计体力，请清空体力后一起录入，或将背包道具和密探心纸分开录入。已选内容已保留。')
     const doc = buildRewardDocument(records, targetAccount, entities.value)
     const annotate = protectedReward.value
     if ((draft.presets.length && draft.whiteCoinPurpose === 'annotation') || annotate) {
@@ -1904,7 +1907,7 @@ onBeforeUnmount(() => {
 .ledger-channel-extra .custom-channel-field { width: auto; flex: 1 1 220px; }
 .ledger-channel-extra .stamina-field { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .ledger-channel-extra .stamina-field > span:first-child { margin: 0; }
-.ledger-channel-extra .stamina-input { width: 160px; max-width: 100%; gap: 8px; padding: 0; border: 0; background: transparent; }
+.ledger-channel-extra .stamina-input { width: 252px; max-width: 100%; gap: 8px; padding: 0; border: 0; background: transparent; }
 .ledger-channel-extra .stamina-input > :is(svg, span) { flex: none; }
 .ledger-channel-extra .stamina-input input { padding: 5px 8px; }
 .ledger-channel-extra .stamina-input:focus-within { outline: none; }

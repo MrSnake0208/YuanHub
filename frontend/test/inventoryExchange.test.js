@@ -52,11 +52,10 @@ test('派遣奖励的 staminaCost 序列化为 stamina_cost', function () {
   assert.equal(Object.hasOwn(source.records[0], 'stamina_cost'), false)
 })
 
-test('渠道只要包含派遣就要求消耗体力', function () {
+test('渠道包含派遣时可省略消耗体力', function () {
   assert.equal(isDispatchReward(reward({ acquisition_channel: '日常派遣-洛阳', stamina_cost: 1 })), true)
-  assert.throws(function () {
-    validateInventoryExchangeDocument({ records: [reward()] })
-  }, { message: '派遣奖励必须填写消耗体力数' })
+  const wire = serializeInventoryExchangeDocument({ records: [reward()] })
+  assert.equal(Object.hasOwn(wire.records[0], 'stamina_cost'), false)
 })
 
 test('非派遣奖励和快照禁止携带消耗体力', function () {

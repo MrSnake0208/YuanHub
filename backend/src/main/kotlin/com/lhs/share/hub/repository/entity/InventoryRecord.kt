@@ -82,7 +82,7 @@ data class InventoryRecord(
      */
     val acquisitionChannel: String? = null,
     /**
-     * 派遣消耗体力数；仅 acquisitionChannel 包含“派遣”的 reward_delta 记录有值。
+     * 仅 acquisitionChannel 包含“派遣”的 reward_delta 可记录消耗体力，未填时为 null。
      */
     val staminaCost: Long? = null,
     /**

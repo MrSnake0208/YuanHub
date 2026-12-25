@@ -185,6 +185,8 @@ SHARE_SES_CLOSURE_COMPLETED_TEMPLATE_ID=505
 
 ### 站内库存
 
+仅渠道含「派遣」的奖励流水可选填 `stamina_cost`，未填时列表和导出省略该字段。详见[库存交换协议](../frontend/docs/exchange-specs/inventory-v2.md)。
+
 自动建索引开启时，`inventory_deleted_records` 同时建立外层记录号唯一索引和内嵌 `record.*` 索引。切换前需核对历史备份的内嵌归属和记录号唯一性，旧数据若有冲突会导致建索引失败。
 
 - /v1/inventory 提供当前库存、流水、收藏、心纸修正、资源记账、奖励补记、时段统计和 V2 交换。普通查询直接读当前库存。导入按登录用户、子账号和记录号去重，导出默认生成绝对快照，include=current,rewards 追加历史奖励。

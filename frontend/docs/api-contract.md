@@ -462,7 +462,7 @@ Authorization: Bearer <open-api-token>
 - `entity_type` 只允许 `item`、`agent`。
 - `stock_snapshot` 必须携带 `snapshot_scope=full|listed`；`reward_delta` 不携带该字段。
 - `acquisition_channel` 可选，长度 1..64；推荐稳定值包括 `背包`、`据点情报`、`派遣` 及更细分的派遣渠道。
-- 仅 `record_type=reward_delta` 且 `acquisition_channel` 包含“派遣”时 `stamina_cost` 必填；其他记录不得携带。
+- 仅 `record_type=reward_delta` 且 `acquisition_channel` 包含“派遣”时可选填 `stamina_cost`，值为 0..2147483647 的整数。未填时请求、记录列表和导出均省略该字段。其他记录不得携带。
 - `reward_delta` 的 count 必须大于 0；快照 count 可为 0。
 - 心纸手动库存使用 `record_type=stock_snapshot`、`entity_type=agent`。YuanHub 已通过库存页接入手动编辑。
 - 新导入的 `agent` 条目必须属于目标账号的游戏版本；不匹配时整份文档返回 422 `agent_game_mismatch`。已接收的相同记录仍可幂等重传，既有历史记录不因账号改版自动删除。

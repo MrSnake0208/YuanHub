@@ -378,14 +378,16 @@ class InventoryServiceTest {
     }
 
     @Test
-    fun `dispatch reward requires and persists stamina cost`() {
+    fun `dispatch reward preserves optional stamina cost`() {
         val dispatch = reward("dispatch", "2026-08-16T10:00:00Z", "baijinbi", 1).copy(
             acquisitionChannel = "自动派遣",
             staminaCost = 80,
         )
 
-        service.import("u1", document(dispatch))
+        val missing = dispatch.copy(recordId = "dispatch-missing", staminaCost = null)
+        service.import("u1", document(dispatch, missing))
 
+        assertEquals(null, records.getValue(Triple("u1", "main", "dispatch-missing")).staminaCost)
         assertEquals(80, records[Triple("u1", "main", "dispatch")]?.staminaCost)
         val conflict = assertThrows(InventoryApiException::class.java) {
             service.import("u1", document(dispatch.copy(staminaCost = 40)))
@@ -1233,7 +1235,6 @@ class InventoryServiceTest {
             document(reward("id", "2026-08-16T10:00:00Z", "", 1)),
             document(reward("count", "2026-08-16T10:00:00Z", "baijinbi", 0)),
             document(reward("channel", "2026-08-16T10:00:00Z", "baijinbi", 1).copy(acquisitionChannel = "")),
-            document(reward("dispatch-missing", "2026-08-16T10:00:00Z", "baijinbi", 1).copy(acquisitionChannel = "派遣")),
             document(reward("non-dispatch", "2026-08-16T10:00:00Z", "baijinbi", 1).copy(staminaCost = 80)),
             document(
                 reward("negative-stamina", "2026-08-16T10:00:00Z", "baijinbi", 1).copy(
@@ -1324,7 +1325,7 @@ class InventoryServiceTest {
         val nonDispatchWithStamina = example.deepCopy<com.fasterxml.jackson.databind.node.ObjectNode>().apply {
             (this["records"][3] as com.fasterxml.jackson.databind.node.ObjectNode).put("stamina_cost", 80)
         }
-        assertTrue(schema.validate(dispatchWithoutStamina).isNotEmpty())
+        assertTrue(schema.validate(dispatchWithoutStamina).isEmpty())
         assertTrue(schema.validate(nonDispatchWithStamina).isNotEmpty())
     }
 

@@ -2156,7 +2156,7 @@ describe('普通奖励混合录入', () => {
     expect(inventoryApi.importInventory.mock.calls[0][0].records).toHaveLength(2)
   })
 
-  it.each(['移除心纸', '修改来源'])('派遣混合清单阻止写入且保留草稿，通过%s可继续', async recovery => {
+  it.each(['移除心纸', '修改来源', '清空体力'])('填写体力的派遣混合清单阻止写入且保留草稿，通过%s可继续', async recovery => {
     inventoryApi.importInventory.mockResolvedValue(success)
     await openMixed()
     await fillSource('活动派遣')
@@ -2164,11 +2164,17 @@ describe('普通奖励混合录入', () => {
     stamina.value = '20'; stamina.dispatchEvent(new Event('input', { bubbles: true }))
     await clickElement(document.querySelector('.ledger-primary'))
     expect(inventoryApi.importInventory).not.toHaveBeenCalled()
-    expect(document.querySelector('.error-message').textContent).toContain('派遣奖励请按背包道具、密探心纸分别录入')
+    expect(document.querySelector('.error-message')).not.toBeNull()
+    expect(stamina.value).toBe('20')
     expect(document.querySelector('[aria-label="白金币数量"]').value).toBe('65')
     expect(document.querySelector('[aria-label="测试密探数量"]').value).toBe('7')
     if (recovery === '移除心纸') await clickElement(document.querySelector('[aria-label="移除测试密探"]'))
-    else await fillSource('活动邮件')
+    else if (recovery === '修改来源') await fillSource('活动邮件')
+    else {
+      stamina.value = ''
+      stamina.dispatchEvent(new Event('input', { bubbles: true }))
+      await flushPromises()
+    }
     await clickElement(document.querySelector('.ledger-primary'))
     const { records } = inventoryApi.importInventory.mock.calls[0][0]
     expect(records).toHaveLength(recovery === '移除心纸' ? 1 : 2)

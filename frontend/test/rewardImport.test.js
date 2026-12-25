@@ -129,12 +129,14 @@ test('账号不符、体力不符、未知名称、歧义名称和截断文本�
     block().replace('========== 记录结束 ==========', ''),
     block().replace('#@MaaYInventoryRefV2 ', '#broken '),
     block({ reference: { r: [] } }),
-    block({ stamina: null }),
   ]) {
     const preview = parse(source)
     assert.ok(preview.rows[0].error, source)
     assert.equal(preview.rows[0].selected, false)
   }
+  const [missing] = parse(block({ stamina: null })).rows
+  assert.equal(missing.selected, true)
+  assert.equal(Object.hasOwn(missing.record, 'stamina_cost'), false)
   const ambiguous = parseRewardReport(block(), 'acc_demo', [...entities, { entity_type: 'item', id: 'other', name: '鸡炙' }])
   assert.match(ambiguous.rows[0].error, /多个匹配/)
 })

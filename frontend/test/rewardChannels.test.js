@@ -79,7 +79,7 @@ test('其他奖励允许自定义渠道，但仍按选择的来源类型校验�
   assert.doesNotThrow(() => validateManualRewardChannel({ ...base, acquisition_channel: '活动邮件' }, entities, '手动补录'))
   assert.throws(() => validateManualRewardChannel({ ...base, acquisition_channel: '' }, entities, '手动补录'), /自定义获取渠道/)
   assert.throws(() => validateManualRewardChannel({ ...base, acquisition_channel: '活动\n邮件' }, entities, '手动补录'), /换行/)
-  assert.throws(() => validateManualRewardChannel({ ...base, acquisition_channel: '活动派遣' }, entities, '手动补录'), /体力/)
+  assert.doesNotThrow(() => validateManualRewardChannel({ ...base, acquisition_channel: '活动派遣' }, entities, '手动补录'))
 })
 test('其他奖励的实际渠道名使用自定义字段，不使用预设内部名称', () => {
   assert.equal(manualAcquisitionChannel('手动补录', ' 活动邮件 '), '活动邮件')

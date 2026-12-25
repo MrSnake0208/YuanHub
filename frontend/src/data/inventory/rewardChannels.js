@@ -2,7 +2,7 @@ import { getItem, itemName } from '../../store/itemCatalog.js'
 import { getOperator, operatorName } from '../../store/operatorCatalog.js'
 import { FRONTEND_HIDDEN_ITEM_IDS, sortItemsByGameOrder } from './itemSections.js'
 import { isHiddenAgent } from './agentManifest.js'
-import { isDispatchReward, staminaCostOf } from './exchange.js'
+import { validateInventoryRecord } from './exchange.js'
 import { businessDate } from '../../utils/businessDay.js'
 import { OFFICIAL_AFFAIRS_CHANNEL, OFFICIAL_AFFAIRS_ITEM_IDS } from './officialAffairsRewards.js'
 import { MAIN_STAGE_CHANNEL, MAIN_STAGE_REWARD_ID } from './mainStageRewards.js'
@@ -105,10 +105,7 @@ export function validateManualRewardChannel(record, entities, sourceChannel = re
   if (record.acquisition_channel !== sourceChannel && /[\r\n]/.test(record.acquisition_channel)) {
     throw new TypeError('自定义获取渠道不能包含换行')
   }
-  if (isDispatchReward(record) && staminaCostOf(record) === undefined) {
-    throw new TypeError('派遣奖励必须填写消耗体力数')
-  }
-  return record
+  return validateInventoryRecord(record)
 }
 
 export function manualRewardTimestamp(date, clock) {

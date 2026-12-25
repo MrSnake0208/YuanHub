@@ -29,9 +29,6 @@ function staminaField(record) {
 
 export function validateInventoryRecord(record) {
   const stamina = staminaField(record)
-  if (isDispatchReward(record) && !stamina.present) {
-    throw new TypeError('派遣奖励必须填写消耗体力数')
-  }
   if (!isDispatchReward(record) && stamina.present) {
     throw new TypeError('仅派遣奖励可以填写消耗体力数')
   }

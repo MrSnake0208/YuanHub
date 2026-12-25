@@ -101,7 +101,7 @@ data class InventoryRecordRequest(
     @field:JsonSetter(nulls = Nulls.FAIL)
     val acquisitionChannel: String? = null,
     /**
-     * 派遣消耗体力数。acquisition_channel 包含“派遣”时必填，其他渠道不得携带。
+     * 仅 acquisition_channel 包含“派遣”的 reward_delta 可选填消耗体力，其他记录不得携带。
      */
     @field:Min(value = 0, message = "stamina_cost 不能为负")
     @field:Max(value = 2147483647, message = "stamina_cost 超出协议上限")
