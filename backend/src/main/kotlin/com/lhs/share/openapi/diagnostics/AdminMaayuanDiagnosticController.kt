@@ -40,6 +40,16 @@ class AdminMaayuanDiagnosticController(private val center: MaayuanDiagnosticCent
         success(center.detail(id, includeTrace = true, resourceVersion = resourceVersion))
     }
 
+    @GetMapping("/events")
+    fun events(
+        @RequestParam feature: String,
+        @RequestParam(required = false) after: String?,
+        @RequestParam(required = false) cursor: String?,
+        @RequestParam(defaultValue = "50") pageSize: Int,
+    ) = authorized {
+        ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(success(center.events(feature, after, cursor, pageSize)))
+    }
+
     @GetMapping("/events/{eventId}")
     fun event(@PathVariable eventId: String) = authorized {
         ResponseEntity.ok()

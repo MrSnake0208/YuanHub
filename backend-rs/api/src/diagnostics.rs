@@ -22,6 +22,7 @@ use yuanhub_application::{
     report::{self, Scope},
 };
 type App = Arc<Service>;
+pub(crate) const REWARD_ROUTE: &str = "/v1/inventory/reward-screenshots/diagnostics";
 const ROOT: &str = "/open-api/maayuan/diagnostics";
 pub fn intake<S: Clone + Send + Sync + 'static>(app: App) -> Router<S> {
     Router::new()
@@ -55,13 +56,28 @@ async fn upload(
     State(app): State<App>,
     route: MatchedPath,
     Path(path): Path<Vec<String>>,
-    mut req: Request,
+    req: Request,
 ) -> Response {
     let owner = match app.authenticate(bearer(req.headers())).await {
         Ok(p) => p,
         Err(e) => return error(e, true),
     };
-    let multipart = route.as_str() == ROOT;
+    upload_body(&app, &owner, route.as_str() == ROOT, path.first(), req).await
+}
+async fn reward(State(app): State<App>, p: Authenticated, q: RawQuery, req: Request) -> Response {
+    let account = parameter(&q, "account_id").unwrap_or_default();
+    match app.website(p.user_id(), account).await {
+        Ok(owner) => upload_body(&app, &owner, true, None, req).await,
+        Err(e) => error(e, true),
+    }
+}
+async fn upload_body(
+    app: &App,
+    owner: &yuanhub_application::openapi::Owner,
+    multipart: bool,
+    id: Option<&String>,
+    mut req: Request,
+) -> Response {
     let max = if multipart {
         2 * 1024 * 1024
     } else {
@@ -99,13 +115,13 @@ async fn upload(
     let out = if multipart {
         *req.body_mut() = bytes.into();
         match parts(req).await {
-            Ok((manifest, files)) => app.receive(&owner, &manifest, files).await,
+            Ok((manifest, files)) => app.receive(owner, &manifest, files).await,
             Err(e) => Err(e),
         }
-    } else if let Some(id) = path.first() {
-        app.complete(&owner, id, &bytes).await
+    } else if let Some(id) = id {
+        app.complete(owner, id, &bytes).await
     } else {
-        app.intent(&owner, &bytes).await
+        app.intent(owner, &bytes).await
     };
     let cache = [(header::CACHE_CONTROL, "no-store")];
     match out {
@@ -186,6 +202,8 @@ async fn parts(req: Request) -> Result<(Vec<u8>, Vec<Vec<u8>>)> {
 }
 pub fn routes<S: Clone + Send + Sync + 'static>(app: App) -> Router<S> {
     Router::new()
+        .route(REWARD_ROUTE, post(reward))
+        .route("/v1/admin/maayuan-diagnostics/events", get(events))
         .route("/v1/admin/maayuan-diagnostics/issues", get(list))
         .route(
             "/v1/admin/maayuan-diagnostics/issues/{id}",
@@ -202,6 +220,7 @@ pub fn routes<S: Clone + Send + Sync + 'static>(app: App) -> Router<S> {
         )
         .route("/open-api/maayuan-diagnostics/issues", get(list))
         .route("/open-api/maayuan-diagnostics/issues/{id}", get(detail))
+        .route("/open-api/maayuan-diagnostics/events", get(events))
         .route("/open-api/maayuan-diagnostics/events/{eventId}", get(event))
         .route(
             "/open-api/maayuan-diagnostics/events/{eventId}/media/{assetId}",
@@ -256,11 +275,11 @@ async fn list(
         sort: default("sort", "lastSeen"),
         page: number(&q, "page", 1)?,
         size: number(&q, if admin { "pageSize" } else { "page_size" }, 20)?,
-        feature: get("feature").filter(|_| admin),
+        feature: get("feature"),
         version: get("resourceVersion").filter(|_| admin),
     };
-    access(&app, &path, &h, p, false).await?;
-    success(app.center.list(filter, admin).await?)
+    let owner = access(&app, &path, &h, p, false).await?;
+    private(app.center.list(filter, owner.as_deref()).await?)
 }
 async fn detail(
     State(app): State<App>,
@@ -270,18 +289,34 @@ async fn detail(
     Path(id): Path<String>,
     q: RawQuery,
 ) -> Reply {
-    let admin = access(&app, &path, &h, p, false).await?.is_none();
-    success(
+    let owner = access(&app, &path, &h, p, false).await?;
+    private(
         app.center
             .detail(
                 &id,
                 parameter(&q, "resourceVersion")
                     .as_deref()
-                    .filter(|_| admin),
-                admin,
+                    .filter(|_| owner.is_none()),
+                owner.as_deref(),
             )
             .await?,
     )
+}
+async fn events(
+    State(app): State<App>,
+    path: MatchedPath,
+    h: HeaderMap,
+    p: Option<Authenticated>,
+    q: RawQuery,
+) -> Reply {
+    let owner = access(&app, &path, &h, p, false).await?;
+    private(app.center.events(
+        &parameter(&q, "feature").unwrap_or_default(),
+        parameter(&q, "after").as_deref(),
+        parameter(&q, "cursor").as_deref(),
+        number(&q, "pageSize", 50)?,
+        owner.as_deref(),
+    ).await?)
 }
 async fn event(
     State(app): State<App>,
@@ -290,9 +325,8 @@ async fn event(
     p: Option<Authenticated>,
     Path(id): Path<String>,
 ) -> Reply {
-    let admin = access(&app, &path, &h, p, false).await?.is_none();
-    let v = app.center.event(&id, admin).await?;
-    if admin { private(v) } else { success(v) }
+    let owner = access(&app, &path, &h, p, false).await?;
+    private(app.center.event(&id, owner.as_deref()).await?)
 }
 async fn media(
     State(app): State<App>,

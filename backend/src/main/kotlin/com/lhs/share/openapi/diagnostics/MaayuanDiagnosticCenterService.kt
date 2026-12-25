@@ -34,6 +34,7 @@ import org.springframework.http.ResponseEntity
 import org.springframework.stereotype.Service
 import java.time.Duration
 import java.time.Instant
+import java.util.UUID
 import java.util.regex.Pattern
 
 @Service
@@ -50,6 +51,32 @@ class MaayuanDiagnosticCenterService(
         if (FeedbackArea.MAAYUAN !in access.operatorAreas(userId)) throw ApiResultException(403, "没有 MaaYuan 诊断的查看权限")
     }
 
+    private val diagnosticFeatures = setOf("operator_info_collection", "inventory_bag_scan", "star_backpack_scan", REWARD_SCREENSHOT)
+
+    private fun rewardReader(owner: String?): Boolean =
+        owner != null && runCatching { access.isCurrentSuperAdmin(owner) }.getOrDefault(false)
+
+    fun events(feature: String, after: String?, cursor: String?, pageSize: Int, integrationOwnerId: String? = null): Map<String, Any?> {
+        fun invalid(): Nothing = throw ApiResultException(400, "无效的诊断功能、时间或分页参数")
+        if (feature !in diagnosticFeatures || pageSize !in 1..100 || after != null && cursor != null) invalid()
+        if (feature == REWARD_SCREENSHOT && integrationOwnerId != null && !rewardReader(integrationOwnerId)) invalid()
+        val start = after?.let { runCatching { Instant.parse(it) }.getOrElse { invalid() } }
+        val lower = maxOf(retainedAfter(), start ?: Instant.EPOCH)
+        val filter = Criteria.where("summary.feature").`is`(feature).and("createdAt").gt(lower)
+        if (cursor != null) {
+            val stamp = cursor.substringBefore(':').toLongOrNull() ?: invalid()
+            val id = cursor.substringAfter(':')
+            if (runCatching { UUID.fromString(id).toString() }.getOrNull() != id) invalid()
+            val time = Instant.ofEpochMilli(stamp)
+            filter.orOperator(Criteria.where("createdAt").gt(time), Criteria.where("createdAt").`is`(time).and("_id").gt(id))
+        }
+        val query = Query(filter).with(Sort.by(Sort.Direction.ASC, "createdAt", "_id")).limit(pageSize + 1)
+        val rows = mongo.find(query, MaayuanDiagnosticEvent::class.java)
+        val items = rows.take(pageSize).map { DiagnosticEventSummary(it.id, it.createdAt, summary(it.summary, integrationOwnerId == null)) }
+        val next = items.lastOrNull()?.let { "${it.createdAt.toEpochMilli()}:${it.id}" }
+        return mapOf("items" to items, "next_cursor" to next, "has_more" to (rows.size > pageSize))
+    }
+
     fun list(
         status: String,
         reason: String?,
@@ -60,12 +87,13 @@ class MaayuanDiagnosticCenterService(
         includeTrace: Boolean = false,
         feature: String? = null,
         resourceVersion: String? = null,
+        integrationOwnerId: String? = null,
     ): DiagnosticIssuePage {
         validateResourceVersion(resourceVersion)
         if (status !in setOf("NEW", "FIXED", "IGNORED", "ALL") || page < 1 || pageSize !in 1..100) {
             throw ApiResultException(400, "无效的诊断状态或分页参数")
         }
-        if (feature != null && feature !in setOf("operator_info_collection", "inventory_bag_scan", "star_backpack_scan")) {
+        if (feature != null && (feature !in diagnosticFeatures || feature == REWARD_SCREENSHOT && !includeTrace && !rewardReader(integrationOwnerId))) {
             throw ApiResultException(400, "无效的诊断功能")
         }
         val reasonPattern = if (includeTrace && (feature == null || feature == "star_backpack_scan")) {
@@ -86,8 +114,8 @@ class MaayuanDiagnosticCenterService(
         val operators = catalog.catalogReadOnly()
         // Two separators distinguish feature/code namespaces from an operator reason equal to the feature name.
         val featureFilter = when (feature) {
-            null -> emptyList()
-            "operator_info_collection" -> listOf(Criteria.where("key").not().regex("^(inventory_bag_scan|star_backpack_scan)\\|[^|]+\\|"))
+            null -> listOf(Criteria.where("key").not().regex("^reward_screenshot\\|[^|]+\\|"))
+            "operator_info_collection" -> listOf(Criteria.where("key").not().regex("^(inventory_bag_scan|star_backpack_scan|reward_screenshot)\\|[^|]+\\|"))
             else -> listOf(Criteria.where("key").regex("^${Pattern.quote(feature)}\\|[^|]+\\|"))
         }
         val scope = featureFilter + listOfNotNull(resourceVersion?.let { Criteria.where("resourceVersions").`is`(it) })
@@ -114,7 +142,8 @@ class MaayuanDiagnosticCenterService(
         val names = operators.associate { it.operatorId to it.name }
         val now = Instant.now()
         val recentEvents = Criteria.where("createdAt").gte(now.minus(Duration.ofDays(7)))
-        feature?.let { recentEvents.and("summary.feature").`is`(it) }
+        if (feature == null) recentEvents.and("summary.feature").ne(REWARD_SCREENSHOT)
+        else recentEvents.and("summary.feature").`is`(feature)
         resourceVersion?.let { recentEvents.and("summary.resourceVersion").`is`(it) }
         return DiagnosticIssuePage(
             items.map {
@@ -138,9 +167,12 @@ class MaayuanDiagnosticCenterService(
         )
     }
 
-    fun detail(id: String, includeTrace: Boolean = false, resourceVersion: String? = null): DiagnosticIssueDetail {
+    fun detail(id: String, includeTrace: Boolean = false, resourceVersion: String? = null, integrationOwnerId: String? = null): DiagnosticIssueDetail {
         validateResourceVersion(resourceVersion)
         val issue = issue(id)
+        if (!includeTrace && issue.key.startsWith("reward_screenshot|") && !rewardReader(integrationOwnerId)) {
+            throw ApiResultException(404, "诊断问题不存在")
+        }
         val events = Query(Criteria.where("signatures").`is`(id).and("createdAt").gt(retainedAfter()))
         resourceVersion?.let { events.addCriteria(Criteria.where("summary.resourceVersion").`is`(it)) }
         val users = mongo.findDistinct(events, "userId", MaayuanDiagnosticEvent::class.java, String::class.java)
@@ -170,8 +202,8 @@ class MaayuanDiagnosticCenterService(
         )
     }
 
-    fun event(id: String, includeTrace: Boolean = false): DiagnosticEventDetail {
-        val event = retainedEvent(id)
+    fun event(id: String, includeTrace: Boolean = false, integrationOwnerId: String? = null): DiagnosticEventDetail {
+        val event = retainedEvent(id, includeTrace, integrationOwnerId)
         val manifest = asset(event, event.manifestAssetId)
         val json = media.loadAuthorizedAsset(manifest).inputStream.use { mapper.readTree(it) }
         // Keep the existing integration-token response schema; evidence extensions are admin-only.
@@ -216,7 +248,7 @@ class MaayuanDiagnosticCenterService(
         if (includeTrace) value else value.copy(issues = value.issues.map { it.copy(node = null) })
 
     fun mediaResponse(eventId: String, assetId: String, integrationOwnerId: String? = null): ResponseEntity<Resource> {
-        val event = retainedEvent(eventId)
+        val event = retainedEvent(eventId, integrationOwnerId == null, integrationOwnerId)
         // Raw manifests contain evidence omitted from the integration event view.
         if (integrationOwnerId != null) {
             if (assetId == event.manifestAssetId) requireAccess(integrationOwnerId)
@@ -287,7 +319,7 @@ class MaayuanDiagnosticCenterService(
     }
 
     fun analysis(id: String, request: DiagnosticAnalysisRequest): MaayuanDiagnosticAnalysis {
-        issue(id)
+        if (issue(id).key.startsWith("reward_screenshot|")) throw ApiResultException(404, "诊断问题不存在")
         val analysis = MaayuanDiagnosticAnalysis(request.summary, request.suggestedAction, request.model, request.source, Instant.now())
         mongo.updateFirst(
             Query(Criteria.where("_id").`is`(id)),
@@ -300,8 +332,11 @@ class MaayuanDiagnosticCenterService(
     private fun issue(id: String): MaayuanDiagnosticIssue = mongo.findById(id, MaayuanDiagnosticIssue::class.java)
         ?: throw ApiResultException(404, "诊断问题不存在")
 
-    private fun retainedEvent(id: String): MaayuanDiagnosticEvent {
+    private fun retainedEvent(id: String, admin: Boolean = true, integrationOwnerId: String? = null): MaayuanDiagnosticEvent {
         val event = mongo.findById(id, MaayuanDiagnosticEvent::class.java) ?: throw ApiResultException(404, "诊断事件不存在或已过期")
+        if (!admin && event.summary.feature == REWARD_SCREENSHOT && !rewardReader(integrationOwnerId)) {
+            throw ApiResultException(404, "诊断事件不存在或已过期")
+        }
         if (!event.createdAt.isAfter(retainedAfter())) throw ApiResultException(404, "诊断事件已过期")
         return event
     }

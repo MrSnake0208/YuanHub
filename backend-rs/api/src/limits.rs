@@ -29,6 +29,10 @@ pub struct Parts(pub Vec<Part>);
 
 /// Multipart handlers receive Extension<Parts>. The request is consumed only once.
 pub async fn enforce(State(limits): State<Limits>, mut req: Request, next: Next) -> Result<Response, ApiError> {
+    // Website diagnostics enforce their own smaller envelope after account and quota checks.
+    if req.extensions().get::<axum::extract::MatchedPath>().is_some_and(|p| p.as_str() == crate::diagnostics::REWARD_ROUTE) {
+        return Ok(next.run(req).await);
+    }
     let media = req.headers().get(header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok()).unwrap_or_default()
         .split(';').next().unwrap_or_default().trim();

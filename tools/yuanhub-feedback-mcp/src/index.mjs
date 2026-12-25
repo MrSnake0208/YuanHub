@@ -14,6 +14,7 @@ const localConfigPath =
   join(homedir(), '.config', 'yuanhub-feedback-mcp', 'config.json');
 
 const diagnosticPath = 'open-api/maayuan-diagnostics';
+const diagnosticFeature = z.enum(['operator_info_collection', 'inventory_bag_scan', 'star_backpack_scan', 'reward_screenshot']);
 const resourceId = z.string().min(1).refine(id => id !== '.' && id !== '..', 'Invalid resource ID');
 
 class YuanHubApiError extends Error {
@@ -404,9 +405,10 @@ function createServer() {
 
   registerJsonTool(server, 'diagnostics_list_issues', {
     title: 'List MaaYuan diagnostic issues',
-    description: 'Find diagnostic issue summaries. Use sort=count for the most frequent issues, then fetch an issue by ID.',
+    description: 'Defaults to MaaYuan issues. Filter by feature, including reward_screenshot for a current super admin. Use sort=count for frequent issues.',
     annotations: { readOnlyHint: true },
     inputSchema: z.object({
+      feature: diagnosticFeature.optional(),
       status: z.enum(['NEW', 'FIXED', 'IGNORED', 'ALL']).default('NEW'),
       sort: z.enum(['count', 'lastSeen', 'firstSeen']).default('lastSeen'),
       reason: z.string().min(1).optional(),
@@ -425,6 +427,18 @@ function createServer() {
       })),
     };
   });
+
+  registerJsonTool(server, 'diagnostics_list_events', {
+    title: 'List diagnostic events',
+    description: 'Read one feature in receive order. Start with an optional RFC 3339 after time, then use next_cursor as cursor. Reward screenshots require a current super admin.',
+    annotations: { readOnlyHint: true },
+    inputSchema: z.object({
+      feature: diagnosticFeature,
+      after: z.iso.datetime({ offset: true }).optional(),
+      cursor: z.string().min(1).optional(),
+      page_size: z.number().int().min(1).max(100).default(50),
+    }).refine(({ after, cursor }) => !after || !cursor, 'Use either after or cursor'),
+  }, ({ page_size, ...params }) => requestJson(`${diagnosticPath}/events`, { params: { ...params, pageSize: page_size } }));
 
   registerJsonTool(server, 'diagnostics_get_issue', {
     title: 'Get MaaYuan diagnostic issue',

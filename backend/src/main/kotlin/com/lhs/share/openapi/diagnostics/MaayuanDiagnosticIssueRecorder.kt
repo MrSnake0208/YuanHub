@@ -39,7 +39,7 @@ class MaayuanDiagnosticIssueRecorder(@param:Qualifier("hubMongoTemplate") privat
                 } else {
                     issue.reason ?: issue.code
                 }
-                val namespace = if (manifest.feature in setOf("inventory_bag_scan", "star_backpack_scan")) {
+                val namespace = if (manifest.feature in setOf("inventory_bag_scan", "star_backpack_scan", REWARD_SCREENSHOT)) {
                     "${manifest.feature}|${issue.code}"
                 } else {
                     null

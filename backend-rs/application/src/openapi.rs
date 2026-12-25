@@ -5,7 +5,7 @@ use async_trait::async_trait;
 pub struct Owner {
     pub user: String,
     pub account: String,
-    pub connection: String,
+    pub connection: Option<String>,
 }
 #[async_trait]
 pub trait OpenTokens: Send + Sync {

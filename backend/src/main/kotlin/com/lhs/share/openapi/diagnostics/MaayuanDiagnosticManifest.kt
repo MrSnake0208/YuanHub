@@ -36,6 +36,7 @@ data class MaayuanDiagnosticManifest(
     val trace: List<DiagnosticTraceStep> = emptyList(),
     val bagCells: List<MaayuanDiagnosticBagCell>? = null,
     val starSummary: DiagnosticStarSummary? = null,
+    val reward: RewardScreenshot? = null,
 )
 
 data class DiagnosticClient(
@@ -115,7 +116,7 @@ class MaayuanDiagnosticParser(mapper: ObjectMapper) {
         val manifest = try {
             val tree = json.readTree(bytes)
 
-            if (!noNulls(tree)) diagnosticError(HttpStatus.BAD_REQUEST, "Null diagnostic field")
+            if (tree.has("reward") || !noNulls(tree)) diagnosticError(HttpStatus.BAD_REQUEST, "Null diagnostic field")
             json.readValue(bytes, MaayuanDiagnosticManifest::class.java)
         } catch (_: Exception) {
             diagnosticError(HttpStatus.BAD_REQUEST, "Invalid manifest or unknown field")
@@ -124,12 +125,71 @@ class MaayuanDiagnosticParser(mapper: ObjectMapper) {
         return manifest.copy(eventId = manifest.eventId.lowercase(), runId = manifest.runId.lowercase())
     }
 
+    fun parseReward(bytes: ByteArray): MaayuanDiagnosticManifest {
+        if (bytes.size > 64 * 1024) diagnosticError(HttpStatus.PAYLOAD_TOO_LARGE, "manifest exceeds 64 KiB")
+        val packet = try {
+            json.readValue(bytes, RewardPacket::class.java)
+        } catch (_: Exception) {
+            diagnosticError(HttpStatus.BAD_REQUEST, "Invalid screenshot manifest")
+        }
+        valid(packet.schemaVersion == 1 && packet.feature == REWARD_SCREENSHOT && uuid(packet.eventId))
+        valid(packet.occurredAt.length <= 40 && runCatching { OffsetDateTime.parse(packet.occurredAt) }.isSuccess)
+        val r = packet.reward
+        valid(Regex("[a-zA-Z0-9._-]{1,40}").matches(r.version))
+        val maxOriginal = if (r.failure == null) 4096 else 65535
+        valid(r.original.size == 2 && r.original.all { it in 1..maxOriginal } && r.size.size == 2)
+        val (ow, oh) = r.original
+        validateBox(r.crop, ow, oh)
+        val (left, top, cw, ch) = r.crop
+        val (w, h) = r.size
+        valid(top == 0 && ch == oh && w in 1..minOf(4096, cw) && h in 1..minOf(4096, ch) && w * h <= 4194304)
+        valid(kotlin.math.abs(w * ch - h * cw) <= cw + ch)
+        val issues = if (r.failure != null) {
+            valid(r.failure in setOf("no-reward", "too-small", "decode-failed"))
+            valid(r.source == "unknown" && r.cells.isEmpty() && left == 0 && cw == ow)
+            listOf(DiagnosticIssue("reward_unrecognized", "screen"))
+        } else {
+            valid(r.source in setOf("dispatch", "intel") && r.cells.size in 1..64)
+            val seen = mutableSetOf<Pair<Int, Int>>()
+            val columns = if (r.source == "intel") 4 else 5
+            r.cells.map { cell ->
+                valid(cell.row in 0..63 && cell.col in 0 until columns && seen.add(cell.row to cell.col))
+                validateBox(cell.box, w, h)
+                valid(cell.score in BigDecimal.ZERO..BigDecimal.ONE && (cell.count ?: 1) > 0)
+                valid((cell.finalCount ?: 1) > 0 || cell.finalCount == 0 && cell.code == "reward_count_changed")
+                if (cell.code == "reward_unknown_heart") {
+                    valid(cell.entityId == null && cell.name == null && cell.finalCount == null)
+                    DiagnosticIssue(cell.code, "heart")
+                } else {
+                    val id = cell.entityId.orEmpty()
+                    val name = cell.name.orEmpty()
+                    valid(Regex("[A-Za-z0-9_]{1,64}").matches(id) && name.length in 1..40 && OCR.matches(name) && !SENSITIVE.containsMatchIn(name))
+                    valid(
+                        when (cell.code) {
+                            "reward_count_blank" -> cell.count == null
+                            "reward_count_changed" -> cell.count != null && cell.finalCount != null && cell.count != cell.finalCount
+                            else -> false
+                        },
+                    )
+                    DiagnosticIssue(cell.code, id)
+                }
+            }
+        }
+        val id = packet.eventId.lowercase()
+        return MaayuanDiagnosticManifest(
+            1, id, id, REWARD_SCREENSHOT, DiagnosticClient(r.version, "web", "base", "${w}x$h"),
+            DiagnosticCatalog(r.version, "builtin"), packet.occurredAt, if (r.failure == null) "data_review" else "failed",
+            issues, listOf(DiagnosticImage(0, REWARD_SCREENSHOT, listOf(0, 0, w, h))), reward = r,
+        )
+    }
+
     fun bytes(manifest: MaayuanDiagnosticManifest): ByteArray = json.writeValueAsBytes(manifest)
 
     fun parseIntent(bytes: ByteArray): DiagnosticIntentRequest {
         if (bytes.size > DIAGNOSTIC_INTENT_LIMIT) diagnosticError(HttpStatus.PAYLOAD_TOO_LARGE, "Intent exceeds 68 KiB")
         val request = try {
-            if (!noNulls(json.readTree(bytes))) diagnosticError(HttpStatus.BAD_REQUEST, "Null diagnostic field")
+            val tree = json.readTree(bytes)
+            if (tree.path("manifest").has("reward") || !noNulls(tree)) diagnosticError(HttpStatus.BAD_REQUEST, "Null diagnostic field")
             json.readValue(bytes, DiagnosticIntentRequest::class.java)
         } catch (_: Exception) {
             diagnosticError(HttpStatus.BAD_REQUEST, "Invalid upload intent or unknown field")

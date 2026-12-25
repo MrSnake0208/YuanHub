@@ -2,6 +2,7 @@ use super::read::{summary, time};
 use super::*;
 use report::{Download, Error, bad, err, storage};
 use std::collections::HashSet;
+use yuanhub_application::admin;
 type R<T> = report::Result<T>;
 
 fn key(d: &Document) -> R<String> {
@@ -9,6 +10,47 @@ fn key(d: &Document) -> R<String> {
         Some(Bson::ObjectId(v)) => Ok(v.to_hex()),
         Some(Bson::String(v)) => Ok(v.clone()),
         _ => Err(Error::Storage),
+    }
+}
+fn known_feature(s: &str) -> bool {
+    matches!(s, "operator_info_collection" | "inventory_bag_scan" | "star_backpack_scan" | REWARD)
+}
+#[derive(Clone, Copy)]
+pub(super) enum ReadTarget<'a> {
+    Issues(Option<&'a str>),
+    Issue(&'a str),
+    Events(&'a str),
+    Event(&'a str),
+    Image(&'a str),
+}
+
+impl ReadTarget<'_> {
+    // Only poll the uncached role lookup for a token requesting reward evidence.
+    pub(super) async fn check(
+        self,
+        owner: Option<&str>,
+        roots: impl Future<Output = admin::Result<admin::Names>>,
+    ) -> R<()> {
+        let reward = match self {
+            Self::Issues(Some(f)) | Self::Events(f) if !known_feature(f) => return Err(self.denied()),
+            Self::Issues(f) => f == Some(REWARD),
+            Self::Issue(key) => key.starts_with("reward_screenshot|"),
+            Self::Events(f) | Self::Event(f) | Self::Image(f) => f == REWARD,
+        };
+        if let (true, Some(user)) = (reward, owner)
+            && !roots.await.is_ok_and(|ids| ids.contains(user))
+        {
+            return Err(self.denied());
+        }
+        Ok(())
+    }
+    fn denied(self) -> Error {
+        match self {
+            Self::Issues(_) => bad("无效的诊断功能"),
+            Self::Events(_) => bad("无效的诊断功能、时间或分页参数"),
+            Self::Issue(_) => no_issue(),
+            Self::Event(_) | Self::Image(_) => err(404, "诊断事件不存在或已过期"),
+        }
     }
 }
 fn version(v: Option<&str>) -> R<()> {
@@ -107,7 +149,8 @@ impl Center for Diagnostics {
     async fn require_access(&self, user: &str) -> R<()> {
         self.reports.require_diagnostics(user).await
     }
-    async fn list(&self, f: Filter, admin: bool) -> R<Value> {
+    async fn list(&self, f: Filter, owner: Option<&str>) -> R<Value> {
+        let admin = owner.is_none();
         version(f.version.as_deref())?;
         if !matches!(f.status.as_str(), "NEW" | "FIXED" | "IGNORED" | "ALL")
             || f.page < 1
@@ -115,14 +158,7 @@ impl Center for Diagnostics {
         {
             return Err(bad("无效的诊断状态或分页参数"));
         }
-        if f.feature.as_deref().is_some_and(|v| {
-            !matches!(
-                v,
-                "operator_info_collection" | "inventory_bag_scan" | "star_backpack_scan"
-            )
-        }) {
-            return Err(bad("无效的诊断功能"));
-        }
+        ReadTarget::Issues(f.feature.as_deref()).check(owner, self.auth.super_admin_user_ids()).await?;
         if let Some(s) = &f.reason {
             let star = admin && matches!(f.feature.as_deref(), None | Some("star_backpack_scan"));
             if !(1..=64).contains(&s.len())
@@ -145,9 +181,9 @@ impl Center for Diagnostics {
         };
         let catalog = self.catalog().await?;
         let mut scope = match f.feature.as_deref() {
-            None => vec![],
+            None => vec![doc! {"key":{"$not":{"$regex":r"^reward_screenshot\|[^|]+\|"}}}],
             Some("operator_info_collection") => vec![
-                doc! {"key":{"$not":{"$regex":r"^(inventory_bag_scan|star_backpack_scan)\|[^|]+\|"}}},
+                doc! {"key":{"$not":{"$regex":r"^(inventory_bag_scan|star_backpack_scan|reward_screenshot)\|[^|]+\|"}}},
             ],
             Some(s) => vec![doc! {"key":{"$regex":format!(r"^{s}\|[^|]+\|")}}],
         };
@@ -155,6 +191,8 @@ impl Center for Diagnostics {
         let mut recent = doc! {"createdAt":{"$gte":date(Utc::now()-Duration::days(7))}};
         if let Some(s) = &f.feature {
             recent.insert("summary.feature", s);
+        } else {
+            recent.insert("summary.feature", doc!{"$ne":REWARD});
         }
         if let Some(v) = &f.version {
             scope.push(doc! {"resourceVersions":v});
@@ -228,7 +266,8 @@ impl Center for Diagnostics {
         }
         Ok(out)
     }
-    async fn detail(&self, id: &str, v: Option<&str>, admin: bool) -> R<Value> {
+    async fn detail(&self, id: &str, v: Option<&str>, owner: Option<&str>) -> R<Value> {
+        let admin = owner.is_none();
         version(v)?;
         let d = self
             .rows(ISSUES)
@@ -236,6 +275,7 @@ impl Center for Diagnostics {
             .await
             .map_err(storage)?
             .ok_or_else(no_issue)?;
+        ReadTarget::Issue(d.get_str("key").map_err(storage)?).check(owner, self.auth.super_admin_user_ids()).await?;
         let mut query = doc! {"signatures":id,"createdAt":{"$gt":date(Utc::now()-RETENTION)}};
         if let Some(v) = v {
             query.insert("summary.resourceVersion", v);
@@ -310,7 +350,7 @@ impl Center for Diagnostics {
         {
             return Err(no_issue());
         }
-        self.detail(id, v, true).await
+        self.detail(id, v, None).await
     }
     async fn analysis(&self, id: &str, r: Analysis) -> R<Value> {
         let mut a = doc! {"summary":r.summary,"suggestedAction":r.suggested_action,"source":r.source,"updatedAt":date(Utc::now())};
@@ -319,7 +359,7 @@ impl Center for Diagnostics {
         }
         if self
             .rows(ISSUES)
-            .update_one(doc! {"_id":user_id(id)}, doc! {"$set":{"agentAnalysis":&a}})
+            .update_one(doc! {"_id":user_id(id),"key":{"$not":{"$regex":r"^reward_screenshot\|[^|]+\|"}}}, doc! {"$set":{"agentAnalysis":&a}})
             .await
             .map_err(storage)?
             .matched_count
@@ -329,8 +369,46 @@ impl Center for Diagnostics {
         }
         analysis_view(&a)
     }
-    async fn event(&self, id: &str, admin: bool) -> R<Value> {
-        self.event_view(id, admin).await
+    async fn events(&self, feature: &str, after: Option<&str>, cursor: Option<&str>, size: i32, owner: Option<&str>) -> R<Value> {
+        ReadTarget::Events(feature).check(owner, self.auth.super_admin_user_ids()).await?;
+        let invalid = || bad("无效的诊断功能、时间或分页参数");
+        if !(1..=100).contains(&size) || after.is_some() && cursor.is_some() {
+            return Err(invalid());
+        }
+        let mut lower = Utc::now() - RETENTION;
+        if let Some(t) = after {
+            lower = lower.max(t.parse::<Time>().map_err(|_| invalid())?);
+        }
+        let mut query = doc!{"summary.feature":feature,"createdAt":{"$gt":date(lower)}};
+        if let Some(value) = cursor {
+            let (stamp, id) = value.split_once(':').ok_or_else(invalid)?;
+            let time = stamp.parse().ok().and_then(Time::from_timestamp_millis).ok_or_else(invalid)?;
+            if !uuid::Uuid::parse_str(id).is_ok_and(|u| u.to_string() == id) {
+                return Err(invalid());
+            }
+            query.insert("$or", vec![doc!{"createdAt":{"$gt":date(time)}}, doc!{"createdAt":date(time),"_id":{"$gt":id}}]);
+        }
+        let mut rows = self.rows(EVENTS).find(query)
+            .projection(doc!{"createdAt":1,"summary":1})
+            .sort(doc!{"createdAt":1,"_id":1}).limit(i64::from(size)+1).await.map_err(storage)?;
+        let mut items = vec![];
+        let mut next = None;
+        let mut more = false;
+        while rows.advance().await.map_err(storage)? {
+            if items.len() == size as usize {
+                more = true;
+                break;
+            }
+            let row = rows.deserialize_current().map_err(storage)?;
+            let created = time(&row, "createdAt")?;
+            let id = key(&row)?;
+            next = Some(format!("{}:{id}", created.timestamp_millis()));
+            items.push(json!({"id":id,"created_at":created,"summary":summary(&row,owner.is_none())?}));
+        }
+        Ok(json!({"items":items,"next_cursor":next,"has_more":more}))
+    }
+    async fn event(&self, id: &str, owner: Option<&str>) -> R<Value> {
+        self.event_view(id, owner).await
     }
     async fn media(&self, event: &str, id: &str, actor: Option<&str>) -> R<Download> {
         self.download(event, id, actor).await
@@ -347,4 +425,35 @@ impl Center for Diagnostics {
     ) -> R<Contribution> {
         self.screenshot(user, id, index, url_only).await
     }
+}
+
+#[tokio::test]
+async fn reward_token_checks_current_owner_on_every_read() {
+    use ReadTarget::*;
+    use std::future::ready;
+
+    let roots = || ready(Ok(admin::Names::from(["root".into()])));
+    let unavailable = || ready(Err(admin::Error::Storage));
+    for (target, code, message) in [
+        (Issues(Some(REWARD)), 400, "无效的诊断功能"),
+        (Issue("reward_screenshot|reward_unrecognized|stage:screen"), 404, "诊断问题不存在"),
+        (Events(REWARD), 400, "无效的诊断功能、时间或分页参数"),
+        (Event(REWARD), 404, "诊断事件不存在或已过期"),
+        (Image(REWARD), 404, "诊断事件不存在或已过期"),
+    ] {
+        target.check(Some("root"), roots()).await.unwrap();
+        target.check(None, unavailable()).await.unwrap();
+        for result in [
+            target.check(Some("reader"), roots()).await,
+            target.check(Some("root"), ready(Ok(admin::Names::new()))).await,
+            target.check(Some("root"), unavailable()).await,
+        ] {
+            assert!(matches!(result, Err(Error::Business(c, m)) if c == code && m == message));
+        }
+    }
+    for feature in ["operator_info_collection", "inventory_bag_scan", "star_backpack_scan"] {
+        Events(feature).check(Some("reader"), unavailable()).await.unwrap();
+        Issues(Some(feature)).check(Some("reader"), unavailable()).await.unwrap();
+    }
+    assert!(Events("invalid").check(Some("root"), roots()).await.is_err());
 }

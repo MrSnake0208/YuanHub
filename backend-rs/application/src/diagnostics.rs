@@ -84,6 +84,17 @@ impl Service {
         self.intake.charge(quota(&p.user, None, Utc::now())).await?;
         Ok(p)
     }
+    pub async fn website(&self, user: &str, account: String) -> Result<Owner> {
+        if !self.enabled {
+            return Err(reject(404, "diagnostic_request_rejected"));
+        }
+        let p = Owner { user: user.into(), account, connection: None };
+        self.intake.charge(quota(user, None, Utc::now())).await?;
+        if p.account.trim().is_empty() || p.account.len() > 128 || !self.tokens.bound(&p).await? {
+            return Err(reject(403, "diagnostic_request_rejected"));
+        }
+        Ok(p)
+    }
     async fn packet(&self, p: &Owner, m: &Manifest, bytes: i64) -> Result<()> {
         self.intake
             .charge(quota(
@@ -94,7 +105,11 @@ impl Service {
             .await
     }
     pub async fn receive(&self, p: &Owner, manifest: &[u8], files: Vec<Vec<u8>>) -> Result<Value> {
-        let m = Manifest::parse(manifest)?;
+        let m = if p.connection.is_none() {
+            Manifest::reward(manifest)?
+        } else {
+            Manifest::parse(manifest)?
+        };
         if m.images.len() != files.len() {
             return Err(reject(422, "Image index/count mismatch"));
         }
@@ -193,9 +208,11 @@ pub enum Contribution {
 #[async_trait]
 pub trait Center: Send + Sync {
     async fn require_access(&self, user: &str) -> report::Result<()>;
-    async fn list(&self, filter: Filter, admin: bool) -> report::Result<Value>;
-    async fn detail(&self, id: &str, version: Option<&str>, admin: bool) -> report::Result<Value>;
-    async fn event(&self, id: &str, admin: bool) -> report::Result<Value>;
+    // Only a website operator already checked by require_access has no integration owner.
+    async fn list(&self, filter: Filter, integration_owner: Option<&str>) -> report::Result<Value>;
+    async fn detail(&self, id: &str, version: Option<&str>, integration_owner: Option<&str>) -> report::Result<Value>;
+    async fn events(&self, feature: &str, after: Option<&str>, cursor: Option<&str>, size: i32, integration_owner: Option<&str>) -> report::Result<Value>;
+    async fn event(&self, id: &str, integration_owner: Option<&str>) -> report::Result<Value>;
     async fn media(
         &self,
         event: &str,

@@ -293,9 +293,9 @@ trace 可省略或为空，非空时沿用原校验。images 为 0～4 张，rol
 
 上述对象内字段均须提供；null 仅允许在表中标明的位置。摘要随现有私有 manifest 保存和返回，管理端从 manifest 读取并按主星、辅星、经验星曜、容量、警告/中止、耗时和页面稳定检测显示表格；未知数量显示「未知」，不当作零。截图显示「星石页面 · 第 N 张」，沿用放大、过期和加载失败重试。
 
-星石每账号每日 30 包 / 20 MiB，使用独立 `:star_backpack_scan` Redis 计数，不占用密探/背包原有包数及字节计数。用户级每分钟 6 次 / 每日 100 次请求限制、10 GiB 全局存储预算及 14/90 天保留期继续共用。问题签名为 `star_backpack_scan|<code>|<reason>|stage:<stage>`，与背包隔离；无需修改 MongoDB 事件/问题组结构或迁移。
+星石每账号每日 30 包 / 20 MiB，使用独立 `:star_backpack_scan` Redis 计数，不占用密探/背包原有包数及字节计数。用户级每分钟 6 次 / 每日 100 次请求限制、10 GiB 全局存储预算及 30/90 天保留期继续共用。问题签名为 `star_backpack_scan|<code>|<reason>|stage:<stage>`，与背包隔离；无需修改 MongoDB 事件/问题组结构或迁移。
 
-管理端 `GET /v1/admin/maayuan-diagnostics/issues` 新增可选 feature 参数，允许上述三个 feature，省略则查看全部。按已有签名 key 筛选问题组，事件统计按 summary.feature 筛选；列表、状态/原因计数和页头统计均遵守 feature，原有搜索、状态和原因计数规则不变。页面新增功能下拉框，切换功能清除原因及旧选中详情；反馈诊断筛选组件也提供星石选项，但不改变反馈队列排除诊断事件的既有规则。先部署 YuanHub，再发布 MaaYuan；旧服务端的 4xx 由客户端静默处理，不影响星石任务结果。
+管理端 `GET /v1/admin/maayuan-diagnostics/issues` 省略 `feature` 时展示全部三类 MaaYuan 问题，也可指定其中一类。选择 `reward_screenshot` 单独查看网站奖励截图。列表、状态与原因计数、页头统计均按所选范围计算。MaaYuan 连接码不能提交奖励截图。集成令牌只读权限见[诊断中心管理与 AI 集成](#诊断中心管理与-ai-集成)。
 
 此接口返回真实 HTTP 状态，成功正文不使用 `status_code/data` 包装：
 
@@ -346,19 +346,22 @@ complete 请求仍为 `{}`，支持没有图片、只有日志的事件。服务
 
 | 方法与相对路径 | 语义 |
 |---|---|
-| `GET /issues` | `status=NEW|FIXED|IGNORED|ALL`（默认 NEW）、`reason` 精确匹配组的 `reason` 或 `reasons`、`q` 搜索 subject/OCR 样本/目录中的中文名或别名（最多 100 字符）；`sort=lastSeen|count|firstSeen`（默认 lastSeen，倒序）；`page` 从 1 开始、每页 1～100，管理端参数 `pageSize`、AI 参数 `page_size`，默认 20 |
+| `GET /issues` | 可选 `feature`，省略时仅看 MaaYuan。`status=NEW|FIXED|IGNORED|ALL`（默认 NEW）、`reason` 精确匹配组的 `reason` 或 `reasons`、`q` 搜索 subject/OCR 样本/目录中的中文名或别名（最多 100 字符）；`sort=lastSeen|count|firstSeen`（默认 lastSeen，倒序）；`page` 从 1 开始、每页 1～100，管理端参数 `pageSize`、AI 参数 `page_size`，默认 20 |
 | `GET /issues/{id}` | 问题组、近 90 天去重用户数、最近 20 条事件摘要、对象/候选及最近事件涉及密探的中文名与 `subject_in_catalog`；OCR 对象按目录名称或空白/逗号等分隔的别名精确匹配，其他对象返回 null |
+| `GET /events` | 必填 `feature`，按收件时间、事件 ID 升序分页。可传 `after`（严格晚于指定 RFC 3339 收件时间）或 `cursor`，两者互斥。两端均使用 `pageSize`，默认 50，范围 1～100。返回 `items[{id,created_at,summary}]`、`next_cursor` 和 `has_more`，按功能分别保存最后一个非空页的游标 |
 | `GET /events/{eventId}` | 完整事件摘要、内联 `manifest` JSON、`images[{asset_id,role,operator_id,issue_index,expired,status,url?}]`；`operator_id` 可空，来自 manifest 对应图片，旧事件仅在读取时从已保存的 manifest 回填、不写回数据库；status 为 pending/ready/missing/invalid，旧数据缺省 ready；管理端和 AI 均省略可选 url；不返回上报用户或账号 ID；协议没有明确 issue 关联时 `issue_index` 为 null |
 | `GET /events/{eventId}/media/{assetId}` | 校验资产属于事件、仍在保留期且为私有诊断文件后返回文件流；不可跨事件访问 |
 | `GET /events/{eventId}/log`（仅管理端） | 与 media 相同的 MAAYUAN 岗位权限，返回解压后的 `text/plain; charset=utf-8`，禁止缓存；无日志、pending/missing/invalid 或已过期均为 HTTP 404；校验资产 owner、事件引用和私有存储 |
 | `PATCH /issues/{id}`（仅管理端） | `{status,note?}`，status 必填，备注最多 4000 字；记录操作人与时间，省略 note 保留原备注 |
 | `PUT /issues/{id}/analysis`（仅 AI） | `{summary,suggested_action,source,model?}`；必填字段不为空，长度分别最多 4000、40、40，model 最多 120；仅替换 `agent_analysis`，不修改 status |
 
-列表同时返回 `status_counts`、`reason_counts` 和 `pending_count/recent_event_count/regressed_count`。状态计数保留搜索与原因条件，忽略当前状态；原因计数保留搜索与状态条件，忽略当前原因。三项页头统计为全局授权范围内的待处理组数、近 7 天事件数、当前待处理且曾修复后复发的组数。
+集成令牌必须包含 `MAAYUAN` 和 `diagnostics:read`。三类 MaaYuan 功能为 `operator_info_collection`、`inventory_bag_scan` 和 `star_backpack_scan`。读取网站奖励截图 `reward_screenshot` 时，服务端每次复核签发人当前的超级管理员身份。通过后可读取问题和事件列表、问题详情、含 `manifest.reward` 的事件详情及事件图片。普通诊断令牌或超管身份查询失败时，按功能筛选返回与无效功能相同的 400，读取具体问题、事件或图片返回与不存在相同的 404。所有集成令牌均不能给奖励截图写分析。
+
+问题列表同时返回 `status_counts`、`reason_counts` 和 `pending_count/recent_event_count/regressed_count`。状态计数保留搜索与原因条件，忽略当前状态；原因计数保留搜索与状态条件，忽略当前原因。三项页头统计为全局授权范围内的待处理组数、近 7 天事件数、当前待处理且曾修复后复发的组数。
 
 管理端列表新增可选 `resourceVersion`（非空且最多 100 字符），精确匹配问题组的 `resourceVersions`，可与功能、状态、原因和搜索组合；列表、分页、状态/原因计数和页头问题组统计遵守所选版本，近 7 天事件数按事件 `summary.resourceVersion` 精确统计。仅管理端列表返回 `resource_version_counts`：按当前功能汇总各版本涉及的问题组数，不受状态、原因、搜索及所选版本影响，同一问题组可计入多个版本。页面默认全部版本，版本选项按数字感知的文本倒序排列，切换版本回到第一页并清除旧详情，保留未保存备注的离开确认。
 
-管理端 `GET /issues/{id}` 和 `PATCH /issues/{id}` 同样接受可选 `resourceVersion`，详情中的近 90 天用户数及最近 20 条事件先按版本筛选，再去重或截取；保存后返回的详情保留版本条件。问题组的状态、备注、累计次数、首次/最近出现时间及排序仍为跨版本口径，页面明确提示；标记已修复或忽略作用于所有版本，不生成独立的版本处理状态。分类沿用每组最近最多 10 个资源版本，不能视为完整版本历史或单版本故障率；发生记录仍受 90 天保留期限制。无新增数据写入或历史迁移，AI 接口参数及响应保持原契约。发布顺序为后端先、前端后。
+管理端 `GET /issues/{id}` 和 `PATCH /issues/{id}` 同样接受可选 `resourceVersion`，详情中的近 90 天用户数及最近 20 条事件先按版本筛选，再去重或截取；保存后返回的详情保留版本条件。问题组的状态、备注、累计次数、首次/最近出现时间及排序仍为跨版本口径，页面明确提示；标记已修复或忽略作用于所有版本，不生成独立的版本处理状态。分类沿用每组最近最多 10 个资源版本，不能视为完整版本历史或单版本故障率；发生记录仍受 90 天保留期限制。集成令牌接口不支持按资源版本筛选。
 
 签名键为 `原因|对象`：原因优先 `issue.reason`，缺省使用 `issue.code`；仅 `identity_unresolved` 或 `data_review` 且有密探 ID 时使用 `op:<id>`（多个 ID 分组），identity_unresolved 无 ID 但有 OCR 样本时使用 `ocr:<第一条样本>`；其余 issue 有 node 时使用 `node:<node>`，无 node 时使用 `stage:<stage>`。身份类 `identity_unresolved` 的 operator/ocr_name 对象统一以 code 作为签名原因；同一事件中与非 collector_exception issue 有相同明确 reason 的外层 collector_exception 不参与分组，但完整事件摘要保留所有 issue；组的 `reason` 保存签名原因，新增 `reasons` 去重保存实际原因（缺省取 code，旧文档默认空数组），管理端与 AI 响应均返回该字段，原因计数仍按组的 `reason` 聚合。问题组 ID 为键的 SHA-1 十六进制前 24 位。同一事件内相同签名只计一次、合并阶段；operator 组的 `operator_ids` 只记录本组密探本人，不混入同一 issue 的其他密探；其余组记录进入该组的 issue 的密探 ID，按最近出现去重保留最多 10 个，旧文档缺省空数组，管理端与 AI 响应透传，详情环境区非空时显示「涉及密探」（优先目录中文名，否则原 ID）；最近去重 OCR 样本最多 8 条，MaaFW 客户端/资源/目录版本各最多 10 个，资源和界面简繁按事件计数。FIXED 后再次出现回到 NEW 并记录 `regressed_at`；IGNORED 仍计数但不自动重开。用户数只按仍保留的事件去重计算，不永久保存用户集合。
 
@@ -368,7 +371,7 @@ complete 请求仍为 `{}`，支持没有图片、只有日志的事件。服务
 
 仅管理端 `GET /events/{eventId}` 额外返回 `trace`（缺省空数组）、摘要 `issues[].node`、图片 `trace_index/node_roi`，以及可选 `log:{asset_id,status,size,expired}`（size 为压缩字节数，无日志时省略）。日志资产过期清理后保留事件引用，以提示日志已过期。证据区仅在有日志时显示运行日志小节，ready 可按需查看、下载 `<eventId>.log` 和复制；pending/missing/invalid 显示对应提示。日志文本以纯文本插值展示，不解析 HTML。详情抽屉以时间线展示步骤，突出当前组相关 issue 在同阶段最后一次未命中的节点，并为 last_frame 引用的步骤标「对应画面」。证据缩略图和大图叠加节点 ROI（黄色虚线）及识别框（命中绿 / 未命中红）；使用 resolution 坐标，并结合图片 roi 与 object-fit:contain 的实际内容区换算，缩放和容器尺寸变化时重新定位。旧事件无轨迹时明确显示未包含轨迹，证据加载、过期与重试行为保留。
 
-`/open-api/maayuan-diagnostics/*` 的请求、结构化响应和 analysis 端点保持原契约：不增加 nodes、trace、issue.node 或图片 trace_index/node_roi，内联 manifest 同样保持既有字段投影；私有 manifest 附件仍是接收后保存的完整协议文件。没有新增或调整 AI 分析行为。
+`/open-api/maayuan-diagnostics/*` 的结构化响应不包含 `nodes`、`trace`、`issue.node` 或图片的 `trace_index/node_roi`。内联 manifest 同样省略这些字段。读取完整清单附件另需 MAAYUAN 板块处理权。
 
 multipart 与 intents 两条入口均保存图片 `operator_id`，manifest 仍为 schema_version 1，并支持上述可选轨迹与节点字段。管理端证据区在 operator 组仅显示归属本组密探的截图；本组无图时提示实际归属，提供默认折叠的「仍然查看」。非 operator 组展示全部截图；每张截图标注密探中文名，目录无对应项时显示原 ID，缺少归属时显示「未识别密探」。
 
@@ -380,7 +383,7 @@ multipart 与 intents 两条入口均保存图片 `operator_id`，manifest 仍�
 
 ### 让 AI 只读诊断
 
-1. 管理员在「角色管理」为已激活的开发者勾选「MaaYuan 诊断只读」。授权覆盖所有玩家上报的诊断问题、事件摘要及诊断截图。
+1. 管理员在「角色管理」为已激活的开发者勾选「MaaYuan 诊断只读」。授权覆盖所有玩家上报的 MaaYuan 诊断问题、事件摘要及诊断截图。
 2. 开发者在「账号与连接码 → MaaYuan 诊断 AI 接入」创建个人令牌，将一次显示的密钥保存到 AI 客户端的密钥配置，复制接入说明给支持 HTTP 的 AI。
 3. 使用 `Authorization: Bearer <INTEGRATION_TOKEN>` 调用 AI 基路径下的 `GET /issues?status=NEW&sort=count&page_size=3`。用返回的问题 ID 读取详情，再从事件的 `images` 中选择就绪、未过期的截图。只读账号可获取裁剪后的内联 manifest，完整清单文件与原始日志仅向有相应管理权限的账号开放。
 

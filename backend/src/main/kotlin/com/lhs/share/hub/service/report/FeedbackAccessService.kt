@@ -69,6 +69,8 @@ class FeedbackAccessService(
 
     fun operatorAreas(userId: String): Set<String> = authorizationService.operatorAreasFor(userId)
 
+    fun isCurrentSuperAdmin(userId: String): Boolean = userId in authorizationService.superAdminUserIds()
+
     fun operatorCatalogAreas(userId: String): Set<String> = operatorAreas(userId).intersect(categories.keys())
 
     fun canViewTicket(userId: String, ticket: FeedbackTicket): Boolean =

@@ -134,6 +134,7 @@ SHARE_SES_CLOSURE_COMPLETED_TEMPLATE_ID=505
 - 登录后通过 /user/integration-tokens 管理本人的集成令牌，GET /scopes 查看可选权限。明文只在签发时返回。externalAnalysis 关闭时仍可查看和撤销。令牌仅代表签发人，使用时重新核验当前权限。
 - /open-api/feedback 使用集成 Bearer 凭证。队列、详情、事件、附件和最新审阅需 feedback:read，写入审阅需 feedback:analysis:write 和 ticket_updated_at。自动化读取不推进团队已读。
 - POST /open-api/maayuan/diagnostics 使用已绑定子账号的 OpenAPI 连接码。要求 thirdPartyConnections、diagnosticsIntake、内测资格和账号选择。旧入口收 multipart，直传先发 /intents，再按签名头 PUT，最后向 /{eventId}/complete 发空 JSON 对象。直传未启用返回 HTTP 409 和 direct_upload_unavailable。配额按 UTC 切日。诊断三条上传路径的方法错误沿用全局 HTTP 200、业务 405。
+- 网站 [奖励截图诊断](../frontend/docs/api-contract.md#奖励截图诊断) 通过 POST /v1/inventory/reward-screenshots/diagnostics 收取登录用户本人子账号的清单和单张 JPEG。要求 thirdPartyConnections 和 diagnosticsIntake 均开启，无需绑定连接码。管理端 GET /v1/admin/maayuan-diagnostics/events 按 feature 和游标增量读取。问题列表默认只含 MaaYuan，指定 reward_screenshot 单独查看网站截图。GET /open-api/maayuan-diagnostics/events 支持相同的分页参数。集成令牌读取奖励截图要求 MAAYUAN、diagnostics:read 且签发人当前为超级管理员。每次读取实时复核，权限查询失败拒绝访问。奖励截图不接受集成令牌写分析。
 - 诊断新回执的 `requestHash` 按用户、档案、上传方式、原文及各文件独立加长度后计算 SHA-256。同一事件同文重放返回 duplicate，异文或摘要类型异常返回 409。旧回执缺少该字段时只按事件号返回 duplicate，不补写摘要。重试须保留清单原文字节和文件顺序。
 - /open-api/maayuan-diagnostics 要求集成令牌显式包含 MAAYUAN 与对应诊断权限。原清单和写分析另核板块处理权。/v1/admin/maayuan-diagnostics 要求登录及板块处理权，日志仅此处可读。证据文件保留 30 天，清单和事件 90 天。
 - /v1/operator/panel-contribution/submissions/{id}/images/{index} 及其 /url 只允许投稿人或有共建管理权限者读取，同时校验原投稿保留期。

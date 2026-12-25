@@ -32,7 +32,7 @@ static SENSITIVE: LazyLock<Regex> = LazyLock::new(|| {
 fn unique(v: &[String]) -> bool {
     v.iter().collect::<HashSet<_>>().len() == v.len()
 }
-fn valid(b: bool) -> Result<()> {
+pub(super) fn valid(b: bool) -> Result<()> {
     if b { Ok(()) } else { Err(invalid()) }
 }
 fn text(s: &str, max: usize, re: &Regex) -> bool {
@@ -41,7 +41,7 @@ fn text(s: &str, max: usize, re: &Regex) -> bool {
 fn node(s: &str) -> bool {
     s == "(direct)" || text(s, 64, &NODE)
 }
-fn ocr(s: &str, max: usize) -> bool {
+pub(super) fn ocr(s: &str, max: usize) -> bool {
     text(s, max, &OCR) && !SENSITIVE.is_match(s)
 }
 fn count(v: i32) -> bool {
@@ -59,7 +59,7 @@ fn bag_reason(s: &str) -> bool {
         "page_conflict" | "threshold_disagree" | "edge_zone" | "count_unresolved"
     )
 }
-fn valid_box(v: &[i32], w: i32, h: i32) -> bool {
+pub(super) fn valid_box(v: &[i32], w: i32, h: i32) -> bool {
     matches!(v,[x,y,a,b] if *x>=0 && *y>=0 && *a>0 && *b>0 && *x<=w-*a && *y<=h-*b)
 }
 impl Star {
@@ -94,7 +94,7 @@ impl Star {
 }
 // Compare significant digits to powers of ten without rounding through f64.
 impl Score {
-    fn valid(&self, trace: bool) -> bool {
+    pub(super) fn valid(&self, trace: bool) -> bool {
         let raw = self.raw();
         let negative = raw.starts_with('-');
         let abs = raw.trim_start_matches('-');

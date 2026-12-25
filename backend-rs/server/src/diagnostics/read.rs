@@ -1,3 +1,4 @@
+use super::center::ReadTarget;
 use super::*;
 use report::{Download, Error, err, storage};
 use std::io::Read;
@@ -147,13 +148,18 @@ fn diagnostic_gzip_and_truncated_trailer() {
     assert!(matches!(decode_log(&bytes[..bytes.len() - 4]), Err(Error::Business(404, _))));
 }
 impl Diagnostics {
-    async fn retained(&self, id: &str) -> R<Document> {
+    async fn retained(&self, id: &str, owner: Option<&str>, image: bool) -> R<Document> {
         let e = self
             .rows(EVENTS)
             .find_one(doc! {"_id":id})
             .await
             .map_err(storage)?
             .ok_or_else(|| err(404, "诊断事件不存在或已过期"))?;
+        if owner.is_some() {
+            let feature = e.get_document("summary").map_err(storage)?.get_str("feature").map_err(storage)?;
+            let target = if image { ReadTarget::Image(feature) } else { ReadTarget::Event(feature) };
+            target.check(owner, self.auth.super_admin_user_ids()).await?;
+        }
         if time(&e, "createdAt")? <= Utc::now() - RETENTION {
             return Err(err(404, "诊断事件已过期"));
         }
@@ -175,8 +181,9 @@ impl Diagnostics {
             .map_err(file_error)?;
         Ok((a, bytes))
     }
-    pub(super) async fn event_view(&self, id: &str, admin: bool) -> R<Value> {
-        let e = self.retained(id).await?;
+    pub(super) async fn event_view(&self, id: &str, owner: Option<&str>) -> R<Value> {
+        let e = self.retained(id, owner, false).await?;
+        let admin = owner.is_none();
         let mut manifest: Value =
             serde_json::from_slice(&self.manifest(&e).await?.1).map_err(storage)?;
         if !admin {
@@ -236,7 +243,7 @@ impl Diagnostics {
         key: &str,
         actor: Option<&str>,
     ) -> R<Download> {
-        let e = self.retained(event).await?;
+        let e = self.retained(event, actor, true).await?;
         let manifest = e.get_str("manifestAssetId").map_err(storage)? == key;
         if let Some(user) = actor {
             if manifest {
@@ -285,7 +292,7 @@ impl Diagnostics {
         })
     }
     pub(super) async fn read_log(&self, event: &str) -> R<String> {
-        let e = self.retained(event).await?;
+        let e = self.retained(event, None, false).await?;
         let r = e
             .get_document("log")
             .map_err(|_| err(404, "诊断日志不存在"))?;
@@ -443,6 +450,10 @@ mod tests {
             v,
             json!({"issues":[{}],"images":[{"operator_id":"char_a"}]})
         );
+        let mut reward = json!({"feature":REWARD,"reward":{"cells":[{"final_count":0}]},"trace":[]});
+        sanitize(&mut reward).unwrap();
+        assert_eq!(reward["reward"]["cells"][0]["final_count"], 0);
+        assert!(reward.get("trace").is_none());
     }
     #[test]
     fn status_without_its_retention_date_is_denied() {

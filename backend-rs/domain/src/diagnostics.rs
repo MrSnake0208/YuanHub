@@ -5,6 +5,8 @@ use indexmap::IndexMap;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, value::RawValue};
 mod validation;
+mod reward;
+pub use reward::{REWARD, Reward};
 // Frame each original part separately, before image conversion.
 pub fn submission_digest(user: &str, account: &str, kind: &str, manifest: &[u8], files: &[Vec<u8>]) -> String {
     use sha2::{Digest, Sha256};
@@ -78,6 +80,8 @@ pub struct Manifest {
     pub bag_cells: Option<Vec<Cell>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub star_summary: Option<Star>,
+    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
+    pub reward: Option<Reward>,
 }
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

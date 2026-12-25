@@ -58,12 +58,18 @@ class MaayuanDiagnosticFilter(
 ) : OncePerRequestFilter() {
     override fun shouldNotFilter(request: HttpServletRequest): Boolean {
         val path = request.requestURI.removePrefix(request.contextPath)
-        val diagnostic = path == DIAGNOSTIC_PATH || path == "$DIAGNOSTIC_PATH/intents" ||
+        val diagnostic = path == REWARD_PATH || path == DIAGNOSTIC_PATH || path == "$DIAGNOSTIC_PATH/intents" ||
             Regex("$DIAGNOSTIC_PATH/[^/]+/complete").matches(path)
         return request.method != "POST" || !diagnostic
     }
 
     override fun doFilterInternal(request: HttpServletRequest, response: HttpServletResponse, chain: FilterChain) {
+        if (request.requestURI == request.contextPath + REWARD_PATH) {
+            // Defer the bounded multipart read until MVC has checked the website session and account.
+            request.setAttribute(DIAGNOSTIC_TYPE, request.contentType)
+            chain.doFilter(rawRequest(request), response)
+            return
+        }
         try {
             val principal = tokens.authenticateDiagnostic(request.getHeader("Authorization"))
             quotas.request(principal)
@@ -109,12 +115,11 @@ class MaayuanDiagnosticFilter(
             return
         }
         // The bounded body is parsed by the endpoint, not the general upload resolver.
-        chain.doFilter(
-            object : HttpServletRequestWrapper(request) {
-                override fun getContentType(): String = "application/octet-stream"
-            },
-            response,
-        )
+        chain.doFilter(rawRequest(request), response)
+    }
+
+    private fun rawRequest(request: HttpServletRequest) = object : HttpServletRequestWrapper(request) {
+        override fun getContentType(): String = "application/octet-stream"
     }
 
     companion object {
@@ -162,7 +167,7 @@ class MaayuanDiagnosticController(private val service: MaayuanDiagnosticService)
 }
 
 @Order(Ordered.HIGHEST_PRECEDENCE)
-@RestControllerAdvice(assignableTypes = [MaayuanDiagnosticController::class])
+@RestControllerAdvice(assignableTypes = [MaayuanDiagnosticController::class, RewardScreenshotDiagnosticController::class])
 class MaayuanDiagnosticExceptionHandler {
     private val log = KotlinLogging.logger { }
 

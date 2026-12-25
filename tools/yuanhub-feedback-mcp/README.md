@@ -57,10 +57,13 @@
 |---|---|
 | 读反馈 | `feedback_list` → `feedback_get`，按需取 `feedback_get_events`、`feedback_get_attachment`、`feedback_get_analysis` |
 | 保存反馈分析 | `feedback_submit_analysis` |
-| 查诊断 | `diagnostics_list_issues` 按状态、原因或关键词分页。用 `sort=count` 找高频问题，再用返回的 `id` 调用 `diagnostics_get_issue` |
+| 查诊断 | `diagnostics_list_issues` 按可选的 `feature`、状态、原因或关键词分页。省略功能仅看 MaaYuan。用 `sort=count` 找高频问题，再用返回的 `id` 调用 `diagnostics_get_issue` |
+| 增量读取诊断事件 | `diagnostics_list_events` 必填 `feature`。可用 `after`（RFC 3339）指定起点，后续改传 `cursor`，两者互斥。`page_size` 默认 50，范围 1～100。按收件时间和事件 ID 升序读取，处理完每个非空页后按功能保存 `next_cursor`，`has_more` 为真时继续翻页 |
 | 读诊断证据 | 用问题详情里的事件 ID 调用 `diagnostics_get_event`。选取 `status=ready` 且 `expired=false` 的图片，通过 `diagnostics_get_image(event_id, asset_id)` 按需获取截图 |
 
 反馈集成默认不提供提交人邮箱。确需联系提交人时，调用 `feedback_get` 并传入 `include_reporter_email=true`。仅当令牌所属账号是超级管理员且有权查看该工单时，才返回登记邮箱。站内反馈工作台直接向超级管理员显示邮箱。反馈集成不提供请求 IP、浏览器及构建信息。
+
+`feature` 可选 `operator_info_collection`、`inventory_bag_scan`、`star_backpack_scan` 或 `reward_screenshot`。读取奖励截图必须使用超级管理员本人签发且包含 `MAAYUAN` 和 `diagnostics:read` 的令牌。每次请求核验签发人当前身份。普通诊断令牌只能读取 MaaYuan 数据。奖励截图详情的 `manifest.reward` 包含识别问题和保存结果，不支持写分析。
 
 查询诊断需要目标后端已部署诊断授权版本。缺少某一令牌时，该组调用返回 `*_token_not_configured`。后端返回 401 时检查对应令牌是否已撤销或过期；403 时检查账号资格、板块和 scope。每次读取均请求后端。附件和截图共用单文件大小上限，默认 5 MiB，可用 `YUANHUB_MCP_MAX_ATTACHMENT_BYTES` 按字节调整。
 

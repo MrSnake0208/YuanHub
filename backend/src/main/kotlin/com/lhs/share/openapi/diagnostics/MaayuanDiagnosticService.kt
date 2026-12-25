@@ -56,10 +56,10 @@ class MaayuanDiagnosticService(
     private val log = KotlinLogging.logger { }
     private val transactions = TransactionTemplate(transactionManager)
 
-    fun receive(principal: OpenApiPrincipal, body: ByteArray, contentType: String): DiagnosticReceipt {
+    fun receive(principal: OpenApiPrincipal, body: ByteArray, contentType: String, reward: Boolean = false): DiagnosticReceipt {
         features.require(Feature.DIAGNOSTICS_INTAKE)
         val (manifestBytes, files) = multipart(body, contentType)
-        val manifest = parser.parse(manifestBytes)
+        val manifest = if (reward) parser.parseReward(manifestBytes) else parser.parse(manifestBytes)
         if (manifest.images.size != files.size) diagnosticError(HttpStatus.UNPROCESSABLE_ENTITY, "Image index/count mismatch")
         if (recorded(manifest.eventId)) {
             return DiagnosticReceipt("duplicate", manifest.eventId)
@@ -197,7 +197,7 @@ class MaayuanDiagnosticService(
         val id = eventId.lowercase()
         val event = mongo.findById(id, MaayuanDiagnosticEvent::class.java)
             ?: diagnosticError(HttpStatus.NOT_FOUND, "Diagnostic event not found")
-        if (event.userId != principal.userId || event.accountId != principal.accountId ||
+        if (event.summary.feature == REWARD_SCREENSHOT || event.userId != principal.userId || event.accountId != principal.accountId ||
             !event.createdAt.isAfter(Instant.now().minus(DIAGNOSTIC_RAW_RETENTION))
         ) {
             diagnosticError(HttpStatus.NOT_FOUND, "Diagnostic event not found")

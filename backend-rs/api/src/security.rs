@@ -298,10 +298,11 @@ fn business_allowed(route: &str) -> bool {
         | "/user/integration-tokens" | "/user/integration-tokens/scopes" | "/user/integration-tokens/{tokenId}"
         | "/open-api/feedback/queue" | "/open-api/feedback/{id}" | "/open-api/feedback/{id}/events"
         | "/open-api/feedback/{id}/attachments/{mediaId}" | "/open-api/feedback/{id}/analysis"
+        | crate::diagnostics::REWARD_ROUTE | "/v1/admin/maayuan-diagnostics/events"
         | "/v1/admin/maayuan-diagnostics/issues" | "/v1/admin/maayuan-diagnostics/issues/{id}"
         | "/v1/admin/maayuan-diagnostics/events/{eventId}" | "/v1/admin/maayuan-diagnostics/events/{eventId}/media/{assetId}"
         | "/v1/admin/maayuan-diagnostics/events/{eventId}/log"
-        | "/open-api/maayuan-diagnostics/issues" | "/open-api/maayuan-diagnostics/issues/{id}"
+        | "/open-api/maayuan-diagnostics/events" | "/open-api/maayuan-diagnostics/issues" | "/open-api/maayuan-diagnostics/issues/{id}"
         | "/open-api/maayuan-diagnostics/events/{eventId}" | "/open-api/maayuan-diagnostics/events/{eventId}/media/{assetId}"
         | "/open-api/maayuan-diagnostics/issues/{id}/analysis"
         | "/v1/operator/panel-contribution/submissions/{id}/images/{index}"
@@ -696,6 +697,17 @@ mod tests {
         assert_eq!(policy(&Method::GET, "/v1/beta/status", false), Access::Public);
         assert_eq!(policy(&Method::POST, "/v1/beta/join", false), Access::Required);
         assert_eq!(limit(&Method::GET, "/v1/beta/me"), Some((false, 600, 60)));
+    }
+
+    #[test]
+    fn reward_diagnostics_are_private_and_registered() {
+        assert!(business_allowed("/open-api/maayuan-diagnostics/events"));
+        for (method, path) in [(Method::POST, crate::diagnostics::REWARD_ROUTE), (Method::GET, "/v1/admin/maayuan-diagnostics/events")] {
+            assert!(business_allowed(path));
+            assert_eq!(policy(&method, path, false), Access::Required);
+            assert!(!essential(&method, path));
+        }
+        assert!(requires_beta(&Method::POST, crate::diagnostics::REWARD_ROUTE));
     }
 
     #[test]

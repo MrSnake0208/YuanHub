@@ -421,6 +421,41 @@ Authorization: Bearer <open-api-token>
 - 记录按 `effective_at` 倒序，使用不透明 `next_cursor` 翻页。
 - `include` 默认为 `current`，也可为 `current,rewards`；附带 rewards 时可用 `from/to` 限制区间。
 
+#### 奖励截图诊断
+
+`POST /v1/inventory/reward-screenshots/diagnostics?account_id=<子账号 ID>` 使用网站登录态，只接受本人子账号。要求 `thirdPartyConnections` 和 `diagnosticsIntake` 均开启，无需绑定第三方连接码。每张图一份 `multipart/form-data`，请求上限 2 MiB。先放 `manifest`（application/json，最多 64 KiB），再放一个 `files`（image/jpeg，最多 512 KiB）。不传原文件名。
+
+```json
+{
+  "schema_version": 1,
+  "event_id": "a185efca-029e-463b-85cc-cab6372fc8da",
+  "occurred_at": "<RFC3339>",
+  "feature": "reward_screenshot",
+  "reward": {
+    "version": "templates-v1",
+    "source": "dispatch",
+    "original": [1800, 1200],
+    "crop": [300, 0, 1200, 1200],
+    "size": [1200, 1200],
+    "cells": [
+      {"row": 0, "col": 1, "box": [260, 500, 120, 120], "code": "reward_count_changed", "score": 0.95, "entity_id": "example", "name": "示例道具", "count": 3, "final_count": 4}
+    ]
+  }
+}
+```
+
+`event_id` 为 UUID，`occurred_at` 为 RFC 3339 时间。模板版本 `version` 最多 40 个字母、数字、点、下划线或连字符。`original` 和 `size` 分别为原图和 JPEG 宽高。`crop` 按原图像素标记游戏窗口，纵向保留全高。`box` 按上传 JPEG 像素标记问题格，两种框都按左、上、宽、高排列。JPEG 等比缩小或保留原尺寸，单边最多 4096 像素，最多 4194304 像素。
+
+- `source` 为派遣 `dispatch` 或据点情报 `intel` 时，`cells` 含 1～64 个不重复的问题格。行列从 0 开始，最多 64 行，派遣 5 列、据点情报 4 列。`score` 为 0～1，识别数量 `count` 为正整数。
+- `reward_unknown_heart` 表示心纸认不出，可带读到的 `count`，无对象和最终数量。两种数量问题均带识别对象 `entity_id` 和 `name`。 `reward_count_blank` 不带 `count`，可带正整数 `final_count`。`reward_count_changed` 要求两者都有且不同，`final_count` 为非负整数。移除自动填入的整条奖励或仅保留原有手填量时记 0。同名多格全部移除时各记 0。切换来源自动移除、撤销截图和清空不触发此类上报。
+- 整张没认出须由玩家逐张确认。此时 `source` 为 `unknown`，`crop` 为整图，`cells` 为空数组，`reward.failure` 为 `no-reward`、`too-small` 或 `decode-failed`。服务端归类为 `reward_unrecognized`。
+
+成功直接返回 HTTP 200 和 `{status,event_id}`，状态为 `accepted`、`accepted_without_images` 或 `duplicate`。沿用诊断配额和重编码，图片保留 30 天，事件与清单保留 90 天。发送失败不影响入簿，不产生反馈工单或通知。
+
+具有诊断管理权限的登录用户可用 `GET /v1/admin/maayuan-diagnostics/events?feature=reward_screenshot&pageSize=50` 读取事件。必填 `feature`，每页 1～100 条，默认 50。可选 `after`（RFC 3339，严格晚于此收件时间）或 `cursor`（上一页的 `next_cursor`），不可同时传。按收件时间和事件 ID 升序返回，`data` 含 `items[{id,created_at,summary}]`、`next_cursor` 和 `has_more`。处理完每个非空页后保存游标，空页保留上次游标。用同一前缀下的 `/events/{eventId}` 读取完整 `manifest.reward` 和图片引用，`/events/{eventId}/media/{assetId}` 读取私有图片。
+
+集成令牌通过 `GET /open-api/maayuan-diagnostics/events` 使用相同的参数和分页结构。令牌须包含 `MAAYUAN` 和 `diagnostics:read`，且每次读取奖励截图时签发人仍是超级管理员。只有满足这些条件的令牌可用 `feature=reward_screenshot` 读取问题和事件列表，以及对应的问题详情、事件详情（含 `manifest.reward`）和图片。普通诊断令牌仍可读取三类 MaaYuan 事件。无奖励截图权限或无法核验超管身份时，指定该功能与指定无效功能的结果相同，按 ID 读取与不存在的结果相同。奖励截图不支持集成令牌写分析。
+
 ### 4.2 密探特别关注
 
 | 方法与路径 | 参数 | 成功 data |

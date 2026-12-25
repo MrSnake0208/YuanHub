@@ -256,7 +256,7 @@ mod tests {
         let owner = Owner {
             user: "u".into(),
             account: "a".into(),
-            connection: "c".into(),
+            connection: Some("c".into()),
         };
         let row = event(&owner, &m, &[a], Utc::now(), vec![s.id()]);
         assert_eq!(row.get_str("accountId").unwrap(), "a");

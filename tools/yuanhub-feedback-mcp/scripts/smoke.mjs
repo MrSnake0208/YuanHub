@@ -5,6 +5,8 @@ import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 
 const diagnostic = '/open-api/maayuan-diagnostics';
+const after = '2025-01-01T00:00:00+08:00';
+const cursor = '1735660800001:00000000-0000-4000-8000-000000000001';
 const feedback = '/open-api/feedback/queue';
 const requests = [];
 let revoked = false;
@@ -23,8 +25,21 @@ const api = createServer((req, res) => {
     return json(401, { error: { code: 'token_invalid', message: 'Unauthorized' } });
   }
   if (path === feedback) return json(200, { data: { items: [{ id: 'ticket' }] } });
-  if (path === diagnostic + '/issues' && url.searchParams.get('sort') === 'count') {
+  const feature = url.searchParams.get('feature');
+  if (path === diagnostic + '/issues' && feature === 'reward_screenshot') {
+    return json(200, { data: { total: 1, items: [{ issue: { id: 'reward' } }] } });
+  }
+  if (path === diagnostic + '/issues' && !feature && url.searchParams.get('sort') === 'count') {
     return json(200, { data: { total: 1, items: [{ issue: { id: 'issue', event_count: 8, note: 'detail only' } }] } });
+  }
+  if (path === diagnostic + '/events' && feature === 'reward_screenshot' && !url.searchParams.has('page_size')) {
+    const query = url.searchParams;
+    if (query.get('pageSize') === '1' && query.get('after') === after && !query.has('cursor')) {
+      return json(200, { data: { items: [{ id: 'first' }], next_cursor: cursor, has_more: true } });
+    }
+    if (query.get('pageSize') === '50' && query.get('cursor') === cursor && !query.has('after')) {
+      return json(200, { data: { items: [{ id: 'second' }], next_cursor: 'last', has_more: false } });
+    }
   }
   if (path === diagnostic + '/issues/issue') return json(200, { data: { events: [{ id: 'event' }] } });
   if (path === diagnostic + '/events/event') {
@@ -77,11 +92,17 @@ try {
   await withClient({ YUANHUB_INTEGRATION_TOKEN: 'feedback-fixture', YUANHUB_DIAGNOSTICS_TOKEN: 'diagnostic-fixture' }, async client => {
     const { tools } = await client.listTools();
     assert.deepEqual(tools.map(tool => tool.name).sort(), [
-      'diagnostics_get_event', 'diagnostics_get_image', 'diagnostics_get_issue', 'diagnostics_list_issues',
+      'diagnostics_get_event', 'diagnostics_get_image', 'diagnostics_get_issue', 'diagnostics_list_events', 'diagnostics_list_issues',
       'feedback_get', 'feedback_get_analysis', 'feedback_get_attachment', 'feedback_get_events', 'feedback_list', 'feedback_submit_analysis',
     ]);
     const page = data(await call(client, 'diagnostics_list_issues', { sort: 'count' }));
     assert.deepEqual(page.items, [{ id: 'issue', event_count: 8 }]);
+    const feature = 'reward_screenshot';
+    assert.equal(data(await call(client, 'diagnostics_list_issues', { feature })).items[0].id, 'reward');
+    const first = data(await call(client, 'diagnostics_list_events', { feature, after, page_size: 1 }));
+    assert.deepEqual(first, { items: [{ id: 'first' }], next_cursor: cursor, has_more: true });
+    const second = data(await call(client, 'diagnostics_list_events', { feature, cursor: first.next_cursor }));
+    assert.deepEqual(second, { items: [{ id: 'second' }], next_cursor: 'last', has_more: false });
     const issue = data(await call(client, 'diagnostics_get_issue', { id: page.items[0].id }));
     const event = data(await call(client, 'diagnostics_get_event', { event_id: issue.events[0].id }));
     const image = asset_id => call(client, 'diagnostics_get_image', { event_id: event.id, asset_id });
@@ -109,7 +130,7 @@ try {
     assert.equal(method, 'GET');
     assert.equal(token, path === feedback ? 'Bearer feedback-fixture' : 'Bearer diagnostic-fixture');
   }
-  console.log('通过：10 个工具、诊断读取与图片、附件大小限制、单独配置、凭据隔离及模拟撤销。');
+  console.log('11 个工具通过，覆盖功能筛选、事件分页、诊断读取与图片、附件大小限制、单独配置、凭据隔离及模拟撤销。');
 } finally {
   await new Promise(resolve => api.close(resolve));
 }

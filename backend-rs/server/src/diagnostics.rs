@@ -111,7 +111,7 @@ impl OpenTokens for Diagnostics {
         Ok(Some(Owner {
             user: text("userId")?,
             account: text("accountId")?,
-            connection,
+            connection: Some(connection),
         }))
     }
     async fn bound(&self, p: &Owner) -> Result<bool> {
@@ -121,12 +121,22 @@ impl OpenTokens for Diagnostics {
             .projection(doc! {"userId":1,"accountId":1,"name":1})
             .await
             .map_err(unavailable)?;
-        Ok(row.is_some_and(|r| {
-            r.get_str("name").is_ok()
-                && r.get_str("userId").ok() == Some(&p.user)
-                && r.get_str("accountId").ok() == Some(&p.account)
-        }))
+        Ok(row.is_some_and(|r| owned_account(&r, p)))
     }
+}
+
+fn owned_account(row: &Document, p: &Owner) -> bool {
+    row.get_str("name").is_ok()
+        && row.get_str("userId").ok() == Some(&p.user)
+        && row.get_str("accountId").ok() == Some(&p.account)
+}
+
+#[test]
+fn reward_requires_both_owner_and_account() {
+    let p = Owner { user: "u".into(), account: "a".into(), connection: None };
+    assert!(owned_account(&doc!{"userId":"u","accountId":"a","name":"name"}, &p));
+    assert!(!owned_account(&doc!{"userId":"v","accountId":"a","name":"name"}, &p));
+    assert!(!owned_account(&doc!{"userId":"u","accountId":"b","name":"name"}, &p));
 }
 fn media_failure(e: yuanhub_application::media::Error) -> Reject {
     use yuanhub_application::media::Error::Status;
@@ -331,7 +341,7 @@ impl Intake for Diagnostics {
 }
 impl Diagnostics {
     async fn owned_event(&self, p: &Owner, event: &str) -> Result<Document> {
-        self.rows(EVENTS).find_one(doc!{"_id":event,"userId":&p.user,"accountId":&p.account,"createdAt":{"$gt":date(Utc::now()-RAW)}})
+        self.rows(EVENTS).find_one(doc!{"_id":event,"userId":&p.user,"accountId":&p.account,"summary.feature":{"$ne":REWARD},"createdAt":{"$gt":date(Utc::now()-RAW)}})
             .await.map_err(unavailable)?.filter(|e|e.get_str("userId").ok()==Some(&p.user)&&e.get_str("accountId").ok()==Some(&p.account)).ok_or_else(missing)
     }
     async fn asset(&self, key: &str) -> Result<Option<Asset>> {

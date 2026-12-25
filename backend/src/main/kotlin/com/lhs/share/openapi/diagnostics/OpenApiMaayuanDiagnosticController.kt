@@ -9,8 +9,10 @@ import com.lhs.share.openapi.integration.IntegrationPrincipal
 import com.lhs.share.openapi.integration.IntegrationScope
 import com.lhs.share.openapi.integration.IntegrationTokenService
 import jakarta.validation.Valid
+import org.springframework.http.CacheControl
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
+import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PutMapping
@@ -36,15 +38,30 @@ class OpenApiMaayuanDiagnosticController(
         @RequestParam(defaultValue = "lastSeen") sort: String,
         @RequestParam(defaultValue = "1") page: Int,
         @RequestParam(name = "page_size", defaultValue = "20") pageSize: Int,
-    ) = authorized(authorization) { success(center.list(status, reason, q, sort, page, pageSize)) }
+        @RequestParam(required = false) feature: String? = null,
+    ) = authorized(authorization) { owner ->
+        success(center.list(status, reason, q, sort, page, pageSize, feature = feature, integrationOwnerId = owner))
+    }
 
     @GetMapping("/issues/{id}")
     fun issue(@RequestHeader(value = "Authorization", required = false) authorization: String?, @PathVariable id: String) =
-        authorized(authorization) { success(center.detail(id)) }
+        authorized(authorization) { success(center.detail(id, integrationOwnerId = it)) }
+
+    @GetMapping("/events")
+    fun events(
+        @RequestHeader(value = "Authorization", required = false) authorization: String?,
+        @RequestParam feature: String,
+        @RequestParam(required = false) after: String?,
+        @RequestParam(required = false) cursor: String?,
+        @RequestParam(defaultValue = "50") pageSize: Int,
+    ) = authorized(authorization) { owner ->
+        ResponseEntity.ok().cacheControl(CacheControl.noStore())
+            .body(success(center.events(feature, after, cursor, pageSize, integrationOwnerId = owner)))
+    }
 
     @GetMapping("/events/{eventId}")
     fun event(@RequestHeader(value = "Authorization", required = false) authorization: String?, @PathVariable eventId: String) =
-        authorized(authorization) { success(center.event(eventId)) }
+        authorized(authorization) { success(center.event(eventId, integrationOwnerId = it)) }
 
     @GetMapping("/events/{eventId}/media/{assetId}", produces = [MediaType.ALL_VALUE])
     fun media(
@@ -65,12 +82,12 @@ class OpenApiMaayuanDiagnosticController(
     private fun <T> authorized(
         authorization: String?,
         scope: IntegrationScope = IntegrationScope.DIAGNOSTICS_READ,
-        action: () -> T,
+        action: (String) -> T,
     ): T {
         val user = principal(authorization, scope)
         if (scope == IntegrationScope.DIAGNOSTICS_ANALYSIS_WRITE) center.requireAccess(user.ownerUserId)
         features.require(Feature.EXTERNAL_ANALYSIS)
-        return action()
+        return action(user.ownerUserId)
     }
 
     private fun principal(
