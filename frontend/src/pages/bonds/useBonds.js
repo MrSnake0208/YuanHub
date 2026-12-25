@@ -16,7 +16,7 @@ const SORT_STORAGE_KEY = 'yuanhub:bonds:sort'
 export function useBondPreference(key, initial, alternative) {
   const value = ref(initial)
   try {
-    if (localStorage.getItem(key) === alternative) value.value = alternative
+    if (localStorage.getItem(key) === String(alternative)) value.value = alternative
   } catch { /* 存储受限时使用默认值 */ }
   watch(value, next => {
     try { localStorage.setItem(key, next) } catch { /* 存储受限时仅保留本次选择 */ }
@@ -59,8 +59,11 @@ export function useBonds() {
     ...confirmed.value.filter(row => !pending.has(row.bond_id)),
     ...Array.from(pending, ([bond_id, triggered]) => ({ bond_id, triggered }))
   ] : confirmed.value)
-  // 只在重新筛选时取一次显示状态，连续录入和回退都不挪动格子。
+  const hideOnRecord = useBondPreference('yuanhub:bonds:hideOnRecord', false, true)
+  const autoHide = computed(() => filters.recorded === 'missing' && hideOnRecord.value)
+  // 默认保留筛选时的快照，连续录入和回退都不挪动格子。
   const filterRecords = shallowRef([])
+  let hiddenPending = false
   const filtered = computed(() => filterBonds(state.catalog?.entries || [], filterRecords.value, state.operators, filters, state.owned, operatorIds.value))
   const groups = computed(() => {
     const pairs = groupBonds(filtered.value)
@@ -76,6 +79,8 @@ export function useBonds() {
   const summary = computed(() => state.archive?.summary || null)
   function refilter() {
     filterRecords.value = records.value
+    // 保存途中取消勾选不会改变快照，失败时仍需找回已隐藏的格子。
+    hiddenPending = autoHide.value && pending.size > 0
     if (!page.value) return
     const count = view.value === 'find' ? groups.value.length : operatorGroups.value.length
     page.value = Math.min(page.value, Math.max(0, Math.ceil(count / 20) - 1))
@@ -164,6 +169,7 @@ export function useBonds() {
     // 已经发出的格子要等响应回来，才能判断反向点击是否还要写入。
     if (!sending.has(id) && triggered === confirmedIds.value.has(id)) pending.delete(id)
     else pending.set(id, triggered)
+    if (autoHide.value) refilter()
     if (!saving) saving = drain(capture())
     return saving
   }
@@ -195,9 +201,10 @@ export function useBonds() {
         const refreshed = await refresh()
         if (matches(token)) showSaveError(`${count} 格未保存。` + (refreshed ? '档案或目录已更新，请核对后重试。' : '刷新失败，请重新读取后重试。'))
       } else showSaveError(`${count} 格未保存，已恢复到上次保存的状态，请重试。`)
+      if (matches(token) && (autoHide.value || hiddenPending)) refilter()
       return false
     } finally {
-      if (matches(token)) { sending.clear(); saving = null }
+      if (matches(token)) { sending.clear(); saving = null; hiddenPending = false }
     }
   }
   function saveSelected(triggered) {
@@ -263,6 +270,7 @@ export function useBonds() {
   }
   watch([filters, operatorFilters, view], () => { page.value = 0 }, { flush: 'sync' })
   watch([filters, operatorFilters, sortOrder, view, batchMode], refilter, { flush: 'sync' })
+  watch(hideOnRecord, () => { if (autoHide.value) refilter() }, { flush: 'sync' })
   watch(batchMode, active => { if (!active) selected.value = [] }, { flush: 'sync' })
   const loadAccounts = useAccountList(state, identity, {
     onStart() { state.accountsError = '' },
@@ -282,7 +290,7 @@ export function useBonds() {
   onScopeDispose(() => { alive = false; state.generation++; read++; clearTimeout(errorTimer) })
   return {
     state, identity, accountId, account, available, game, publicGame, writable, canSave, capture, matches, refresh, loadAccounts,
-    filters, operatorFilters, operatorFilterCount, sortOrder, view, records, filtered, groups, operatorGroups, pageGroups, page, summary, recorded, refilter,
+    filters, hideOnRecord, operatorFilters, operatorFilterCount, sortOrder, view, records, filtered, groups, operatorGroups, pageGroups, page, summary, recorded, refilter,
     batchMode, selected, select, saveSelected, saveBattle, pending, toggleEntry, waitForSaves, saveError
   }
 }

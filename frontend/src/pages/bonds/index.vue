@@ -53,6 +53,7 @@
                 <button v-for="option in [{ value: '', label: '全部' }, { value: 'missing', label: '未收录' }, { value: 'collected', label: '已收录' }]" :key="option.value" type="button" :disabled="state.busy || !state.archive" :aria-pressed="filters.recorded === option.value" @click="filters.recorded = option.value">{{ option.label }}</button>
               </div>
               <label class="bond-check"><input v-model="filters.onlyOwned" type="checkbox" :disabled="state.busy || !state.owned" aria-describedby="bond-owned-help"><span id="bond-owned-help" class="bond-desktop-copy">仅显示成员均已拥有的组合</span><span class="bond-mobile-copy">仅看全员已拥有</span></label>
+              <label v-if="filters.recorded === 'missing'" class="bond-check bond-hide-on-record"><input v-model="hideOnRecord" type="checkbox" :disabled="state.busy">点完即隐藏</label>
           <div class="bond-view-options" role="group" aria-label="列表展示方式">
             <span>查看方式</span>
             <button type="button" :disabled="state.busy" :aria-pressed="view === 'codex'" @click="view = 'codex'">按密探</button>
@@ -188,7 +189,7 @@ import { ACTIONS, STATUS, WEATHERS } from './rules.js'
 const canAccessArchive = computed(() => !!auth.accessToken && !!auth.userInfo && beta.canUseBetaFeatures)
 const {
   state, identity, accountId, account, available, game, publicGame, writable, canSave, refresh, loadAccounts,
-  filters, operatorFilters, operatorFilterCount, sortOrder, view, filtered, groups, operatorGroups, pageGroups, page, summary, recorded, refilter,
+  filters, hideOnRecord, operatorFilters, operatorFilterCount, sortOrder, view, filtered, groups, operatorGroups, pageGroups, page, summary, recorded, refilter,
   batchMode, selected, select, saveSelected, saveBattle, pending, toggleEntry, waitForSaves, saveError
 } = useBonds()
 const { isPhone } = useViewportTier()

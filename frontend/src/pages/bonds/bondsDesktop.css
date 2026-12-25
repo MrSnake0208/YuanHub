@@ -6,6 +6,7 @@
 @media (min-width: 768px) {
   .bonds-codex .bond-condition-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .bonds-codex .bond-browser { container: bond-results / inline-size; }
+  @container bond-results (max-width: 860px) { .bond-hide-on-record { order: 1; flex-basis: 100%; } }
   @container bond-results (min-width: 520px) { .bonds-codex .bond-condition-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
   @container bond-results (min-width: 900px) { .bonds-codex .bond-condition-grid { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
   .bonds-codex .bond-summary { padding-block: 8px; }
