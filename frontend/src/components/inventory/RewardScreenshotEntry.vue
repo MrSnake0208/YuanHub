@@ -61,10 +61,11 @@
           <img :src="viewed.src" alt="" :style="frame.style" />
           <span v-for="cell in viewed.cells" :key="cell.key" class="shot-mark" :class="markClass(cell)" :style="markStyle(cell)">
             <template v-if="cell.eligible"><i>{{ cell.name }}</i><b>{{ cell.count ?? cell.fixed ?? '？' }}</b></template>
-            <i v-else-if="cell.state === 'clipped' && !cell.repeat && viewed.kind === kind" class="cut">未露全</i>
+            <i v-else-if="cell.state === 'clipped' && !cell.repeat" class="cut">未露全</i>
           </span>
         </div>
-        <p class="shot-legend">左下角是读出的数量，变暗的不记入{{ viewed.cells.some(cell => cell.repeat) ? '或已在另一张算过' : '' }}。</p>
+        <p v-if="viewed.kind !== kind" class="shot-legend">这张是{{ kindName(viewed.kind) }}，保存{{ kindName(kind) }}后接着记。</p>
+        <p v-else class="shot-legend">左下角是读出的数量，变暗的不记入{{ viewed.cells.some(cell => cell.repeat) ? '或已在另一张算过' : '' }}。</p>
       </div>
       <template #footer>
         <label class="shot-sharing">自动发送有识别问题的游戏窗口截图
@@ -99,8 +100,16 @@ const phase = computed(() => progress.value ? 'reading' : images.value.length ||
 const blocked = computed(() => props.disabled || phase.value === 'reading' || viewing.value >= 0)
 const previews = computed(() => images.value.filter(image => image.status === 'ok'))
 const readable = computed(() => !!previews.value.length)
-const kind = computed(() => previews.value[0]?.kind)
+const kind = computed(() => {
+  const first = previews.value[0]?.kind
+  const recordable = previews.value.filter(image => image.cells.some(cell => cell.eligible))
+  return recordable.some(image => image.kind === first) ? first : recordable[0]?.kind ?? first
+})
 const kindName = kind => kind === 'intel' ? BASE_INTEL_CHANNEL : '派遣'
+const remaining = computed(() => {
+  const other = previews.value.filter(image => image.kind !== kind.value)
+  if (other.length) return { name: kindName(other[0].kind), files: other.map(image => image.file) }
+})
 const cells = computed(() => previews.value.filter(image => image.kind === kind.value).flatMap(image => image.cells.filter(cell => !cell.repeat)))
 const skipped = computed(() => cells.value.filter(cell => !cell.eligible && cell.state !== 'clipped'))
 const fixes = computed(() => cells.value.filter(cell => cell.eligible && cell.state === 'no-count'))
@@ -148,9 +157,11 @@ const issues = computed(() => {
     if (image.status !== 'ok') {
       const [title, text] = failures[image.status]
       list.push({ key: image.index, title: name + title, text, failure: image, action: '重新选图', run: () => choose(image.index) })
-    } else if (image.kind !== kind.value) {
-      list.push({ key: image.index, title: name + '是' + kindName(image.kind), text: `和${kindName(kind.value)}分开记，保存这笔后再传` })
     }
+  }
+  if (remaining.value) {
+    const { files, name } = remaining.value
+    list.push({ key: 'mixed', title: `还有 ${files.length} 张${name}`, text: '保存这笔后接着记' })
   }
   const has = type => warnings.value.some(w => w.type === type && images.value[w.images[0]].kind === kind.value)
   if (has('multi-window')) list.push({ key: 'windows', title: '图里有两个结算画面', text: '只记了左边那个，另一个请裁开后再传' })
@@ -225,10 +236,13 @@ function finish() {
   if (props.catalogUnavailable) return
   const { result, files } = pending.value
   const ordered = result.images.slice().sort((a, b) => a.index - b.index)
-  const first = ordered.find(image => image.status === 'ok')?.kind
-  const channels = first === 'intel' ? [BASE_INTEL_CHANNEL, BASE_INTEL_CHANNEL] : ['派遣-洛阳', SHOUCHUN_DISPATCH_CHANNEL]
-  const allowed = new Map(['item', 'agent'].flatMap((type, i) =>
-    rewardOptionsForChannel(channels[i], props.entities, type).map(entity => [`${type}:${entity.id}`, entity.name])))
+  const catalogs = new Map()
+  for (const image of ordered) {
+    if (image.status !== 'ok' || catalogs.has(image.kind)) continue
+    const channels = image.kind === 'intel' ? [BASE_INTEL_CHANNEL, BASE_INTEL_CHANNEL] : ['派遣-洛阳', SHOUCHUN_DISPATCH_CHANNEL]
+    catalogs.set(image.kind, new Map(['item', 'agent'].flatMap((type, i) =>
+      rewardOptionsForChannel(channels[i], props.entities, type).map(entity => [`${type}:${entity.id}`, entity.name]))))
+  }
   const kept = new Set(result.rows.flatMap(row => row.cells.map(ref => `${ref.image}-${ref.index}`)))
   // 补图后行顺序可能改变，手填数字跟随原文件及其格子。
   const old = new Map(images.value.map(image => [image.file, image]))
@@ -238,8 +252,8 @@ function finish() {
     const cells = image.cells.map((cell, index) => {
       const key = `${image.index}-${index}`
       const repeat = !kept.has(key)
-      const name = allowed.get(`${cell.entityType}:${cell.id}`)
-      const eligible = image.kind === first && !repeat && cell.state !== 'clipped' && !!name
+      const name = catalogs.get(image.kind)?.get(`${cell.entityType}:${cell.id}`)
+      const eligible = !repeat && cell.state !== 'clipped' && !!name
       return { ...cell, key, name, eligible, repeat, fixed: previous?.cells[index]?.fixed }
     })
     const report = previous?.report ?? { status: '' }
@@ -325,7 +339,7 @@ onBeforeUnmount(() => {
   document.removeEventListener('paste', paste)
   reset()
 })
-defineExpose({ reset, missing, problems: amount => problemReports(images.value, cells.value, amount) })
+defineExpose({ reset, missing, remaining, addFiles, problems: amount => problemReports(images.value, cells.value, amount) })
 </script>
 
 <style scoped>

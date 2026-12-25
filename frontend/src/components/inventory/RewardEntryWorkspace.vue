@@ -420,7 +420,11 @@
           <p v-else>接受 {{ result.accepted }} 条 · 重复 {{ result.duplicates }} 条 · 仅历史 {{ result.history_only }} 条 · 已归档 {{ result.superseded }} 条</p>
           <ul v-if="result.warnings?.length"><li v-for="(warning, index) in result.warnings" :key="index">{{ warningText(warning) }}</li></ul>
         </div>
-        <button type="button" class="outline-button" @click="startNext">{{ dailyMode ? '继续打卡' : officialAffairs ? '继续记录' : mode === 'manual' ? '再添加一条' : '继续导入' }}<ArrowRight :size="14" aria-hidden="true" /></button>
+        <span v-if="remainingShots" class="shot-next">
+          <button type="button" class="primary-button" :disabled="locked || disabled" @click="continueScreenshots">接着记{{ remainingShots.name }}</button>
+          <button type="button" class="outline-button" @click="startNext">再添加一条</button>
+        </span>
+        <button v-else type="button" class="outline-button" @click="startNext">{{ dailyMode ? '继续打卡' : officialAffairs ? '继续记录' : mode === 'manual' ? '再添加一条' : '继续导入' }}<ArrowRight :size="14" aria-hidden="true" /></button>
       </div>
       <div v-if="result && reportPrompt" class="report-prompt" :class="{ shared: sharing }">
         <span>没认好？允许把有问题的截图发给我们改进识别</span>
@@ -618,6 +622,8 @@ const heading = ref(null)
 const dialogEl = ref(null)
 const scrollBody = ref(null)
 const screenshotEntry = ref(null)
+const remainingShots = ref(null)
+watch(() => auth.sessionGeneration, () => { remainingShots.value = null })
 const { allowed: sharing, setAllowed, asked: reportPrompt, saved: offerReports, reset: resetReports, sendFailure } = useScreenshotReports(props)
 const catalogPending = ref(false)
 const rewardTypes = computed(() => {
@@ -818,6 +824,7 @@ function editLedgerTime() {
 }
 switchDraftBaseline = JSON.stringify(manual.value)
 function resetManual() {
+  remainingShots.value = null
   resetReports()
   screenshotEntry.value?.reset()
   manual.value = freshManual(); monthlyTierTouched = false; channelNotice.value = ''
@@ -1931,6 +1938,7 @@ async function submitReward({ targetAccount, targetGame, targetDraft, current, r
       manual.value.presets.forEach(preset => dailyRecorded.value.add(preset.id))
     }
     collectScreenshotProblems(pendingDocument.value.records)
+    remainingShots.value = screenshotEntry.value?.remaining
     result.value = response; pendingDocument.value = null
     window.dispatchEvent(new CustomEvent('yuanhub:mailbox-updated', { detail: { accountId: targetAccount, userId: requestOptions.expectedUserId, source: 'reward' } }))
     if (snapshotBackfill.value) {
@@ -1972,6 +1980,15 @@ async function submitReward({ targetAccount, targetGame, targetDraft, current, r
       await showError(err.code === 'mailbox_claim_conflict' ? err.message : rejectedAnnotation ? `${err.message || '库存盘点已变化'}。草稿已保留，请核对盘点后重新预览。` : receipt === 'conflict' && (dailyMode.value || manual.value.presets.length) ? '所选日常来源已有记录，未重复入账。请核对已记录项目后补录其他来源；修正时先在操作历史删除原记录。' : err.message || '补录失败，请重试')
     }
   } finally { if (manual.value === targetDraft) busy.value = false }
+}
+async function continueScreenshots() {
+  const { files, name } = remainingShots.value
+  startNext()
+  // 数量全没看清时也先选好来源，识别出数量后再细分派遣地点。
+  changeChannel(name === BASE_INTEL_CHANNEL ? BASE_INTEL_CHANNEL : DISPATCH_COMBO.id)
+  const { current } = captureRewardSubmission()
+  await nextTick()
+  if (current()) screenshotEntry.value?.addFiles(files)
 }
 function startNext() {
   clearPreview(); resetManual(); quickCounts.value = {}; dailyZhuyuSelectionNote.value = ''
@@ -2295,6 +2312,9 @@ fieldset { border: 0; }
 .report-prompt button { flex: none; min-height: 32px; color: var(--tea); font-weight: 600; }
 .report-prompt.shared > :is(button, span:first-child) { visibility: hidden; }
 .report-prompt [role="status"] { position: absolute; text-align: center; }
+.result:has(.shot-next) { flex-wrap: wrap; }
+.shot-next { display: flex; flex: 0 0 100%; flex-wrap: wrap; gap: 8px; }
+.shot-next button { flex: 1 0 auto; white-space: nowrap; }
 .result > svg { color: var(--reward-gold); }
 .sr-only { border: 0; }
 @media (max-width: 767px) {
