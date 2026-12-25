@@ -17,7 +17,7 @@
     </ul>
     <template v-else-if="hasSnapshot">
       <ul class="resources-grid" aria-label="核心抽卡资源当前库存">
-        <li v-for="item in items" :key="item.id" class="resource-tile"
+        <li v-for="item in resources.items" :key="item.id" class="resource-tile"
           :class="['is-' + item.id, { 'is-unknown': item.count == null }]">
           <div class="resource-meta">
             <img class="resource-icon" :src="itemIconUrl(item.id)" alt="" width="28" height="28"
@@ -28,11 +28,19 @@
           <span class="resource-equiv">{{ item.equivalent }}</span>
         </li>
       </ul>
+      <div v-if="resources.zhuyu > 0" class="resources-zhuyu">
+        <span class="resource-meta">
+          <img class="resource-icon" :src="itemIconUrl('zhuyu')" alt="" width="20" height="20"
+            aria-hidden="true" @error="hideFailedItemIcon" @load="showItemIcon" />
+          <span>茱萸 {{ resources.zhuyu.toLocaleString('zh-CN') }} 个，可换 {{ resources.zhuyuWhiteCoin.toLocaleString('zh-CN') }} 白金币</span>
+        </span>
+        <strong v-if="resources.totalDraws != null">合计约 {{ resources.totalDraws.toLocaleString('zh-CN') }} 抽</strong>
+      </div>
       <div v-if="inventory.inventoryRecorded === false" class="resources-empty-note" role="status">
         <span>尚未记录库存，去库存追踪盘点或点右上角「记一笔」即可开始。</span>
         <router-link class="resources-empty-link" :to="{ name: 'inventory' }">去盘点</router-link>
       </div>
-      <p v-else-if="items.some(item => item.count == null)" class="resources-partial-note" role="status">
+      <p v-else-if="resources.items.some(item => item.count == null)" class="resources-partial-note" role="status">
         部分资源尚未盘点，— 表示数量未知。
       </p>
     </template>
@@ -54,19 +62,21 @@ const props = defineProps({ inventory: Object, loading: Boolean, error: Boolean 
 defineEmits(['retry'])
 
 const hasSnapshot = computed(() => props.inventory?.inventoryRecorded != null)
-const items = computed(() => {
+const resources = computed(() => {
   const { inventoryRecorded, inventoryHasFullBaseline, inventoryKeyResources = {} } = props.inventory
-  const { baijinbiDraws, fuchuanPity, tianjiPity } = resourceEquivalents(inventoryKeyResources)
+  const { baijinbiDraws, fuchuanPity, tianjiPity, zhuyuWhiteCoin } = resourceEquivalents(inventoryKeyResources)
   function resource(id, value, unit) {
     const count = inventoryRecorded ? inventoryKeyResources[id] ?? (inventoryHasFullBaseline ? 0 : null) : null
     const amount = count == null ? '—' : value.toLocaleString('zh-CN', { maximumFractionDigits: 2 })
     return { id, count, equivalent: `约 ${amount} ${unit}` }
   }
-  return [
-    resource('baijinbi', baijinbiDraws, '抽'),
-    resource('fuchuan', fuchuanPity, '保底'),
-    resource('tianjifuchuan', tianjiPity, '保底')
-  ]
+  const coins = resource('baijinbi', baijinbiDraws, '抽')
+  return {
+    items: [coins, resource('fuchuan', fuchuanPity, '保底'), resource('tianjifuchuan', tianjiPity, '保底')],
+    zhuyu: inventoryRecorded ? inventoryKeyResources.zhuyu : null,
+    zhuyuWhiteCoin,
+    totalDraws: coins.count == null ? null : Math.floor((coins.count + zhuyuWhiteCoin) / 200)
+  }
 })
 </script>
 
@@ -181,17 +191,21 @@ const items = computed(() => {
   text-overflow: ellipsis;
 }
 
+.resources-zhuyu,
 .resources-empty-note {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 6px 12px;
-  border-top: 1px solid var(--line);
   color: var(--ink-60);
   font-size: 12px;
   line-height: 1.6;
 }
+
+.resources-zhuyu { font-variant-numeric: tabular-nums; }
+.resources-zhuyu strong { color: var(--theme-strong-text, var(--tea)); }
+.resources-empty-note { border-top: 1px solid var(--line); }
 
 .resources-empty-link {
   position: relative;

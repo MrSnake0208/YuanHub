@@ -262,7 +262,7 @@ impl Catalogs {
             if c.op == Summary {
                 let full = s.full.is_some();
                 let mut key_resources = HashMap::new();
-                for id in ["baijinbi", "fuchuan", "tianjifuchuan"] {
+                for id in ["baijinbi", "fuchuan", "tianjifuchuan", "zhuyu"] {
                     if let Some(entry) = s.entries.get(id).filter(|b| b.count >= 0) {
                         key_resources.insert(id, entry.count);
                     }

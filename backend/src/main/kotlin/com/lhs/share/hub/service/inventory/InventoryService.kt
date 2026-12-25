@@ -1189,7 +1189,7 @@ class InventoryService(
         val full = stock.fullBaselineAt != null
         val recorded = if (full || stock.entries.values.any { it.count >= 0 }) true else null
         val keyResources = buildMap {
-            for (id in listOf("baijinbi", "fuchuan", "tianjifuchuan")) {
+            for (id in listOf("baijinbi", "fuchuan", "tianjifuchuan", "zhuyu")) {
                 val count = stock.entries[id]?.count ?: continue
                 if (count >= 0) put(id, count)
             }

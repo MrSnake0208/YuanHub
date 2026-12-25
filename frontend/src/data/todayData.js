@@ -44,7 +44,7 @@ export function summarizeTodayInventory(inventory) {
   }
   const entries = mergedEntries(inventory)
   const inventoryKeyResources = {}
-  for (const id of ['baijinbi', 'fuchuan', 'tianjifuchuan']) {
+  for (const id of ['baijinbi', 'fuchuan', 'tianjifuchuan', 'zhuyu']) {
     const count = entries[id]?.count
     if (validResourceCount(count)) inventoryKeyResources[id] = count
   }

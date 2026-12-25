@@ -354,12 +354,15 @@ Authorization: Bearer <open-api-token>
 | `GET /v1/inventory/catalog` | 无，公开 | `{format,version,catalog_version,entities}` |
 | `POST /v1/inventory/import` | 完整库存交换文档 v2 | `{accepted,duplicates,history_only,superseded,warnings}` |
 | `GET /v1/inventory/current` | `account_id` 必填；`entity_type=item\|agent` 可选 | 当前库存数组 |
+| `GET /v1/inventory/item-summary` | `account_id` 必填 | `{inventory_kind_count,inventory_recorded,inventory_has_full_baseline,key_resources}` |
 | `GET /v1/inventory/draw-resources` | `account_id` 必填，`agent_ids` 可选（逗号分隔） | `{account_id,game,inventory_revision,balances,earliest_backfill_at}`；传密探 ID 时只返回所选心纸的余额和补录边界 |
 | `POST /v1/inventory/draw-resources` | `{account_id,game,operation_id,expected_inventory_revision,action,channel}`；道具用 `ticket_id`、`quantity`，密探心纸用 `entity_type: "agent"` 和 `entries`；可选 `occurred_at` | 单笔库存记录；获得为 `reward_delta`，使用与兑换为内部 `resource_delta` |
 | `GET /v1/inventory/acquired` | `account_id,entity_type,from,to` 均必填 | 时段获得量，区间 `[from,to)` |
 | `GET /v1/inventory/records` | `account_id` 必填；`entity_type,from,to,cursor,limit,kind,details` 可选 | `{items,next_cursor}` |
 | `DELETE /v1/inventory/records/{recordId}` | query `account_id` | `true`，删除后重放剩余记录 |
 | `GET /v1/inventory/export` | `account_id` 或 `scope=all`；`include,from,to` 可选 | 原始交换文档，无 ApiResult |
+
+库存摘要的 `key_resources` 按物品 ID 返回已记录的非负数量，包含白金币 `baijinbi`、符传 `fuchuan`、天机符传 `tianjifuchuan` 和茱萸 `zhuyu`。白金币只计实际库存。缺少 `zhuyu` 时即使已有完整盘点也按未知处理。
 
 库存记录的 `from` 含起点，`to` 不含终点；`kind=delta` 只返回非盘点流水。传 `details=true` 时，盘点返回上一条匹配盘点的 `previous_snapshot_at` 和各项的 `previous_count`。按账号、对象类型和非空盘点来源匹配；本次来源为空时不限制上一条的来源。上一条没有对应项时，`previous_count` 为空。
 
