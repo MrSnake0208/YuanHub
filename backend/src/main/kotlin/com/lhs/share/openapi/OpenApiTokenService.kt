@@ -1,18 +1,18 @@
 package com.lhs.share.openapi
 
 import com.lhs.share.config.feature.Feature
-import com.lhs.share.config.feature.FeatureSettings
 import com.lhs.share.config.feature.FeatureDisabledException
-import com.lhs.share.hub.service.consent.ConsentService
+import com.lhs.share.config.feature.FeatureSettings
 import com.lhs.share.controller.request.openapi.OpenApiTokenScopesUpdateRequest
-import com.lhs.share.hub.repository.entity.SubAccount
 import com.lhs.share.controller.response.ApiResultException
 import com.lhs.share.hub.repository.OpenApiTokenRepository
 import com.lhs.share.hub.repository.SubAccountRepository
 import com.lhs.share.hub.repository.entity.OpenApiToken
+import com.lhs.share.hub.repository.entity.SubAccount
 import com.lhs.share.hub.service.admin.AdminAuthorizationService
 import com.lhs.share.hub.service.admin.AdminPermission
 import com.lhs.share.hub.service.beta.BetaService
+import com.lhs.share.hub.service.consent.ConsentService
 import com.lhs.share.hub.service.inventory.InventoryApiException
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.http.HttpStatus
@@ -42,7 +42,7 @@ class OpenApiTokenService(
 ) {
     private fun OpenApiToken.legacySync() = presetKind == "YUANASSIST" && (
         authorizationVersion == null && grantEvidence == null && grantedScopes == null || grantEvidence == "legacy-sync-v1"
-    )
+        )
 
     private fun OpenApiToken.ceiling(pairId: String? = null): List<Int> {
         val direct = OpenApiTokenPreset.ceiling(this)
@@ -152,8 +152,9 @@ class OpenApiTokenService(
             features.require(Feature.SYNC_DOWNLOAD)
             when (permission) {
                 OpenApiPermission.INVENTORY_WRITE, OpenApiPermission.OPERATOR_WRITE, OpenApiPermission.OPERATOR_SCAN_WRITE,
-                OpenApiPermission.STAR_INVENTORY_WRITE, OpenApiPermission.STAR_SYNC_WRITE,
-                OpenApiPermission.RECRUITMENT_WRITE, OpenApiPermission.RECRUITMENT_SYNC_WRITE -> features.require(Feature.DATA_SYNC)
+                OpenApiPermission.STAR_INVENTORY_WRITE, OpenApiPermission.STAR_SYNC_WRITE, OpenApiPermission.ACHIEVEMENT_SYNC_WRITE,
+                OpenApiPermission.RECRUITMENT_WRITE, OpenApiPermission.RECRUITMENT_SYNC_WRITE,
+                -> features.require(Feature.DATA_SYNC)
                 else -> Unit
             }
             if (permission == OpenApiPermission.OPERATOR_TRAINING_RUN_WRITE && !canPreviewTrainingRun(principal.userId)) {
@@ -186,7 +187,12 @@ class OpenApiTokenService(
 
     internal fun training(authorization: String?): OpenApiPrincipal {
         val principal = validate(bearerToken(authorization), setOf(OpenApiPermission.OPERATOR_TRAINING_RUN_WRITE.code))
-        if (!canPreviewTrainingRun(principal.userId)) throw InventoryApiException(HttpStatus.FORBIDDEN, "forbidden", TRAINING_RUN_PREVIEW_ONLY)
+        if (!canPreviewTrainingRun(
+                principal.userId,
+            )
+        ) {
+            throw InventoryApiException(HttpStatus.FORBIDDEN, "forbidden", TRAINING_RUN_PREVIEW_ONLY)
+        }
         return principal
     }
 
@@ -212,8 +218,9 @@ class OpenApiTokenService(
                     if (!features.isExplicitlyEnabled(Feature.DATA_SYNC)) features.require(Feature.SYNC_DOWNLOAD)
                 }
                 OpenApiPermission.OPERATOR_SCAN_WRITE.code, OpenApiPermission.STAR_INVENTORY_WRITE.code,
-                OpenApiPermission.STAR_SYNC_WRITE.code, OpenApiPermission.RECRUITMENT_WRITE.code,
-                OpenApiPermission.RECRUITMENT_SYNC_WRITE.code -> {
+                OpenApiPermission.STAR_SYNC_WRITE.code, OpenApiPermission.ACHIEVEMENT_SYNC_WRITE.code,
+                OpenApiPermission.RECRUITMENT_WRITE.code, OpenApiPermission.RECRUITMENT_SYNC_WRITE.code,
+                -> {
                     features.require(Feature.DATA_SYNC)
                     features.require(Feature.SYNC_DOWNLOAD)
                 }

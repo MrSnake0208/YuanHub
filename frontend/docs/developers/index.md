@@ -22,6 +22,7 @@
 | 读取用户每日养成待办 | 每位用户 Token；仅读取推荐 `operator:read` | [养成待办 API](./api-calendar.md#每日养成待办读取) |
 | 招募档案读写与备份 | 绑定子账号的 Token，需 Beta 资格 | [招募 API](./api-recruitment.md) |
 | 同步星石背包 | `star:sync:write` | [星石 API](./api-star.md) |
+| 增量同步成就状态和进度 | `achievement:sync:write` | [成就同步](./api-achievement.md) |
 
 第三方 Token 无法导出完整密探 V5 备份。不要向用户索取 JWT，详见[接入限制](./gaps.md)。
 

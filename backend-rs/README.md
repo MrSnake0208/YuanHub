@@ -338,3 +338,27 @@ docker buildx build --load --platform "$TARGET_PLATFORM" --progress=plain \
   --build-arg YH_GIT_BRANCH="$(git symbolic-ref --short -q HEAD || git rev-parse HEAD)" \
   -f backend-rs/deploy/Dockerfile -t "$RUST_IMAGE" .
 ```
+
+## MaaYuan 成就同步
+
+连接码需单独授予 `achievement:sync:write`。启用同步后，客户端在每个板块扫描结束时调用
+`POST /open-api/achievements/sync`。已有连接可在个人中心补齐 MaaYuan 同步权限。
+接口由连接码确定账号，校验 `account_id` 和 `game`，只接受该板块匹配成功的 `records`。
+任务结束时汇总回执并统一核对。手动停止或页面异常时，当前板块仅保存在本地，先前的提交不受影响。
+每条记录包括 `achievement_id`、`status` 和可选的非负整数 `progress`。
+
+- `completed` 表示有绣衣章，可将已放弃等原状态更新为已完成。
+- 金框未领取只保存在客户端。收到旧客户端的 `pending` 时不改变状态或进度，计入未变化。
+- 普通未完成用 `incomplete`，与已放弃或已完成等明确状态冲突时保留原记录。
+- 不接受收藏、备注或完成日期。不会因漏扫而删除记录，也不降低已有进度。
+- 回执包含 `account_id`、`updated`、`unchanged` 和以成就编号为键的 `conflicts`。
+  冲突值为原状态、`unknown`、`invalid_progress` 或 `progress_regression`。
+  已完成、已放弃与扫描未完成冲突时，返回按编号索引的 `review_revisions`。
+  用户明确勾选后可单独提交 `incomplete`、原状态 `review_status` 和对应的 `review_revision`，不得附带进度。
+  状态或单条版本变化时跳过并返回 `review_changed`。核对成功清除完成日期，保留进度、收藏和备注。
+  手动导入备份仍按导入页面选择的策略处理。
+
+公开的 `GET /open-api/achievements/scan-catalog?game=如鸢` 返回已发布的精简成就目录，支持 ETag 和条件读取。
+完整目录 `GET /open-api/achievements/catalog` 继续要求独立只读 Key。
+
+发布时先更新实际运行的服务端，再更新权限页面和 MaaYuan 客户端。

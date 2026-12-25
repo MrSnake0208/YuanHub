@@ -1,4 +1,5 @@
 use super::*;
+mod scan;
 use indexmap::IndexMap;
 use std::collections::{HashMap, HashSet};
 

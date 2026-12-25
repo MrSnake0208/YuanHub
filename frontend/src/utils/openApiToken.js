@@ -9,13 +9,14 @@ export function scopeKeys(scope) {
   return [scope]
 }
 
-// MaaYuan 默认权限：上传库存、密探采集、读取密探养成状态和星石本地识别结果。
+// MaaYuan 默认权限：上传库存、密探采集、读取密探养成状态、星石和成就扫描结果。
 // 查询 Token 绑定账号只要求 Token 有效，不需要额外 read 权限。
 export const MAAYUAN_REQUIRED_SCOPES = Object.freeze([
   'inventory:write',
   'operator:scan:write',
   'operator:read',
-  'star:sync:write'
+  'star:sync:write',
+  'achievement:sync:write'
 ])
 
 // YuanAssist 基础与预设权限需与后端 OpenApiTokenPreset 保持一致。
@@ -107,6 +108,7 @@ export function scopeDomain(scope) {
 
 // 内置权限兜底描述（后端权限列表不可用或离线时使用）
 export const FALLBACK_DESCRIPTIONS = {
+  'achievement:sync:write': '同步成就状态和进度',
   'star:sync:write': '完整星石扫描自动同步（重建背包）',
   'star:inventory:read': '星石背包读取',
   'star:inventory:write': '星石背包逐颗修改',

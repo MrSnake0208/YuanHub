@@ -89,6 +89,17 @@ export const developerDocuments = [
     "downloads": []
   },
   {
+    "id": "api-achievement",
+    "title": "成就同步",
+    "path": "/developers/api/achievement",
+    "source": "developers/api-achievement.md",
+    "version": "V1",
+    "status": "待发布",
+    "summary": "按绑定账号增量更新成就状态和进度，处理冲突回执",
+    "updated": "2026-12-25",
+    "downloads": []
+  },
+  {
     "id": "protocols",
     "title": "数据交换协议",
     "path": "/developers/protocols",

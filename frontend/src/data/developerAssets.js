@@ -8,6 +8,7 @@ const urls = import.meta.glob([
   "../../docs/developers/api-recruitment.md",
   "../../docs/developers/api-calendar.md",
   "../../docs/developers/api-star.md",
+  "../../docs/developers/api-achievement.md",
   "../../docs/developers/protocols.md",
   "../../docs/exchange-specs/inventory-v2.md",
   "../../docs/exchange-specs/schemas/inventory-exchange-v2.schema.json",

@@ -29,10 +29,11 @@ test('unsafe schemes, file traversal, private documents and remote images cannot
   assert.equal(resolveDeveloperLink('https://example.org/protocol', 'developers/index.md', String).external, true)
 })
 
-test('all developer routes are lazy and have no auth, beta, feature or admin requirements', () => {
+test('developer routes require login and load lazily without beta, feature or admin requirements', () => {
   for (const route of routes.filter(item => item.path.startsWith('/developers'))) {
     assert.equal(typeof route.component, 'function')
-    for (const key of ['requiresAuth', 'requiresBeta', 'feature', 'requiresAdmin', 'requiredPermission']) assert.equal(route.meta[key], undefined)
+    assert.equal(route.meta.requiresAuth, true)
+    for (const key of ['requiresBeta', 'feature', 'requiresAdmin', 'requiredPermission']) assert.equal(route.meta[key], undefined)
   }
   for (const path of ['/developers', '/developers/guide', '/developers/api', '/developers/protocols', '/developers/changelog']) assert.ok(routes.find(route => route.path === path))
   assert.equal(scrollBehavior({ path: '/developers/guide', hash: '#doc-接入' }, {}, null), false)

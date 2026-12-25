@@ -194,7 +194,7 @@ fn acceptable(req: &Request, route: &str) -> bool {
         | "/v1/public/documents/{kind}/versions/{id}" | "/v1/inventory/catalog" | "/v1/operator/catalog"
         | "/v1/recruitment/catalog" | "/v1/level/catalog" | "/v1/level/catalog/{levelKey}"
         | "/v1/redeem-codes" | "/hub/ledger/catalog" | "/v1/changelog"
-        | "/open-api/operator/catalog" | "/open-api/achievements/catalog" | "/open-api/calendar/broadcast"
+        | "/open-api/operator/catalog" | "/open-api/achievements/catalog" | "/open-api/achievements/scan-catalog" | "/open-api/calendar/broadcast"
         | "/v1/operator/share/view/{shareCode}" | "/v1/star/share/view/{code}"
         | "/v1/help/articles" | "/v1/help/articles/{id}" | "/v1/help/pages/{key}" | "/v1/help/search"
         | "/hub/post" | "/hub/post/{id}" | "/hub/post/user/{userId}" => "application/json",
@@ -382,7 +382,7 @@ fn limit(method: &Method, route: &str) -> Option<(bool, i64, u64)> {
     match (method.as_str(), route) {
         ("POST", "/v1/recruitment/sync/undo/preview" | "/v1/recruitment/sync/undo/commit") => Some((false,30,60)),
         ("GET"|"HEAD","/open-api/operator/catalog")=>Some((false,600,60)),
-        ("GET"|"HEAD","/open-api/achievements/catalog" | "/open-api/calendar/broadcast")=>Some((true,60,60)),
+        ("GET"|"HEAD","/open-api/achievements/catalog" | "/open-api/achievements/scan-catalog" | "/open-api/calendar/broadcast")=>Some((true,60,60)),
         ("POST", "/open-api/recruitment/sync/pair") => Some((false,10,60)),
         ("POST", "/open-api/recruitment/sync/preview" | "/open-api/recruitment/sync/commit") => Some((false,30,60)),
         ("POST", "/open-api/recruitment/sync/preview/page") => Some((false,120,60)),

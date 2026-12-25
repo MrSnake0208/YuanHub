@@ -77,7 +77,7 @@ impl Catalogs {
                         self.feature("syncDownload")?
                     }
                 }
-                20004 | 30005 | 30003 | 50002 | 50004 => {
+                20004 | 30005 | 30003 | 50002 | 50004 | 60001 => {
                     self.feature("dataSync")?;
                     self.feature("syncDownload")?
                 }
