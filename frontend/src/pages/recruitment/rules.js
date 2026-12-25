@@ -1,4 +1,5 @@
 import { catalogAvatar } from '../../api/images.js'
+import { csvCell } from '../../utils/csv.js'
 import { downloadBlob } from '../../utils/downloadFile.js'
 
 export const MAX_PULLS = 1_000_000_000
@@ -76,11 +77,7 @@ export function fromWindowPositions(entries, windowLength, previousKnown, preced
   })
   return { entries: converted, tail_progress: length - last }
 }
-export function csvCell(value) {
-  let text = value == null ? '' : String(value)
-  if (/^[\s\uFEFF]*[=+\-@]/u.test(text)) text = "'" + text
-  return '"' + text.replaceAll('"', '""') + '"'
-}
+export { csvCell }
 export function recruitmentCsv({ accountId, accountName, game, baseline, pools, events, batches }) {
   const rows = [['类型', '账号ID', '账号名称', '游戏', '稳定ID', '卡池', '密探', '记录抽数', '计入已知累计抽数', '当前进度', 'UP', '获得日期', '备注', '来源', '批次ID', '已删除', '录入时间', '修改时间', '导入时间']]
   const prefix = type => [type, accountId, accountName, game]

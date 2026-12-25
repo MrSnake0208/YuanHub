@@ -1,6 +1,7 @@
 import { downloadJson } from '../../utils/downloadFile.js'
 import { backupFilename } from '../../utils/backupFile.js'
-import { achievementRewardSearchNames } from './rewardImages.js'
+import { csvCell } from '../../utils/csv.js'
+import { achievementRewardName, achievementRewardSearchNames } from './rewardImages.js'
 import { matchesPerson } from './people.js'
 
 export const STATUS_LABELS = Object.freeze({ incomplete: '未完成', completed: '已完成', abandoned: '已放弃' })
@@ -118,9 +119,31 @@ export function downloadAchievementBackup(document, accountName) {
   return filename
 }
 
-export function rewardText(entry, legacyReward) {
+export function achievementCsv(catalog, records, linkedMetrics) {
+  const rows = [['分类', '成就名称', '完成条件', '奖励', '状态', '当前进度', '目标', '完成日期', '关注', '备注', '成就编号']]
+  const entries = filterAchievements(catalog.entries, records, { query: '', completedLast: true }, catalog.categories)
+  const remaining = new Map(records.map(record => [record.achievement_id, record]))
+  function addRow(id, record, entry) {
+    const category = catalog.categories.find(item => item.category_id === entry?.category_id)
+    const progress = entry?.linked_metric ? linkedProgress(entry, linkedMetrics)?.value : record?.progress
+    rows.push([
+      category?.name, entry?.name ?? '（已移出当前目录）', entry?.condition,
+      entry ? rewardText(entry, catalog.legacy_rewards?.[id], achievementRewardName) : '',
+      STATUS_LABELS[trackingStatus(record)], progress, hasQuantifiedProgress(entry) ? entry.target : '',
+      record?.completed_on, record?.favorite ? '是' : '', record?.note, id,
+    ])
+  }
+  for (const entry of entries) {
+    addRow(entry.achievement_id, remaining.get(entry.achievement_id), entry)
+    remaining.delete(entry.achievement_id)
+  }
+  for (const [id, record] of remaining) addRow(id, record)
+  return '\uFEFF' + rows.map(row => row.map(csvCell).join(',')).join('\r\n')
+}
+
+export function rewardText(entry, legacyReward, nameOf = item => item.name) {
   if (entry.rewards == null) return legacyReward ? legacyReward + '（旧文本，未结构化）' : '奖励资料未补齐'
-  return entry.rewards.length ? entry.rewards.map(item => `${item.name} × ${item.quantity}`).join('、') : '无奖励'
+  return entry.rewards.length ? entry.rewards.map(item => `${nameOf(item)} × ${item.quantity}`).join('、') : '无奖励'
 }
 
 export function rewardValidationError(reward, index, rewards, items, game) {

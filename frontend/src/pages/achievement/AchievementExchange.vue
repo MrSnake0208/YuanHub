@@ -32,9 +32,15 @@
         <template #feedback>
           <p v-if="tab === 'export' && error" ref="errorPanel" class="achievement-error" role="alert" tabindex="-1">{{ error }}</p>
         </template>
+        <ImportMoreOptions summary="更多下载方式">
+          <div>
+            <button class="btn ghost" type="button" :disabled="!canRecord || working || !catalog" @click="exportFile('csv')">下载成就表格</button>
+            <small>含成就名称、条件、奖励和完成情况，用 Excel 查看，不能用来恢复</small>
+          </div>
+        </ImportMoreOptions>
       </BackupExportPanel>
     </template>
-    <template #export-footer><button class="btn primary" type="button" :disabled="!canRecord || working" @click="exportFile">{{ working ? '正在处理…' : '下载备份' }}</button></template>
+    <template #export-footer><button class="btn primary" type="button" :disabled="!canRecord || working" @click="exportFile('json')">{{ working ? '正在处理…' : '下载备份' }}</button></template>
   </DataExchangeDialog>
 </template>
 
@@ -49,11 +55,12 @@ import ImportMoreOptions from '../../components/ImportMoreOptions.vue'
 import * as api from '../../api/achievement.js'
 import { dialog } from '../../utils/dialog.js'
 import { usePendingBackupRestore } from '../../utils/pendingBackupRestore.js'
-import { downloadAchievementBackup, MAX_IMPORT_BYTES, readAchievementBackup } from './rules.js'
-import { backupDownloadNotice, unwrapFullBackup } from '../../utils/backupFile.js'
+import { achievementCsv, downloadAchievementBackup, MAX_IMPORT_BYTES, readAchievementBackup } from './rules.js'
+import { backupDownloadNotice, backupFilename, unwrapFullBackup } from '../../utils/backupFile.js'
+import { downloadBlob } from '../../utils/downloadFile.js'
 import BackupExportPanel from '../../components/BackupExportPanel.vue'
 
-const props = defineProps({ open: Boolean, accountId: String, accountName: String, identity: String, game: String, revision: Number, contextVersion: Number, canRecord: Boolean })
+const props = defineProps({ open: Boolean, accountId: String, accountName: String, identity: String, game: String, revision: Number, contextVersion: Number, canRecord: Boolean, catalog: Object, linkedMetrics: Array })
 const emit = defineEmits(['close', 'busy', 'committed'])
 const tab = ref('import'), restoreOpen = ref(false)
 const exportNotice = ref('')
@@ -145,13 +152,19 @@ async function commit() {
     }
   } finally { if (matches(token)) busy(false) }
 }
-async function exportFile() {
+async function exportFile(format) {
   if (!props.canRecord || working.value) return
   const token = capture()
   busy(true); error.value = ''; exportNotice.value = ''
   try {
     const data = await api.exportAchievements(token.accountId, token.identity)
-    if (matches(token)) exportNotice.value = backupDownloadNotice(downloadAchievementBackup(data, props.accountName))
+    if (!matches(token)) return
+    if (format === 'csv') {
+      const filename = backupFilename('成就', props.accountName, token.game, 'csv')
+      const csv = achievementCsv(props.catalog, data.records, props.linkedMetrics)
+      downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), filename)
+      exportNotice.value = backupDownloadNotice(filename)
+    } else exportNotice.value = backupDownloadNotice(downloadAchievementBackup(data, props.accountName))
   } catch (failure) { if (matches(token)) await showError(failure.message || '导出失败，请重试。') }
   finally { if (matches(token)) busy(false) }
 }

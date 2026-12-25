@@ -147,7 +147,7 @@
     </main>
     <main v-else id="main-content" class="achievement-main"><p class="wrap archive-access-state" role="status">请先登录后使用成就档案。</p></main>
 
-    <AchievementExchange v-if="canAccessArchive" ref="exchangePanel" :open="exchangeOpen" :account-id="accountId" :account-name="account?.name || ''" :identity="identity" :game="game" :revision="state.archive?.revision" :context-version="state.contextVersion" :can-record="available && !!state.archive && !state.loading" @close="exchangeOpen = false" @busy="state.busy = $event" @committed="acceptImport" />
+    <AchievementExchange v-if="canAccessArchive" ref="exchangePanel" :open="exchangeOpen" :catalog="state.catalog" :linked-metrics="state.archive?.linked_metrics" :account-id="accountId" :account-name="account?.name || ''" :identity="identity" :game="game" :revision="state.archive?.revision" :context-version="state.contextVersion" :can-record="available && !!state.archive && !state.loading" @close="exchangeOpen = false" @busy="state.busy = $event" @committed="acceptImport" />
   </div>
 </template>
 
