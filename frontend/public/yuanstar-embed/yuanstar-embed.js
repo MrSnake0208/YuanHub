@@ -22103,7 +22103,7 @@ function ax() {
 	if (typeof Worker > "u") throw Error("worker_runtime_unavailable: Dedicated Worker is not supported");
 	return new Worker(new URL(
 		/* @vite-ignore */
-		"" + new URL("assets/browser-vision-worker-DebJzGkA.js", import.meta.url).href,
+		"" + new URL("assets/browser-vision-worker-DQ5UYmiJ.js", import.meta.url).href,
 		"" + import.meta.url
 	), {
 		type: "module",

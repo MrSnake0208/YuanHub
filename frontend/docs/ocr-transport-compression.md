@@ -8,6 +8,8 @@
 | `ort/ort-wasm-simd-threaded.wasm` | npmmirror 上的 `onnxruntime-web@1.27.0` |
 | 字典、识别 Worker、ORT 的 MJS 加载器、embed 入口 | 本站 |
 
+Worker 下载资源时不携带凭证，更换 CDN 时需在 Chrome 和 WebKit 上分别确认模型能正常加载。
+
 `scripts/ocr-model-cdn.mjs` 维护 CDN 地址和 SHA-256。更新模型或引擎时，核对新版本地址、跨域响应与文件 SHA-256 后同步映射。玩家端访问 CDN 失败时不会自动转回本站。
 
 ## 发布包

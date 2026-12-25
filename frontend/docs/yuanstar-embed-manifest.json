@@ -1,11 +1,11 @@
 {
   "_comment": "Embedded asset inventory maintained by scripts/sync-yuanstar-embed.mjs.",
-  "_sourceCommit": "7aa14a7962b3ba9576d5159df71698be351c1d81",
+  "_sourceCommit": "e75847d58ca1775b9b2ab782d3c906e074af215c",
   "_sourceBranch": "feature/yuanhub-embed",
   "_sourceWorkingTree": {
     "status": "clean"
   },
-  "assets/browser-vision-worker-DebJzGkA.js": "009c2d2443cfb24011e52f009293a25603cf772630a80dc7491e5e046a7cc35a",
+  "assets/browser-vision-worker-DQ5UYmiJ.js": "59093c77de375bcbc329f26d0b0130aea6480e0a32650ae6c1cd8c4f5be3ba66",
   "models/PP-OCRv6_det_small.onnx": "090f04abcd9d9a7498bc4ebf677e4cb9bdce1fe4197ddb7e529f1ef44e1ff94f",
   "models/PP-OCRv6_rec_small.onnx": "6f327246b50388f3c176ae304bd95767ea6dc0c9ae92153ef8cbe210b3c14884",
   "models/README.md": "de2c28e2298ff1bd57986833cbcfaedab14249281995e25dce3bd0a3ef50b183",
@@ -16,5 +16,5 @@
   "ort/ort-wasm-simd-threaded.wasm": "d1ab1b94b16a65b29d710d0b587b29e7bed336827577623913479b8afe8113e6",
   "reference/YuanStar_Phase0_6A_经验星曜与突破材料规则_更新.xlsx": "2bc53061513c7a49741ffe7ec663c008866cc0c5a2eba271f2d2424f4643b5c6",
   "yuanstar-embed.css": "735caeff3fb02206e8bd746f75ea0867f71a57cc141ef8842495904977ae1352",
-  "yuanstar-embed.js": "8f07c5b6f9b6f87a1501c63082768591509f9eb58e53a665c14174ba129b8694"
+  "yuanstar-embed.js": "989352d7a0fe88c612ab82a00d035fb7a522e07d3dc927d86c0cc37f8fc5eb74"
 }

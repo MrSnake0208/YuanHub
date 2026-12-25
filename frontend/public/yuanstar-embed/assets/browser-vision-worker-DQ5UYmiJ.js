@@ -1,4 +1,4 @@
-(function(){let e=self.fetch.bind(self),t=0,n=0,r=0;function i(e){return e instanceof Request?new URL(e.url,self.location.href):new URL(String(e),self.location.href)}self.fetch=async(a,o)=>{let s=i(a),c=s.origin===self.location.origin;if(t+=1,(o?.body!=null||a instanceof Request&&a.body!=null)&&(r+=1),!c)throw n+=1,Error(`worker_network_blocked: ${s.origin}`);return e(a,o)};function a(){return{requestCount:t,externalRequestCount:n,containsUserDataCount:r}}
+(function(){let e=self.fetch.bind(self),t=0,n=0,r=0;function i(e){return e instanceof Request?new URL(e.url,self.location.href):new URL(String(e),self.location.href)}self.fetch=async(a,o)=>{let s=i(a),c=s.origin===self.location.origin;if(t+=1,(o?.body!=null||a instanceof Request&&a.body!=null)&&(r+=1),!c)throw n+=1,Error(`worker_network_blocked: ${s.origin}`);return e(a,{...o,credentials:`omit`})};function a(){return{requestCount:t,externalRequestCount:n,containsUserDataCount:r}}
 /*!
 * ONNX Runtime Web v1.27.0
 * Copyright (c) Microsoft Corporation. All rights reserved.
