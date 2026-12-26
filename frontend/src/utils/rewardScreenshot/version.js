@@ -1,1 +1,1 @@
-export const TEMPLATE_VERSION = 'templates-v1'
+export const TEMPLATE_VERSION = 'templates-v2'

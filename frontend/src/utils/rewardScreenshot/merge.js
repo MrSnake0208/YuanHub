@@ -120,8 +120,15 @@ export function mergeScreenshots(images) {
   const rows = []
   const entries = new Map()
   const unresolved = []
+  const settlements = []
   for (const chain of groups) {
     const { kind, index } = chain[0].image
+    const readings = chain.map(shot => shot.image.stamina).filter(Boolean)
+    const first = readings[0]
+    settlements.push({
+      images: chain.map(shot => shot.image.index),
+      stamina: first && readings.every(r => r.cost === first.cost && r.discount === first.discount) ? first : null
+    })
     if (prior.has(kind)) warnings.push({ type: 'no-overlap', images: [prior.get(kind), index] })
     prior.set(kind, chain.at(-1).image.index)
     for (const row of combinedRows(chain)) {
@@ -142,5 +149,5 @@ export function mergeScreenshots(images) {
     }
   }
   const ordered = groups.flat().map(shot => shot.image).concat(other)
-  return { images: ordered.map(publicImage), rows, entries: [...entries.values()], unresolved, warnings }
+  return { images: ordered.map(publicImage), settlements, rows, entries: [...entries.values()], unresolved, warnings }
 }

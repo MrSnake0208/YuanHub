@@ -135,7 +135,7 @@
               <RewardScreenshotEntry v-if="ledgerMode && !snapshotBackfill && !manual.presets.length && !result"
                 :key="auth.sessionGeneration" :sharing="sharing" :send-failure="sendFailure" @sharing="setAllowed"
                 ref="screenshotEntry" :disabled="manualFieldsDisabled || ledgerConfirmation || operation !== 'gain'"
-                :entities="entities" :catalog-pending="catalogPending" :catalog-unavailable="agentCatalogUnavailable"
+                :entities="entities" :catalog-pending="catalogPending" :catalog-unavailable="agentCatalogUnavailable" :read-feiyun-location="readFeiyunLocation"
                 @retry-catalog="loadCatalog" @apply="applyScreenshot" @pick-manual="focusPicker" />
           <div v-if="!compact || dailyMode" class="whitecoin-shortcuts">
             <p v-if="dailyMode" class="shortcut-note">游戏日 {{ dailyDate }} · 北京时间 05:00 切换。仅记录已经领取的奖励。</p>
@@ -187,9 +187,9 @@
                   </div>
                 </div>
                 <RewardDateTimePicker v-if="!ledgerMode" v-model:date="manual.date" v-model:clock="manual.clock" :disabled="manualFieldsDisabled" @update:date="clearPreview" @update:clock="clearPreview" />
-                <label v-for="{ field, name } in staminaFields" :key="field" class="stamina-field">
+                <label v-for="{ field, name, channel } in staminaFields" :key="field" class="stamina-field">
                   <span>{{ name }}体力<small v-if="!ledgerMode">本次派遣</small></span>
-                  <span class="stamina-input"><Flame :size="16" aria-hidden="true" /><input v-model="manual[field]" type="text" inputmode="numeric" :aria-label="name + '体力'" placeholder="选填，用于统计时长" @input="clearPreview" /><span>点</span></span>
+                  <span class="stamina-input"><Flame :size="16" aria-hidden="true" /><input v-model="manual[field]" type="text" inputmode="numeric" :aria-label="name + '体力'" placeholder="选填，用于统计时长" @input="editStamina(channel)" /><span>点</span></span>
                 </label>
                 <p v-if="!ledgerMode" class="baseline-note"><History :size="14" aria-hidden="true" /><span>{{ manualBeforeLatestSnapshot ? '这笔奖励早于最近一次已知盘点，已在盘点中计入的部分只补历史，不会再次增加库存。' : '按实际获得时间记录。已在后续盘点中计入的部分只补历史，不会再次增加库存；奖励记录不能代替完整盘点。' }}</span></p>
               </div>
@@ -465,8 +465,10 @@ import { hasLiveAccountEvents, subscribeAccountEvents } from '../../store/accoun
 import { auth } from '../../store/auth.js'
 import { getRewardCatalog } from '../../api/rewardCatalog.js'
 import { fallbackItemIcon, hideFailedItemIcon, showItemIcon, itemIconUrl, itemMatchesQuery, itemName, useItemCatalog } from '../../store/itemCatalog.js'
-import { getTrainingWorkspace, putTrainingWorkspace } from '../../api/operatorPlanner.js'
-import { workspaceFromRemote, workspaceBody } from '../../data/operatorPlannerRemote.js'
+import { getTrainingWorkspace, peekTrainingWorkspace, putTrainingWorkspace } from '../../api/operatorPlanner.js'
+import { readScheduleCache, workspaceFromRemote, workspaceBody } from '../../data/operatorPlannerRemote.js'
+import { readTrainingWorkspace } from '../../data/operatorTrainingPlans.js'
+import { routineForDate } from '../../data/plannerRoutinePeriods.js'
 import { getDailyZhuyuPreference, saveDailyZhuyuPreference } from '../../api/dailyZhuyuPreference.js'
 import { monthlyCardTier, monthlyCardTiers } from '../../data/monthlyCard.js'
 import { buildRewardDocument, buildReportDocument, parseRewardReport } from '../../data/inventory/rewardImport.js'
@@ -622,6 +624,8 @@ const heading = ref(null)
 const dialogEl = ref(null)
 const scrollBody = ref(null)
 const screenshotEntry = ref(null)
+// 按地点跟随单地和合并渠道间的字段搬移。字符串是上次截图填值，null 表示手动编辑过（包括清空）。
+const screenshotStamina = new Map()
 const remainingShots = ref(null)
 watch(() => auth.sessionGeneration, () => { remainingShots.value = null })
 const { allowed: sharing, setAllowed, asked: reportPrompt, saved: offerReports, reset: resetReports, sendFailure } = useScreenshotReports(props)
@@ -825,6 +829,7 @@ function editLedgerTime() {
 switchDraftBaseline = JSON.stringify(manual.value)
 function resetManual() {
   remainingShots.value = null
+  screenshotStamina.clear()
   resetReports()
   screenshotEntry.value?.reset()
   manual.value = freshManual(); monthlyTierTouched = false; channelNotice.value = ''
@@ -1230,7 +1235,7 @@ function filterOptions(options) {
       : entity.name.toLowerCase().includes(query) || entity.id.toLowerCase().includes(query))))
 }
 const isDispatchChannel = computed(() => manualAcquisitionChannel(manual.value.channel, manual.value.customChannel).includes('派遣'))
-const staminaFields = computed(() => dispatchCombo.value ? DISPATCH_COMBO.parts : isDispatchChannel.value ? [{ field: 'stamina', name: '消耗' }] : [])
+const staminaFields = computed(() => dispatchCombo.value ? DISPATCH_COMBO.parts : isDispatchChannel.value ? [{ field: 'stamina', name: '消耗', channel: manual.value.channel }] : [])
 const manualBeforeLatestSnapshot = computed(() => {
   if (officialAffairs.value && !ledgerBackfillSelected.value) return false
   if (!props.latestInventoryAt || !manual.value.date || !manual.value.clock) return false
@@ -1597,9 +1602,13 @@ function changeChannel(channel, manualKeys = null) {
   manual.value.dispatchPurpose = snapshotBackfill.value && channel === SHOUCHUN_DISPATCH_CHANNEL ? 'annotation' : 'income'
   const draft = manual.value
   const next = DISPATCH_COMBO.parts.find(part => part.channel === channel)
-  const retained = dispatchCombo.value && next ? draft[next.field] : ''
+  // 截图自动切到据点情报时，手填体力暂存在各地字段中，切回派遣时再取出。
+  const toIntel = manualKeys && channel === BASE_INTEL_CHANNEL
+  const retained = next ? draft[next.field] : ''
   for (const part of DISPATCH_COMBO.parts) {
-    draft[part.field] = channel === DISPATCH_COMBO.id && part.channel === draft.channel ? draft.stamina : ''
+    const value = part.channel === draft.channel ? draft.stamina : draft[part.field]
+    const keep = channel === DISPATCH_COMBO.id || (toIntel && value !== screenshotStamina.get(part.channel))
+    draft[part.field] = keep ? value : ''
   }
   draft.stamina = retained
   manual.value.channel = channel
@@ -1642,22 +1651,60 @@ const removedScreenshotKeys = new Set()
 watch(screenshotEntry, () => {
   screenshotAmounts = new WeakMap()
   removedScreenshotKeys.clear()
+  screenshotStamina.clear()
 })
+function readFeiyunLocation() {
+  const account = props.accountId
+  try {
+    const cached = peekTrainingWorkspace(account, auth.userInfo?.id)
+    const workspace = cached ? workspaceFromRemote(cached, account) : readTrainingWorkspace(localStorage, account)
+    const snapshot = readScheduleCache(localStorage, account, workspace.activePlanId)
+    let preferences = snapshot?.preferences ?? {}
+    if (!snapshot?.schedule && !preferences.routinePeriods?.length && workspace.routineDefaults) {
+      preferences = { ...preferences, ...workspace.routineDefaults }
+    }
+    return routineForDate(preferences, businessDate()).feiyunLocation
+  } catch {
+    return routineForDate().feiyunLocation
+  }
+}
+function editStamina(channel) {
+  screenshotStamina.set(channel, null)
+  clearPreview()
+}
+function applyStamina(stamina) {
+  for (const { channel, field } of staminaFields.value) {
+    const previous = screenshotStamina.get(channel)
+    const current = manual.value[field]
+    if (previous === null || (current !== '' && current !== previous)) continue
+    const value = String(stamina[channel] ?? '')
+    manual.value[field] = value
+    screenshotStamina.set(channel, value)
+  }
+}
 function screenshotCount(entry) {
   const applied = screenshotAmounts.get(entry)
   return applied ? Math.min(applied.requested, Math.max(0, (Number(entry.count) || 0) - applied.manual)) : 0
 }
-function applyScreenshot({ channel, rewards }) {
+function applyScreenshot({ channel, rewards, stamina, undo }) {
   if (manualFieldsDisabled.value || ledgerConfirmation.value || operation.value !== 'gain') return
   channelNotice.value = ''
   if (channel && channel !== manual.value.channel) {
     const manualKeys = new Set(manual.value.entries.filter(entry => Number(entry.count) > screenshotCount(entry)).map(rewardKey))
-    if (manualKeys.size && channel !== BASE_INTEL_CHANNEL && channel !== DISPATCH_COMBO.id) {
+    if (channel !== BASE_INTEL_CHANNEL && channel !== DISPATCH_COMBO.id) {
       const other = DISPATCH_COMBO.parts.find(part => part.channel !== channel)
-      const options = rewardOptionsForChannel(other.channel, entities.value, other.entityType)
-      if (options.some(entry => manualKeys.has(rewardKey(entry)))) channel = DISPATCH_COMBO.id
+      const cost = manual.value.channel === other.channel ? manual.value.stamina : manual.value[other.field]
+      const manualCost = cost !== '' && cost !== screenshotStamina.get(other.channel)
+      const manualRewards = manualKeys.size && rewardOptionsForChannel(other.channel, entities.value, other.entityType)
+        .some(entry => manualKeys.has(rewardKey(entry)))
+      if (manualCost || manualRewards) channel = DISPATCH_COMBO.id
     }
     changeChannel(channel, manualKeys)
+  }
+  if (stamina) applyStamina(stamina)
+  if (undo) {
+    applyStamina({})
+    screenshotStamina.clear()
   }
   for (const entry of manual.value.entries) {
     const previous = screenshotAmounts.get(entry)
@@ -1728,6 +1775,8 @@ function removeReward(id, entityType = 'item') {
 function clearBasket() {
   removedScreenshotKeys.clear()
   screenshotEntry.value?.reset()
+  applyStamina({})
+  screenshotStamina.clear()
   if (dispatchCombo.value) for (const part of DISPATCH_COMBO.parts) manual.value[part.field] = ''
   const trainingMode = manual.value.training.mode
   manual.value.training = { ...freshTraining(manual.value.channel), mode: trainingMode }

@@ -80,10 +80,12 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { ChevronDown, CircleAlert, ScanLine } from '@lucide/vue'
 import { canReportFailure, problemReports } from '../../utils/rewardScreenshot/report.js'
+import { splitDispatchStamina } from '../../utils/rewardScreenshot/dispatchStamina.js'
 import InventoryQuickDialog from './InventoryQuickDialog.vue'
+import { MAX_STAMINA_COST } from '../../data/inventory/exchange.js'
 import { BASE_INTEL_CHANNEL, DISPATCH_COMBO, SHOUCHUN_DISPATCH_CHANNEL, rewardOptionsForChannel } from '../../data/inventory/rewardChannels.js'
 
-const props = defineProps({ sharing: Boolean, sendFailure: Function, disabled: Boolean, entities: Array, catalogPending: Boolean, catalogUnavailable: Boolean })
+const props = defineProps({ sharing: Boolean, sendFailure: Function, readFeiyunLocation: Function, disabled: Boolean, entities: Array, catalogPending: Boolean, catalogUnavailable: Boolean })
 const emit = defineEmits(['sharing', 'apply', 'pick-manual', 'retry-catalog'])
 const fileInput = ref(null)
 const dragging = ref(false)
@@ -95,6 +97,7 @@ const pending = shallowRef(null)
 const retry = shallowRef(null)
 let controller
 let replacing = -1
+let stamina = null
 
 const phase = computed(() => progress.value ? 'reading' : images.value.length || retry.value || pending.value ? 'done' : 'idle')
 const blocked = computed(() => props.disabled || phase.value === 'reading' || viewing.value >= 0)
@@ -265,14 +268,38 @@ function finish() {
     if (!image.sendable) void canReportFailure(image.file).then(ok => { image.sendable = ok })
   }
   warnings.value = result.warnings
+  stamina = kind.value === 'dispatch' ? dispatchStamina(result.settlements, next) : null
   pending.value = retry.value = null
   sync()
+}
+function dispatchStamina(settlements, images) {
+  const totals = {}
+  const feiyunLocation = props.readFeiyunLocation()
+  for (const group of settlements) {
+    if (images[group.images[0]].kind !== 'dispatch') continue
+    const types = new Set()
+    for (const index of group.images) {
+      for (const cell of images[index].cells) if (cell.eligible) types.add(cell.entityType)
+    }
+    const costs = splitDispatchStamina(group.stamina?.cost ?? null, group.stamina?.discount, types, feiyunLocation)
+    if (!costs) return {}
+    // 有奖励但缺少读数的地点不填合计，没出现在这组里的地点不受影响。
+    for (const [id, cost] of Object.entries(costs)) {
+      if (cost === null || totals[id] === null) {
+        totals[id] = null
+        continue
+      }
+      const total = (totals[id] ?? 0) + cost
+      totals[id] = total <= MAX_STAMINA_COST ? total : null
+    }
+  }
+  return { '派遣-洛阳': totals.luoyang, [SHOUCHUN_DISPATCH_CHANNEL]: totals.shouchun }
 }
 function sync() {
   const types = new Set([...rewards.value.values()].filter(entry => entry.count).map(entry => entry.entity_type))
   const channel = !types.size ? '' : kind.value === 'intel' ? BASE_INTEL_CHANNEL
     : types.size > 1 ? DISPATCH_COMBO.id : types.has('agent') ? SHOUCHUN_DISPATCH_CHANNEL : '派遣-洛阳'
-  emit('apply', { channel, rewards: new Map(rewards.value) })
+  emit('apply', { channel, rewards: new Map(rewards.value), stamina, undo: !images.value.length })
 }
 function fixCount(cell, input) {
   const value = input.value.trim()
@@ -291,6 +318,7 @@ function reset() {
   cancel()
   release()
   images.value = []
+  stamina = null
   warnings.value = []
   retry.value = null
   viewing.value = -1

@@ -2,6 +2,7 @@ import { readCount } from './digits.js'
 import { matchIcon } from './icons.js'
 import { grid, resize } from './grid.js'
 import { locateWindows } from './locate.js'
+import { findBowl, readStamina } from './stamina.js'
 
 // 仅在合并时核对未收录图标，特征不进入公开结果。
 function signature(frame, x, y) {
@@ -82,7 +83,13 @@ function recognizeWindow(rgba, width, height, templates, offset = 0, span = widt
     cell.clipped = cell.clipped && incomplete.has(cell.row)
     cell.state = cell.clipped ? 'clipped' : !cell.id ? 'unknown' : cell.count === null ? 'no-count' : 'ok'
   }
-  return { status: 'ok', kind, cells, window, score, median }
+  const result = { status: 'ok', kind, cells, window, score, median }
+  if (kind === 'dispatch') {
+    const bowl = findBowl(frame, templates.bowl)
+    if (bowl) result.stamina = readStamina(frame, bowl, templates.staminaDigits)
+    else if (offset < 0 || offset + span > width) result.retryScale = frame.scale
+  }
+  return result
 }
 
 function selectWindow(rgba, width, height, templates) {
@@ -122,6 +129,12 @@ function selectWindow(rgba, width, height, templates) {
 }
 
 export function recognizePixels(rgba, width, height, templates) {
-  const { score, median, ...result } = selectWindow(rgba, width, height, templates)
-  return result
+  const { score, median, retryScale, ...result } = selectWindow(rgba, width, height, templates)
+  // 短行可能把窗口中线估偏到裁框越界，仅单画面按原图中线再找一次。
+  if (retryScale && !result.multiWindow) {
+    const frame = resize(rgba, width, height, retryScale)
+    const bowl = findBowl(frame, templates.bowl)
+    if (bowl) result.stamina = readStamina(frame, bowl, templates.staminaDigits)
+  }
+  return { stamina: null, ...result }
 }
