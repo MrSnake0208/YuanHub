@@ -65,7 +65,7 @@
             </fieldset>
             <label v-else>用途<select v-model="purpose.choice"><option value="兑换体力">兑换体力</option><option value="商店购买">商店购买</option><option value="other">其他（自行填写）</option></select></label>
             <div v-if="customPurposeOpen || reserveCustomPurpose" class="custom-purpose" :class="{ 'reserve-space': !customPurposeOpen }" :inert="!customPurposeOpen">
-              <label>自定义用途<input v-model="purpose.custom" type="text" maxlength="64" :placeholder="heartUse ? undefined : '例如：购买材料'" :aria-invalid="showPurposeError || undefined" :aria-describedby="showPurposeError ? purposeErrorId : undefined" :disabled="!customPurposeOpen" required @blur="purpose.touched = true" @invalid="purpose.touched = true" @keydown.enter="purpose.touched = true" /></label>
+              <label>自定义用途<input v-model="purpose.custom" type="text" :maxlength="embedded ? undefined : 64" :placeholder="embedded ? '选填' : '例如：购买材料'" :aria-invalid="showPurposeError || undefined" :aria-describedby="showPurposeError ? purposeErrorId : undefined" :disabled="!customPurposeOpen" :required="!embedded" @blur="purpose.touched = true" @invalid="purpose.touched = true" @keydown.enter="purpose.touched = true" /></label>
               <p v-if="showPurposeError" :id="purposeErrorId" class="draw-error" role="alert">{{ purposeError }}</p>
             </div>
           </div>
@@ -96,7 +96,7 @@
                 <button ref="timeButton" type="button" :disabled="locked || disabled || conflict" :aria-pressed="!backfillSelected" @click="backfillSelected && restoreNow()">现在</button>
                 <button type="button" :disabled="locked || disabled || conflict" :aria-pressed="backfillSelected" :aria-expanded="editingTime" :aria-controls="timeEditorId" @click="!editingTime && toggleTime()">选时间</button>
               </div>
-              <p v-if="!editingTime || fields.time" class="ledger-time-summary">{{ billTimeLabel }}</p>
+              <p class="ledger-time-summary">{{ billTimeLabel }}</p>
             </template>
             <div v-else class="bill-time-row">
               <span>时间　{{ fields.time ? billTimeLabel : '现在 · ' + billTimeLabel }}</span>
@@ -188,6 +188,7 @@ import { fallbackItemIcon, hideFailedItemIcon, itemIconUrl as resourceIcon, item
 import { DRAW_TICKETS, drawBackfillCutoff, drawResourceName, drawResourcePreview, resourceEntrySummary } from '../../data/inventory/drawResources.js'
 import { manualRewardTimestamp } from '../../data/inventory/rewardChannels.js'
 import { xinzhiRarity } from '../../utils/xinzhiRarity.js'
+import { entryTimeLabel } from './rewardEntryTime.js'
 import HeartPaperUsePicker from './HeartPaperUsePicker.vue'
 import RewardDateTimePicker from './RewardDateTimePicker.vue'
 import { dialog } from '../../utils/dialog.js'
@@ -247,7 +248,8 @@ function draftFor(operation) {
   let channel = source.trim()
   if (operation === 'use') {
     const usePurpose = entityType === 'agent' ? heartPurpose : ticketId === 'baijinbi' ? coinPurpose : null
-    channel = usePurpose ? (usePurpose.choice === 'other' ? usePurpose.custom.trim() : usePurpose.choice) : 'use'
+    channel = usePurpose?.choice || 'use'
+    if (channel === 'other') channel = usePurpose.custom.trim() || (props.embedded ? '其他' : '')
   }
   if (operation === 'exchange') channel = exchangeChannel
   if (entityType === 'agent') return { action: operation, entityType, entries: heartEntries, channel, time }
@@ -264,7 +266,10 @@ const timeCheck = computed(() => {
   if (!fields.value.time) return {}
   let iso
   try { iso = manualRewardTimestamp(fields.value.time.date, fields.value.time.clock) }
-  catch (err) { return { error: err.message } }
+  catch (err) {
+    if (props.embedded && entryTimeLabel(fields.value.time)) return { incomplete: true }
+    return { error: err.message }
+  }
   if (Date.parse(iso) > now.value) return { iso, error: '发生时间不能晚于现在' }
   if (cutoff.value === null) return { iso, error: '无法确定补录范围，请确认所选资源已盘点并重新读取库存' }
   if (Date.parse(iso) <= cutoff.value) {
@@ -274,7 +279,8 @@ const timeCheck = computed(() => {
   }
   return { iso }
 })
-const billTimeLabel = computed(() => {
+const billTimeLabel = computed(previous => {
+  if (props.embedded && fields.value.time) return entryTimeLabel(fields.value.time, previous || formatTime(now.value))
   if (!fields.value.time) return formatTime(now.value)
   return timeCheck.value.iso ? formatTime(timeCheck.value.iso, !props.embedded) : '待填写'
 })
@@ -311,10 +317,17 @@ watch(context, (value, _, onCleanup) => {
   const timer = window.setInterval(() => { now.value = Date.now() }, 1000)
   onCleanup(() => window.clearInterval(timer))
 })
-const purposeError = computed(() => purposeActive.value && purpose.value.choice === 'other' &&
-  (!draft.value.channel || draft.value.channel.length > 64) ? `请填写 1–64 字的${heartUse.value ? '心纸' : '白金币'}用途` : '')
-const showPurposeError = computed(() => purpose.value.touched && !!purposeError.value)
+const purposeError = computed(() => {
+  if (!customPurposeOpen.value) return ''
+  const { channel } = draft.value
+  if (!props.embedded) return !channel || channel.length > 64 ? '请填写 1–64 字的白金币用途' : ''
+  if (channel.length > 64) return '用途不能超过 64 字'
+  if (heartUse.value && channel.includes('派遣')) return '心纸用途不能包含「派遣」'
+  return ''
+})
+const showPurposeError = computed(() => (props.embedded || purpose.value.touched) && !!purposeError.value)
 const preview = computed(() => {
+  if (props.embedded && purposeError.value) return { error: purposeError.value }
   if (heartUse.value) {
     if (agentOptionsError.value) return { status: '重新读取心纸库存后可继续记账。' }
     if (agentContextError.value) return { error: agentContextError.value }
@@ -389,12 +402,10 @@ async function undoSaved() {
 }
 watch(error, message => { if (message && !saved.value) { slipPart.value = 'items'; slipOpen.value = true } })
 const saveDisabled = computed(() => !!saved.value || !context.value || saving.value || confirming.value || props.disabled || conflict.value ||
-  !pending.value && (!preview.value.rows?.length || !!timeCheck.value.error))
+  !pending.value && (!preview.value.rows?.length || !!timeCheck.value.error || !!timeCheck.value.incomplete))
 const saveHint = computed(() => {
   if (saved.value || !saveDisabled.value || saving.value || confirming.value || loading.value || error.value) return ''
-  if (props.disabled) return '选择可用账号后可记账'
-  if (!context.value || conflict.value || showPurposeError.value) return ''
-  return purposeError.value && preview.value.error === purposeError.value ? '填写用途后可记账' : ''
+  return props.disabled ? '选择可用账号后可记账' : ''
 })
 function resourceBalanceLabel(id) {
   const balance = context.value?.balances?.[id]
@@ -542,7 +553,7 @@ async function submit() {
     const occurredAt = pending.value.occurred_at
     if (occurredAt && Date.parse(result.effective_at) !== Date.parse(occurredAt)) throw new Error('返回的发生时间无法确认，请原样重试')
     if (props.embedded) {
-      saved.value = { rows: savedRows, text: savedText(savedRows), recordId: result.record_id, generation }
+      saved.value = { rows: savedRows, text: (occurredAt ? '已记好 ' + billTimeLabel.value + ' ' : '') + savedText(savedRows), recordId: result.record_id, generation }
       slipOpen.value = false
       pending.value = null
       emit('recorded', account)

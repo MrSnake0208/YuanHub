@@ -4,7 +4,7 @@
     <input ref="fileInput" hidden type="file" accept="image/*" multiple tabindex="-1" aria-label="选择结算截图" :disabled="blocked" @change="pickFiles" />
     <button v-if="phase === 'idle'" type="button" class="shot-pick" :disabled="disabled" @click="choose()">
       <span class="shot-pick-icon" aria-hidden="true"><ScanLine :size="18" /></span>
-      <span><b>{{ dragging ? '松手开始识别' : brief ? '截图填' : '传结算截图自动填' }}</b><small>派遣、据点情报 · 本机识别 · 可选多张</small></span>
+      <span><b>{{ dragging ? '松手开始识别' : brief ? '结算截图' : '传结算截图自动填' }}</b><small>派遣、据点情报 · 本机识别 · 可选多张</small></span>
       <i aria-hidden="true">选图</i>
     </button>
     <template v-else>
@@ -519,7 +519,7 @@ small { font-size: 12px; font-weight: 400; color: var(--ink-60); }
   .shot-pick { min-height: 42px; padding-block: 3px; }
   .shot-pick small { display: none; }
   .shot-pick > .shot-pick-icon { width: 28px; height: 28px; }
-  .shot-entry.brief:not(.filled) { float: right; width: 92px; height: 44px; margin: 0; padding: 0; }
+  .shot-entry.brief:not(.filled) { float: right; width: 104px; height: 44px; white-space: nowrap; margin: 0; padding: 0; }
   .brief:not(.filled) .shot-pick { height: 100%; box-sizing: border-box; grid-template-columns: auto auto; justify-content: center; gap: 6px; min-height: 0; padding: 0 6px; border-radius: 12px; }
   .brief .shot-pick i { display: none; }
   .brief .shot-pick > .shot-pick-icon { width: 20px; height: 20px; border: 0; background: none; }

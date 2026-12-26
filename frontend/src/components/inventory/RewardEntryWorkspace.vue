@@ -224,7 +224,7 @@
               <details v-if="slipSheet && trainingByRuns && !fixedRewardStages && !experienceTraining" class="training-level-settings">
                   <summary>常用关卡<ChevronDown :size="13" aria-hidden="true" /></summary>
                   <div class="training-settings-panel">
-                  <p id="training-level-help" class="shortcut-note">勾上的排在前面，至少留一关。</p>
+                  <p id="training-level-help" class="shortcut-note">关卡按顺序排列，勾选的关卡会标注「常用」。至少留一关。</p>
                   <div class="training-level-options" role="group" aria-label="常用关卡" aria-describedby="training-level-help">
                     <label v-for="level in TRAINING_REWARD_LEVELS" :key="level" :class="{ selected: commonTrainingLevels.includes(level) }"><input type="checkbox" :value="level" :checked="commonTrainingLevels.includes(level)" :disabled="commonTrainingLevels.length === 1 && commonTrainingLevels.includes(level)" @change="changeCommonTrainingLevel(level, $event.target.checked)" />第 {{ level }} 关</label>
                   </div>
@@ -257,19 +257,19 @@
                 </div>
                 <p v-if="error && trainingInputError.field === 'group'" id="training-error" class="row-error" tabindex="-1">{{ trainingInputError.error }}</p>
                 <div class="training-fields" :class="{ 'fixed-reward-fields': fixedRewardStages }">
-                  <label for="training-level">{{ trainingLevelLabel }}<select id="training-level" v-model="manual.training.draft.level" :aria-invalid="!!error && trainingInputError.field === 'level'" :aria-describedby="error && trainingInputError.field === 'level' ? 'training-error' : undefined" @change="changeTrainingDraft"><option value="">请选择{{ trainingLevelLabel }}</option><template v-if="trainingOtherLevels.length"><optgroup label="常用"><option v-for="level in commonTrainingLevels" :key="level" :value="level">{{ trainingStageLabel(manual.training.draft.groupId, level) }}</option></optgroup><optgroup label="其他关卡"><option v-for="level in trainingOtherLevels" :key="level" :value="level">{{ trainingStageLabel(manual.training.draft.groupId, level) }}</option></optgroup></template><template v-else><option v-for="level in trainingLevelOptions(manual.training.draft.level)" :key="level" :value="level">{{ trainingStageLabel(manual.training.draft.groupId, level) }}</option></template></select><span v-if="error && trainingInputError.field === 'level'" id="training-error" class="row-error" tabindex="-1">{{ trainingInputError.error }}</span></label>
+                  <label for="training-level">{{ trainingLevelLabel }}<select id="training-level" v-model="manual.training.draft.level" :aria-invalid="!!error && trainingInputError.field === 'level'" :aria-describedby="error && trainingInputError.field === 'level' ? 'training-error' : undefined" @change="changeTrainingDraft"><option value="">请选择{{ trainingLevelLabel }}</option><option v-for="level in trainingLevelOptions(manual.training.draft.level)" :key="level" :value="level">{{ trainingOptionLabel(level) }}</option></select><span v-if="error && trainingInputError.field === 'level'" id="training-error" class="row-error" tabindex="-1">{{ trainingInputError.error }}</span></label>
                   <label for="training-runs">{{ trainingRunsFieldLabel }}<span class="training-stepper"><button type="button" class="outline-button" :aria-label="`减少${trainingRunsFieldLabel}`" :disabled="!canAdjustTrainingRuns(-1)" @click="adjustTrainingRuns(-1)">−</button><input id="training-runs" v-model="manual.training.draft.runs" type="text" inputmode="numeric" :enterkeyhint="slipSheet ? 'done' : undefined" @focus="slipSheet && $event.target.select()" :aria-invalid="!!error && trainingInputError.field === 'runs'" :aria-describedby="error && trainingInputError.field === 'runs' ? (mainStage ? 'training-error' : 'training-error training-note') : (mainStage ? undefined : 'training-note')" @input="changeTrainingDraft" /><button type="button" class="outline-button" :aria-label="`增加${trainingRunsFieldLabel}`" :disabled="!canAdjustTrainingRuns(1)" @click="adjustTrainingRuns(1)">+</button></span><span v-if="error && trainingInputError.field === 'runs'" id="training-error" class="row-error" tabindex="-1">{{ trainingInputError.error }}</span></label>
                 </div>
                 <p v-if="trainingInputError.field === 'catalog' || trainingInputError.field === 'game'" class="row-error">{{ trainingInputError.error }}</p>
                 <div v-if="slipSheet || trainingDraftResult.entries.length" class="training-draft-rewards" aria-label="本条预计获得"><small v-if="!trainingDraftResult.entries.length">选好关卡，这里显示能拿到什么</small><span v-for="entry in trainingDraftResult.entries" :key="entry.id" class="training-reward-chip"><span class="reward-item-icon" aria-hidden="true"><img class="xinzhi-icon" @load="onXinzhiLoad" v-if="!failedImages.has(iconSrc(entry))" :src="iconSrc(entry)" :data-rarity="xinzhiRarity(entry.id, agentRarityById.get(entry.id))" alt="" width="24" height="24" @error="fallbackItemIcon($event) || fallbackXinzhiIcon($event) || failedImages.add(iconSrc(entry))" /><span v-else>{{ entry.name.slice(0, 1) }}</span></span><span>{{ entry.name }} <strong>+{{ entry.count }}</strong></span></span></div>
-                <div class="training-entry-actions"><span v-if="slipSheet && trainingDraftIsExtra" class="training-counted"><Check :size="13" aria-hidden="true" />已添加</span><button v-if="manual.training.editingKey != null || manual.training.dirty" type="button" class="text-button" @click="cancelTrainingEdit">{{ manual.training.editingKey == null ? '清除本条' : '取消修改' }}</button><button type="button" class="outline-button add-training" :disabled="slipSheet ? !trainingDraftResult.entries.length : !trainingPending" @click="addTrainingSelection"><Plus v-if="manual.training.editingKey == null" :size="14" aria-hidden="true" />{{ manual.training.editingKey == null ? (slipSheet ? `再记一${officialAffairs ? '档' : '关'}` : '加入本次记录') : (slipSheet ? '改好了' : '保存修改') }}</button></div>
+                <div class="training-entry-actions"><span v-if="slipSheet && trainingDraftIsExtra" class="training-counted"><Check :size="13" aria-hidden="true" />已算进本次</span><button v-if="manual.training.editingKey != null || manual.training.dirty" type="button" class="text-button" @click="cancelTrainingEdit">{{ manual.training.editingKey == null ? '清除本条' : '取消修改' }}</button><button type="button" class="outline-button add-training" :disabled="slipSheet ? !trainingDraftResult.entries.length : !trainingPending" @click="addTrainingSelection"><Plus v-if="manual.training.editingKey == null" :size="14" aria-hidden="true" />{{ manual.training.editingKey == null ? (slipSheet ? `再记一${officialAffairs ? '档' : '关'}` : '加入本次记录') : (slipSheet ? '改好了' : '保存修改') }}</button></div>
                 <p v-if="!slipSheet" class="shortcut-note">{{ trainingPending ? `当前输入会参与预览，加入相同${officialAffairs ? '档位' : '关卡'}将合并次数。` : '已加入清单，修改后可继续添加。' }}</p>
               </div>
               <p v-if="manual.training.notice" :class="slipSheet ? 'sr-only' : 'shortcut-note'" role="status">{{ manual.training.notice }}</p>
-              <div v-if="!slipSheet || manual.training.selections.length" class="training-records" :aria-label="`本次${currentChannelLabel}记录`">
+              <div v-if="!slipSheet || trainingRecordCount" class="training-records" :aria-label="`本次${currentChannelLabel}记录`">
                 <h4>{{ slipSheet ? '本次一共' : '已加入清单' }} <small>{{ trainingRecordCount }} 条</small></h4>
-                <ul v-if="manual.training.selections.length"><li v-for="selection in manual.training.selections" :key="selection.key"><span><b>{{ trainingSelectionLabel(selection) }}</b><small>{{ selection.runs }} 次{{ manual.training.editingKey === selection.key ? ' · 正在编辑' : '' }}</small></span><div><button type="button" class="text-button" :aria-label="'编辑' + trainingSelectionLabel(selection)" @click="editTrainingSelection(selection)">编辑</button><button type="button" class="text-button" :aria-label="'删除' + trainingSelectionLabel(selection)" @click="removeTrainingSelection(selection.key)">删除</button></div></li>
-                  <li v-if="trainingDraftIsExtra" class="is-drafting"><span><b>{{ trainingSelectionLabel(manual.training.draft) }}</b><small>{{ manual.training.draft.runs }} 次 · 正在上面填</small></span></li></ul>
+                <ul v-if="trainingRecordCount"><li v-for="selection in trainingRows" :key="selection.key"><span><b>{{ trainingSelectionLabel(selection) }}</b><small>{{ selection.runs }} 次{{ manual.training.editingKey === selection.key ? ' · 正在编辑' : '' }}</small></span><div><button type="button" class="text-button" :aria-label="'编辑' + trainingSelectionLabel(selection)" @click="editTrainingSelection(selection)">编辑</button><button type="button" class="text-button" :aria-label="'删除' + trainingSelectionLabel(selection)" @click="removeTrainingSelection(selection.key)">删除</button></div></li>
+                  <li v-if="trainingDraftIsExtra" class="is-drafting"><span><b>{{ trainingSelectionLabel(manual.training.draft) }}</b><small>{{ manual.training.draft.runs }} 次 · 正在上面填</small></span><button type="button" class="text-button" :aria-label="'删除' + trainingSelectionLabel(manual.training.draft)" @click="cancelTrainingEdit">删除</button></li></ul>
               </div>
               <button v-if="trainingCalculation.field === 'catalog'" type="button" class="outline-button" @click="loadCatalog">重新加载奖励目录</button>
               <p v-if="trainingLevelNotice && !fixedRewardStages && !experienceTraining" class="shortcut-note" role="status">{{ trainingLevelNotice }}</p>
@@ -354,7 +354,7 @@
                     <button ref="ledgerTimeButton" type="button" :aria-pressed="!ledgerBackfillSelected" @click="ledgerBackfillSelected && restoreLedgerNow()">现在</button>
                     <button type="button" :aria-pressed="ledgerBackfillSelected" :aria-expanded="editingLedgerTime" :aria-controls="ledgerTimeId" @click="editLedgerTime">{{ slipSheet ? '选时间' : '补录过去时间' }}</button>
                   </div>
-                  <p v-if="!editingLedgerTime || !ledgerTime.isNow" class="ledger-time-summary">{{ officialAffairs && !ledgerBackfillSelected ? '按保存时间记录' : ledgerTime.label }}</p>
+                  <p v-if="slipSheet || !editingLedgerTime || !ledgerTime.isNow" class="ledger-time-summary">{{ officialAffairs && !ledgerBackfillSelected ? '按保存时间记录' : ledgerTime.label }}</p>
                   <div v-show="editingLedgerTime" :id="ledgerTimeId" class="ledger-time-editor">
                     <RewardDateTimePicker v-if="editingLedgerTime" v-model:date="manual.date" v-model:clock="manual.clock" inline :precise="!!snapshotBackfill" :disabled="manualFieldsDisabled" @update:date="clearPreview" @update:clock="clearPreview" />
                   </div>
@@ -459,6 +459,7 @@
         <CircleCheck :size="23" aria-hidden="true" />
         <div>
           <h4>{{ annotationResult ? '已补记报告，库存数量未增加' : result.accepted === 0 && result.duplicates > 0 ? '记录已存在，未重复补录' : mode === 'report' ? '报告已补传' : officialAffairs ? '公务奖励已入簿' : '奖励已入簿' }}</h4>
+          <p v-if="slipSheet && ledgerBackfillSelected && result.accepted">已记好 {{ ledgerTime.label }}</p>
           <p v-if="officialUse?.completed">已扣减鸡炙 {{ officialUse.body.quantity.toLocaleString() }} 个（{{ officialUse.row.before.toLocaleString() }} → {{ officialUse.row.after.toLocaleString() }}）。</p>
           <p v-if="dailyMode">本次提交：{{ dailyRewardTotal }}。仅历史部分不会增加库存。</p>
           <p v-if="mode === 'manual' && !dailyMode && !manual.presets.length && selectedRecords.length === 2 && (!slipSheet || result.accepted === 2)">已保存 2 条流水，可在操作历史中分别查看或撤销。</p>
@@ -533,6 +534,7 @@ import { getMailboxDailyStatus } from '../../api/mailboxReserve.js'
 import { useScreenshotReports } from '../../utils/rewardScreenshot/report.js'
 import RewardScreenshotEntry from './RewardScreenshotEntry.vue'
 import AccountSwitcher from '../AccountSwitcher.vue'
+import { entryTimeLabel } from './rewardEntryTime.js'
 import StaminaField from './StaminaField.vue'
 import { staminaFromHours } from '../../utils/rewardScreenshot/dispatchStamina.js'
 import RewardDateTimePicker from './RewardDateTimePicker.vue'
@@ -869,11 +871,14 @@ const channelNotice = ref('')
 const rewardReceipt = ref(null)
 const currentChannelLabel = computed(() => ledgerChannels.value.find(channel => channel.id === manual.value.channel)?.label || manual.value.channel)
 const ledgerClock = computed(() => slipSheet.value && editingLedgerTime.value ? manual.value.clock.split(':').slice(0, 2).join(':') + ':00' : manual.value.clock)
-const ledgerTime = computed(() => {
+const ledgerTime = computed(previous => {
   const { date, clock } = manual.value
   let timestamp
   try { timestamp = Date.parse(manualRewardTimestamp(date, clock)) }
-  catch { return { label: [date, clock].filter(Boolean).join(' ') || '待填写', isNow: false } }
+  catch {
+    const label = slipSheet.value ? entryTimeLabel(manual.value, previous?.label) : [date, clock].filter(Boolean).join(' ')
+    return { label: label || '待填写', isNow: false }
+  }
   const base = snapshotBackfill.value ? snapshotBackfill.value.now : ledgerTimeBaseline.value
   const baseline = base ? Date.parse(`${base.date}T${base.clock}`) : NaN
   const [, month, day] = date.split('-')
@@ -1000,12 +1005,19 @@ function changeCommonTrainingLevel(level, selected) {
     trainingLevelNotice.value = ''
   } catch (_) { trainingLevelNotice.value = '无法保存到当前浏览器，常用关卡仅在本次页面内生效。' }
 }
-const trainingOtherLevels = computed(() => !slipSheet.value || mainStage.value || officialAffairs.value || experienceTraining.value ? [] : TRAINING_REWARD_LEVELS.filter(level => !commonTrainingLevels.value.includes(level)))
 function trainingLevelOptions(selectedLevel) {
   if (mainStage.value) return MAIN_STAGE_REWARD_STAGES.map(stage => stage.level)
   if (officialAffairs.value) return trainingGroups.value.find(group => group.id === manual.value.training.draft.groupId)?.stages.map(stage => stage.level) || []
   if (experienceTraining.value) return TRAINING_REWARD_GROUPS.find(group => group.id === 'experience').stages.map(stage => stage.level)
+  if (slipSheet.value) return TRAINING_REWARD_LEVELS
   return TRAINING_REWARD_LEVELS.filter(level => showAllTrainingLevels.value || commonTrainingLevels.value.includes(level) || selectedLevel === level)
+}
+function trainingOptionLabel(level) {
+  const label = trainingStageLabel(manual.value.training.draft.groupId, level)
+  if (fixedRewardStages.value || experienceTraining.value) return label
+  const common = commonTrainingLevels.value.includes(level)
+  if (slipSheet.value) return common ? label + ' 常用' : label
+  return !showAllTrainingLevels.value && !common ? label + '（当前选择）' : label
 }
 function trainingStageLabel(groupId, level) {
   if (fixedRewardStages.value) {
@@ -1025,6 +1037,11 @@ const trainingPending = computed(() => {
 })
 const trainingDraftIsExtra = computed(() => slipSheet.value && manual.value.training.editingKey == null && trainingPending.value && !!trainingDraftResult.value.entries.length)
 const trainingRecordCount = computed(() => manual.value.training.selections.length + (trainingDraftIsExtra.value ? 1 : 0))
+const trainingRows = computed(() => {
+  const { selections, editingKey, draft } = manual.value.training
+  if (!slipSheet.value || editingKey == null || trainingDraftResult.value.error) return selections
+  return selections.map(row => row.key === editingKey ? draft : row)
+})
 const trainingDraftResult = computed(() => {
   const calculate = fixedRewardStages.value ? calculateOfficialAffairsRewards : calculateTrainingRewards
   try { return calculate({ game: props.game, ...manual.value.training.draft, entities: entities.value, channel: manual.value.channel }) }
@@ -1070,8 +1087,9 @@ const undoError = ref('')
 const cardActions = computed(() => !!result.value && slipSheet.value && (!!remainingShots.value || !!reportPrompt.value))
 const savedInPlace = computed(() => !!savedRecord.value && !!result.value)
 const savedLabel = computed(() => {
-  if (annotationResult.value || result.value.history_only === result.value.accepted) return '已补记录，库存未增加'
-  return result.value.history_only ? '已记好，部分只补记录' : '已记好'
+  const time = ledgerBackfillSelected.value ? ' ' + ledgerTime.value.label : ''
+  if (annotationResult.value || result.value.history_only === result.value.accepted) return '已补记录' + time + '，库存未增加'
+  return '已记好' + time + (result.value.history_only ? '，部分只补记录' : '')
 })
 const ledgerSaveHint = computed(() => {
   if (busy.value || checkingBaseline.value) return ''
@@ -1848,7 +1866,7 @@ function pickChannel(channel, automatic = false) {
   const draft = manual.value, from = draft.channel
   if (channel === from || manualFieldsDisabled.value) return
   const { training, entries, stamina, jizhiQuantity, dispatchPurpose, entityType, customChannel } = draft
-  const label = currentChannelLabel.value, trainingCount = trainingByRuns.value ? basketEntries.value.length : 0
+  const label = currentChannelLabel.value, materials = trainingByRuns.value ? basketEntries.value : null
   const hasStages = training.dirty || training.selections.length > 0
   const shots = screenshotEntry.value
   const parked = !automatic && shots?.hasFiles ? shots.park() : null
@@ -1909,10 +1927,11 @@ function pickChannel(channel, automatic = false) {
   }
   window.clearTimeout(undoTimer)
   undoSwitch.value = null
-  const count = trainingCount || fields.entries.length
+  const remaining = materials || fields.entries, count = remaining.length
   if (from && (count || hasStages || jizhiQuantity || Object.keys(fields.stamina).length || parked)) {
-    channelStash.set(from, { label, count, fields, shots, parked, stamina: parkedStamina, removed })
-    offerSwitch(from, `「${label}」的${count ? ' ' + count + ' 种' : '填写内容'}先留着`)
+    const summary = count === 1 && remaining[0].name ? remaining[0].name : `「${label}」的${count ? ' ' + count + ' 种' : '填写内容'}`
+    channelStash.set(from, { summary, fields, shots, parked, stamina: parkedStamina, removed })
+    offerSwitch(from, summary + '先留着')
   }
   if (sourceCollapsed.value && !automatic) nextTick(() => sourceButton.value?.focus({ preventScroll: true }))
 }
@@ -2459,10 +2478,7 @@ function startNext() {
     if (slipSheet.value) {
       restorePreferences()
       const last = [...channelStash.keys()].at(-1)
-      if (last) {
-        const { label, count } = channelStash.get(last)
-        offerSwitch(last, `「${label}」的${count ? ' ' + count + ' 种' : '填写内容'}还没保存`)
-      }
+      if (last) offerSwitch(last, channelStash.get(last).summary + '还没保存')
     }
     const inputPane = scrollBody.value?.querySelector('.manual-form .ledger-input')
     if (inputPane) inputPane.scrollTop = 0
@@ -2722,11 +2738,19 @@ onBeforeUnmount(() => {
 }
 @media (max-width: 767px) {
   .source-field { display: flow-root; }
-  .source-field:has(> .source-row) { margin-right: 100px; }
+  .source-field:has(> .source-row) { margin-right: 112px; }
+  .source-row { gap: 6px; padding-inline: 10px; white-space: nowrap; }
+  .slip-sheet .ledger-channel-extra .combo-stamina { row-gap: 6px; }
+  .slip-sheet .reward-picker > .ledger-step { margin-bottom: 6px; }
+  .slip-sheet .luoyang-grid + .ledger-step { margin-top: 4px; }
+  .slip-sheet .training-fields:not(.fixed-reward-fields) select { font-size: 14px; }
+  .slip-sheet .training-entry-actions { gap: 8px; }
+  .slip-sheet :deep(.tile-count-editor) { min-width: 30px; height: 24px; padding-inline: 5px; border: 1px solid var(--tea); border-radius: 6px; background: var(--surface); color: var(--ink); font: 600 14px/1 var(--font-b); }
+  .slip-sheet :deep(.tile-count-editor input:not(:focus)) { inset: -4px; width: calc(100% + 8px); height: calc(100% + 8px); }
   .is-beside.filled ~ .channel-section .source-field { margin-right: 0; }
   .is-beside.filled ~ .channel-section .source-field > .channel-choices { right: 0; }
   .source-field ~ * { clear: both; }
-  .source-field > .channel-choices { right: -100px; }
+  .source-field > .channel-choices { right: -112px; }
   .slip-sheet .ledger-channel-extra:not(:has(.custom-channel-field)) { margin-top: 8px; padding: 0; background: none; }
   .slip-sheet .reward-step { display: none; }
   .slip-sheet .reward-picker, .slip-sheet .training-mode-section { margin-top: 10px; }

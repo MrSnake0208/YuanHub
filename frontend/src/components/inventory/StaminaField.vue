@@ -1,14 +1,14 @@
 <template>
   <div class="stamina-row" :class="{ single: compact && !name, compact }" role="group" :aria-label="title">
     <div class="stamina-head">
-      <label :for="id">{{ title }}</label>
+      <label :for="id">{{ name }}<span>体力</span></label>
       <span class="stamina-hours" role="status">{{ hint }}</span>
     </div>
     <div class="stamina-controls">
       <span class="stamina-stepper">
         <button type="button" :aria-label="`${title}减 1 小时`" :disabled="disabled || !Number(value)" @click="step(-1)"><Minus :size="15" aria-hidden="true" /></button>
         <input :id="id" :value="value" :aria-label="(name || '消耗') + '体力'" type="text" inputmode="numeric" :placeholder="!compact || name ? '选填' : '体力'" :enterkeyhint="compact ? 'done' : undefined" @focus="compact && $event.target.select()" :disabled="disabled" @input="type($event.target.value)" />
-        <small v-if="compact && !name && total" class="stamina-total" aria-hidden="true">{{ total }}小时</small>
+        <small v-if="compact && total" class="stamina-total" :class="{ long: value.length > 3 }" aria-hidden="true">{{ total }}小时</small>
         <button type="button" :aria-label="`${title}加 1 小时`" :disabled="disabled" @click="step(1)"><Plus :size="15" aria-hidden="true" /></button>
       </span>
       <button type="button" class="stamina-shift" :disabled="disabled" @click="step(8)">+8 小时</button>
@@ -94,7 +94,16 @@ button:focus-visible { outline: 2px solid var(--theme-focus, var(--tea)); outlin
 @media (hover: hover) { button:hover:not(:disabled) { background: var(--cream); } .stamina-stepper button:hover:not(:disabled) { background: transparent; color: var(--ink); } }
 @media (max-width: 767px) {
   .single .stamina-head { display: none; }
-  .single .stamina-total { display: block; align-self: center; flex: none; margin-left: -6px; color: var(--ink-60); font-size: 11px; white-space: nowrap; }
+  .compact:not(.single) { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 6px; }
+  .compact:not(.single) :is(.stamina-hours, .stamina-head label span) { display: none; }
+  .compact:not(.single) .stamina-controls { gap: 6px; }
+  .compact:not(.single) .stamina-stepper { container-type: inline-size; }
+  .compact:not(.single) .stamina-stepper button { flex-basis: 27px; }
+  .compact:not(.single) .stamina-shift { padding-inline: 7px; }
+  .compact .stamina-total { display: block; align-self: center; flex: none; margin-left: -6px; color: var(--ink-60); font-size: 11px; white-space: nowrap; }
+  .compact:not(.single) .stamina-total { flex: none; white-space: nowrap; margin-left: 0; }
+  @container (max-width: 145px) { .compact:not(.single) .stamina-total.long { display: none; } }
+  @container (max-width: 128px) { .compact:not(.single) .stamina-total { display: none; } }
   .stamina-row { max-width: none; }
   .stamina-stepper input { font-size: 16px; }
   button::after { content: ''; position: absolute; inset: -4px 0; }
