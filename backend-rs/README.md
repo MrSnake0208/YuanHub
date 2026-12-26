@@ -191,6 +191,7 @@ SHARE_SES_CLOSURE_COMPLETED_TEMPLATE_ID=505
 自动建索引开启时，`inventory_deleted_records` 同时建立外层记录号唯一索引和内嵌 `record.*` 索引。切换前需核对历史备份的内嵌归属和记录号唯一性，旧数据若有冲突会导致建索引失败。
 
 - /v1/inventory 提供当前库存、流水、收藏、心纸修正、资源记账、奖励补记、时段统计和 V2 交换。普通查询直接读当前库存。导入按登录用户、子账号和记录号去重，导出默认生成绝对快照，include=current,rewards 追加历史奖励。
+- 本人 JWT 可用 `PATCH /v1/inventory/records/{recordId}/entries?account_id=...` 一次修改已有获得记录的数量并重放库存。邮件领取记录不能单独修改。详见[修改获得数量](../frontend/docs/developers/api-inventory.md#修改获得数量本人-jwt)。
 - 公开目录和版本图标使用 /v1/inventory/catalog。管理端 /v1/admin/item-catalog 需要 operator_catalog:write。编译引用同一工作树的 inventory/items.json，首次使用补缺失道具及未维护的图标链接。密探目录与公开图鉴共用首次播种、回填和缓存，预览与资源只读查询不播种。
 - 库存 JSON 上限 32 MiB。密探升级、重置和星石完成复用库存版本。开放库存导入由服务端写入连接来源。
 

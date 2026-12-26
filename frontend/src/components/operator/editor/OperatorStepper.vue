@@ -1,8 +1,10 @@
 <template>
   <div class="num-stepper" :class="{ 'is-max': modelValue >= max }">
     <button type="button" class="step-btn" :disabled="modelValue <= min" :aria-label="label + '减一'" @click="set(Number(modelValue) - 1)"><Minus :size="16" aria-hidden="true" /></button>
-    <input :value="modelValue" type="number" inputmode="numeric" :min="min" :max="max" step="1" :aria-label="label"
-      @focus="$event.target.select()" @change="commit($event)" />
+    <slot>
+      <input :value="modelValue" type="number" inputmode="numeric" :min="min" :max="max" step="1" :aria-label="label"
+        @focus="$event.target.select()" @change="commit($event)" />
+    </slot>
     <button type="button" class="step-btn" :disabled="modelValue >= max" :aria-label="label + '加一'" @click="set(Number(modelValue) + 1)"><Plus :size="16" aria-hidden="true" /></button>
   </div>
 </template>
@@ -53,7 +55,7 @@ function commit(event) {
 .step-btn::after { position: absolute; inset: -4px -2px; content: ""; }
 .step-btn:hover:not(:disabled) { color: var(--theme-accent-text, var(--accent-strong)); }
 .step-btn:disabled { opacity: .35; cursor: default; }
-input {
+input, :slotted(input) {
   width: 100%;
   min-width: 0;
   height: 100%;

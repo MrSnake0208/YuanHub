@@ -187,6 +187,16 @@ export function readInventoryMailbox(accountId, expectedUserId) {
   return request(PATH + '/mailbox-reserve?' + new URLSearchParams({ account_id: accountId }), { auth: true, expectedUserId, fresh: true })
 }
 
+export async function changeRewardCounts(accountId, recordId, entries, expectedUserId) {
+  const path = PATH + '/records/' + encodeURIComponent(recordId) + '/entries'
+  const params = new URLSearchParams({ account_id: accountId })
+  const result = await request(path + '?' + params, {
+    method: 'PATCH', auth: true, expectedUserId, body: { entries }
+  })
+  notifyInventoryUpdated(String(expectedUserId), [accountId])
+  return result
+}
+
 export async function changeHeartPaperCount(accountId, { recordId, agentId, value, expectedCount }, expectedUserId) {
   const path = PATH + '/records/' + encodeURIComponent(recordId) + '/entries/' + encodeURIComponent(agentId)
   const params = new URLSearchParams({ account_id: accountId })

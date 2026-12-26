@@ -2229,6 +2229,83 @@
   opacity: .45;
 }
 
+.sh-count-actions { flex-wrap: nowrap; }
+.sh-count-actions button { width: 64px; height: var(--control-h-sm); padding-inline: 0; }
+.sh-count-actions button::after { inset-inline: -4px; }
+.sh-history-lines {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 10px 14px;
+}
+.sh-history-line {
+  position: relative;
+  padding: 9px 10px;
+}
+.sh-split-master .sh-day-head-sum { min-width: 0; }
+.sh-split-master .sh-day-head-sum .sh-no-wrap { display: inline-flex; gap: 3px; max-width: 100%; }
+.sh-history-name, .sh-split-master .sh-line-chip > span:not(.sh-line-chip-letter),
+.sh-split-master .sh-day-head-sum .sh-no-wrap > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.sh-history-label { position: relative; min-width: 0; }
+.sh-history-name { display: block; font-size: 13.5px; }
+.sh-split-master .sh-line-chip { max-width: 100%; }
+.sh-split-master .sh-line-chip b { white-space: nowrap; }
+.sh-split-detail .sh-card-head .sh-segments > span { white-space: normal; overflow-wrap: anywhere; }
+.sh-history-values {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  white-space: nowrap;
+}
+.sh-history-values small { font-size: 12px; }
+.sh-history-count { font-size: 16px; font-weight: 900; }
+.sh-history-line.is-editable { --count-width: min(186px, 66%, calc(100% - 110px)); }
+.sh-history-line.is-editable .sh-history-values { min-width: var(--count-width); }
+.sh-history-line.is-editing .sh-history-values { visibility: hidden; }
+.sh-count-field {
+  position: absolute;
+  right: 8px;
+  width: var(--count-width);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.sh-count-field .num-stepper { height: 32px; grid-template-columns: 36px minmax(0, 1fr) 36px; }
+.sh-count-field .step-btn::after { inset: -6px -2px; }
+.sh-count-field .num-stepper input { padding: 0; border: 0; font-size: 16px; }
+.sh-count-field .num-stepper input:focus-visible { outline: none; }
+.sh-count-field .num-stepper:focus-within { box-shadow: 0 0 0 2px var(--field-ring); }
+.sh-count-field .num-stepper:has([aria-invalid="true"]) { border-color: var(--field-danger-line); }
+.sh-history-label .field-error {
+  position: absolute;
+  top: calc(100% - 2px);
+  left: 0;
+  margin: 0;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 13px;
+  pointer-events: none;
+}
+@container (max-width: 380px) {
+  .sh-history-line.is-editable { min-height: 50px; }
+  .sh-history-line:has(.sh-ava) { --history-icon-width: 28px; }
+  .sh-history-values small {
+    position: absolute;
+    top: calc(50% + 8px);
+    left: calc(10px + var(--history-icon-width, 24px) + 9px);
+    line-height: 13px;
+    pointer-events: none;
+  }
+}
+
 .sh-paired-row {
   margin-top: 4px;
   padding: 8px 10px;

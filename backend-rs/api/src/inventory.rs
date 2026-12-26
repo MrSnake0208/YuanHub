@@ -50,6 +50,10 @@ pub fn routes<S: Clone + Send + Sync + 'static>(app: App) -> Router<S> {
             endpoint!(post, Restore),
         )
         .route(
+            "/v1/inventory/records/{recordId}/entries",
+            endpoint!(patch, CorrectRewards),
+        )
+        .route(
             "/v1/inventory/records/{recordId}/entries/{entryId}",
             endpoint!(patch, Correct).merge(endpoint!(delete, Undo)),
         )
@@ -204,10 +208,10 @@ async fn handle(
                 .map(|p| p.bytes.to_vec());
             parse(&item.bytes)?
         }
-        Import | Preview | Annotate | Correct | Draw | MailSave | MailClaim => {
+        Import | Preview | Annotate | Correct | CorrectRewards | Draw | MailSave | MailClaim => {
             if !strict::json_media(
                 req.headers(),
-                matches!(op, Draw | Correct | MailSave | MailClaim),
+                matches!(op, Draw | Correct | CorrectRewards | MailSave | MailClaim),
             ) {
                 return Err(err(
                     415,

@@ -161,8 +161,8 @@ GET /v1/inventory/catalog
    对新导入的 `agent` 条目，还需确认公共密探图鉴的 `games` 包含绑定子账号的游戏版本。仅对已知密探的 `stock_snapshot` 零值补齐允许跨游戏：完整保存原始正文，并在 `warnings` 提示忽略；库存计算过滤该条目。未知 ID、不支持的非零密探及 `reward_delta` 仍严格校验，整份预检通过后才写入。已接收的相同记录仍按幂等规则处理，不依赖当前目录。
 4. 验证同一 record 的 `entries` 中没有重复 ID。
 5. 同一批记录按 `effective_at` 升序处理；相同时间先处理 `reward_delta`，后处理 `stock_snapshot`，让快照成为最终权威值。
-6. 同一用户的 `record_id` 已存在时按重复记录返回成功，不再更新库存。
-7. 同一用户的 `record_id` 已存在但正文不同，返回 `record_conflict`，不得覆盖原记录。不同用户的相同 `record_id` 互不影响。
+6. 同一用户、子账号和 `record_id` 已存在且正文相同时按重复记录返回成功，不再更新库存。改过数量的 `reward_delta` 逐项接受首次修改前的数量或当前数量，其他业务字段仍须一致。心纸快照仍以原始扫描值判重。
+7. 同键但正文不匹配时返回 `record_conflict`，不得覆盖原记录。不同用户或子账号的相同 `record_id` 互不影响。
 
 同一份本地文件可以安全地重复导入。
 
@@ -253,6 +253,7 @@ GET  /v1/inventory/acquired?entity_type=item&from=...&to=...
 GET  /v1/inventory/catalog
 DELETE /v1/inventory/records/{recordId}?account_id=...
 POST /v1/inventory/records/{recordId}/restore?account_id=...
+PATCH /v1/inventory/records/{recordId}/entries?account_id=...  # {entries:[{id,count,expected_count}]}
 PATCH /v1/inventory/records/{recordId}/entries/{entryId}?account_id=...  # {count, expected_count}
 DELETE /v1/inventory/records/{recordId}/entries/{entryId}?account_id=...&expected_count=...
 ```
@@ -261,6 +262,10 @@ DELETE /v1/inventory/records/{recordId}/entries/{entryId}?account_id=...&expecte
 `inventory_deleted_records`，删除流水并重放当前库存。恢复接口只接受 JWT 所属用户和
 `account_id` 下存在的删除备份；若相同 `recordId` 已重新导入，返回 409 且不覆盖现有记录。
 恢复原始流水、清除备份与库存重放也在同一 transaction 中完成。删除子账号时一并清除备份。
+
+修改获得数量仅限本人 JWT 的 `reward_delta`。同一事务内锁定账号写入，按用户、子账号和记录号查流水。来源为「邮件领取」或同账号的 `mailbox_reserve_history` 存在关联 `claim` 时返回 409 `mail_claim_not_editable`。请求至少含一个已有条目，ID 不重复，新旧数量均为 1–2147483647 的整数。任一 `expected_count` 不匹配即返回 409 `entry_count_changed`。
+
+全部通过后只改数量，首次修改将原值保存到 `originalCount`，改回原值时清除。删除备份及恢复保留此字段。重放对应对象类型的库存，若后续升级消耗或资源使用、兑换无法重放，整笔回滚并返回 409 `entry_replay_conflict`。成功后递增库存版本，提交后发送 `inventory_changed`，返回全部条目及 `inventory_revision`。数量全相同时直接返回当前条目和版本，跳过重放、版本递增和通知。
 
 `POST /import` 与本地文件导入必须调用同一套校验和写入逻辑。建议响应：
 

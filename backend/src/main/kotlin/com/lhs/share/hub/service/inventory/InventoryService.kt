@@ -1,5 +1,7 @@
 package com.lhs.share.hub.service.inventory
 
+import com.fasterxml.jackson.databind.JsonNode
+import com.lhs.share.hub.controller.inventory.request.InventoryEntryCorrectionRequest
 import com.lhs.share.hub.controller.inventory.request.InventoryImportRequest
 import com.lhs.share.hub.controller.inventory.request.InventoryRecordRequest
 import com.lhs.share.hub.controller.inventory.request.ProducerDto
@@ -9,6 +11,7 @@ import com.lhs.share.hub.controller.inventory.response.InventoryAcquiredSummaryR
 import com.lhs.share.hub.controller.inventory.response.InventoryAnnotationEntry
 import com.lhs.share.hub.controller.inventory.response.InventoryAnnotationPreview
 import com.lhs.share.hub.controller.inventory.response.InventoryCurrentResponse
+import com.lhs.share.hub.controller.inventory.response.InventoryEntriesCorrectionResponse
 import com.lhs.share.hub.controller.inventory.response.InventoryEntryCorrectionResponse
 import com.lhs.share.hub.controller.inventory.response.InventoryExportAccountDto
 import com.lhs.share.hub.controller.inventory.response.InventoryExportEntryDto
@@ -28,6 +31,7 @@ import com.lhs.share.hub.repository.entity.InventoryCurrent
 import com.lhs.share.hub.repository.entity.InventoryDeletedRecord
 import com.lhs.share.hub.repository.entity.InventoryRecord
 import com.lhs.share.hub.repository.entity.InventoryRevision
+import com.lhs.share.hub.repository.entity.MailboxReserveHistory
 import com.lhs.share.hub.repository.entity.ProducerInfo
 import com.lhs.share.hub.repository.entity.RecordEntry
 import com.lhs.share.hub.repository.entity.StockEntry
@@ -603,7 +607,8 @@ class InventoryService(
         val existingById = existing.entries.associateBy { it.id }
         return newReq.entries.all { e ->
             val e2 = existingById[e.id] ?: return@all false
-            (e2.originalCount ?: e2.count) == e.count && e2.name == e.name
+            e2.name == e.name &&
+                ((e2.originalCount ?: e2.count) == e.count || (existing.recordType == REWARD_DELTA && e2.count == e.count))
         }
     }
 
@@ -899,6 +904,39 @@ class InventoryService(
         if (expectedCount !in 0..MAX_COUNT || (count != null && count !in 0..MAX_COUNT)) {
             throw schemaError("数量必须在 0 到 $MAX_COUNT 之间", recordId, entryId)
         }
+        val result = correctEntries(userId, accountId, recordId, listOf(CountChange(entryId, expectedCount, count)), rewards = false)
+        return InventoryEntryCorrectionResponse(result.entries.single(), result.inventoryRevision)
+    }
+
+    private data class CountChange(val id: String, val expected: Long, val count: Long?)
+
+    fun correctRewards(userId: String, accountId: String, recordId: String, body: JsonNode): InventoryEntriesCorrectionResponse {
+        val entries = body.path("entries")
+        if (body.size() != 1 || !entries.isArray || entries.isEmpty) throw schemaError("请至少选择一项", recordId)
+        val ids = mutableSetOf<String>()
+        val changes = entries.map { item ->
+            val id = item.path("id").textValue()
+            if (id.isNullOrBlank() || item.size() != 3) throw schemaError("请填写条目编号和整数数量", recordId)
+            if (!ids.add(id)) throw schemaError("条目编号不能重复", recordId, id)
+            val request = InventoryEntryCorrectionRequest(item.get("count"), item.get("expected_count"))
+            val expected = request.expectedValue()
+            val count = request.countValue()
+            if (expected !in 1..MAX_COUNT || count !in 1..MAX_COUNT) {
+                throw schemaError("数量必须在 1 到 $MAX_COUNT 之间", recordId, id)
+            }
+            CountChange(id, expected, count)
+        }
+        return correctEntries(userId, accountId, recordId, changes, rewards = true)
+    }
+
+    private fun correctEntries(
+        userId: String,
+        accountId: String,
+        recordId: String,
+        changes: List<CountChange>,
+        rewards: Boolean,
+    ): InventoryEntriesCorrectionResponse {
+        val entryId = if (rewards) null else changes.single().id
         try {
             return checkNotNull(
                 transactionTemplate.execute {
@@ -906,31 +944,46 @@ class InventoryService(
                     fenceAgentHistory(userId, accountId, game)
                     val record = recordRepository.findByUserIdAndAccountIdAndRecordId(userId, accountId, recordId)
                         ?: throw InventoryApiException(HttpStatus.NOT_FOUND, "record_not_found", "找不到这条库存记录", recordId)
-                    if (record.entityType != ENTITY_AGENT || record.recordType != STOCK_SNAPSHOT) {
+                    if (rewards) {
+                        if (record.recordType != REWARD_DELTA) throw schemaError("只可修改获得记录的数量", recordId)
+                        val claim = Criteria.where("userId").`is`(userId).and("accountId").`is`(accountId)
+                            .and("recordId").`is`(recordId).and("kind").`is`("claim")
+                        if (record.acquisitionChannel == "邮件领取" || hubMongoTemplate.exists(Query(claim), MailboxReserveHistory::class.java)) {
+                            throw InventoryApiException(HttpStatus.CONFLICT, "mail_claim_not_editable", "领取数量随邮件储备变化，不能单独修改", recordId)
+                        }
+                    } else if (record.entityType != ENTITY_AGENT || record.recordType != STOCK_SNAPSHOT) {
                         throw schemaError("只可修正心纸库存快照", recordId, entryId)
                     }
-                    val entry = record.entries.firstOrNull { it.id == entryId }
-                        ?: throw InventoryApiException(HttpStatus.NOT_FOUND, "entry_not_found", "快照中没有这位密探", recordId, entryId)
-                    if (entry.count != expectedCount) {
-                        throw InventoryApiException(HttpStatus.CONFLICT, "entry_count_changed", "持有数已变化，请重新核对后再改", recordId, entryId)
+                    val byId = record.entries.associateBy { it.id }
+                    val updates = changes.associate { (id, expected, count) ->
+                        val entry = byId[id] ?: throw InventoryApiException(
+                            HttpStatus.NOT_FOUND, "entry_not_found", if (rewards) "记录中没有这一项" else "快照中没有这位密探", recordId, id,
+                        )
+                        if (entry.count != expected) {
+                            val message = if (rewards) "记录已变化，请重新读取后再改" else "持有数已变化，请重新核对后再改"
+                            throw InventoryApiException(HttpStatus.CONFLICT, "entry_count_changed", message, recordId, id)
+                        }
+                        val original = entry.originalCount ?: entry.count
+                        val value = count ?: original
+                        if (!rewards && value != entry.count && value != original && value > 0 && !catalogService.agentMatchesGame(id, game)) {
+                            throw schemaError("这位密探不属于当前游戏，不能填写非零持有数", recordId, id)
+                        }
+                        id to entry.copy(count = value, originalCount = original.takeUnless { it == value })
                     }
-                    val original = entry.originalCount ?: entry.count
-                    val value = count ?: original
-                    val updated = entry.copy(count = value, originalCount = original.takeUnless { it == value })
-                    val revision = if (updated == entry) {
+                    val entries = record.entries.map { updates[it.id] ?: it }
+                    val revision = if (entries == record.entries) {
                         checkNotNull(inventoryRevisionRepository).findByUserIdAndAccountId(userId, accountId)?.revision ?: 0L
                     } else {
-                        if (count != null && value != original && value > 0 && !catalogService.agentMatchesGame(entryId, game)) {
-                            throw schemaError("这位密探不属于当前游戏，不能填写非零持有数", recordId, entryId)
-                        }
-                        recordRepository.save(record.copy(entries = record.entries.map { if (it.id == entryId) updated else it }))
+                        recordRepository.save(record.copy(entries = entries))
                         try {
-                            rebuildCurrent(userId, accountId, ENTITY_AGENT)
-                        } catch (e: IllegalStateException) {
+                            rebuildCurrent(userId, accountId, record.entityType)
+                        } catch (e: RuntimeException) {
+                            val resourceConflict = rewards && e is InventoryApiException && e.code == "resource_replay_conflict"
+                            if (e !is IllegalStateException && !resourceConflict) throw e
                             throw InventoryApiException(
                                 HttpStatus.CONFLICT,
                                 "entry_replay_conflict",
-                                "后续库存操作依赖这次持有数，无法保存",
+                                if (rewards) "后面的升级或使用已经用到这些数量，不能改这么少" else "后续库存操作依赖这次持有数，无法保存",
                                 recordId,
                                 entryId,
                             )
@@ -939,7 +992,8 @@ class InventoryService(
                         events?.publishChange(userId, accountId, "inventory_changed")
                         nextRevision
                     }
-                    InventoryEntryCorrectionResponse(InventoryRecordEntryDto.of(updated), revision)
+                    val result = if (rewards) entries else updates.values
+                    InventoryEntriesCorrectionResponse(result.map { InventoryRecordEntryDto.of(it) }, revision)
                 },
             )
         } catch (e: Exception) {

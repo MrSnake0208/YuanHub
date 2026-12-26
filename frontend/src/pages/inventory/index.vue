@@ -1015,6 +1015,7 @@
               :report-disabled="rewardEntryDisabled || rewardImportBusy || dailyBusy || mailboxBusy"
               :backfill-disabled="rewardEntryDisabled"
               @delete="onDeleteRecord" @restore="onRestoreRecord"
+              @save-counts="onSaveRewardCounts" @clear-error="recordsActionError = ''"
               @backfill="(draft, trigger) => rewardEntryWorkspace?.openSnapshotBackfill(draft, trigger)"
               @open-report="openRewardEntry('report', $event)" @upgrade-undone="refreshUpgradeInventory" />
           </div>
@@ -1111,6 +1112,7 @@ import {
   listRecords,
   deleteRecord,
   restoreRecord,
+  changeRewardCounts,
   changeHeartPaperCount,
   listAccounts,
 } from "../../api/inventory.js";
@@ -1568,6 +1570,8 @@ async function setTab(t) {
   if (rewardImportBusy.value) return;
   const seq = inventoryContextSeq;
   const editSeq = stockEditSeq;
+  if (activeTab.value === "records" && t !== "records" && recordsWorkspace.value &&
+    !(await recordsWorkspace.value.leaveCountEdit())) return;
   if (editingStock.value && t !== "manifest") {
     if (!(await confirmStockDiscard())) return;
     if (inventoryDisposed || seq !== inventoryContextSeq || editSeq !== stockEditSeq) return;
@@ -2572,6 +2576,29 @@ function goLogin() {
   location.href = "/login";
 }
 
+async function onSaveRewardCounts(rid, entries) {
+  if (!rid || !inventoryAccountReady.value || inventoryDisposed || stockActionBlocked.value) return;
+  const targetAccount = accountId.value;
+  const contextSeq = inventoryContextSeq;
+  const isCurrent = () => !inventoryDisposed && auth.isLoggedIn && contextSeq === inventoryContextSeq && accountId.value === targetAccount;
+  recordsBusyId.value = rid;
+  recordsActionError.value = "";
+  try {
+    const result = await changeRewardCounts(targetAccount, rid, entries, auth.userInfo.id);
+    if (!isCurrent()) return;
+    await refreshAfterInventoryImport();
+    if (isCurrent()) recordsWorkspace.value?.applySavedCounts(rid, result.entries);
+  } catch (err) {
+    if (!isCurrent()) return;
+    if (err?.code === "entry_count_changed") {
+      recordsActionError.value = "记录已变化，请取消编辑，重新读取后再改";
+      await refreshAfterInventoryImport();
+    } else recordsActionError.value = humanErr(err, "数量修改失败，请重试");
+  } finally {
+    if (isCurrent()) recordsBusyId.value = "";
+  }
+}
+
 async function onDeleteRecord(record, filterKey) {
   const rid = record.record_id;
   if (!rid || !inventoryAccountReady.value || inventoryDisposed || stockActionBlocked.value) return;
@@ -2654,6 +2681,7 @@ async function beforeAccountSwitch() {
   if (rewardEntryWorkspace.value?.hasDraft?.() || dailyRewards.value?.hasDraft?.() || (importText.value.trim() && !importResult.value)) {
     if (!(await dialog.confirm({ title: '放弃当前账号的录入草稿？', message: '切换账号会关闭录入工作台与导入预览。已保存的数据不受影响。', type: 'danger', confirmText: '放弃并切换', cancelText: '继续处理' }))) return false;
   }
+  if (recordsWorkspace.value && !(await recordsWorkspace.value.leaveCountEdit())) return false;
   return contextSeq === inventoryContextSeq && !accountSwitchBusy.value;
 }
 

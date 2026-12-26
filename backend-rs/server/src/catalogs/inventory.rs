@@ -82,7 +82,7 @@ impl Store for Catalogs {
             ImageHosts => Ok(json!(self.images.hosts)),
             Create | Update | Admin | Catalog => self.item_catalog(&c).await,
             Export => self.inventory_export(&c).await,
-            Delete | Restore | Correct | Undo => self.edit_history(&c).await,
+            Delete | Restore | Correct | CorrectRewards | Undo => self.edit_history(&c).await,
             Draw | DrawContext => self.resources(&c).await,
             op if op.mailbox() => self.mailbox(&c).await,
             _ => {

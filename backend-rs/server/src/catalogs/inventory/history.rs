@@ -124,7 +124,7 @@ impl Catalogs {
         }
         let mut tx = self.begin().await.map_err(discard)?;
         let game = self.game(u, a, Some(&mut tx)).await?;
-        let correction = matches!(c.op, Correct | Undo);
+        let correction = matches!(c.op, Correct | CorrectRewards | Undo);
         let q = scoped(u, a, doc! {"recordId":id});
         if correction {
             self.fence(&owner_filter(u, a), &game, &mut tx)
@@ -138,7 +138,7 @@ impl Catalogs {
             .session(&mut tx)
             .await
             .map_err(failure)?;
-        let mut response = None;
+        let mut response = json!(true);
         let entity = if c.op == Restore {
             let backup = trash
                 .find_one(q.clone())
@@ -188,61 +188,85 @@ impl Catalogs {
             })?;
             let mut r = record(&d)?;
             if correction {
-                let eid = &c.entry;
-                let at = |e: Error| e.at(id, Some(eid));
-                let integer = |k: &str| {
-                    c.body[k]
-                        .as_i64()
-                        .ok_or_else(|| schema(format!("{k} 必须为整数")))
-                };
-                let (expected, count) = if c.op == Correct {
-                    (integer("expected_count")?, Some(integer("count")?))
+                let (changed, result) = if c.op == CorrectRewards {
+                    if r.record_type != REWARD {
+                        return Err(schema("只可修改获得记录的数量").at(id, None));
+                    }
+                    if r.acquisition_channel.as_deref() == Some("邮件领取")
+                        || mail::Mailbox::new(self, u, a, &mut tx)
+                            .exists(MAIL_HISTORY, doc! {"recordId":id,"kind":"claim"})
+                            .await?
+                    {
+                        return Err(err(
+                            409,
+                            "mail_claim_not_editable",
+                            "领取数量随邮件储备变化，不能单独修改",
+                        )
+                        .at(id, None));
+                    }
+                    let changed = r.correct_rewards(&c.body)?;
+                    let entries: Vec<_> = r.entries.iter().map(|e| e.dto(None)).collect();
+                    (changed, json!({"entries":entries}))
                 } else {
-                    (
-                        c.require("expected_count")?
-                            .parse::<i64>()
-                            .map_err(discard_query)?,
-                        None,
-                    )
+                    let eid = &c.entry;
+                    let at = |e: Error| e.at(id, Some(eid));
+                    let integer = |k: &str| {
+                        c.body[k]
+                            .as_i64()
+                            .ok_or_else(|| schema(format!("{k} 必须为整数")))
+                    };
+                    let (expected, count) = if c.op == Correct {
+                        (integer("expected_count")?, Some(integer("count")?))
+                    } else {
+                        (
+                            c.require("expected_count")?
+                                .parse::<i64>()
+                                .map_err(discard_query)?,
+                            None,
+                        )
+                    };
+                    if !(0..=MAX).contains(&expected) || count.is_some_and(|v| !(0..=MAX).contains(&v))
+                    {
+                        return Err(at(schema("数量必须在 0 到 2147483647 之间")));
+                    }
+                    if r.entity_type != "agent" || r.record_type != SNAPSHOT {
+                        return Err(at(schema("只可修正心纸库存快照")));
+                    }
+                    let entry = r
+                        .entries
+                        .iter_mut()
+                        .find(|e| &e.id == eid)
+                        .ok_or_else(|| at(err(404, "entry_not_found", "快照中没有这位密探")))?;
+                    if entry.count != expected {
+                        return Err(at(err(
+                            409,
+                            "entry_count_changed",
+                            "持有数已变化，请重新核对后再改",
+                        )));
+                    }
+                    let original = entry.original.unwrap_or(entry.count);
+                    let value = count.unwrap_or(original);
+                    let changed = value != entry.count;
+                    if changed && value != original
+                        && value > 0
+                        && !self
+                            .agent(eid, &mut tx)
+                            .await?
+                            .is_some_and(|v| v.supports(&game))
+                    {
+                        return Err(at(schema("这位密探不属于当前游戏，不能填写非零持有数")));
+                    }
+                    if changed {
+                        entry.correct(value);
+                    }
+                    (changed, json!({"entry":entry.dto(None)}))
                 };
-                if !(0..=MAX).contains(&expected) || count.is_some_and(|v| !(0..=MAX).contains(&v))
-                {
-                    return Err(at(schema("数量必须在 0 到 2147483647 之间")));
-                }
-                if r.entity_type != "agent" || r.record_type != SNAPSHOT {
-                    return Err(at(schema("只可修正心纸库存快照")));
-                }
-                let entry = r
-                    .entries
-                    .iter_mut()
-                    .find(|e| &e.id == eid)
-                    .ok_or_else(|| at(err(404, "entry_not_found", "快照中没有这位密探")))?;
-                if entry.count != expected {
-                    return Err(at(err(
-                        409,
-                        "entry_count_changed",
-                        "持有数已变化，请重新核对后再改",
-                    )));
-                }
-                let original = entry.original.unwrap_or(entry.count);
-                let value = count.unwrap_or(original);
-                if value == entry.count {
-                    let rev = self.revision(u, a, &mut tx).await?;
+                response = result;
+                if !changed {
+                    response["inventory_revision"] = json!(self.revision(u, a, &mut tx).await?);
                     tx.commit_transaction().await.map_err(failure)?;
-                    return Ok(json!({"entry":entry.dto(None),"inventory_revision":rev}));
+                    return Ok(response);
                 }
-                if value != original
-                    && value > 0
-                    && !self
-                        .agent(eid, &mut tx)
-                        .await?
-                        .is_some_and(|v| v.supports(&game))
-                {
-                    return Err(at(schema("这位密探不属于当前游戏，不能填写非零持有数")));
-                }
-                entry.count = value;
-                entry.original = (value != original).then_some(original);
-                response = Some(entry.dto(None));
                 if rows
                     .update_one(q, doc! {"$set":{"entries":entries_doc(&r.entries)}})
                     .session(&mut tx)
@@ -297,7 +321,16 @@ impl Catalogs {
         self.rebuild(u, a, &game, &entity, &mut tx)
             .await
             .map_err(|e| {
-                if correction && e.code == "consumption_replay" {
+                if c.op == CorrectRewards
+                    && matches!(e.code, "consumption_replay" | "resource_replay_conflict")
+                {
+                    err(
+                        409,
+                        "entry_replay_conflict",
+                        "后面的升级或使用已经用到这些数量，不能改这么少",
+                    )
+                    .at(id, None)
+                } else if correction && e.code == "consumption_replay" {
                     err(
                         409,
                         "entry_replay_conflict",
@@ -313,10 +346,10 @@ impl Catalogs {
         let rev = self.bump(u, a, None, &mut tx).await?;
         tx.commit_transaction().await.map_err(failure)?;
         self.changed(u, a, "inventory_changed").await;
-        Ok(response.map_or(
-            json!(true),
-            |entry| json!({"entry":entry,"inventory_revision":rev}),
-        ))
+        if correction {
+            response["inventory_revision"] = json!(rev);
+        }
+        Ok(response)
     }
     async fn rebuild(&self, u: &str, a: &str, game: &str, entity: &str, tx: &mut Tx) -> Result<()> {
         if !matches!(entity, "agent" | "item") {

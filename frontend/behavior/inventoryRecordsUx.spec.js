@@ -27,6 +27,7 @@ vi.mock('../src/api/inventory.js', () => ({
   readInventoryMailbox: vi.fn(async () => null),
   getCatalog: vi.fn(), getCurrent: vi.fn(), getAcquired: vi.fn(), exportInventory: vi.fn(),
   importInventory: vi.fn(), listRecords: vi.fn(), deleteRecord: vi.fn(), restoreRecord: vi.fn(),
+  changeRewardCounts: vi.fn(),
   listAccounts: vi.fn(), listAgentFavorites: vi.fn(), addAgentFavorite: vi.fn(), removeAgentFavorite: vi.fn(),
 }))
 vi.mock('../src/api/mailboxReserve.js', async original => ({ ...await original(), loadMailboxResourceReport: vi.fn() }))
@@ -144,6 +145,48 @@ it('从清单进入历史才读取，加载中无可写记录且重复选择同�
   expect(history(wrapper).get('.sh-rec-item:not(.is-deleted)').text()).toContain('白金币+5')
   expect(filter(wrapper, '全部').attributes('aria-pressed')).toBe('true')
   expect(inventoryApi.importInventory).not.toHaveBeenCalled()
+})
+
+it('修改获得数量只提交改动项，刷新后保留选中记录并显示原值', async () => {
+  const entries = [...record.entries, { id: 'fuchuan', name: '符传', count: 2 }]
+  listHistory.mockResolvedValue({ items: [{ ...record, entries }], next_cursor: null })
+  const wrapper = render()
+  await flushPromises()
+  const panel = history(wrapper)
+  await panel.get('.sh-rec-select').trigger('click')
+  await panel.get('.sh-count-actions .sh-btn-ghost').trigger('click')
+  const save = panel.get('.sh-count-actions .sh-btn-primary')
+  expect(save.element.disabled).toBe(true)
+  await panel.get('.sh-count-field input').setValue('7')
+  const saved = [{ ...entries[0], count: 7, original_count: 5 }, entries[1]]
+  inventoryApi.changeRewardCounts.mockResolvedValue({ entries: saved, inventory_revision: 2 })
+  listHistory.mockResolvedValue({ items: [{ ...record, entries: saved }], next_cursor: null })
+  await save.trigger('click')
+  await flushPromises()
+  expect(inventoryApi.changeRewardCounts).toHaveBeenCalledTimes(1)
+  expect(inventoryApi.changeRewardCounts).toHaveBeenCalledWith('acc-1', record.record_id,
+    [{ id: 'baijinbi', count: 7, expected_count: 5 }], 'synthetic-user')
+  expect(panel.get('.is-selected .sh-rec-select').attributes('data-record-id')).toBe(record.record_id)
+  expect(panel.get('.sh-history-count').text()).toBe('+7')
+  expect(panel.get('.sh-history-values small').text()).toContain('+5')
+})
+
+it('数量冲突后保留输入，取消后看到重新读取的数量', async () => {
+  inventoryApi.changeRewardCounts.mockRejectedValue(Object.assign(new Error(), { status: 409, code: 'entry_count_changed' }))
+  const wrapper = render()
+  await flushPromises()
+  const panel = history(wrapper)
+  await panel.get('.sh-rec-select').trigger('click')
+  await panel.get('.sh-count-actions .sh-btn-ghost').trigger('click')
+  await panel.get('.sh-count-field input').setValue('7')
+  listHistory.mockResolvedValue({ items: [{ ...record, entries: [{ ...record.entries[0], count: 6 }] }], next_cursor: null })
+  await panel.get('.sh-count-actions .sh-btn-primary').trigger('click')
+  await flushPromises()
+  expect(panel.get('.sh-detail-body [role="alert"]').text()).toContain('重新读取')
+  expect(panel.get('.sh-count-field input').element.value).toBe('7')
+  await panel.get('.sh-count-actions .sh-btn-ghost').trigger('click')
+  await flushPromises()
+  expect(panel.get('.sh-history-count').text()).toBe('+6')
 })
 
 it('首屏清单与工作区内容不依赖滚动观察器才显示', async () => {

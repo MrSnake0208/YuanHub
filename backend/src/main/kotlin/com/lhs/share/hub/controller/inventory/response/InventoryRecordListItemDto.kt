@@ -80,3 +80,5 @@ data class InventoryRecordEntryDto(
 }
 
 data class InventoryEntryCorrectionResponse(val entry: InventoryRecordEntryDto, val inventoryRevision: Long)
+
+data class InventoryEntriesCorrectionResponse(val entries: List<InventoryRecordEntryDto>, val inventoryRevision: Long)

@@ -106,6 +106,12 @@ pub struct Entry {
     pub original: Option<i64>,
 }
 impl Entry {
+    pub fn correct(&mut self, count: i64) {
+        let original = self.original.unwrap_or(self.count);
+        self.count = count;
+        self.original = (count != original).then_some(original);
+    }
+
     pub fn dto(&self, previous: Option<i64>) -> Value {
         json!({"id":self.id,"name":self.name,"count":self.count,"original_count":self.original,"previous_count":previous,"corrected":self.original.is_some()})
     }
@@ -348,12 +354,48 @@ impl Record {
         }
         Ok(())
     }
+    pub fn correct_rewards(&mut self, body: &Value) -> Result<bool> {
+        let entries = body["entries"]
+            .as_array()
+            .filter(|rows| !rows.is_empty() && body.as_object().is_some_and(|o| o.len() == 1))
+            .ok_or_else(|| schema("请至少选择一项"))?;
+        let current: HashMap<_, _> = self.entries.iter().map(|e| (e.id.as_str(), e.count)).collect();
+        let mut changes = HashMap::new();
+        for item in entries {
+            let id = item["id"]
+                .as_str()
+                .filter(|id| !id.trim().is_empty() && item.as_object().is_some_and(|o| o.len() == 3))
+                .ok_or_else(|| schema("请填写条目编号和整数数量"))?;
+            let at = |e: Error| e.at(&self.record_id, Some(id));
+            let integer = |key: &str| {
+                item[key].as_i64().filter(|n| (1..=MAX).contains(n))
+                    .ok_or_else(|| at(schema("数量必须在 1 到 2147483647 之间")))
+            };
+            if changes.insert(id, integer("count")?).is_some() {
+                return Err(at(schema("条目编号不能重复")));
+            }
+            let expected = integer("expected_count")?;
+            let count = current.get(id).ok_or_else(|| {
+                at(err(404, "entry_not_found", "记录中没有这一项"))
+            })?;
+            if *count != expected {
+                return Err(at(err(409, "entry_count_changed", "记录已变化，请重新读取后再改")));
+            }
+        }
+        let mut changed = false;
+        for entry in &mut self.entries {
+            if let Some(&count) = changes.get(entry.id.as_str())
+                && count != entry.count
+            {
+                entry.correct(count);
+                changed = true;
+            }
+        }
+        Ok(changed)
+    }
+
     pub fn duplicate(&self, old: &Self) -> Result<()> {
-        let by_id: HashMap<_, _> = old
-            .entries
-            .iter()
-            .map(|e| (&e.id, (e.original.unwrap_or(e.count), &e.name)))
-            .collect();
+        let by_id: HashMap<_, _> = old.entries.iter().map(|e| (&e.id, e)).collect();
         if self.account_id != old.account_id
             || self.record_id != old.record_id
             || self.record_type != old.record_type
@@ -363,10 +405,13 @@ impl Record {
             || self.stamina_cost != old.stamina_cost
             || self.snapshot_scope != old.snapshot_scope
             || self.entries.len() != old.entries.len()
-            || self
-                .entries
-                .iter()
-                .any(|e| by_id.get(&e.id) != Some(&(e.count, &e.name)))
+            || !self.entries.iter().all(|e| {
+                by_id.get(&e.id).is_some_and(|stored| {
+                    stored.name == e.name
+                        && (stored.original.unwrap_or(stored.count) == e.count
+                            || (self.record_type == REWARD && stored.count == e.count))
+                })
+            })
         {
             return Err(err(
                 409,
@@ -665,6 +710,22 @@ mod tests {
         assert_eq!(stock.entries["x"].count, 3);
         assert!(keys.first(&other).unwrap());
         assert_eq!(keys.first(&conflict).unwrap_err().code, "record_conflict");
+    }
+    #[test]
+    fn corrected_reward_accepts_original_and_exported_counts_only() {
+        let original = row(1, None, &[("x", 5), ("y", 2)]);
+        let mut stored = original.clone();
+        for (expected, count) in [(5, 4), (4, 3)] {
+            let patch = json!({"entries":[{"id":"x","expected_count":expected,"count":count}]});
+            assert!(stored.correct_rewards(&patch).unwrap());
+        }
+        original.duplicate(&stored).unwrap();
+        let exported = row(1, None, &[("y", 2), ("x", 3)]);
+        exported.duplicate(&stored).unwrap();
+        assert!(row(1, None, &[("x", 4), ("y", 2)]).duplicate(&stored).is_err());
+        let mut snapshot = row(1, Some("listed"), &[("x", 5)]);
+        snapshot.entries[0].correct(3);
+        assert!(row(1, Some("listed"), &[("x", 3)]).duplicate(&snapshot).is_err());
     }
     #[test]
     fn same_key_uses_original_count_and_unordered_entries() {

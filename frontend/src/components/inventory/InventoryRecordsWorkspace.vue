@@ -1,5 +1,5 @@
 <template>
-  <div class="inventory-ledger" :class="{ 'is-snap-picking': snapPicking }" ref="workspace" @keydown.esc="calOpen = false; menuOpen = false">
+  <div class="inventory-ledger" :class="{ 'is-snap-picking': snapPicking }" ref="workspace" @keydown.esc="onEscape">
     <!-- 顶部检索栏
          桌面顺序：1.对象 2.时段 3.日历按钮 4.类型下拉 5.搜索 6.「⋯」
          手机三行：1.对象+时段下拉+日历图标(+⋯) / 2.搜索+类型下拉 / 3.快捷chip横滑 -->
@@ -13,7 +13,7 @@
             type="button"
             class="sh-seg-btn"
             :aria-pressed="typeFilter === opt.id" :class="{ 'is-active': typeFilter === opt.id }"
-            @click="setType(opt.id)"
+            @click="(typeFilter !== opt.id || exactItem) && afterEdit(() => setType(opt.id))"
           >
             {{ opt.label }}
           </button>
@@ -27,7 +27,7 @@
             type="button"
             class="sh-period-chip"
             :class="{ 'is-active': dateScope === p.id }"
-            @click="applyDateScope(p.id)"
+            @click="dateScope !== p.id && afterEdit(() => applyDateScope(p.id))"
           >
             {{ p.label }}
           </button>
@@ -37,7 +37,7 @@
           class="sh-select sh-hc-period-mobile"
           aria-label="按时段筛选"
           :value="dateScope"
-          @change="applyDateScope($event.target.value)"
+          @change="changeFilter($event, dateScope, applyDateScope)"
         >
           <option v-if="dateScope === 'jump' || dateScope === 'range'" :value="dateScope">{{ dateScope === 'jump' ? formatCnDate(jumpDate) : '统计时段' }}</option>
           <option v-for="p in DATE_SCOPES" :key="p.id" :value="p.id">{{ p.label }}</option>
@@ -61,14 +61,14 @@
               :selected-date="jumpDate"
               :active-dates="recordDateSet"
               @view-month="loadCalendarDates"
-              @select-date="onPickCalendarDate"
+              @select-date="date => afterEdit(() => onPickCalendarDate(date))"
             />
           </div>
         </div>
 
         <!-- 4. 类型下拉 -->
         <select
-          v-model="kindFilter"
+          :value="kindFilter" @change="changeFilter($event, kindFilter, value => kindFilter = value)"
           class="sh-select sh-hc-kind"
           aria-label="记录类型"
         >
@@ -79,7 +79,7 @@
         <div class="sh-search-box sh-hc-search">
           <Search :size="14" class="sh-muted" />
           <input
-            v-model.trim="query" @input="exactItem = ''" maxlength="128"
+            v-model.trim="searchText" maxlength="128"
             type="search"
             placeholder="搜道具 / 密探 / 来源"
             aria-label="搜索记录"
@@ -90,7 +90,7 @@
             class="sh-btn-text"
             style="padding: 2px;"
             aria-label="清空搜索"
-            @click="setQuery('')"
+            @click="afterEdit(() => setQuery(''))"
           >
             <X :size="13" />
           </button>
@@ -119,7 +119,7 @@
             <button
               type="button"
               class="sh-popover-item"
-              @click="menuOpen = false; reload()"
+              @click="menuOpen = false; afterEdit(reload)"
             >
               <RefreshCw :size="14" />
               <span>重新读取</span>
@@ -137,7 +137,7 @@
           class="sh-pill-btn sh-quick-chip"
           :class="{ 'is-active': exactItem === item.id }"
           :aria-pressed="exactItem === item.id"
-          @click="toggleQuickTrace(item)"
+          @click="afterEdit(() => toggleQuickTrace(item))"
         >
           <span>{{ item.name }}</span>
           <b
@@ -157,7 +157,7 @@
             type="button"
             class="sh-filter-chip-x"
             aria-label="清除日期筛选"
-            @click="clearJumpDate"
+            @click="afterEdit(clearJumpDate)"
           >
             <X :size="12" />
           </button>
@@ -169,7 +169,7 @@
             type="button"
             class="sh-filter-chip-x"
             aria-label="清除来源筛选"
-            @click="sourceFilter = null"
+            @click="afterEdit(() => sourceFilter = null)"
           >
             <X :size="12" />
           </button>
@@ -177,7 +177,7 @@
 
         <span v-if="dateScope === 'range'" class="sh-filter-chip">
           <span>{{ formatCnDate(fromDate) }} – {{ formatCnDate(toDate) }}</span>
-          <button type="button" class="sh-filter-chip-x" aria-label="清除时段筛选" @click="clearJumpDate"><X :size="12" /></button>
+          <button type="button" class="sh-filter-chip-x" aria-label="清除时段筛选" @click="afterEdit(clearJumpDate)"><X :size="12" /></button>
         </span>
       </div>
     </div>
@@ -195,7 +195,7 @@
             v-if="jumpDate || sourceFilter != null || query || kindFilter !== 'all' || typeFilter || dateScope !== 'all'"
             type="button"
             class="sh-btn-ghost"
-            @click="resetAllFilters"
+            @click="afterEdit(resetAllFilters)"
           >
             清除筛选
           </button>
@@ -207,7 +207,7 @@
             <span v-if="group.topChanges.length" class="sh-day-head-sum sh-num sh-segments">
               <template v-for="s in group.topChanges" :key="s.id">
                 <span class="sh-no-wrap">
-                  {{ s.name }}
+                  <span :title="s.name">{{ s.name }}</span>
                   <b :class="s.v > 0 ? 'sh-pos' : 'sh-neg'">{{ signed(s.v) }}</b>
                 </span>
               </template>
@@ -247,7 +247,7 @@
                   v-if="deletedSet.has(rec.id)" :disabled="!!busyId || mutationDisabled"
                   type="button"
                   class="sh-btn-ghost sh-inline-undo"
-                  @click="undoDelete(rec)"
+                  @click="afterEdit(() => undoDelete(rec))"
                 >
                   <RotateCcw :size="12" />
                   <span>撤销删除</span>
@@ -342,7 +342,7 @@
             </div>
           </div>
 
-          <div class="sh-detail-actions">
+          <div class="sh-detail-actions" :class="{ 'sh-count-actions': canEditCounts }">
             <template v-if="deletedSet.has(selectedRecord.id)">
               <span class="sh-deleted-inline-note">
                 <Check :size="14" />
@@ -357,6 +357,13 @@
                 <span>撤销删除</span>
               </button>
             </template>
+            <template v-else-if="countEdit">
+              <button type="button" class="sh-btn-ghost" :disabled="!!busyId" @click="leaveCountEdit(true)">取消</button>
+              <button type="button" class="sh-btn-primary" :class="{ 'is-busy': !!busyId }" :aria-busy="!!busyId"
+                :disabled="!canSaveCounts" @click="saveCounts">
+                <span class="btn-label">保存</span><Loader2 v-if="busyId" class="btn-spinner" :size="14" aria-hidden="true" />
+              </button>
+            </template>
             <template v-else>
               <OperatorUpgradeUndo v-if="selectedRecord.undoable"
                 :account-id="accountId" :transaction-id="selectedRecord.transaction"
@@ -366,6 +373,8 @@
                 :aria-pressed="snapPicking" @click="snapPicking ? exitSnapPicking(true) : startSnapPicking()">
                 补记来源
               </button>
+              <button v-if="canEditCounts" ref="editTrigger" type="button" class="sh-btn-ghost"
+                :disabled="!!busyId || mutationDisabled" @click="startCountEdit">改数量</button>
               <button
                 v-if="selectedRecord.deletable"
                 type="button"
@@ -543,12 +552,12 @@
 
           <!-- 详情分支 B：普通变动记录 -->
           <template v-else-if="selectedRecord.lines">
-            <div style="padding: 10px 14px; display: flex; flex-direction: column; gap: 8px;">
+            <div class="sh-history-lines">
               <div
-                v-for="ln in selectedRecord.lines"
+                v-for="(ln, index) in selectedRecord.lines"
                 :key="ln[0]"
-                class="sh-day-rec-row"
-                style="padding: 9px 10px;"
+                class="sh-day-rec-row sh-history-line"
+                :class="{ 'is-editable': canEditCounts, 'is-editing': countEdit }"
               >
                 <div style="display: flex; align-items: center; gap: 9px; min-width: 0;">
                   <span
@@ -568,13 +577,20 @@
                     <span v-else class="sh-ava-letter">{{ ln[1].slice(0, 1) }}</span>
                   </span>
                   <img v-else :src="icon(ln[0])" @load="showItemIcon" @error="hideFailedItemIcon" :alt="ln[1]" class="sh-item-icon" />
-                  <strong style="font-size: 13.5px;">{{ ln[1] }}</strong>
+                  <span class="sh-history-label">
+                    <strong class="sh-history-name" :title="ln[1]">{{ ln[1] }}</strong>
+                    <span v-if="countErrors[index]" :id="countErrorId + index" class="field-error" role="alert">
+                      {{ countErrors[index] }}
+                    </span>
+                  </span>
                 </div>
 
-                <div style="display: flex; align-items: center; gap: 10px;">
+                <div class="sh-history-values">
+                  <small v-if="selectedRecord.original.entries[index].original_count != null" class="sh-num sh-muted">
+                    原 {{ signed(selectedRecord.original.entries[index].original_count) }}
+                  </small>
                   <strong
-                    class="sh-num"
-                    style="font-size: 16px; font-weight: 900;"
+                    class="sh-num sh-history-count"
                     :class="ln[2] > 0 ? 'sh-pos' : 'sh-neg'"
                   >
                     {{ signed(ln[2]) }}
@@ -587,6 +603,14 @@
                     只看此项
                   </button>
                 </div>
+                <fieldset v-if="countEdit" class="sh-count-field" :disabled="!!busyId || mutationDisabled">
+                  <OperatorStepper v-model="countEdit.values[index]" :min="1" :max="MAX_COUNT" :label="ln[1] + '数量'">
+                    <input v-model="countEdit.values[index]" class="field-unstyled" type="text" inputmode="numeric"
+                      :aria-label="ln[1] + '数量'" :aria-invalid="!!countErrors[index]"
+                      :aria-describedby="countErrors[index] ? countErrorId + index : undefined"
+                      @focus="$event.target.select()" />
+                  </OperatorStepper>
+                </fieldset>
               </div>
 
               <!-- 若当前查看的是「撤销返还」，提供回到原升级记录的跳转 -->
@@ -626,7 +650,7 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
-import { ArrowLeft, ArrowRight, CalendarDays, Check, CircleAlert, Ellipsis, FileUp, Info, RefreshCw, RotateCcw, Search, Trash2, X } from '@lucide/vue'
+import { ArrowLeft, ArrowRight, CalendarDays, Check, CircleAlert, Ellipsis, FileUp, Info, Loader2, RefreshCw, RotateCcw, Search, Trash2, X } from '@lucide/vue'
 import { listRecords } from '../../api/inventory.js'
 import { xinzhiIconUrl } from '../../store/operatorCatalog.js'
 import { localDayKey } from '../../data/inventory/acquiredStats.js'
@@ -634,6 +658,8 @@ import { REWARD_CHANNELS } from '../../data/inventory/rewardChannels.js'
 import { hideFailedItemIcon, showItemIcon, useItemCatalog } from '../../store/itemCatalog.js'
 import { addCalendarDays, businessDate, businessDayStartIso, nextBusinessDayStartIso } from '../../utils/businessDay.js'
 import { useViewportTier } from '../../composables/useViewportTier.js'
+import { useUnsavedChanges } from '../../utils/useUnsavedChanges.js'
+import OperatorStepper from '../operator/editor/OperatorStepper.vue'
 import OperatorUpgradeUndo from '../operator/OperatorUpgradeUndo.vue'
 import InventoryMiniCalendar from './InventoryMiniCalendar.vue'
 import { AGENT_MAP, addSnapshotFlow, fmt, formatCnDate, icon, kindLabelColor, ledgerOpeningAt, orderStockRecords, parseSnapshot,
@@ -662,7 +688,7 @@ const props = defineProps({
   mutationDisabled: Boolean,
   deleted: { type: Array, required: true }
 })
-const emit = defineEmits(['delete', 'restore', 'open-report', 'upgrade-undone', 'backfill'])
+const emit = defineEmits(['delete', 'restore', 'save-counts', 'clear-error', 'open-report', 'upgrade-undone', 'backfill'])
 const { items, catalogSnapshot } = useItemCatalog()
 const { isPhone } = useViewportTier()
 const { failed: failedIcons, onXinzhiLoad, onXinzhiError } = useXinzhiIcon()
@@ -744,7 +770,11 @@ const rows = computed(() => {
 })
 const snapCache = computed(() => Object.fromEntries(rows.value.filter(row => row.snapshot)
   .map(row => [row.id, parseSnapshot(row)])))
-const selectedRecord = computed(() => rows.value.find(row => row.id === selectedId.value)
+const MAX_COUNT = 2147483647
+const countErrorId = 'history-count-' + useId() + '-'
+const editTrigger = ref(null)
+const countEdit = ref(null)
+const selectedRecord = computed(() => countEdit.value?.record || rows.value.find(row => row.id === selectedId.value)
   || pinnedRecord.value || rows.value[0] || null)
 const selectedSnapshot = computed(() => selectedRecord.value?.snapshot ? parseSnapshot(selectedRecord.value) : null)
 const snapshotWindow = computed(() => {
@@ -781,6 +811,84 @@ const filteredSnapItems = computed(() => {
 })
 const quickTraceList = computed(() => QUICK_TRACE_ITEMS.map(item => ({ ...item, net: quickNet.value[item.id] })))
 const readOptions = () => ({ fresh: true, expectedUserId: props.userId })
+
+const canEditCounts = computed(() => {
+  const row = selectedRecord.value
+  return row?.original.record_type === 'reward_delta' && row.deletable && row.kind !== 'mail' && !deletedSet.value.has(row.id)
+})
+const countErrors = computed(() => countEdit.value?.values.map(value => {
+  if (!/^-?\d+$/.test(value)) return '请填整数'
+  if (Number(value) < 1) return '至少填 1'
+  return Number(value) > MAX_COUNT ? '数量太大' : ''
+}) ?? [])
+const countChanges = computed(() => {
+  const edit = countEdit.value
+  if (!edit) return []
+  return edit.record.original.entries.flatMap(({ id, count }, index) => {
+    const value = edit.values[index]
+    return !countErrors.value[index] && Number(value) === count ? [] : [{ id, count: Number(value), expected_count: count }]
+  })
+})
+const countsDirty = computed(() => countChanges.value.length > 0)
+const confirmDiscardCounts = useUnsavedChanges(countsDirty, '获得数量')
+const canSaveCounts = computed(() => countsDirty.value && !props.busyId && !props.mutationDisabled &&
+  !countErrors.value.some(Boolean))
+
+function startCountEdit() {
+  if (!canEditCounts.value || props.busyId || props.mutationDisabled) return
+  emit('clear-error')
+  pairSeq++
+  pairError.value = ''
+  const record = selectedRecord.value
+  selectedId.value = record.id
+  mobileDetail.value = true
+  countEdit.value = { record, values: record.lines.map(line => String(line[2])) }
+  nextTick(() => workspace.value?.querySelector('.sh-count-field input')?.focus({ preventScroll: true }))
+}
+function finishCountEdit(focus) {
+  countEdit.value = null
+  emit('clear-error')
+  if (focus) nextTick(() => editTrigger.value?.focus({ preventScroll: true }))
+}
+async function leaveCountEdit(focus = false) {
+  if (!countEdit.value) return true
+  if (props.busyId || !(await confirmDiscardCounts())) return false
+  finishCountEdit(focus)
+  return true
+}
+function onEscape(event) {
+  if (countEdit.value) event.preventDefault()
+  if (!calOpen.value && !menuOpen.value) void leaveCountEdit(true)
+  calOpen.value = menuOpen.value = false
+}
+async function afterEdit(action) {
+  if (!countEdit.value || await leaveCountEdit()) action()
+}
+const pendingQuery = ref(null)
+const searchText = computed({
+  get: () => pendingQuery.value ?? query.value,
+  async set(text) {
+    if (countEdit.value) pendingQuery.value = text
+    await afterEdit(() => setQuery(text))
+    pendingQuery.value = null
+  }
+})
+function changeFilter(event, previous, apply) {
+  const value = event.target.value
+  if (countEdit.value) event.target.value = previous
+  afterEdit(() => apply(value))
+}
+function saveCounts() {
+  if (canSaveCounts.value) emit('save-counts', countEdit.value.record.id, countChanges.value)
+}
+function applySavedCounts(id, entries) {
+  if (countEdit.value?.record.id !== id) return
+  selectedId.value = id
+  const index = raw.value.findIndex(record => record.record_id === id)
+  if (index < 0) pinnedRecord.value = recordRow({ ...countEdit.value.record.original, entries })
+  else if (error.value) raw.value = raw.value.map(record => record.record_id === id ? { ...record, entries } : record)
+  finishCountEdit(true)
+}
 
 function applyDateScope(id) {
   dateScope.value = id
@@ -838,13 +946,15 @@ function applyExternalFilter(payload = {}) {
   }
   mobileDetail.value = false
 }
-function selectRecord(id) {
+async function selectRecord(id) {
+  if (countEdit.value && (countEdit.value.record.id === id || !(await leaveCountEdit()))) return
   pinnedRecord.value = null
   selectedId.value = id
   mobileDetail.value = true
   if (isPhone.value) nextTick(() => backButton.value?.focus())
 }
 async function backToList() {
+  if (!(await leaveCountEdit())) return
   exitSnapPicking()
   mobileDetail.value = false
   await nextTick()
@@ -1111,5 +1221,5 @@ watch(() => props.deleted, () => { if (props.active) void loadQuick() }, { deep:
 watch(() => props.active, active => { if (!active) { summarySeq++; calSeq++; pairSeq++; calOpen.value = false; menuOpen.value = false } })
 onBeforeUnmount(() => { clearTimeout(timer); loadSeq++; summarySeq++; calSeq++; pairSeq++; boundarySeq++; snapSeq++ })
 if (props.active) reload()
-defineExpose({ applyExternalFilter, reload, finishSnapBackfill })
+defineExpose({ applyExternalFilter, reload, finishSnapBackfill, leaveCountEdit, applySavedCounts })
 </script>

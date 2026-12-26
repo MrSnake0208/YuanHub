@@ -284,7 +284,8 @@ fn business_allowed(route: &str) -> bool {
     if matches!(route, "/v1/inventory/current" | "/v1/inventory/item-summary" | "/v1/inventory/import"
         | "/v1/inventory/reward-annotations/preview" | "/v1/inventory/reward-annotations"
         | "/v1/inventory/records" | "/v1/inventory/records/{recordId}" | "/v1/inventory/records/{recordId}/restore"
-        | "/v1/inventory/records/{recordId}/entries/{entryId}" | "/v1/inventory/agent-favorites"
+        | "/v1/inventory/records/{recordId}/entries" | "/v1/inventory/records/{recordId}/entries/{entryId}"
+        | "/v1/inventory/agent-favorites"
         | "/v1/inventory/agent-favorites/{agentId}" | "/v1/inventory/acquired" | "/v1/inventory/acquired-summary"
         | "/v1/inventory/export" | "/v1/inventory/draw-resources" | "/v1/inventory/catalog"
         | "/v1/inventory/mailbox-reserve" | "/v1/inventory/mailbox-reserve/history"
@@ -401,6 +402,7 @@ fn limit(method: &Method, route: &str) -> Option<(bool, i64, u64)> {
         ("POST","/v1/operator/panel-contribution/submissions" | "/v1/operator/panel-contribution/submissions/uploads"
             | "/v1/operator/panel-contribution/submissions/direct" | "/v1/operator/panel-contribution/submissions/{id}/withdraw")=>Some((false,5,60)),
         ("DELETE", "/v1/inventory/records/{recordId}") | ("POST", "/v1/inventory/records/{recordId}/restore")
+        | ("PATCH", "/v1/inventory/records/{recordId}/entries")
         | ("PATCH" | "DELETE", "/v1/inventory/records/{recordId}/entries/{entryId}") => Some((false, 100, 60)),
         ("POST", "/hub/ledger/plan") | ("PUT" | "DELETE", "/hub/ledger/plan/{id}") | ("PUT", "/hub/ledger/purchases") => Some((false, 100, 60)),
         ("POST", "/user/login") => Some((true, 240, 60)),
