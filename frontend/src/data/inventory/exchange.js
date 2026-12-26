@@ -15,25 +15,32 @@ export function isDispatchReward(record) {
   return recordType === 'reward_delta' && typeof channel === 'string' && channel.includes('派遣')
 }
 
+function optionalNumber(record, snake, camel, label) {
+  const wire = owns(record, snake) ? record[snake] : undefined
+  const value = owns(record, camel) ? record[camel] : undefined
+  if (wire !== undefined && value !== undefined && wire !== value) throw new TypeError(label + '字段值不一致')
+  return value === undefined ? wire : value
+}
+
 function staminaField(record) {
-  const hasSnake = owns(record, 'stamina_cost') && record.stamina_cost !== undefined
-  const hasCamel = owns(record, 'staminaCost') && record.staminaCost !== undefined
-  if (hasSnake && hasCamel && record.stamina_cost !== record.staminaCost) {
-    throw new TypeError('消耗体力字段值不一致')
-  }
-  return {
-    present: hasSnake || hasCamel,
-    value: hasCamel ? record.staminaCost : record && record.stamina_cost
-  }
+  return optionalNumber(record, 'stamina_cost', 'staminaCost', '消耗体力')
+}
+
+function hoursField(record) {
+  return optionalNumber(record, 'dispatch_hours', 'dispatchHours', '派遣时长')
 }
 
 export function validateInventoryRecord(record) {
   const stamina = staminaField(record)
-  if (!isDispatchReward(record) && stamina.present) {
+  if (!isDispatchReward(record) && stamina !== undefined) {
     throw new TypeError('仅派遣奖励可以填写消耗体力数')
   }
-  if (stamina.present && (!Number.isInteger(stamina.value) || stamina.value < 0 || stamina.value > MAX_STAMINA_COST)) {
+  if (stamina !== undefined && (!Number.isInteger(stamina) || stamina < 0 || stamina > MAX_STAMINA_COST)) {
     throw new TypeError('消耗体力必须是 0 至 2147483647 的整数')
+  }
+  const hours = hoursField(record)
+  if (hours !== undefined && (!Number.isInteger(hours) || hours < 1 || stamina === undefined || stamina < 9 * hours || stamina > 10 * hours)) {
+    throw new TypeError('派遣时长须为正整数，且每小时消耗 9 至 10 点体力')
   }
   return record
 }
@@ -49,8 +56,12 @@ export function serializeInventoryRecord(record) {
   const serialized = Object.assign({}, record)
   const stamina = staminaField(record)
   delete serialized.staminaCost
-  if (stamina.present) serialized.stamina_cost = stamina.value
+  if (stamina !== undefined) serialized.stamina_cost = stamina
   else delete serialized.stamina_cost
+  const hours = hoursField(record)
+  delete serialized.dispatchHours
+  if (hours !== undefined) serialized.dispatch_hours = hours
+  else delete serialized.dispatch_hours
   validateInventoryRecord(serialized)
   return serialized
 }
@@ -69,6 +80,8 @@ export function deserializeInventoryRecord(record) {
   const deserialized = Object.assign({}, record)
   if (owns(record, 'stamina_cost')) deserialized.staminaCost = record.stamina_cost
   delete deserialized.stamina_cost
+  if (owns(record, 'dispatch_hours')) deserialized.dispatchHours = record.dispatch_hours
+  delete deserialized.dispatch_hours
   return deserialized
 }
 
@@ -91,7 +104,6 @@ export function deserializeInventoryExchangeDocument(document) {
 export function staminaCostOf(record) {
   if (!isDispatchReward(record)) return undefined
   const stamina = staminaField(record)
-  if (!stamina.present || !Number.isInteger(stamina.value)) return undefined
-  if (stamina.value < 0 || stamina.value > MAX_STAMINA_COST) return undefined
-  return stamina.value
+  if (!Number.isInteger(stamina) || stamina < 0 || stamina > MAX_STAMINA_COST) return undefined
+  return stamina
 }

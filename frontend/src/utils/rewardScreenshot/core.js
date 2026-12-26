@@ -2,6 +2,7 @@ import { readCount } from './digits.js'
 import { matchIcon } from './icons.js'
 import { grid, resize } from './grid.js'
 import { locateWindows } from './locate.js'
+import { BOWL_WIDTH, findBowl, readStamina } from './stamina.js'
 
 // 仅在合并时核对未收录图标，特征不进入公开结果。
 function signature(frame, x, y) {
@@ -31,6 +32,11 @@ function identify(frame, layout, templates) {
   const n = scores.length
   const median = n ? (scores[n >> 1] + scores[(n - 1) >> 1]) / 2 : 0
   return { frame, cells, median, layoutScore: layout.score, kind: layout.kind, score: scores.reduce((a, b) => a + b, 0) }
+}
+
+function captureStamina(result, frame, bowl, templates, offset = 0) {
+  result.bowl = { x: offset + bowl.x / frame.scale, y: bowl.y / frame.scale, width: BOWL_WIDTH / frame.scale }
+  result.stamina = readStamina(frame, bowl, templates.staminaDigits)
 }
 
 function recognizeWindow(rgba, width, height, templates, offset = 0, span = width) {
@@ -82,7 +88,13 @@ function recognizeWindow(rgba, width, height, templates, offset = 0, span = widt
     cell.clipped = cell.clipped && incomplete.has(cell.row)
     cell.state = cell.clipped ? 'clipped' : !cell.id ? 'unknown' : cell.count === null ? 'no-count' : 'ok'
   }
-  return { status: 'ok', kind, cells, window, score, median }
+  const result = { status: 'ok', kind, cells, window, score, median }
+  if (kind === 'dispatch') {
+    const bowl = findBowl(frame, templates.bowl)
+    if (bowl) captureStamina(result, frame, bowl, templates, offset)
+    else if (offset < 0 || offset + span > width) result.retryScale = frame.scale
+  }
+  return result
 }
 
 function selectWindow(rgba, width, height, templates) {
@@ -122,6 +134,12 @@ function selectWindow(rgba, width, height, templates) {
 }
 
 export function recognizePixels(rgba, width, height, templates) {
-  const { score, median, ...result } = selectWindow(rgba, width, height, templates)
-  return result
+  const { score, median, retryScale, ...result } = selectWindow(rgba, width, height, templates)
+  // 短行可能把窗口中线估偏到裁框越界，仅单画面按原图中线再找一次。
+  if (retryScale && !result.multiWindow) {
+    const frame = resize(rgba, width, height, retryScale)
+    const bowl = findBowl(frame, templates.bowl)
+    if (bowl) captureStamina(result, frame, bowl, templates)
+  }
+  return { stamina: null, ...result }
 }

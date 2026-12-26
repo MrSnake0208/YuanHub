@@ -61,7 +61,7 @@
 .achievement-search:focus-within { border-color: var(--theme-focus, var(--accent)); }
 .achievement-check input { width: 16px; height: 16px; margin: 0; }
 .achievement-main input::placeholder, .achievement-main textarea::placeholder { color: var(--ink-60); opacity: 1; }
-.achievement-main .achievement-search input { border: 0; background: transparent; }
+.achievement-main .achievement-search input { border: 0; background: transparent; outline: none; }
 .achievement-main .achievement-favorite { color: color-mix(in srgb, var(--achievement-gold) 76%, var(--ink-60)); border-color: transparent; background: transparent; }
 .achievement-main .achievement-favorite[aria-pressed="true"] { color: var(--achievement-gold); background: color-mix(in srgb, var(--yellow) 20%, transparent); }
 .achievement-favorite[aria-pressed="true"] svg { fill: currentColor; }

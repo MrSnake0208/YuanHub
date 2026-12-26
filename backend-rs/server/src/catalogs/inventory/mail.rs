@@ -203,7 +203,7 @@ impl<'a> Mailbox<'a> {
     fn query(&self, extra: Document) -> Document {
         scoped(self.user, self.account, extra)
     }
-    async fn exists(&mut self, table: &str, extra: Document) -> Result<bool> {
+    pub(super) async fn exists(&mut self, table: &str, extra: Document) -> Result<bool> {
         Ok(self
             .store
             .rows(table)

@@ -6,6 +6,7 @@
     <div class="fw-composer-rail">
       <div class="fw-composer-box" @dragover.prevent @drop.prevent="!mediaBusy && media.handleDrop($event)">
         <textarea
+          class="field-unstyled"
           ref="input"
           v-model="content"
           rows="2"
@@ -98,7 +99,7 @@ function handleShortcut(event) {
 .fw-composer { flex: none; position: relative; padding-block: 12px 16px; padding-inline: var(--fw-thread-inset-start) var(--fw-thread-inset-end); border-top: 1px solid var(--line); }
 .fw-composer-box { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
 .fw-composer-box:focus-within { border-color: var(--theme-focus, var(--accent)); }
-textarea { width: 100%; display: block; resize: none; padding: 10px 12px 4px; border: 0; outline: 0; background: transparent; color: var(--ink); font: 14px/1.7 var(--font-b); }
+textarea { width: 100%; min-height: 88px; display: block; resize: none; padding: 10px 12px 4px; border: 0; outline: 0; background: transparent; color: var(--ink); font: 14px/1.7 var(--font-b); }
 textarea::placeholder { color: var(--ink-35); }
 .fw-attach-chips { display: flex; gap: 6px; padding: 4px 12px; overflow-x: auto; }
 .fw-chip { display: inline-flex; flex: none; max-width: min(210px, 100%); align-items: center; gap: 5px; padding: 3px 4px 3px 8px; border: 1px solid var(--line); border-radius: 6px; font-size: 12px; color: var(--ink-60); }

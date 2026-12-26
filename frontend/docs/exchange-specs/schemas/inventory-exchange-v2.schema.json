@@ -90,6 +90,7 @@
             "entity_type": { "enum": ["item", "agent"] },
             "acquisition_channel": { "type": "string", "minLength": 1, "maxLength": 64 },
             "stamina_cost": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+            "dispatch_hours": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
             "effective_at": { "type": "string", "format": "date-time" },
             "entries": {
               "type": "array",
@@ -109,6 +110,10 @@
                 "properties": { "acquisition_channel": { "pattern": "派遣" } }
               },
               "else": { "not": { "required": ["stamina_cost"] } }
+            },
+            {
+              "if": { "required": ["dispatch_hours"] },
+              "then": { "required": ["stamina_cost"] }
             }
           ]
         }

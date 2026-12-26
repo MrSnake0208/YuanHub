@@ -79,6 +79,24 @@ curl --fail-with-body -H 'Authorization: Bearer REPLACE_WITH_USER_JWT' \
 
 `duplicates` 是相同正文重试，`history_only` 是只保留历史而不改变当前库存，`superseded` 是被更新基线覆盖。HTTP 200 仍须检查这些统计和 warnings。奖励增量不能作为快照，全量快照未列出条目可归零；详见协议覆盖语义。
 
+## 修改获得数量（本人 JWT）
+
+在库存「历史」中打开一条获得记录，点「改数量」，调整后一次保存。撤销删除后也可修改。记录编号、时间和来源保持不变，库存按原时间顺序重新计算。需要先更新全部后端实例，再发布前端。
+
+`PATCH /v1/inventory/records/{recordId}/entries?account_id=…` 使用 JSON 正文，每次提交一条 `reward_delta` 中需要修改的条目。
+
+```json
+{"entries":[{"id":"baijinbi","count":3,"expected_count":5}]}
+```
+
+`entries` 非空，`id` 必须已存在且不能重复。`count` 是新数量，`expected_count` 是读取时的数量，两者均为 1–2147483647 的整数。不能新增、删除条目或填零。成功返回 `ApiResult.data = {entries:[{id,name,count,original_count,corrected}],inventory_revision}`，包含整条记录的所有条目。首次修改保留原值，改回原值后清除。原报告重传或用当前数量重新导入同一账号，其他字段相同时均计为重复，已保存的修改会保留。
+
+以下情况返回 409，整笔修改均不生效。
+
+- `entry_count_changed` 表示数量已变化，请重新读取记录，核对后再改。
+- `mail_claim_not_editable` 表示数量与邮件储备关联，包括月卡邮件领取，不能单独修改。
+- `entry_replay_conflict` 表示后续升级、使用或兑换已消耗这些数量，请核对后再调整。
+
 ## 修正心纸扫描（本人 JWT）
 
 `PATCH /v1/inventory/records/{recordId}/entries/{entryId}?account_id=…` 提交 `{count, expected_count}`，两者都是 0–2147483647 的整数。只改该次快照中已有密探的持有数；DELETE 同路径并附加查询参数 `expected_count` 可撤销。成功返回 `ApiResult.data = {entry:{id,name,count,original_count,corrected},inventory_revision}`。流水列表的条目也返回修正状态；扫描原值若为零仍是有效原值。数量已变化或后续消费无法重放时返回 409，不会部分保存。

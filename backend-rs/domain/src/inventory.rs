@@ -106,6 +106,12 @@ pub struct Entry {
     pub original: Option<i64>,
 }
 impl Entry {
+    pub fn correct(&mut self, count: i64) {
+        let original = self.original.unwrap_or(self.count);
+        self.count = count;
+        self.original = (count != original).then_some(original);
+    }
+
     pub fn dto(&self, previous: Option<i64>) -> Value {
         json!({"id":self.id,"name":self.name,"count":self.count,"original_count":self.original,"previous_count":previous,"corrected":self.original.is_some()})
     }
@@ -128,6 +134,12 @@ pub struct Record {
         skip_serializing_if = "Option::is_none"
     )]
     pub stamina_cost: Option<i64>,
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub dispatch_hours: Option<i64>,
     #[serde(deserialize_with = "effective_time")]
     pub effective_at: Time,
     #[serde(
@@ -304,6 +316,14 @@ impl Record {
         if self.stamina_cost.is_some_and(|n| !(0..=MAX).contains(&n)) {
             return Err(invalid());
         }
+        if let Some(hours) = self.dispatch_hours
+            && (!(1..=MAX).contains(&hours)
+                || !self
+                    .stamina_cost
+                    .is_some_and(|cost| (9 * hours..=10 * hours).contains(&cost)))
+        {
+            return Err(fail("dispatch_hours requires a matching stamina_cost"));
+        }
         match (self.record_type.as_str(), self.snapshot_scope.as_deref()) {
             (REWARD, None) if self.entries.is_empty() => {
                 return Err(fail("reward_delta requires at least one entry"));
@@ -348,12 +368,48 @@ impl Record {
         }
         Ok(())
     }
+    pub fn correct_rewards(&mut self, body: &Value) -> Result<bool> {
+        let entries = body["entries"]
+            .as_array()
+            .filter(|rows| !rows.is_empty() && body.as_object().is_some_and(|o| o.len() == 1))
+            .ok_or_else(|| schema("请至少选择一项"))?;
+        let current: HashMap<_, _> = self.entries.iter().map(|e| (e.id.as_str(), e.count)).collect();
+        let mut changes = HashMap::new();
+        for item in entries {
+            let id = item["id"]
+                .as_str()
+                .filter(|id| !id.trim().is_empty() && item.as_object().is_some_and(|o| o.len() == 3))
+                .ok_or_else(|| schema("请填写条目编号和整数数量"))?;
+            let at = |e: Error| e.at(&self.record_id, Some(id));
+            let integer = |key: &str| {
+                item[key].as_i64().filter(|n| (1..=MAX).contains(n))
+                    .ok_or_else(|| at(schema("数量必须在 1 到 2147483647 之间")))
+            };
+            if changes.insert(id, integer("count")?).is_some() {
+                return Err(at(schema("条目编号不能重复")));
+            }
+            let expected = integer("expected_count")?;
+            let count = current.get(id).ok_or_else(|| {
+                at(err(404, "entry_not_found", "记录中没有这一项"))
+            })?;
+            if *count != expected {
+                return Err(at(err(409, "entry_count_changed", "记录已变化，请重新读取后再改")));
+            }
+        }
+        let mut changed = false;
+        for entry in &mut self.entries {
+            if let Some(&count) = changes.get(entry.id.as_str())
+                && count != entry.count
+            {
+                entry.correct(count);
+                changed = true;
+            }
+        }
+        Ok(changed)
+    }
+
     pub fn duplicate(&self, old: &Self) -> Result<()> {
-        let by_id: HashMap<_, _> = old
-            .entries
-            .iter()
-            .map(|e| (&e.id, (e.original.unwrap_or(e.count), &e.name)))
-            .collect();
+        let by_id: HashMap<_, _> = old.entries.iter().map(|e| (&e.id, e)).collect();
         if self.account_id != old.account_id
             || self.record_id != old.record_id
             || self.record_type != old.record_type
@@ -361,12 +417,16 @@ impl Record {
             || self.effective_at != old.effective_at
             || self.acquisition_channel != old.acquisition_channel
             || self.stamina_cost != old.stamina_cost
+            || self.dispatch_hours != old.dispatch_hours
             || self.snapshot_scope != old.snapshot_scope
             || self.entries.len() != old.entries.len()
-            || self
-                .entries
-                .iter()
-                .any(|e| by_id.get(&e.id) != Some(&(e.count, &e.name)))
+            || !self.entries.iter().all(|e| {
+                by_id.get(&e.id).is_some_and(|stored| {
+                    stored.name == e.name
+                        && (stored.original.unwrap_or(stored.count) == e.count
+                            || (self.record_type == REWARD && stored.count == e.count))
+                })
+            })
         {
             return Err(err(
                 409,
@@ -575,6 +635,7 @@ mod tests {
             entity_type: "item".into(),
             acquisition_channel: None,
             stamina_cost: None,
+            dispatch_hours: None,
             effective_at: t(n),
             snapshot_scope: scope.map(str::to_owned),
             entries: pairs
@@ -667,6 +728,22 @@ mod tests {
         assert_eq!(keys.first(&conflict).unwrap_err().code, "record_conflict");
     }
     #[test]
+    fn corrected_reward_accepts_original_and_exported_counts_only() {
+        let original = row(1, None, &[("x", 5), ("y", 2)]);
+        let mut stored = original.clone();
+        for (expected, count) in [(5, 4), (4, 3)] {
+            let patch = json!({"entries":[{"id":"x","expected_count":expected,"count":count}]});
+            assert!(stored.correct_rewards(&patch).unwrap());
+        }
+        original.duplicate(&stored).unwrap();
+        let exported = row(1, None, &[("y", 2), ("x", 3)]);
+        exported.duplicate(&stored).unwrap();
+        assert!(row(1, None, &[("x", 4), ("y", 2)]).duplicate(&stored).is_err());
+        let mut snapshot = row(1, Some("listed"), &[("x", 5)]);
+        snapshot.entries[0].correct(3);
+        assert!(row(1, Some("listed"), &[("x", 3)]).duplicate(&snapshot).is_err());
+    }
+    #[test]
     fn same_key_uses_original_count_and_unordered_entries() {
         let r = row(1, Some("listed"), &[("x", 2), ("y", 3)]);
         let mut old = r.clone();
@@ -679,6 +756,32 @@ mod tests {
         let mut old = r.clone();
         old.entity_type = "agent".into();
         assert!(r.duplicate(&old).is_err());
+    }
+    #[test]
+    fn dispatch_hours_are_optional_but_part_of_record_identity() {
+        let mut v = json!({"format":"myshare-inventory-exchange","version":2,"producer":{"platform":"local"},"exported_at":t(10),"records":[row(1,None,&[("x",2)])]});
+        v["records"][0]["acquisition_channel"] = json!("派遣-洛阳");
+        v["records"][0]["dispatch_hours"] = json!(20);
+        assert!(Exchange::parse(v.clone(), Mode::Import).is_err());
+        v["records"][0]["stamina_cost"] = json!(180);
+        let batch = Exchange::parse(v.clone(), Mode::Import).unwrap();
+        assert_eq!(json!(batch.records[0])["dispatch_hours"], 20);
+        for hours in [18, 19] {
+            v["records"][0]["dispatch_hours"] = json!(hours);
+            let other = Exchange::parse(v.clone(), Mode::Import).unwrap();
+            assert!(batch.records[0].duplicate(&other.records[0]).is_err());
+        }
+        for hours in [
+            Value::Null,
+            json!(0),
+            json!(17),
+            json!(21),
+            json!(i64::MAX),
+            json!(19.5),
+        ] {
+            v["records"][0]["dispatch_hours"] = hours;
+            assert!(Exchange::parse(v.clone(), Mode::Import).is_err());
+        }
     }
     #[test]
     fn exchange_omission_null_value_and_stable_order() {

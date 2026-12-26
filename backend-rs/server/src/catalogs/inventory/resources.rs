@@ -279,6 +279,7 @@ impl Catalogs {
             entity_type: entity.into(),
             acquisition_channel: Some(channel),
             stamina_cost: None,
+            dispatch_hours: None,
             effective_at: req.occurred_at.unwrap_or(received),
             snapshot_scope: None,
             entries,

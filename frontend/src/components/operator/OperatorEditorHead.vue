@@ -13,7 +13,7 @@
         </button>
       </div>
       <div :id="'operator-editor-context-' + editingId" class="agent-tags">
-        <span class="agent-tag gold">{{ editingOp.rarity }} 星</span>
+        <span class="agent-tag gold">{{ rarityLabels[editingOp.rarity] ?? `${editingOp.rarity ?? ''} 星` }}</span>
         <span v-if="editingOp.prof" class="agent-tag"><img v-if="profIcon(editingOp.prof)" :src="profIcon(editingOp.prof)" alt="" />{{ editingOp.prof }}</span>
         <span v-if="firstSubProf(editingOp)" class="agent-tag">{{ firstSubProf(editingOp) }}</span>
         <label class="own-switch" :class="{ off: !editForm.owned }">
@@ -92,6 +92,7 @@ const {
   canUseAutomaticPanel, panelAutoFillEnabled, editorPanelResult, panelPreviewState, editingObservedStatus,
 } = props.editorContext;
 
+const rarityLabels = { 5: '金卡', 4: '紫卡', 3: '蓝卡' };
 const editorPanelUnsupported = computed(() => {
   const result = editorPanelResult.value;
   if (!canUseAutomaticPanel.value) return true;

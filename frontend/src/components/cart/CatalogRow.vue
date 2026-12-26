@@ -21,7 +21,7 @@
           <Minus :size="13" :stroke-width="2.4" />
         </button>
         <CartQuantityInput
-          class="crow-qty-input"
+          class="crow-qty-input field-unstyled"
           :qty="qty" :limit="pkg.limit"
           title="点击数字可直接输入数量"
           :aria-label="`${pkg.name} 数量，限购 ${pkg.limit === 999 ? '不限' : pkg.limit}`"
@@ -718,11 +718,8 @@ const { trigger: moreBtnRef, panel: menuRef, dismiss: dismissMenu } =
   color: var(--theme-accent-text, var(--accent-strong));
 }
 .crow-qty-input:focus {
-  background: var(--surface);
-  border-radius: 4px;
   font-weight: 700;
   color: var(--ink);
-  box-shadow: inset 0 0 0 1.5px var(--theme-focus, var(--accent));
 }
 
 /* 行尾操作列：清零 ×（始终占位）+ 「…」菜单 */
@@ -1059,7 +1056,7 @@ const { trigger: moreBtnRef, panel: menuRef, dismiss: dismissMenu } =
     -webkit-tap-highlight-color: transparent;
   }
 }
-.crow :focus-visible, .crow-menu :focus-visible {
+.crow :focus-visible:not(:where(.field-unstyled)), .crow-stepper:has(input:focus), .crow-menu :focus-visible {
   outline: 2px solid var(--theme-focus, var(--accent));
   outline-offset: -2px;
 }

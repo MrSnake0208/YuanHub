@@ -1,6 +1,6 @@
 <template>
   <div class="input-wrap" :class="{ focus: focused }">
-    <input v-bind="$attrs" v-model="model" :type="visible ? 'text' : 'password'" @focus="focused = true" @blur="focused = false" />
+    <input v-bind="$attrs" v-model="model" class="field-unstyled" :type="visible ? 'text' : 'password'" @focus="focused = true" @blur="focused = false" />
     <button type="button" class="visibility-toggle" :aria-label="visible ? '隐藏密码' : '显示密码'" :aria-pressed="visible" @click="visible = !visible">
       {{ visible ? '隐藏' : '显示' }}
     </button>

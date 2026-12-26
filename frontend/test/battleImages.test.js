@@ -10,7 +10,8 @@ test('独立工具使用专属发布开关和内测准入，不依赖其他功�
   assert.ok(route)
   assert.equal(route.meta.feature, FEATURE_KEYS.BATTLE_IMAGES)
   assert.equal(route.meta.requiresBeta, true)
-  for (const key of ['requiresAuth', 'requiredPermission']) assert.equal(route.meta[key], undefined)
+  assert.equal(route.meta.requiresAuth, true)
+  assert.equal(route.meta.requiredPermission, undefined)
 })
 
 test('发布开关开启后不依赖管理员角色', () => {

@@ -124,7 +124,8 @@ describe('配队与操作图内测访问限制', () => {
     vi.spyOn(beta, 'refresh').mockImplementation(async () => { beta.campaign = { accessMode: mode } })
     const router = createGuardRouter()
     await router.push('/tools/battle-images')
-    expect(router.currentRoute.value.path).toBe(mode === 'OPEN' ? '/tools/battle-images' : '/beta')
+    expect(router.currentRoute.value.path).toBe(mode === 'OPEN' ? '/login' : '/beta')
+    expect(router.currentRoute.value.query.redirect).toBe('/tools/battle-images')
   })
 
   it('资格读取失败不放行', async () => {
@@ -342,7 +343,7 @@ describe('路由守卫的登录态 / 管理权限分层', function () {
     let enteredNew
     const newEntered = new Promise(resolve => { enteredNew = resolve })
     router.beforeEach(to => {
-      if (to.path === '/changelog') {
+      if (to.path === '/forgot') {
         enteredNew()
         return new Promise(resolve => { releaseNew = resolve })
       }
@@ -355,7 +356,7 @@ describe('路由守卫的登录态 / 管理权限分层', function () {
       await betaEntered
       controller.abort()
       delete record.meta[NAVIGATION_SIGNAL]
-      const newNavigation = router.push('/changelog')
+      const newNavigation = router.push('/forgot')
       await newEntered
       releaseBeta()
       const oldFailure = await oldNavigation
@@ -363,7 +364,7 @@ describe('路由守卫的登录态 / 管理权限分层', function () {
       expect(router.currentRoute.value.path).toBe('/login')
       releaseNew(true)
       expect(await newNavigation).toBeUndefined()
-      expect(router.currentRoute.value.path).toBe('/changelog')
+      expect(router.currentRoute.value.path).toBe('/forgot')
     } finally {
       releaseBeta?.()
       releaseNew?.(false)

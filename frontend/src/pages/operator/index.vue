@@ -1500,7 +1500,8 @@
       <OperatorAwakeningDialog v-if="awakeningEntry" :key="accountId + ':' + awakeningEntry.id"
         :entry="awakeningEntry" :account-id="accountId" :game="saveGame" :refresh="refreshAwakeningEntry"
         @close="awakeningId = ''" @saved="onAwakeningSaved" />
-      <component :is="rewardEntryComponent" v-if="recordMounted && auth.isLoggedIn && accountId" :key="recordContext" ref="rewardEntryWorkspace" compact
+      <component :is="rewardEntryComponent" v-if="recordMounted && auth.isLoggedIn && accountId" :key="auth.userInfo?.id || ''" ref="rewardEntryWorkspace" compact
+        :accounts="accounts" :before-account-switch="beforeAccountSwitch" :account-switch-busy="accountSwitchBusy"
         :account-id="accountId" :account-name="currentAccountName" :game="gameFilter"
         :disabled="rewardEntryDisabled" :resource-busy="drawResourceBusy" :before-close="confirmDrawDraft"
         @busy="rewardBusy = $event" @imported="onRewardImported">
@@ -2356,7 +2357,7 @@ const recordContext = computed(() => JSON.stringify([auth.isLoggedIn, auth.userI
 const rewardEntryDisabled = computed(() => !auth.isLoggedIn || !accountId.value ||
   growthTrackerRef.value?.inventoryRecordUnavailableReason !== "");
 watch(recordContext, () => {
-  recordMounted.value = false;
+  if (!rewardEntryWorkspace.value?.ledgerMode) recordMounted.value = false;
   rewardBusy.value = false;
   drawResourceBusy.value = false;
 }, { flush: "sync" });
@@ -7188,17 +7189,21 @@ const accountSwitchBusy = computed(() => recordBusy.value || relationshipWorkspa
   growthExecuteBusyKeys.value.size > 0 || annotationBusyIds.value.size > 0 || favoriteBusyIds.value.size > 0);
 async function beforeAccountSwitch() {
   if (accountSwitchBusy.value) return false;
+  const ledger = rewardEntryWorkspace.value?.ledgerMode;
   const contextSeq = currentContextSeq;
   if (relationshipWorkspace.value?.beforeLeave && !(await relationshipWorkspace.value.beforeLeave())) return false;
   if (editorDirty.value && !(await confirmEditorDiscard())) return false;
   if (scanReviewDirty.value && !(await confirmScanReviewDiscard())) return false;
   if (organizationDirty.value && !(await confirmOrganizationDiscard())) return false;
-  if (!(await confirmDrawDraft())) return false;
+  if (!ledger && !(await confirmDrawDraft())) return false;
   if (contextSeq !== currentContextSeq || accountSwitchBusy.value) return false;
   if (growthTrackerRef.value?.beforeAccountSwitch && !(await growthTrackerRef.value.beforeAccountSwitch())) return false;
   const dirtyCards = currentEntries.value.some(entry => cardDraftBaselines.value[entry.id] && cardHasDraft(entry));
-  if (rewardEntryWorkspace.value?.hasDraft() || dirtyCards || starLoadoutIsDirty() || (!selectedScanReview.value && importText.value.trim() && !importResult.value)) {
-    if (!(await dialog.confirm({ title: '放弃当前账号的未保存内容？', message: '切换账号会关闭当前草稿与导入预览。已保存的数据不受影响。', type: 'danger', confirmText: '放弃并切换', cancelText: '继续处理' }))) return false;
+  if ((ledger && drawResourceEntry.value?.hasDraft()) || rewardEntryWorkspace.value?.hasDraft() || dirtyCards || starLoadoutIsDirty() || (!selectedScanReview.value && importText.value.trim() && !importResult.value)) {
+    if (!(await dialog.confirm(ledger ? {
+      title: '放弃当前账号的录入草稿？', message: '切换账号会清空未保存的记录。已保存的数据不受影响。',
+      type: 'danger', confirmText: '放弃并切换', cancelText: '继续填写',
+    } : { title: '放弃当前账号的未保存内容？', message: '切换账号会关闭当前草稿与导入预览。已保存的数据不受影响。', type: 'danger', confirmText: '放弃并切换', cancelText: '继续处理' }))) return false;
   }
   return contextSeq === currentContextSeq && !accountSwitchBusy.value;
 }

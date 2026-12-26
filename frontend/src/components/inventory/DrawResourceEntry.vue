@@ -1,5 +1,5 @@
 <template>
-  <component :is="embedded ? 'div' : 'details'" class="draw-resource-entry" :class="{ 'is-embedded': embedded }" @toggle="onToggle">
+  <component :is="embedded ? 'div' : 'details'" class="draw-resource-entry" :class="{ 'is-embedded': embedded, 'is-saved': !!saved }" @toggle="onToggle">
     <summary v-if="!embedded">符传快捷记账 <span>获得、使用与白金币兑换</span></summary>
     <div v-if="!embedded" class="draw-content draw-status">
       <p>请记录尚未入账的实际变动。修改当前余额请用「更新数量」。</p>
@@ -9,11 +9,11 @@
       <button v-if="!context && !loading || conflict" type="button" class="btn ghost" :disabled="locked || disabled" @click="load">重新读取库存</button>
     </div>
     <form v-if="embedded || context" :class="{ 'ledger-layout': embedded }" @submit.prevent="submit">
-      <div class="draw-content" :class="{ 'ledger-input': embedded }">
-        <div v-if="embedded" class="draw-entry-note">
-          <p :class="{ 'reserve-space': heartUse || coinUse }">只记尚未入账的实际变动；要改当前余额，请用「更新数量」。</p>
-          <p v-if="action === 'use'" :class="{ 'reserve-space': !heartUse }">只扣心纸库存，不改化极进度；在密探页用『提升』会自动扣减，请勿重复记录。</p>
-          <p v-if="action === 'use'" :class="{ 'reserve-space': !coinUse }">兑换符传请在「兑换」中记录，避免重复扣减。</p>
+      <div class="draw-content" :class="{ 'ledger-input': embedded }" :inert="!!saved">
+        <div v-if="embedded && action !== 'exchange'" class="draw-entry-note">
+          <p :class="{ 'reserve-space': heartUse || coinUse }">只想改当前余额，请用「更新数量」。</p>
+          <p v-if="action === 'use'" :class="{ 'reserve-space': !heartUse }">在密探页点「提升」会自动扣心纸，这里别再记。</p>
+          <p v-if="action === 'use'" :class="{ 'reserve-space': !coinUse }">换符传请到「兑换」里记，这里别再记。</p>
         </div>
         <fieldset v-if="context" :disabled="disabled || locked || conflict">
           <div class="draw-fields">
@@ -30,7 +30,7 @@
                   </span>
                   <span class="resource-option-copy">
                     <b>{{ resource.id === 'zhuyu' ? itemName('zhuyu') + '换' + itemName('baijinbi') : itemName(resource.id, resource.name) }}</b>
-                    <small>{{ resource.id === 'xinzhi' ? '按密探扣减' : resourceBalanceLabel(resource.id) }}</small>
+                    <small>{{ resource.id === 'xinzhi' ? (isPhone ? '选密探' : '按密探扣减') : isPhone && action === 'use' ? resourceBalanceLabel(resource.id).replace('现有 ', '') : resourceBalanceLabel(resource.id) }}</small>
                   </span>
                   <span class="option-check" aria-hidden="true"><Check :size="11" /></span>
                 </label>
@@ -47,7 +47,7 @@
                 <template v-else>数量（{{ quantityUnit }}）</template>
                 <span class="draw-quantity">
                   <button type="button" :aria-label="`减少${resourceName}数量`" :disabled="Number(fields.quantity) <= step" @click="adjust(-1)"><Minus :size="14" aria-hidden="true" /></button>
-                  <input :id="embedded ? quantityId : undefined" v-model="fields.quantity" type="text" inputmode="numeric" :aria-label="`${resourceName}数量`" required />
+                  <input :class="{ 'field-unstyled': embedded }" :id="embedded ? quantityId : undefined" v-model="fields.quantity" type="text" inputmode="numeric" :enterkeyhint="embedded ? 'done' : undefined" @focus="embedded && $event.target.select()" :aria-label="`${resourceName}数量`" required />
                   <button type="button" :aria-label="`增加${resourceName}数量`" @click="adjust(1)"><Plus :size="14" aria-hidden="true" /></button>
                 </span>
               </component>
@@ -65,7 +65,7 @@
             </fieldset>
             <label v-else>用途<select v-model="purpose.choice"><option value="兑换体力">兑换体力</option><option value="商店购买">商店购买</option><option value="other">其他（自行填写）</option></select></label>
             <div v-if="customPurposeOpen || reserveCustomPurpose" class="custom-purpose" :class="{ 'reserve-space': !customPurposeOpen }" :inert="!customPurposeOpen">
-              <label>自定义用途<input v-model="purpose.custom" type="text" maxlength="64" :placeholder="heartUse ? undefined : '例如：购买材料'" :aria-invalid="showPurposeError || undefined" :aria-describedby="showPurposeError ? purposeErrorId : undefined" :disabled="!customPurposeOpen" required @blur="purpose.touched = true" @invalid="purpose.touched = true" @keydown.enter="purpose.touched = true" /></label>
+              <label>自定义用途<input v-model="purpose.custom" type="text" :maxlength="embedded ? undefined : 64" :placeholder="embedded ? '选填' : '例如：购买材料'" :aria-invalid="showPurposeError || undefined" :aria-describedby="showPurposeError ? purposeErrorId : undefined" :disabled="!customPurposeOpen" :required="!embedded" @blur="purpose.touched = true" @invalid="purpose.touched = true" @keydown.enter="purpose.touched = true" /></label>
               <p v-if="showPurposeError" :id="purposeErrorId" class="draw-error" role="alert">{{ purposeError }}</p>
             </div>
           </div>
@@ -74,7 +74,7 @@
             <legend>兑换渠道</legend>
             <div class="exchange-options">
               <label><input v-model="fields.exchangeChannel" type="radio" name="exchange-channel" value="standard" /><b>常规</b><small>200 白金币 / 张</small><span class="option-check" aria-hidden="true"><Check :size="11" /></span></label>
-              <label><input v-model="fields.exchangeChannel" type="radio" name="exchange-channel" value="monthly-shop" /><b>月卡商店</b><small>1600 白金币 / 10 张</small><span class="option-check" aria-hidden="true"><Check :size="11" /></span></label>
+              <label><input v-model="fields.exchangeChannel" type="radio" name="exchange-channel" value="monthly-shop" /><b>月卡商店</b><small>10 张起 · 1600/10 张</small><span class="option-check" aria-hidden="true"><Check :size="11" /></span></label>
             </div>
           </fieldset>
           <p v-else-if="action === 'exchange'">{{ fields.ticketId === 'zhuyu' ? '每个茱萸兑换 50 白金币，仅记录已实际领取的白金币。' : '兑换渠道：常规 · 200 白金币/张' }}</p>
@@ -86,17 +86,17 @@
           :selected="heartEntries" :balances="agentContext?.balances" :error="agentOptionsError" :disabled="disabled || locked || conflict || !context"
           @change="setHeartQuantity" @retry="load()" />
       </div>
-      <component :is="embedded ? 'aside' : 'div'" :class="embedded ? 'ledger-slip' : 'draw-content'" :aria-label="embedded ? '本次变动账单' : undefined">
+      <component :is="embedded ? 'aside' : 'div'" :class="embedded ? ['ledger-slip', `show-${slipPart}`, { 'is-open': slipOpen }] : 'draw-content'" :aria-label="embedded ? '本次变动账单' : undefined" @click.self="slipOpen = false">
         <section :class="embedded ? 'ledger-slip-body' : 'draw-summary'" :aria-label="embedded ? '余额变化明细' : undefined" :aria-live="embedded ? undefined : 'polite'">
-          <h4 :class="{ 'ledger-title': embedded }">{{ embedded ? '本次变动' : '本次库存变化' }} <span v-if="!embedded && timeCheck.iso && Date.parse(timeCheck.iso) <= now" class="backfill-tag">补录</span></h4>
-          <div v-if="context && action !== 'gain'" :class="embedded ? 'ledger-time' : 'bill-time'">
+          <h4 :class="{ 'ledger-title': embedded }">{{ embedded ? '余额变化' : '本次库存变化' }} <span v-if="!embedded && timeCheck.iso && Date.parse(timeCheck.iso) <= now" class="backfill-tag">补录</span></h4>
+          <div :inert="!!saved" v-if="context && action !== 'gain'" :class="embedded ? 'ledger-time' : 'bill-time'">
             <template v-if="embedded">
               <div :id="`${timeEditorId}-label`" class="ledger-time-title">时间</div>
               <div class="ledger-time-options" role="group" :aria-labelledby="`${timeEditorId}-label`">
                 <button ref="timeButton" type="button" :disabled="locked || disabled || conflict" :aria-pressed="!backfillSelected" @click="backfillSelected && restoreNow()">现在</button>
-                <button type="button" :disabled="locked || disabled || conflict" :aria-pressed="backfillSelected" :aria-expanded="editingTime" :aria-controls="timeEditorId" @click="!editingTime && toggleTime()">补录过去时间</button>
+                <button type="button" :disabled="locked || disabled || conflict" :aria-pressed="backfillSelected" :aria-expanded="editingTime" :aria-controls="timeEditorId" @click="!editingTime && toggleTime()">选时间</button>
               </div>
-              <p v-if="!editingTime || fields.time" class="ledger-time-summary">{{ billTimeLabel }}</p>
+              <p class="ledger-time-summary">{{ billTimeLabel }}</p>
             </template>
             <div v-else class="bill-time-row">
               <span>时间　{{ fields.time ? billTimeLabel : '现在 · ' + billTimeLabel }}</span>
@@ -104,9 +104,9 @@
               <button v-if="fields.time" type="button" :disabled="locked || disabled || conflict" @click="restoreNow">恢复为现在</button>
             </div>
             <fieldset v-if="embedded || editingTime" v-show="editingTime" :id="timeEditorId" :disabled="locked || disabled || conflict" :aria-describedby="timeCheck.error ? timeErrorId : undefined">
-              <RewardDateTimePicker v-if="editingTime" inline :disabled="locked || disabled || conflict" :date="editorTime.date" :clock="editorTime.clock"
+              <RewardDateTimePicker v-if="editingTime" inline :precise="!embedded" :disabled="locked || disabled || conflict" :date="editorTime.date" :clock="editorTime.clock"
                 @update:date="setTime('date', $event)" @update:clock="setTime('clock', $event)" />
-              <small v-if="cutoff !== null" class="ledger-time-note">最早可补录到 {{ formatTime((Math.floor(cutoff / 1000) + 1) * 1000, true) }}</small>
+              <small v-if="cutoff !== null" class="ledger-time-note">最早可补录到 {{ formatTime((Math.floor(cutoff / timeStep) + 1) * timeStep, !embedded) }}</small>
               <small v-else-if="!timeCheck.error" class="ledger-time-note">所选资源暂无可用的补录范围</small>
             </fieldset>
             <p v-if="timeCheck.error" :id="timeErrorId" class="draw-error" role="alert">{{ timeCheck.error }}</p>
@@ -115,22 +115,27 @@
             :aria-live="embedded ? 'polite' : undefined">
             <template v-if="embedded">
               <p v-if="loading" role="status">正在读取抽卡资源库存…</p>
-              <p v-if="error" class="draw-error" role="alert">{{ error }}</p>
+              <p v-if="error && !saved" class="draw-error" role="alert">{{ error }}</p>
               <p v-if="notice" class="action-feedback" role="status">{{ notice }}</p>
               <button v-if="!context && !loading || conflict || heartUse && agentContextError" type="button" class="btn ghost" :disabled="locked || disabled" @click="load">重新读取库存</button>
             </template>
             <template v-if="context">
-              <p v-if="preview.status" role="status">{{ preview.status }}</p>
-              <p v-else-if="preview.error && preview.error !== purposeError" class="draw-error"><CircleAlert :size="16" aria-hidden="true" />{{ preview.error }}</p>
+              <p v-if="!saved && preview.status" role="status">{{ preview.status }}</p>
+              <p v-else-if="!saved && preview.error && preview.error !== purposeError" class="draw-error"><CircleAlert :size="16" aria-hidden="true" />{{ preview.error }}</p>
               <p v-else-if="!embedded && preview.error" class="draw-help">填写用途后可查看库存变化。</p>
-              <ul v-else-if="!preview.error" class="draw-preview">
-                <li v-for="row in preview.rows" :key="row.id">
+              <ul v-else-if="saved || !preview.error" class="draw-preview">
+                <li v-for="row in saved ? saved.rows : preview.rows" :key="row.id">
                   <template v-if="embedded">
                     <img v-if="heartUse" class="xinzhi-icon" :src="xinzhiIconUrl(row.id)" :data-rarity="xinzhiRarity(row.id, agentOptionsById.get(row.id)?.rarity)"
                       alt="" width="28" height="28" @load="onXinzhiLoad" @error="fallbackXinzhiIcon($event) || ($event.currentTarget.hidden = true)" />
                     <img v-else :src="resourceIcon(row.id)" alt="" width="28" height="28" @load="showItemIcon" @error="hideFailedItemIcon" />
                     <strong class="draw-row-heading"><span>{{ row.name }}</span> <span class="draw-delta" :class="{ 'is-increase': row.count > 0 }">{{ row.count > 0 ? '+' : '−' }}{{ Math.abs(row.count).toLocaleString() }}</span></strong>
                     <span class="draw-flow">{{ row.before.toLocaleString() }} → {{ row.after.toLocaleString() }}</span>
+                    <span v-if="heartUse && !saved" class="row-stepper">
+                      <button type="button" :disabled="disabled || locked" :aria-label="`${row.name}少扣一张`" @click="setHeartQuantity(row, -row.count - 1)"><Minus :size="12" aria-hidden="true" /></button>
+                      <input class="field-unstyled" :value="heartEntries.find(entry => entry.id === row.id)?.quantity" type="text" inputmode="numeric" enterkeyhint="done" :aria-label="`${row.name}扣几张`" :disabled="disabled || locked" @focus="$event.target.select()" @change="editRow(row, $event.target)" />
+                      <button type="button" :disabled="disabled || locked || !row.after" :aria-label="`${row.name}多扣一张`" @click="setHeartQuantity(row, -row.count + 1)"><Plus :size="12" aria-hidden="true" /></button>
+                    </span>
                   </template>
                   <template v-else><strong>{{ row.name }} <span>{{ row.count > 0 ? '+' : '−' }}{{ Math.abs(row.count).toLocaleString() }}</span></strong><span>{{ row.before.toLocaleString() }} → {{ row.after.toLocaleString() }}</span></template>
                 </li>
@@ -145,7 +150,17 @@
         </section>
         <p v-if="!embedded && pending && !saving">结果尚未确认，草稿已锁定；请原样重试，确认前不要在其他入口重复记录。</p>
         <div v-if="embedded" class="ledger-footer">
-          <button type="submit" class="ledger-primary" :disabled="saveDisabled" :aria-describedby="saveHint ? saveHintId : undefined">{{ saving ? '正在记账…' : pending ? '原样重试' : '核对并记账' }}</button>
+          <p v-if="saved && error" class="undo-error" role="alert">{{ error }}</p>
+          <div v-if="saved" class="saved-row" role="status"><span><Check :size="15" aria-hidden="true" />{{ saved.text }}</span><button type="button" :disabled="locked || disabled" @click="undoSaved">撤销</button></div>
+          <div v-else class="slip-bar">
+            <button type="button" class="slip-when" :aria-expanded="slipOpen && slipPart === 'time'" @click="openSlip('time')"><Clock :size="15" aria-hidden="true" />{{ backfillSelected ? billTimeLabel : '现在' }}</button>
+            <button type="button" class="slip-open" :aria-expanded="slipOpen && slipPart === 'items'" @click="openSlip(timeCheck.error ? 'time' : 'items')">
+              <span class="slip-count" :class="{ 'is-problem': slipProblem }" aria-live="polite">{{ slipSummary }}</span>
+              <ChevronUp :size="16" :class="{ rotated: slipOpen && slipPart === 'items' }" aria-hidden="true" />
+            </button>
+          </div>
+          <button v-if="saved" type="button" class="ledger-primary" :disabled="locked" @click="startNext">再记一笔</button>
+          <button v-else type="submit" class="ledger-primary" :disabled="saveDisabled" :aria-describedby="saveHint ? saveHintId : undefined">{{ saving ? '正在记账…' : pending ? '原样重试' : '保存记录' }}</button>
           <p v-if="saveHint" :id="saveHintId" class="ledger-hint">{{ saveHint }}</p>
         </div>
       </component>
@@ -160,9 +175,11 @@
 import { createUuid } from '../../utils/createUuid.js'
 import { computed, inject, nextTick, onBeforeUnmount, reactive, ref, useId, watch } from 'vue'
 import { matchedRouteKey, onBeforeRouteLeave } from 'vue-router'
-import { Check, CircleAlert, FileText, Minus, Plus } from '@lucide/vue'
+import { Check, ChevronUp, CircleAlert, Clock, FileText, Minus, Plus } from '@lucide/vue'
+import { useViewportTier } from '../../composables/useViewportTier.js'
+import { auth } from '../../store/auth.js'
 import { getDrawResources, recordDrawResources } from '../../api/drawResources.js'
-import { getCurrent } from '../../api/inventory.js'
+import { deleteRecord, getCurrent } from '../../api/inventory.js'
 import { getOperatorCatalog } from '../../api/operator.js'
 import { fallbackXinzhiIcon, onXinzhiLoad } from '../../api/images.js'
 import { xinzhiIconUrl } from '../../store/operatorCatalog.js'
@@ -171,6 +188,7 @@ import { fallbackItemIcon, hideFailedItemIcon, itemIconUrl as resourceIcon, item
 import { DRAW_TICKETS, drawBackfillCutoff, drawResourceName, drawResourcePreview, resourceEntrySummary } from '../../data/inventory/drawResources.js'
 import { manualRewardTimestamp } from '../../data/inventory/rewardChannels.js'
 import { xinzhiRarity } from '../../utils/xinzhiRarity.js'
+import { entryTimeLabel } from './rewardEntryTime.js'
 import HeartPaperUsePicker from './HeartPaperUsePicker.vue'
 import RewardDateTimePicker from './RewardDateTimePicker.vue'
 import { dialog } from '../../utils/dialog.js'
@@ -186,7 +204,7 @@ const freshFields = () => ({
 })
 const forms = reactive({ gain: freshFields(), use: freshFields(), exchange: freshFields() })
 const fields = computed(() => forms[action.value])
-const resourceLabel = computed(() => action.value === 'exchange' ? '兑换项目' : action.value === 'use' ? '资源类型' : '符传类型')
+const resourceLabel = computed(() => action.value === 'exchange' ? (props.embedded ? '换什么' : '兑换项目') : action.value === 'use' ? (props.embedded ? '用了什么' : '资源类型') : '符传类型')
 const resourceOptions = computed(() => {
   if (action.value === 'use') {
     const options = [...DRAW_TICKETS, { id: 'baijinbi', name: '白金币' }, { id: 'jizhi', name: '鸡炙' }]
@@ -230,7 +248,8 @@ function draftFor(operation) {
   let channel = source.trim()
   if (operation === 'use') {
     const usePurpose = entityType === 'agent' ? heartPurpose : ticketId === 'baijinbi' ? coinPurpose : null
-    channel = usePurpose ? (usePurpose.choice === 'other' ? usePurpose.custom.trim() : usePurpose.choice) : 'use'
+    channel = usePurpose?.choice || 'use'
+    if (channel === 'other') channel = usePurpose.custom.trim() || (props.embedded ? '其他' : '')
   }
   if (operation === 'exchange') channel = exchangeChannel
   if (entityType === 'agent') return { action: operation, entityType, entries: heartEntries, channel, time }
@@ -241,12 +260,16 @@ const timeEditorId = useId(), timeErrorId = useId(), timeButton = ref(null)
 const editingTime = ref(false), editorSeed = ref(null), now = ref(Date.now())
 const backfillSelected = computed(() => editingTime.value || !!fields.value.time)
 const editorTime = computed(() => fields.value.time || editorSeed.value)
+const timeStep = props.embedded ? 60000 : 1000
 const cutoff = computed(() => drawBackfillCutoff(draft.value, activeContext.value?.earliest_backfill_at))
 const timeCheck = computed(() => {
   if (!fields.value.time) return {}
   let iso
   try { iso = manualRewardTimestamp(fields.value.time.date, fields.value.time.clock) }
-  catch (err) { return { error: err.message } }
+  catch (err) {
+    if (props.embedded && entryTimeLabel(fields.value.time)) return { incomplete: true }
+    return { error: err.message }
+  }
   if (Date.parse(iso) > now.value) return { iso, error: '发生时间不能晚于现在' }
   if (cutoff.value === null) return { iso, error: '无法确定补录范围，请确认所选资源已盘点并重新读取库存' }
   if (Date.parse(iso) <= cutoff.value) {
@@ -256,9 +279,10 @@ const timeCheck = computed(() => {
   }
   return { iso }
 })
-const billTimeLabel = computed(() => {
+const billTimeLabel = computed(previous => {
+  if (props.embedded && fields.value.time) return entryTimeLabel(fields.value.time, previous || formatTime(now.value))
   if (!fields.value.time) return formatTime(now.value)
-  return timeCheck.value.iso ? formatTime(timeCheck.value.iso, true) : '待填写'
+  return timeCheck.value.iso ? formatTime(timeCheck.value.iso, !props.embedded) : '待填写'
 })
 function formatTime(value, seconds = false) {
   const date = new Date(value)
@@ -270,7 +294,7 @@ function toggleTime() {
   if (!editingTime.value) {
     const date = new Date()
     const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString()
-    editorSeed.value = { date: local.slice(0, 10), clock: local.slice(11, 19) }
+    editorSeed.value = { date: local.slice(0, 10), clock: props.embedded ? local.slice(11, 16) + ':00' : local.slice(11, 19) }
     now.value = date.getTime()
   }
   editingTime.value = !editingTime.value
@@ -293,10 +317,17 @@ watch(context, (value, _, onCleanup) => {
   const timer = window.setInterval(() => { now.value = Date.now() }, 1000)
   onCleanup(() => window.clearInterval(timer))
 })
-const purposeError = computed(() => purposeActive.value && purpose.value.choice === 'other' &&
-  (!draft.value.channel || draft.value.channel.length > 64) ? `请填写 1–64 字的${heartUse.value ? '心纸' : '白金币'}用途` : '')
-const showPurposeError = computed(() => purpose.value.touched && !!purposeError.value)
+const purposeError = computed(() => {
+  if (!customPurposeOpen.value) return ''
+  const { channel } = draft.value
+  if (!props.embedded) return !channel || channel.length > 64 ? '请填写 1–64 字的白金币用途' : ''
+  if (channel.length > 64) return '用途不能超过 64 字'
+  if (heartUse.value && channel.includes('派遣')) return '心纸用途不能包含「派遣」'
+  return ''
+})
+const showPurposeError = computed(() => (props.embedded || purpose.value.touched) && !!purposeError.value)
 const preview = computed(() => {
+  if (props.embedded && purposeError.value) return { error: purposeError.value }
   if (heartUse.value) {
     if (agentOptionsError.value) return { status: '重新读取心纸库存后可继续记账。' }
     if (agentContextError.value) return { error: agentContextError.value }
@@ -312,20 +343,76 @@ const preview = computed(() => {
   try { return { rows: drawResourcePreview(draft.value, activeContext.value?.balances), error: '' } }
   catch (err) { return { rows: [], error: err.message } }
 })
-const saveDisabled = computed(() => !context.value || saving.value || confirming.value || props.disabled || conflict.value ||
-  !pending.value && (!preview.value.rows?.length || !!timeCheck.value.error))
+const slipOpen = ref(false)
+const { isPhone } = useViewportTier()
+const slipPart = ref('items')
+function openSlip(part) {
+  slipOpen.value = !(slipOpen.value && slipPart.value === part); slipPart.value = part
+}
+const slipProblem = computed(() => !!timeCheck.value.error || !preview.value.status && !!preview.value.error && preview.value.error !== purposeError.value)
+// 扣减结果常驻底栏，不用点开也能核对。
+const slipSummary = computed(() => {
+  if (loading.value) return '正在读取库存…'
+  if (!context.value) return '库存没读到'
+  if (timeCheck.value.error) return '时间不对，点开修改'
+  if (heartUse.value && !heartEntries.value.length) return '还没选密探'
+  const rows = preview.value.rows || []
+  if (slipProblem.value) return /不足/.test(preview.value.error) ? '库存不足' : '点开查看问题'
+  if (!rows.length) return preview.value.status || preview.value.error || ''
+  if (heartUse.value && rows.length > 1) return `${rows.length} 位  ` + rows.map(row => `${row.name.replace(/心纸$/, '')}−${-row.count}`).join(' ')
+  return rows.map(row => rows.length > 1 ? `${row.name} ${row.count > 0 ? '+' : '−'}${Math.abs(row.count).toLocaleString()}` : `${row.name} ${row.before.toLocaleString()} → ${row.after.toLocaleString()}`).join('，')
+})
+// 保存后停在原处：说清用了多少、还剩多少，撤销会把内容放回来接着改
+const saved = ref(null)
+function savedText(rows) {
+  const gain = rows.find(row => row.count > 0), spent = rows.filter(row => row.count < 0)
+  if (spent.length > 1) return `${spent.length} 位心纸共用了 ${spent.reduce((sum, row) => sum - row.count, 0)} 张`
+  return (gain ? `${gain.name} +${gain.count.toLocaleString()}，` : `用了 ${(-spent[0].count).toLocaleString()} ${heartUse.value ? '张' : ''}`) + `${spent[0].name}${gain ? '' : '，'}还剩 ${spent[0].after.toLocaleString()}`
+}
+function startNext() {
+  if (!saved.value || locked.value) return
+  if (heartUse.value) heartEntries.value.splice(0)
+  fields.value.time = null
+  editingTime.value = false
+  saved.value = null
+  error.value = ''
+  draftBaselines[action.value] = JSON.stringify(draft.value)
+  context.value = null
+  void load()
+}
+async function undoSaved() {
+  const receipt = saved.value
+  if (!receipt || locked.value || props.disabled || receipt.generation !== auth.sessionGeneration || String(auth.userInfo?.id || '') !== props.userId) return
+  const seq = sequence, { accountId, userId } = props
+  const current = () => seq === sequence && receipt === saved.value && receipt.generation === auth.sessionGeneration &&
+    props.accountId === accountId && props.userId === userId && String(auth.userInfo?.id || '') === userId
+  saving.value = true
+  error.value = ''
+  try {
+    const deleted = await deleteRecord(receipt.recordId, accountId)
+    if (!current()) return
+    if (deleted !== true) throw new Error('未收到删除确认，请到操作历史核对。')
+    saved.value = null
+    context.value = null
+    emit('recorded', accountId)
+  } catch (err) {
+    if (current()) error.value = `撤销失败，${err.message || '请到操作历史核对。'}`
+  } finally { if (seq === sequence) saving.value = false }
+  if (seq === sequence && !saved.value) await load()
+}
+watch(error, message => { if (message && !saved.value) { slipPart.value = 'items'; slipOpen.value = true } })
+const saveDisabled = computed(() => !!saved.value || !context.value || saving.value || confirming.value || props.disabled || conflict.value ||
+  !pending.value && (!preview.value.rows?.length || !!timeCheck.value.error || !!timeCheck.value.incomplete))
 const saveHint = computed(() => {
-  if (!saveDisabled.value || saving.value || confirming.value || loading.value || error.value) return ''
-  if (props.disabled) return '选择可用账号后可记账'
-  if (!context.value || conflict.value || showPurposeError.value) return ''
-  return purposeError.value && preview.value.error === purposeError.value ? '填写用途后可记账' : ''
+  if (saved.value || !saveDisabled.value || saving.value || confirming.value || loading.value || error.value) return ''
+  return props.disabled ? '选择可用账号后可记账' : ''
 })
 function resourceBalanceLabel(id) {
   const balance = context.value?.balances?.[id]
   return Number.isInteger(balance) && balance >= 0 ? `现有 ${balance.toLocaleString()}` : '未盘点'
 }
 watch([error, notice], ([message, receipt]) => {
-  if (props.embedded && props.operation === action.value && (message || receipt)) ledgerDetail.value?.scrollIntoView?.({ block: 'nearest' })
+  if (props.embedded && !saved.value && props.operation === action.value && (message || receipt)) ledgerDetail.value?.scrollIntoView?.({ block: 'nearest' })
 }, { flush: 'post' })
 watch(locked, value => emit('busy', value), { flush: 'sync' })
 watch([() => forms.exchange.ticketId, () => forms.exchange.exchangeChannel], ([ticketId, exchangeChannel]) => {
@@ -335,6 +422,11 @@ watch([() => forms.exchange.ticketId, () => forms.exchange.exchangeChannel], ([t
 function adjust(direction) {
   const value = Number(fields.value.quantity)
   if (Number.isInteger(value)) fields.value.quantity = String(Math.min(2147483647, Math.max(step.value, value + direction * step.value)))
+}
+function editRow(row, input) {
+  const count = Math.min(row.before, Number(input.value))
+  if (/^\d+$/.test(input.value) && count > 0) setHeartQuantity(row, count)
+  input.value = heartEntries.value.find(entry => entry.id === row.id)?.quantity ?? ''
 }
 function setHeartQuantity(agent, quantity) {
   const index = heartEntries.value.findIndex(entry => entry.id === agent.id)
@@ -432,20 +524,23 @@ async function submit() {
     }
     const rows = preview.value.rows
     if (timeCheck.value.iso) body.occurred_at = timeCheck.value.iso
-    const details = rows.map(row => `${row.name} ${row.count > 0 ? '+' : '−'}${Math.abs(row.count)}，余额 ${row.after}`).join(heartUse.value ? '\n' : '；')
-    confirming.value = true
-    let confirmed
-    try {
-      confirmed = await dialog.confirm({ title: '确认本次资源记账？', message: body.occurred_at ? `补录 ${formatTime(body.occurred_at, true)}。\n${details}` : details, confirmText: '确认记账', cancelText: '返回修改' })
-    } finally { if (seq === sequence) confirming.value = false }
-    if (!confirmed || seq !== sequence || props.disabled) return
+    if (!props.embedded) {
+      const details = rows.map(row => `${row.name} ${row.count > 0 ? '+' : '−'}${Math.abs(row.count)}，余额 ${row.after}`).join(heartUse.value ? '\n' : '；')
+      confirming.value = true
+      let confirmed
+      try {
+        confirmed = await dialog.confirm({ title: '确认本次资源记账？', message: body.occurred_at ? `补录 ${formatTime(body.occurred_at, true)}。\n${details}` : details, confirmText: '确认记账', cancelText: '返回修改' })
+      } finally { if (seq === sequence) confirming.value = false }
+      if (!confirmed || seq !== sequence || props.disabled) return
+    }
     pending.value = body
   }
+  const savedRows = preview.value.rows, generation = auth.sessionGeneration
   saving.value = true; error.value = ''; notice.value = ''
   let refreshConflict = false
   try {
     const result = await recordDrawResources(pending.value, user)
-    if (seq !== sequence) return
+    if (seq !== sequence || generation !== auth.sessionGeneration) return
     if (result?.account_id !== account || result?.record_id !== `yuanhub:draw:${pending.value.operation_id}`) throw new Error('返回结果无法确认')
     if (pending.value.entity_type === 'agent') {
       const counts = new Map(result.entries?.map(entry => [entry.id, entry.count]))
@@ -457,6 +552,13 @@ async function submit() {
     }
     const occurredAt = pending.value.occurred_at
     if (occurredAt && Date.parse(result.effective_at) !== Date.parse(occurredAt)) throw new Error('返回的发生时间无法确认，请原样重试')
+    if (props.embedded) {
+      saved.value = { rows: savedRows, text: (occurredAt ? '已记好 ' + billTimeLabel.value + ' ' : '') + savedText(savedRows), recordId: result.record_id, generation }
+      slipOpen.value = false
+      pending.value = null
+      emit('recorded', account)
+      return
+    }
     notice.value = (occurredAt ? `已补录 ${formatTime(result.effective_at, true)}：` : '已记录：') + resourceEntrySummary(result.entries, result.record_type)
     if (pending.value.entity_type === 'agent') heartEntries.value.splice(0)
     pending.value = null
@@ -476,14 +578,22 @@ async function submit() {
   } finally { if (seq === sequence) saving.value = false }
   if (seq === sequence && !pending.value && (refreshConflict || !error.value)) await load({ keepError: refreshConflict })
 }
+function hasDraft() {
+  return Object.keys(forms).some(operation => {
+    if (saved.value && action.value === operation) return operation === 'use' && !heartUse.value && heartEntries.value.length > 0
+    return operation === 'use' && heartEntries.value.length || JSON.stringify(draftFor(operation)) !== draftBaselines[operation]
+  })
+}
 async function confirmDiscard() {
   if (locked.value) return false
-  if (!heartEntries.value.length && Object.keys(forms).every(operation => JSON.stringify(draftFor(operation)) === draftBaselines[operation])) return true
+  if (!hasDraft()) return true
   const seq = sequence
   const confirmed = await dialog.confirm({ title: '放弃记账草稿？', message: '本次尚未提交的内容将清空。', confirmText: '放弃草稿', cancelText: '继续填写' })
   return confirmed && seq === sequence
 }
 watch(() => props.operation, (value, previous) => {
+  slipOpen.value = false
+  if (saved.value) startNext()
   if (!props.embedded || !['use', 'exchange'].includes(value)) return
   action.value = value
   if (previous === 'gain') {
@@ -491,7 +601,8 @@ watch(() => props.operation, (value, previous) => {
     void load()
   }
 })
-watch(() => [props.accountId, props.userId, props.game], () => {
+watch(() => [props.accountId, props.userId, props.game, auth.sessionGeneration], () => {
+  saved.value = null; slipOpen.value = false
   ++sequence; context.value = null; pending.value = null; loading.value = false; saving.value = false; confirming.value = false; conflict.value = false
   action.value = 'gain'; error.value = ''; notice.value = ''
   editingTime.value = false
@@ -509,7 +620,7 @@ function beforeUnload(event) { if (locked.value) { event.preventDefault(); event
 window.addEventListener('beforeunload', beforeUnload)
 if (inject(matchedRouteKey, null)?.value) onBeforeRouteLeave(confirmDiscard)
 onBeforeUnmount(() => { ++sequence; window.removeEventListener('beforeunload', beforeUnload); emit('busy', false) })
-defineExpose({ confirmDiscard, locked })
+defineExpose({ confirmDiscard, hasDraft, locked })
 </script>
 
 <style scoped>
@@ -559,8 +670,10 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .is-embedded .draw-quantity { width: min(176px, 100%); gap: 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
 .is-embedded .draw-quantity button { flex-basis: 36px; min-height: 36px; border: 0; border-radius: 8px; background: transparent; transition: background-color .15s; }
 .is-embedded .draw-quantity button:hover:not(:disabled) { background: var(--cream); }
-.is-embedded .draw-quantity input { min-height: 36px; padding: 4px; border: 0; border-inline: 1px solid var(--line); border-radius: 0; }
-.is-embedded .draw-quantity :is(button, input):focus-visible { outline-offset: -3px; }
+.is-embedded .draw-quantity input { min-height: 36px; padding: 4px; border: 0; border-inline: 1px solid var(--line); border-radius: 0; background: var(--field-bg); }
+.is-embedded .draw-quantity button:focus-visible { outline-offset: -3px; }
+.is-embedded .draw-quantity:has(input:focus) { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: -2px; }
+.is-embedded :is(.draw-quantity, .row-stepper) input:focus { outline: none; }
 .is-embedded .exchange-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .is-embedded :is(.purpose-options, .resource-options) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .is-embedded .resource-options.use-resource-options { grid-template-columns: repeat(auto-fit, minmax(min(100%, 144px), 1fr)); }
@@ -617,5 +730,45 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 }
 @media (prefers-reduced-motion: reduce) {
   .exchange-options label, .is-embedded .draw-quantity button { transition: none; }
+}
+.saved-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; font-size: 13px; }
+.saved-row svg { margin-right: 5px; vertical-align: -2px; }
+.saved-row button { position: relative; flex: none; min-height: 30px; padding: 0 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); font: 600 13px var(--font-b); }
+.row-stepper { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.row-stepper button { position: relative; display: grid; place-items: center; width: 36px; height: 36px; border: 0; background: transparent; color: var(--ink-60); cursor: pointer; }
+.row-stepper button::after { content: ""; position: absolute; inset: -7px 0; }
+.row-stepper button:disabled { opacity: .4; cursor: not-allowed; }
+.is-embedded .draw-heart-ledger { block-size: auto; }
+.is-embedded .draw-heart-ledger .draw-preview li { grid-template-columns: 28px minmax(0, 1fr) auto; }
+.is-embedded .draw-heart-ledger .row-stepper { grid-area: 1 / 3 / span 2; }
+.is-embedded .draw-heart-ledger .draw-delta { display: none; }
+.is-embedded .draw-heart-ledger .draw-flow { grid-column: 2; }
+.slip-bar { display: none; }
+.slip-count.is-problem { color: var(--theme-danger-text, var(--rouge)); font-weight: 600; }
+@media (max-width: 767px) {
+  .is-embedded .use-resource-options :is(.resource-option-icon, .resource-option-icon img) { width: 28px; height: 28px; }
+  .is-embedded .use-resource-options small { white-space: nowrap; font-size: 11px; letter-spacing: -.02em; }
+  .is-embedded .purpose-options label { align-content: center; }
+  .is-embedded .purpose-options small { display: none; }
+}
+.is-embedded .row-stepper input { width: 40px; min-height: 34px; padding: 0; border: 0; background: transparent; font-size: 16px; text-align: center; font-variant-numeric: tabular-nums; box-shadow: none; }
+.is-embedded .row-stepper:focus-within { border-color: var(--theme-focus, var(--tea)); box-shadow: inset 0 0 0 1px var(--theme-focus, var(--tea)); }
+.is-embedded .saved-row > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.is-embedded.is-saved :is(.ledger-input, .ledger-time) { opacity: .6; }
+.is-embedded .undo-error { position: absolute; bottom: 100%; inset-inline: 0; margin: 0; padding: 8px 16px; background: var(--surface); color: var(--theme-danger-text, var(--rouge)); }
+@media (max-width: 767px) {
+  .is-embedded .draw-entry-note { margin-bottom: 8px; padding: 0; background: none; font-size: 12px; }
+  .is-embedded .resource-options:not(.use-resource-options) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .is-embedded .resource-options:not(.use-resource-options) label { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 2px; min-height: 80px; padding: 6px 2px; text-align: center; }
+  .is-embedded .resource-options:not(.use-resource-options) b { font-size: 13px; }
+  .is-embedded .resource-options:not(.use-resource-options) .resource-option-icon { width: 32px; height: 32px; }
+  .is-embedded .resource-options.use-resource-options { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+  .is-embedded .use-resource-options label { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 2px; min-height: 68px; padding: 5px 0 4px; text-align: center; }
+  .is-embedded .use-resource-options .resource-option-copy { gap: 0; }
+  .is-embedded .use-resource-options b { white-space: nowrap; font-size: 12px; letter-spacing: -.02em; }
+  .is-embedded .use-resource-options .option-check { top: -5px; right: -4px; }
+  .is-embedded .resource-choice:has(.use-resource-options) legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .is-embedded .coin-purpose legend { float: left; width: 40px; margin: 0; line-height: 36px; }
+  .is-embedded .purpose-options label { min-height: 36px; padding-block: 0; }
 }
 </style>

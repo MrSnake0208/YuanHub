@@ -73,4 +73,9 @@ export function exportInventory(options: {
   from?: string
   to?: string
 }): Promise<InventoryExchangeDocument<InventoryExchangeWireRecord>>
+export function changeRewardCounts(
+  accountId: string, recordId: string,
+  entries: Array<{ id: string; count: number; expected_count: number }>,
+  expectedUserId: string
+): Promise<{ entries: InventoryHistoryPage['items'][number]['entries']; inventory_revision: number }>
 export function deleteRecord(recordId: string, accountId?: string): Promise<unknown>

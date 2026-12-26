@@ -69,7 +69,8 @@ test('token 列表字段契约：token_id/account_id/account_name/scopes/created
   assert.match(frontendProfile, /tokenItem\.token_id/)
   assert.match(frontendProfile, /tokenItem\.account_name/)
   assert.match(frontendProfile, /tokenItem\.scopes/)
-  assert.match(frontendProfile, /tokenItem\.created_at/)
+  assert.match(frontendProfile, /formatCreateTime\(item\.created_at\)/)
+  assert.doesNotMatch(frontendProfile, /\b(?:item|tokenItem)\.(?:token|create_time)\b/)
   // 前端列表不再消费 t.token 明文或旧的 create_time
   assert.doesNotMatch(frontendProfile, /\bt\.token\b/)
   assert.doesNotMatch(frontendProfile, /\bt\.create_time/)
@@ -109,12 +110,17 @@ test('删除接口按 token_id：DELETE /user/open-api/tokens/{tokenId}', () => 
   assert.match(frontendApi, /\/user\/open-api\/tokens\/' \+ encodeURIComponent\(tokenId\)/)
 })
 
-test('更新权限接口完整替换 scopes，前后端路径与 body 一致', () => {
-  assert.match(backendUpdateRequest, /val scopes: List<String>/)
+test('更新权限接口按版本增删 scopes，前后端路径与 body 一致', () => {
+  assert.match(backendUpdateRequest, /val grantScopes: List<String>/)
+  assert.match(backendUpdateRequest, /val revokeScopes: List<String>/)
+  assert.match(backendUpdateRequest, /val confirmedScopes: List<String>\?/)
+  assert.match(backendService, /if \(request\.scopes != null \|\| version == null\) changed\(\)/)
+  assert.match(backendTokenCtrl, /@RequestHeader\("If-Match", required = false\) version: String\?/)
   assert.match(backendTokenCtrl, /@PatchMapping\("\/tokens\/\{tokenId\}\/scopes"/)
   assert.match(frontendApi, /encodeURIComponent\(tokenId\) \+ '\/scopes'/)
   assert.match(frontendApi, /method: 'PATCH'/)
-  assert.match(frontendApi, /body: \{ scopes \}/)
+  assert.match(frontendApi, /'If-Match': version/)
+  assert.match(frontendApi, /headers: versionHeaders\(version\),\s*body: \{ grant_scopes: grant, revoke_scopes: revoke, confirmed_scopes: confirmedScopes \}/)
 })
 
 test('统一子账号 CRUD 路径前后端一致（/v1/accounts，库存 × 密探共用）', () => {
@@ -126,7 +132,7 @@ test('统一子账号 CRUD 路径前后端一致（/v1/accounts，库存 × 密�
   assert.match(backendAccountCtrl, /@DeleteMapping\("\/\{accountId\}"/)
   // 前端：src/api/accounts.js 统一账号模块
   assert.match(frontendAccounts, /const PATH = '\/v1\/accounts'/)
-  assert.match(frontendAccounts, /request\(PATH, \{ auth: true, expectedUserId \}\)/)
+  assert.match(frontendAccounts, /request\(PATH, \{ auth: true, expectedUserId, onRevalidated \}\)/)
   assert.match(frontendAccounts, /PATH \+ '\/' \+ encodeURIComponent\(accountId\)/)
   // 库存 / 密探 / Token 页均复用这一套账号函数，不再各自调用被删的旧地址
   assert.match(frontendInventory, /from '\.\/accounts\.js'/)
@@ -202,7 +208,9 @@ test('账号级 SSE 事件契约：Bearer fetch、账号路径与密探事件', 
   assert.match(backendAccountCtrl, /GetMapping\("\/\{accountId\}\/events"/)
   assert.match(backendAccountCtrl, /TEXT_EVENT_STREAM_VALUE/)
   assert.match(frontendAccountEvents, /Accept: 'text\/event-stream'/)
-  assert.match(frontendAccountEvents, /Authorization: 'Bearer ' \+ auth\.accessToken/)
+  assert.match(frontendAccountEvents, /const token = auth\.accessToken/)
+  assert.match(frontendAccountEvents, /Authorization: 'Bearer ' \+ token\b/)
+  assert.match(frontendAccountEvents, /accountClosing\(error\.status, error\.code, token\)/)
   assert.match(frontendAccountEvents, /v1\/accounts/)
   assert.match(frontendOperatorPage, /operator_scan_import/)
 

@@ -1,16 +1,17 @@
 <template>
   <div ref="root" class="reward-datetime" :class="{ 'is-inline': inline }" @keydown.esc="closePopovers">
-    <span class="field-label"><template v-if="!inline">发生时间 </template><small>{{ timezone }}</small></span>
+    <span v-if="!minuteOnly" class="field-label"><template v-if="!inline">发生时间 </template><small>{{ timezone }}</small></span>
+    <div v-if="minuteOnly" class="quick-days"><button v-for="day in quickDays" :key="day.key" type="button" :disabled="disabled" :aria-pressed="date === day.key" @click="setDate(day.key)">{{ day.label }}</button></div>
     <div class="datetime-inputs">
       <div class="date-input">
-        <input class="field-unstyled" :value="date" type="text" inputmode="numeric" aria-label="发生日期" placeholder="YYYY-MM-DD" maxlength="10" :disabled="disabled" @input="$emit('update:date', $event.target.value)" />
+        <input class="field-unstyled" :value="date" type="text" inputmode="numeric" aria-label="发生日期" placeholder="YYYY-MM-DD" maxlength="10" :disabled="disabled" @input="setDate($event.target.value)" />
         <button ref="dateTrigger" type="button" :disabled="disabled" aria-label="选择发生日期" :aria-expanded="calendarOpen" aria-controls="reward-calendar" @click="toggleCalendar"><CalendarDays :size="17" aria-hidden="true" /></button>
       </div>
       <div class="clock-input">
         <div class="clock-segments" role="group" aria-label="发生时刻">
           <template v-for="(column, index) in timeColumns" :key="column.label">
             <span v-if="index" aria-hidden="true">:</span>
-            <input class="field-unstyled" :value="timePart(index)" :data-clock-part="index" type="text" inputmode="numeric" maxlength="2" placeholder="00" :aria-label="column.label" :aria-invalid="!validTimePart(index)" :disabled="disabled" @focus="$event.target.select()" @click="$event.target.select()" @keydown="selectTimePartForTyping" @beforeinput="selectTimePartForTyping" @input="setTimePart(index, $event.target.value)" @blur="normalizeTimePart(index)" @paste="pasteClock" @keydown.up.prevent="stepTimePart(index, 1)" @keydown.down.prevent="stepTimePart(index, -1)" @keydown.enter="normalizeTimePart(index)" />
+            <input class="field-unstyled" :value="timePart(index)" :data-clock-part="index" type="text" inputmode="numeric" maxlength="2" placeholder="00" :aria-label="column.label" :aria-invalid="!validTimePart(index)" :disabled="disabled" @focus="$event.target.select()" @click="$event.target.select()" @keydown="selectTimePartForTyping" @beforeinput="selectTimePartForTyping" @input="minuteOnly ? typeClock(index, $event.target) : setTimePart(index, $event.target.value)" @blur="normalizeTimePart(index)" @paste="pasteClock" @keydown.up.prevent="stepTimePart(index, 1)" @keydown.down.prevent="stepTimePart(index, -1)" @keydown.enter="normalizeTimePart(index)" />
           </template>
         </div>
         <button ref="timeTrigger" type="button" :disabled="disabled" aria-label="选择发生时刻" :aria-expanded="timeOpen" aria-controls="reward-timepicker" @click="toggleTime"><Clock3 :size="15" aria-hidden="true" /></button>
@@ -30,11 +31,11 @@
       <div class="time-columns">
         <label v-for="(column, index) in timeColumns" :key="column.label" class="time-column">
           <span class="time-column-label">{{ column.label }}</span>
-          <input class="field-unstyled" :value="timePart(index)" :data-time-part="index" type="text" inputmode="numeric" maxlength="2" placeholder="00" :disabled="disabled" :aria-invalid="!validTimePart(index)" aria-describedby="reward-time-hint" @focus="$event.target.select()" @click="$event.target.select()" @keydown="selectTimePartForTyping" @beforeinput="selectTimePartForTyping" @input="setTimePart(index, $event.target.value)" @blur="normalizeTimePart(index)" @paste="pasteClock" @keydown.up.prevent="stepTimePart(index, 1)" @keydown.down.prevent="stepTimePart(index, -1)" @keydown.enter.stop.prevent="finishTime" />
+          <input class="field-unstyled" :value="timePart(index)" :data-time-part="index" type="text" inputmode="numeric" maxlength="2" placeholder="00" :disabled="disabled" :aria-invalid="!validTimePart(index)" aria-describedby="reward-time-hint" @focus="$event.target.select()" @click="$event.target.select()" @keydown="selectTimePartForTyping" @beforeinput="selectTimePartForTyping" @input="minuteOnly ? typeClock(index, $event.target) : setTimePart(index, $event.target.value)" @blur="normalizeTimePart(index)" @paste="pasteClock" @keydown.up.prevent="stepTimePart(index, 1)" @keydown.down.prevent="stepTimePart(index, -1)" @keydown.enter.stop.prevent="finishTime" />
           <small>00–{{ column.max }}</small>
         </label>
       </div>
-      <p id="reward-time-hint" class="time-hint" :class="{ 'is-invalid': !timeValid }" :role="timeValid ? undefined : 'status'">{{ timeValid ? '输入后按 Enter 确认，也可用 ↑ ↓ 微调。' : '小时需为 00–23，分钟和秒需为 00–59。' }}</p>
+      <p id="reward-time-hint" class="time-hint" :class="{ 'is-invalid': !timeValid }" :role="timeValid ? undefined : 'status'">{{ timeValid ? '输入后按 Enter 确认，也可用 ↑ ↓ 微调。' : minuteOnly ? '小时需为 00–23，分钟需为 00–59。' : '小时需为 00–23，分钟和秒需为 00–59。' }}</p>
       <div class="time-foot"><button type="button" class="now-button" :disabled="disabled" @click="setNow"><Clock3 :size="14" aria-hidden="true" />使用当前时间</button><button type="button" class="done-button" :disabled="disabled || !timeValid" @click="finishTime">完成<Check :size="14" aria-hidden="true" /></button></div>
     </div>
   </div>
@@ -44,7 +45,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { CalendarDays, Clock3, ChevronLeft, ChevronRight, Check, X } from '@lucide/vue'
 
-const props = defineProps({ date: String, clock: String, disabled: Boolean, inline: Boolean })
+const props = defineProps({ date: String, clock: String, disabled: Boolean, inline: Boolean, precise: Boolean })
 const emit = defineEmits(['update:date', 'update:clock'])
 const root = ref(null)
 const dateTrigger = ref(null)
@@ -61,17 +62,53 @@ const today = dayKey(new Date())
 const keyFor = day => `${year.value}-${String(month.value + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
 const days = computed(() => new Date(year.value, month.value + 1, 0).getDate())
 const offset = computed(() => (new Date(year.value, month.value, 1).getDay() + 6) % 7)
-const timeColumns = [{ label: '小时', max: 23 }, { label: '分钟', max: 59 }, { label: '秒', max: 59 }]
+const allColumns = [{ label: '小时', max: 23 }, { label: '分钟', max: 59 }, { label: '秒', max: 59 }]
+const minuteOnly = props.inline && !props.precise
+const timeColumns = minuteOnly ? allColumns.slice(0, 2) : allColumns
+const withSeconds = clock => minuteOnly ? `${clock}:00` : clock
+const quickDays = ['今天', '昨天', '前天'].map((label, ago) => { const value = new Date(); value.setDate(value.getDate() - ago); return { label, key: dayKey(value) } })
 function timePart(index) { return String(props.clock || '').split(':')[index] ?? (index === 2 ? '00' : '') }
 function validTimePart(index) { return /^\d{1,2}$/.test(timePart(index)) && Number(timePart(index)) <= timeColumns[index].max }
 const timeValid = computed(() => timeColumns.every((_, index) => validTimePart(index)))
-function setTimePart(index, value) { if (props.disabled) return; const parts = timeColumns.map((_, part) => timePart(part)); parts[index] = value; emit('update:clock', parts.join(':')) }
+function setTimePart(index, value) { if (props.disabled) return; const parts = timeColumns.map((_, part) => timePart(part)); parts[index] = value; emit('update:clock', withSeconds(parts.join(':'))) }
+function typeClock(index, input) {
+  if (props.disabled) return
+  const digits = input.value.replace(/\D/g, ''), limit = index ? 5 : 2
+  const done = digits.length === 2 || digits && Number(digits) > limit
+  const fits = digits.length < 2 || Number(digits) <= timeColumns[index].max
+  const own = !digits ? '' : done ? (fits ? digits : digits[0]).padStart(2, '0') : digits
+  input.value = own
+  const clock = [timePart(0), timePart(1)]
+  clock[index] = own
+  if (!index && !fits) clock[1] = digits[1]
+  emit('update:clock', withSeconds(clock.join(':')))
+  if (!index && done) nextTick(() => {
+    const minute = root.value?.querySelector(input.hasAttribute('data-time-part') ? '[data-time-part="1"]' : '[data-clock-part="1"]')
+    minute?.focus()
+    if (!fits) minute?.setSelectionRange(1, 1)
+  })
+}
 function selectTimePartForTyping(event) { if (/^\d$/.test(event.key ?? event.data ?? '') && event.currentTarget.value.length === 2) event.currentTarget.select() }
-function pasteClock(event) { const value = event.clipboardData?.getData('text')?.trim(); if (props.disabled || !/^\d{2}:\d{2}(?::\d{2})?$/.test(value)) return; event.preventDefault(); emit('update:clock', value.length === 5 ? `${value}:00` : value) }
+function pasteClock(event) {
+  const value = event.clipboardData?.getData('text')?.trim()
+  if (props.disabled || !value) return
+  if (minuteOnly) {
+    event.preventDefault()
+    const match = /^([01]\d|2[0-3]):?([0-5]\d)(?::[0-5]\d)?$/.exec(value)
+    if (match) emit('update:clock', `${match[1]}:${match[2]}:00`)
+    else if (/^\d{1,2}$/.test(value)) {
+      event.target.value = value
+      typeClock(Number(event.target.dataset.clockPart ?? event.target.dataset.timePart), event.target)
+    }
+  } else if (/^\d{2}:\d{2}(?::\d{2})?$/.test(value)) {
+    event.preventDefault()
+    emit('update:clock', value.length === 5 ? `${value}:00` : value)
+  }
+}
 function normalizeTimePart(index) { if (validTimePart(index) && timePart(index).length === 1) setTimePart(index, timePart(index).padStart(2, '0')) }
 function stepTimePart(index, delta) { const size = timeColumns[index].max + 1; const current = validTimePart(index) ? Number(timePart(index)) : 0; setTimePart(index, String((current + delta + size) % size).padStart(2, '0')) }
-function finishTime() { if (props.disabled || !timeValid.value) return; emit('update:clock', timeColumns.map((_, index) => timePart(index).padStart(2, '0')).join(':')); closeTime() }
-function setNow() { const now = new Date(); emit('update:clock', `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`); emit('update:date', dayKey(now)); closeTime() }
+function finishTime() { if (props.disabled || !timeValid.value) return; emit('update:clock', withSeconds(timeColumns.map((_, index) => timePart(index).padStart(2, '0')).join(':'))); closeTime() }
+function setNow() { const now = new Date(); emit('update:clock', `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(minuteOnly ? 0 : now.getSeconds()).padStart(2, '0')}`); emit('update:date', dayKey(now)); closeTime() }
 async function focusDay() { await nextTick(); root.value?.querySelector(`[data-day="${focusedDay.value}"]`)?.focus() }
 function toggleCalendar() { timeOpen.value = false; if (calendarOpen.value) { closeCalendar(); return }; let current = new Date(`${props.date}T12:00:00`); if (!Number.isFinite(current.getTime())) current = new Date(); year.value = current.getFullYear(); month.value = current.getMonth(); focusedDay.value = current.getDate(); calendarOpen.value = true; focusDay() }
 function closeCalendar() { calendarOpen.value = false; dateTrigger.value?.focus() }
@@ -92,8 +129,12 @@ async function toggleTime(event) {
 function closeTime() { timeOpen.value = false; timeTrigger.value?.focus() }
 function closePopovers(event) { if (!calendarOpen.value && !timeOpen.value) return; event.stopPropagation(); event.preventDefault(); if (calendarOpen.value) closeCalendar(); else closeTime() }
 function changeMonth(delta) { const next = new Date(year.value, month.value + delta, 1); year.value = next.getFullYear(); month.value = next.getMonth(); focusedDay.value = Math.min(focusedDay.value, days.value); focusDay() }
-function selectDay(day) { emit('update:date', keyFor(day)); closeCalendar() }
-function selectToday() { emit('update:date', today); closeCalendar() }
+function setDate(value) {
+  if (minuteOnly) emit('update:clock', withSeconds([timePart(0), timePart(1)].join(':')))
+  emit('update:date', value)
+}
+function selectDay(day) { setDate(keyFor(day)); closeCalendar() }
+function selectToday() { setDate(today); closeCalendar() }
 function moveDay(event, day) { const delta = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[event.key]; if (delta === undefined) return; event.preventDefault(); const target = new Date(year.value, month.value, day + delta); year.value = target.getFullYear(); month.value = target.getMonth(); focusedDay.value = target.getDate(); focusDay() }
 function outside(event) { if (!root.value?.contains(event.target)) { calendarOpen.value = false; timeOpen.value = false } }
 watch(() => props.disabled, value => { if (value) { calendarOpen.value = false; timeOpen.value = false } })
@@ -105,6 +146,11 @@ onBeforeUnmount(() => { document.removeEventListener('pointerdown', outside); do
 /* 刻意共享字段外观与动效；布局和密度由独立双端文件持有。 */
 .reward-datetime { color: var(--ink); }
 .field-label small { color: var(--ink-60); }
+.is-inline:has(.quick-days) .time-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.quick-days { display: flex; gap: 6px; margin-bottom: 8px; }
+.quick-days button { position: relative; min-width: 52px; min-height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 99px; background: var(--surface); font-size: 13px; }
+.quick-days button::after { content: ''; position: absolute; inset: -6px 0; }
+.quick-days button[aria-pressed='true'] { border-color: var(--tea); background: var(--cream); font-weight: 600; }
 .date-input, .clock-input { border: 1px solid var(--line); background: var(--surface); border-radius: 10px; transition: border-color .16s, box-shadow .16s; }
 input { appearance: none; background: transparent; color: var(--ink); border: 0; outline: none; }
 .date-input:focus-within, .clock-input:focus-within { border-color: var(--theme-focus, var(--tea)); outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 2px; }

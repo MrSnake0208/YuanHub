@@ -2,11 +2,12 @@
   <section class="reward-picker" aria-label="选择密探心纸">
     <fieldset :disabled="disabled">
       <div class="ledger-picker-controls">
-        <label class="search-field"><Search :size="16" aria-hidden="true" /><input ref="searchInput" v-model="search" type="text" aria-label="搜索密探姓名" placeholder="搜索密探姓名…" /><button v-if="search" type="button" class="clear-search" aria-label="清空搜索" @click="clearSearch"><X :size="14" aria-hidden="true" /></button></label>
+        <label class="search-field"><Search :size="16" aria-hidden="true" /><input ref="searchInput" v-model="search" type="text" enterkeyhint="done" @focus="$event.target.select()" aria-label="搜索密探姓名" placeholder="搜索密探…" /><button v-if="search" type="button" class="clear-search" aria-label="清空搜索" @click="clearSearch"><X :size="14" aria-hidden="true" /></button></label>
         <div class="rarity-options" role="group" aria-label="密探品质筛选">
           <button v-for="quality in qualities" :key="quality.id" type="button" :aria-pressed="rarity === quality.id" @click="rarity = quality.id">{{ quality.label }}</button>
         </div>
-        <label class="prof-filter">属性<select v-model="prof" aria-label="密探属性筛选"><option value="">全部</option><option v-for="value in AGENT_PROFS" :key="value" :value="value">{{ value }}</option></select></label>
+        <select v-model.number="rarity" class="rarity-select" aria-label="密探品质筛选"><option v-for="quality in qualities" :key="quality.id" :value="quality.id">{{ quality.id ? quality.label : '品质' }}</option></select>
+        <label class="prof-filter"><span>属性</span><select v-model="prof" aria-label="密探属性筛选"><option value="">{{ isPhone ? '属性' : '全部' }}</option><option v-for="value in AGENT_PROFS" :key="value" :value="value">{{ value }}</option></select></label>
       </div>
       <div class="picker-results">
         <p v-if="error" class="picker-state" role="alert">{{ error }}<button type="button" class="btn ghost" @click="$emit('retry')">重新读取库存</button></p>
@@ -31,7 +32,7 @@
               <button type="button" class="tile-minus" :aria-label="`减少${agent.name}，已选 ${countOf(agent) || 0} 张`" @click="decrease(agent, $event)"><span><Minus :size="12" aria-hidden="true" /></span></button>
               <label class="tile-count tile-count-editor">
                 <span aria-hidden="true">{{ countOf(agent) || '—' }}</span>
-                <input :value="countOf(agent)" type="text" inputmode="numeric" enterkeyhint="done" :aria-label="`${agent.name}的数量，最多 ${limitOf(agent)} 张`"
+                <input class="field-unstyled" :value="countOf(agent)" type="text" inputmode="numeric" enterkeyhint="done" :aria-label="`${agent.name}的数量，最多 ${limitOf(agent)} 张`"
                   @focus="$event.target.select()" @input="editCount(agent, $event.target)" @keydown.enter.prevent="$event.target.blur()" />
               </label>
             </template>
@@ -50,6 +51,7 @@ import { fallbackXinzhiIcon, onXinzhiLoad } from '../../api/images.js'
 import { xinzhiIconUrl } from '../../store/operatorCatalog.js'
 import { AGENT_PROFS } from '../../data/inventory/catalog.js'
 import { MAX_HEART_PAPER_AGENTS } from '../../data/inventory/drawResources.js'
+import { useViewportTier } from '../../composables/useViewportTier.js'
 import { xinzhiRarity } from '../../utils/xinzhiRarity.js'
 import { batchImageDirective as vBatchImage } from '../../utils/batchImage.js'
 
@@ -57,6 +59,7 @@ const props = defineProps({ agents: Array, selected: { type: Array, required: tr
 const emit = defineEmits(['change', 'retry'])
 const search = ref(''), searchInput = ref(null), rarity = ref(0), prof = ref('')
 const qualities = [{ id: 0, label: '全部' }, { id: 5, label: '金' }, { id: 4, label: '紫' }, { id: 3, label: '蓝' }]
+const { isPhone } = useViewportTier()
 const failedImages = reactive(new Set())
 const selectedById = computed(() => new Map(props.selected.map(entry => [entry.id, entry])))
 const visibleOptions = computed(() => {
@@ -101,7 +104,7 @@ function editCount(agent, input) {
 fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 button { padding: 0; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 button:is(:disabled, [aria-disabled="true"]) { cursor: not-allowed; }
-:is(button, select):focus-visible, .search-field:focus-within, .tile-count-editor:focus-within { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 2px; }
+:is(button, select):focus-visible, .search-field:focus-within { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 2px; }
 .ledger-picker-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
 .search-field { flex: 1; display: flex; align-items: center; min-width: 120px; min-height: var(--control-h); padding-left: 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink-60); }
 .search-field svg { flex: none; }
@@ -132,9 +135,6 @@ button:is(:disabled, [aria-disabled="true"]) { cursor: not-allowed; }
 .tile-count { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; min-width: 20px; max-width: 100%; height: 20px; padding-inline: 5px; border: 2px solid var(--surface); border-radius: 99px; background: var(--tea); color: var(--on-strong); font: 10px 'Archivo', var(--font-b); }
 .tile-count > span { max-width: 100%; overflow: hidden; white-space: nowrap; }
 .tile-count-editor input { position: absolute; inset: -8px; width: calc(100% + 16px); height: calc(100% + 16px); padding: 0; border: 0; border-radius: inherit; background: transparent; color: inherit; font-size: 16px; text-align: center; opacity: 0; }
-.tile-count-editor:focus-within { width: min(88px, calc(100% - 8px)); height: var(--control-h-sm); }
-.tile-count-editor:focus-within > span { visibility: hidden; }
-.tile-count-editor input:focus { inset: 0; width: 100%; height: 100%; opacity: 1; }
 .picker-caption { margin: 12px 0 0; color: var(--ink-60); font-size: 12px; }
 .picker-state { padding: 26px; color: var(--ink-60); font-size: 12px; text-align: center; }
 .picker-state .btn { min-height: var(--control-h); margin: 8px auto 0; padding: 5px 10px; }
@@ -145,5 +145,16 @@ button:is(:disabled, [aria-disabled="true"]) { cursor: not-allowed; }
 @media (max-width: 480px) {
   .rarity-options button { padding-inline: 8px; }
   .reward-tile-wrap { --tile-size: 54px; --tile-half: 27px; --tile-padding: 6px; }
+}
+.rarity-select { display: none; }
+@media (max-width: 767px) {
+  .ledger-picker-controls { flex-wrap: nowrap; margin-bottom: 8px; }
+  .ledger-picker-controls .rarity-options, .prof-filter > span { display: none; }
+  .ledger-picker-controls .search-field { flex: 1 1 120px; }
+  .rarity-select { display: block; }
+  .ledger-picker-controls :is(.rarity-select, .prof-filter select) { flex: none; width: 76px; --field-chevron-offset: 7px; min-height: var(--control-h); padding: 0 22px 0 10px; font-size: 14px; font-weight: 400; }
+  .reward-grid.agent-grid { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 4px 6px; }
+  .tile-minus { left: calc(50% - var(--tile-half) - 9px); }
+  .tile-minus::after { content: ""; position: absolute; inset: 0 0 -8px -8px; }
 }
 </style>

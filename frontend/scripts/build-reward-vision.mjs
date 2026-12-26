@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { ITEM_CATALOG } from '../src/data/inventory/catalog.js'
 import { TEMPLATE_VERSION } from '../src/utils/rewardScreenshot/version.js'
 
-const inputs = ['REWARD_ICONS', 'REWARD_ITEMS', 'REWARD_DIGITS', 'REWARD_YUJIN', 'REWARD_YUJIN_ALT', 'REWARD_LIUYE']
+const inputs = ['REWARD_ICONS', 'REWARD_ITEMS', 'REWARD_DIGITS', 'REWARD_STAMINA_BOWL', 'REWARD_STAMINA_DIGITS', 'REWARD_YUJIN', 'REWARD_YUJIN_ALT', 'REWARD_LIUYE']
 const missing = inputs.filter(key => !process.env[key])
 if (missing.length) throw new Error('缺少输入路径环境变量 ' + missing.join(', '))
 
@@ -53,15 +53,28 @@ for group in icons.values():
     for im in group:
         y,x = np.indices(im.shape[:2])
         chunks.append(im[(x+y)%3 == 0, ::-1].tobytes())
+
+def digit_images(key, caps):
+    root = path(key)
+    for cap in caps:
+        for d in range(10):
+            t = cv2.imread(str(root / ('h%d' % cap) / ('%d.png' % d)), cv2.IMREAD_GRAYSCALE)
+            if t is None:
+                raise ValueError('数字模板不完整，请检查 REWARD_' + key)
+            yield t
+
 digits = []
-root = path('DIGITS')
-for cap in range(13,21):
-    for d in range(10):
-        t = cv2.imread(str(root / ('h%d' % cap) / ('%d.png' % d)), cv2.IMREAD_GRAYSCALE)
-        if t is None:
-            raise ValueError('数字模板不完整，请检查 REWARD_DIGITS')
-        digits.append(t.shape)
-        chunks.append(t.tobytes())
+for t in digit_images('DIGITS', range(13,21)):
+    digits.append(t.shape)
+    chunks.append(t.tobytes())
+
+# 保留原段，追加碗的灰度和逐个带尺寸的体力数字。
+bowl = cv2.imread(str(path('STAMINA_BOWL')), cv2.IMREAD_UNCHANGED)
+if bowl is None or bowl.shape != (28,36) or bowl.dtype != np.uint8:
+    raise ValueError('REWARD_STAMINA_BOWL 须为 36×28 的 8 位灰度 PNG')
+chunks.append(bowl.tobytes())
+for t in digit_images('STAMINA_DIGITS', range(19,23)):
+    chunks.extend([bytes(t.shape), t.tobytes()])
 print(json.dumps([list(icons), digits, names]), flush=True)
 sys.stdout.buffer.write(b''.join(chunks))
 `], { maxBuffer: 3_000_000 })

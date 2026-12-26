@@ -101,7 +101,7 @@ export async function recognizeRewardScreenshots(files, { signal, onProgress } =
     for (const [index, file] of batch.entries()) {
       if (signal?.aborted) throw visionError('VISION_ABORTED')
       const start = performance.now()
-      const image = { index, name: file.name, width: 0, height: 0, kind: 'unknown', status: 'decode-failed', cells: [] }
+      const image = { index, name: file.name, width: 0, height: 0, kind: 'unknown', stamina: null, status: 'decode-failed', cells: [] }
       try {
         const result = await abortable(recognizeFile(file, session.worker, decode, signal), signal)
         if (result?.type === 'result') {

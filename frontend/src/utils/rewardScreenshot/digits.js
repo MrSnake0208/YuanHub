@@ -1,14 +1,14 @@
-const W = 58
-const H = 27
+const COUNT_WIDTH = 58
+const COUNT_HEIGHT = 27
 
-export function digitTemplate(width, height, pixels, digit) {
+export function digitTemplate(width, height, pixels, digit, stride = COUNT_WIDTH) {
   const offsets = []
   const weights = []
   let sum = 0
   let squares = 0
   for (let i = 0; i < pixels.length; i++) {
     if (!pixels[i]) continue
-    offsets.push(Math.floor(i / width) * W + i % width)
+    offsets.push(Math.floor(i / width) * stride + i % width)
     weights.push(pixels[i])
     sum += pixels[i]
     squares += pixels[i] ** 2
@@ -37,12 +37,12 @@ function percentile(values, q) {
   return values[i] + (values[i + 1] - values[i]) * (p - i)
 }
 
-function inkSignal(frame, x, y) {
+export function inkSignal(frame, x, y, W, H, pick = Math.min, left = 0, right = W) {
   const white = new Uint8Array(W * H)
   for (let j = 0; j < H; j++) {
-    for (let i = 0; i < W; i++) {
-      const p = 3 * ((y + 26 + j) * frame.width + x - 4 + i)
-      white[j * W + i] = Math.min(frame.rgb[p], frame.rgb[p + 1], frame.rgb[p + 2])
+    for (let i = left; i < right && x + i < frame.width; i++) {
+      const p = 3 * ((y + j) * frame.width + x + i)
+      white[j * W + i] = pick(frame.rgb[p], frame.rgb[p + 1], frame.rgb[p + 2])
     }
   }
   const sorted = white.slice().sort()
@@ -69,10 +69,10 @@ function inkSignal(frame, x, y) {
     sum[p] = v + sum[p - 1] + sum[p - W - 1] - sum[p - W - 2]
     squares[p] = v * v + squares[p - 1] + squares[p - W - 1] - squares[p - W - 2]
   }
-  return { signal, sum, squares, energy }
+  return { signal, sum, squares, energy, W, H }
 }
 
-function scoreDigit({ signal, sum, squares }, template) {
+function scoreDigit({ signal, sum, squares, W, H }, template) {
   const { width, height, offsets, weights, mean, norm } = template
   const scores = new Float32Array(W * (H - height + 1))
   const dy = height * (W + 1)
@@ -100,12 +100,12 @@ function scoreDigit({ signal, sum, squares }, template) {
       }
     }
   }
-  return { template, scores, best }
+  return { template, scores, best, W, H }
 }
 
 function near(matches, base, range) {
   let found = null
-  for (const { template, scores } of matches) {
+  for (const { template, scores, W, H } of matches) {
     const [left, right] = range(template.width)
     const top = base - template.height
     for (let y = Math.max(0, top - 2); y <= Math.min(H - template.height, top + 2); y++) {
@@ -129,23 +129,26 @@ function extend(chain, matches, forward) {
   }
 }
 
-function resolveDigit({ x, y, template }, scales) {
+function resolveDigit({ x, y, template }, scales, stamina, leading) {
   const scores = new Float32Array(10)
   for (const matches of scales) {
     for (const match of matches) {
       const d = match.template.digit
       if ((d === 1) !== (template.digit === 1)) continue
       const center = x + (template.width - match.template.width) / 2
-      const rounded = center % 2 === .5 ? Math.floor(center) : Math.round(center)
+      const rounded = !stamina && center % 2 === .5 ? Math.floor(center) : Math.round(center)
       const left = Math.max(0, rounded - 2)
       const candidate = near([match], y + template.height, () => [left, left + 4])
       if (candidate) scores[d] = Math.max(scores[d], candidate.score)
     }
   }
+  if (stamina && leading) scores[0] = 0
   const first = Math.max(...scores)
   const digit = scores.indexOf(first)
   scores[digit] = 0
-  if (first < .68 || first - Math.max(...scores) < .02) return null
+  const margin = first - Math.max(...scores)
+  if (stamina) return (first >= .68 && margin >= .02) || (first >= .6 && margin >= .1) ? digit : null
+  if (first < .68 || margin < .02) return null
   if (digit !== 1 && first < .78) {
     const ones = scales.flat().filter(m => m.template.digit === 1)
     const one = near(ones, y + template.height, () => [x - 2, x + template.width])
@@ -154,9 +157,7 @@ function resolveDigit({ x, y, template }, scales) {
   return digit
 }
 
-export function readCount(frame, x, y, digits) {
-  if (y + 53 > frame.height || y + 26 < 0 || x < 4 || x + 54 > frame.width) return null
-  const ink = inkSignal(frame, x, y)
+export function readDigits(ink, digits, stamina = false) {
   if (!ink?.energy) return null
   const scales = digits.map(group => group.map(t => scoreDigit(ink, t)))
   let best = null
@@ -171,7 +172,7 @@ export function readCount(frame, x, y, digits) {
       for (const { x, y, template, score } of chain) {
         weight += score
         for (let j = 0; j < template.offsets.length; j++) {
-          if (template.weights[j] > 255 * .35) covered += ink.signal[y * W + x + template.offsets[j]]
+          if (template.weights[j] > 255 * .35) covered += ink.signal[y * ink.W + x + template.offsets[j]]
         }
       }
       const value = weight / chain.length * (.15 + .85 * Math.min(1, covered / ink.energy))
@@ -182,9 +183,15 @@ export function readCount(frame, x, y, digits) {
   const neighbors = scales.slice(Math.max(0, best.i - 1), best.i + 2)
   let count = 0
   for (const match of best.chain) {
-    const digit = resolveDigit(match, neighbors)
+    const digit = resolveDigit(match, neighbors, stamina, !count)
     if (digit === null || (!count && !digit)) return null
     count = count * 10 + digit
   }
-  return count
+  return { count, x: best.chain[0].x }
+}
+
+export function readCount(frame, x, y, digits) {
+  if (y + 53 > frame.height || y + 26 < 0 || x < 4 || x + 54 > frame.width) return null
+  const ink = inkSignal(frame, x - 4, y + 26, COUNT_WIDTH, COUNT_HEIGHT)
+  return readDigits(ink, digits)?.count ?? null
 }

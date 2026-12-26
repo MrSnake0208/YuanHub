@@ -47,6 +47,7 @@ data class InventoryExportRecordDto(
     @field:Schema(allowableValues = ["full", "listed"])
     val snapshotScope: String?,
     val entries: List<InventoryExportEntryDto>,
+    val dispatchHours: Long? = null,
 )
 
 /**

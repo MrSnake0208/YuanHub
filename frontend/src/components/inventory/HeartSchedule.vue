@@ -9,7 +9,7 @@
       <div v-if="active && batch" class="hs-tools">
         <button type="button" class="sh-pill-btn" :class="{ 'is-active': onlyFav }" :aria-pressed="onlyFav" @click="onlyFav = !onlyFav"><Star :size="13" />特别关注</button>
         <button v-if="isPhone" type="button" class="sh-pill-btn hs-find" :class="{ 'is-active': finding }" aria-label="找密探" :aria-expanded="finding" @click="toggleFind"><Search :size="14" /></button>
-        <div v-if="!isPhone || finding" class="sh-search-box hs-search"><Search :size="13" class="sh-muted" /><input ref="searchInput" v-model.trim="search" type="search" placeholder="找密探…" aria-label="找密探" /></div>
+        <div v-if="!isPhone || finding" class="sh-search-box hs-search"><Search :size="13" class="sh-muted" /><input class="field-unstyled" ref="searchInput" v-model.trim="search" type="search" placeholder="找密探…" aria-label="找密探" /></div>
       </div>
     </div>
 

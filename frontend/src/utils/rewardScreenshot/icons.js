@@ -1,4 +1,5 @@
 import { digitTemplate } from './digits.js'
+import { BOWL_SIZE, STAMINA_WIDTH, bowlTemplate } from './stamina.js'
 
 const SIDE = 80
 
@@ -50,14 +51,28 @@ export function loadTemplates(bytes) {
     })
     return { info, variants }
   })
+  function take(size) {
+    const start = pos
+    pos += size
+    return bytes.subarray(start, pos)
+  }
   const digits = []
   for (const [i, [h, w]] of meta.digits.entries()) {
     if (i % 10 === 0) digits.push([])
-    digits.at(-1).push(digitTemplate(w, h, bytes.subarray(pos, pos + w * h), i % 10))
-    pos += w * h
+    digits.at(-1).push(digitTemplate(w, h, take(w * h), i % 10))
+  }
+  const bowl = bowlTemplate(take(BOWL_SIZE))
+  const staminaDigits = []
+  for (let cap = 19; cap <= 22; cap++) {
+    const group = []
+    for (let d = 0; d < 10; d++) {
+      const [h, w] = take(2)
+      group.push(digitTemplate(w, h, take(w * h), d, STAMINA_WIDTH))
+    }
+    staminaDigits.push(group)
   }
   if (pos !== bytes.length) throw new Error('模板长度不符')
-  return { icons, digits }
+  return { icons, digits, bowl, staminaDigits }
 }
 
 function correlate(patch, { offsets, weights, norm }, delta) {

@@ -234,7 +234,7 @@
                   <Minus :size="11" :stroke-width="2.6" />
                 </button>
                 <CartQuantityInput
-                  class="wb-mini-input"
+                  class="wb-mini-input field-unstyled"
                   :qty="cart[item.id] || 0" :limit="item.limit"
                   :aria-label="`清单中 ${item.name} 数量`"
                   @set-qty="$emit('set-qty', item.id, $event)" @limit="$emit('limit', $event)"
@@ -1530,7 +1530,7 @@ function moveTabFocus(event) {
 .wb-total-amount { font-weight: 750; }
 .wb-metric-v { font-weight: 700; }
 .wb-item-name .wb-item-tier { flex: none; white-space: nowrap; }
-.wb :focus-visible { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: -2px; }
+.wb :focus-visible:not(:where(.field-unstyled)), .wb-item-qty:has(input:focus) { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: -2px; }
 .wb-camp-time { white-space: normal; }
 .wb-hist-badge { white-space: normal; }
 .wb.is-drawer .wb-foot { padding-bottom: max(10px, env(safe-area-inset-bottom)); }

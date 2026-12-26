@@ -1,5 +1,6 @@
 package com.lhs.share.hub.controller.inventory
 
+import com.fasterxml.jackson.databind.JsonNode
 import com.lhs.share.config.accesslimit.AccessLimit
 import com.lhs.share.config.doc.InventoryDeleteResponses
 import com.lhs.share.config.doc.InventoryPublicResponses
@@ -19,6 +20,7 @@ import com.lhs.share.hub.controller.inventory.response.InventoryAgentFavoriteRes
 import com.lhs.share.hub.controller.inventory.response.InventoryAnnotationPreview
 import com.lhs.share.hub.controller.inventory.response.InventoryCatalogResponse
 import com.lhs.share.hub.controller.inventory.response.InventoryCurrentResponse
+import com.lhs.share.hub.controller.inventory.response.InventoryEntriesCorrectionResponse
 import com.lhs.share.hub.controller.inventory.response.InventoryEntryCorrectionResponse
 import com.lhs.share.hub.controller.inventory.response.InventoryExportResponse
 import com.lhs.share.hub.controller.inventory.response.InventoryImportResult
@@ -270,6 +272,19 @@ class InventoryController(
         inventoryService.deleteRecord(helper.requireUserId(), accountId, recordId)
         return success(true)
     }
+
+    @Operation(summary = "修改一次获得记录中的数量")
+    @InventoryWriteResponses
+    @RequireJwt
+    @AccessLimit(times = 100, second = 60)
+    @PatchMapping("/records/{recordId}/entries")
+    fun correctRewards(
+        @PathVariable recordId: String,
+        @RequestParam(name = "account_id") accountId: String,
+        @RequestBody body: JsonNode,
+    ): ApiResult<InventoryEntriesCorrectionResponse> = success(
+        inventoryService.correctRewards(helper.requireUserId(), accountId, recordId, body),
+    )
 
     @Operation(summary = "修正一次心纸快照中的持有数")
     @InventoryWriteResponses

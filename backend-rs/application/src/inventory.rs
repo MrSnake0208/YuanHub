@@ -20,6 +20,7 @@ pub enum Op {
     Delete,
     Restore,
     Correct,
+    CorrectRewards,
     Undo,
     Catalog,
     Admin,

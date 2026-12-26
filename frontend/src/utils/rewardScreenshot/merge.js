@@ -120,10 +120,18 @@ export function mergeScreenshots(images) {
   const rows = []
   const entries = new Map()
   const unresolved = []
+  const settlements = []
   for (const chain of groups) {
     const { kind, index } = chain[0].image
-    if (prior.has(kind)) warnings.push({ type: 'no-overlap', images: [prior.get(kind), index] })
-    prior.set(kind, chain.at(-1).image.index)
+    const readings = chain.map(shot => shot.image.stamina).filter(Boolean)
+    const first = readings[0]
+    const stamina = first && readings.every(r => r.cost === first.cost && r.discount === first.discount) ? first : null
+    settlements.push({ images: chain.map(shot => shot.image.index), stamina })
+    const previous = prior.get(kind)
+    if (previous && (!previous.stamina || !stamina || previous.stamina.cost === stamina.cost && previous.stamina.discount === stamina.discount)) {
+      warnings.push({ type: 'no-overlap', images: [previous.index, index] })
+    }
+    prior.set(kind, { index: chain.at(-1).image.index, stamina })
     for (const row of combinedRows(chain)) {
       if (row.clipped) warnings.push({ type: 'clipped-row', images: [row.image] })
       const cells = []
@@ -142,5 +150,5 @@ export function mergeScreenshots(images) {
     }
   }
   const ordered = groups.flat().map(shot => shot.image).concat(other)
-  return { images: ordered.map(publicImage), rows, entries: [...entries.values()], unresolved, warnings }
+  return { images: ordered.map(publicImage), settlements, rows, entries: [...entries.values()], unresolved, warnings }
 }

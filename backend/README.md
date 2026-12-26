@@ -161,6 +161,10 @@ export INVENTORY_API_TOKEN='replace-with-local-api-token'
 子账号（`GET /open-api/inventory/account`），不要求另外配置 `account_id`。脚本从真实目录选择 item，使用唯一
 `record_id` 验证首次导入、幂等重传、409 冲突、当前库存、原始交换文档导出和直接回传导入；脚本不会打印 Token。
 
+### 修改获得记录
+
+本人 JWT 可用 `PATCH /v1/inventory/records/{recordId}/entries?account_id=...` 一次修改已有奖励条目的正整数数量。邮件领取记录不能单独修改。请求、并发校验与库存重放见[库存接口](docs/standards/inventory/backend-design.md#8-推荐-http-接口)。
+
 ### 密探心纸库存与特别关注
 
 密探心纸盘点沿用库存交换协议 v2。使用 `POST /v1/inventory/import` 导入

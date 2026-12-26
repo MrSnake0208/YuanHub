@@ -119,6 +119,7 @@ data class InventoryRecord(
     val resourceRequestIdentity: String? = null,
     /** Orders same-millisecond draw commands during replay, including gain before/after exchange. */
     val resourceRevision: Long? = null,
+    val dispatchHours: Long? = null,
 ) : Serializable
 
 /**
@@ -158,6 +159,6 @@ data class RecordEntry(
      * resource_delta 为非零有符号变动，兑换的两项变动属于同一条记录。
      */
     val count: Long,
-    /** 首次修正前的扫描值；改回原值后清除。 */
+    /** 首次修改前的数量；改回原值后清除。 */
     val originalCount: Long? = null,
 )

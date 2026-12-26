@@ -17,7 +17,6 @@ vi.mock('vue-router', () => {
 })
 // Only public reads exist here; importing any private command fails the suite.
 vi.mock('../src/api/operator.js', () => ({ getOperatorCatalog: vi.fn(), viewOperatorShare: vi.fn() }))
-vi.mock('../src/api/images.js', () => ({ avatarUrl: value => value || '' }))
 const tokenA = '550e8400-e29b-41d4-a716-446655440000'
 const tokenB = '550e8400-e29b-41d4-a716-446655440001'
 const operator = operatorFixture({ id: 'char_001_test', name: '公开密探' })

@@ -1072,10 +1072,6 @@
   .sa-row-act:hover { background: var(--tsf-warm); }
 }
 
-.tsf-seat-picker .tsf-search:has(input:focus-visible) {
-  border-color: var(--theme-focus, var(--accent));
-}
-
 .tsf-seat-picker .tsf-search input::-webkit-search-cancel-button {
   appearance: none;
 }

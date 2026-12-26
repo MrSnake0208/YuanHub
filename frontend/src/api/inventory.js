@@ -69,7 +69,7 @@ export function getCatalog({ fresh = false } = {}) {
   return readCatalog('inventory', PATH + '/catalog', 'entities')
 }
 
-// 导入（POST，需登录）——body 为完整交换文档 v2；staminaCost 会映射为 stamina_cost。
+// 导入（POST，需登录）——body 为完整交换文档 v2；staminaCost、dispatchHours 分别映射为 stamina_cost、dispatch_hours。
 // 响应 { accepted, duplicates, history_only, superseded, warnings: [] }
 export async function importInventory(doc, { expectedUserId } = {}) {
   const userId = String(expectedUserId ?? auth.userInfo?.id ?? '')
@@ -185,6 +185,16 @@ export async function listRecords({ accountId, entityType, from, to, cursor, lim
 
 export function readInventoryMailbox(accountId, expectedUserId) {
   return request(PATH + '/mailbox-reserve?' + new URLSearchParams({ account_id: accountId }), { auth: true, expectedUserId, fresh: true })
+}
+
+export async function changeRewardCounts(accountId, recordId, entries, expectedUserId) {
+  const path = PATH + '/records/' + encodeURIComponent(recordId) + '/entries'
+  const params = new URLSearchParams({ account_id: accountId })
+  const result = await request(path + '?' + params, {
+    method: 'PATCH', auth: true, expectedUserId, body: { entries }
+  })
+  notifyInventoryUpdated(String(expectedUserId), [accountId])
+  return result
 }
 
 export async function changeHeartPaperCount(accountId, { recordId, agentId, value, expectedCount }, expectedUserId) {

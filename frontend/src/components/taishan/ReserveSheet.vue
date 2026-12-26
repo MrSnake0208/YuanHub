@@ -28,6 +28,7 @@
       <label class="tsf-search">
         <Search :size="15" aria-hidden="true" />
         <input
+          class="field-unstyled"
           v-model.trim="query"
           type="search"
           aria-label="搜索密探"

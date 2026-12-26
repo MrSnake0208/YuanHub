@@ -107,6 +107,9 @@ pub(in crate::catalogs) fn record_doc(
     if let Some(n) = r.stamina_cost {
         d.insert("staminaCost", n);
     }
+    if let Some(n) = r.dispatch_hours {
+        d.insert("dispatchHours", n);
+    }
     if let Some(s) = &r.snapshot_scope {
         d.insert("snapshotScope", s);
     }
@@ -130,6 +133,7 @@ pub(super) fn record(d: &Document) -> Result<Record> {
         entity_type: text(d, "entityType")?.into(),
         acquisition_channel: string(d, "acquisitionChannel")?,
         stamina_cost: opt(d, "staminaCost", number)?,
+        dispatch_hours: opt(d, "dispatchHours", number)?,
         effective_at: time(d, "effectiveAt")?,
         snapshot_scope: string(d, "snapshotScope")?,
         entries,
@@ -162,6 +166,9 @@ pub(super) fn dto(
     if let Some(cost) = r.stamina_cost {
         item["stamina_cost"] = json!(cost);
     }
+    if let Some(hours) = r.dispatch_hours {
+        item["dispatch_hours"] = json!(hours);
+    }
     Ok(item)
 }
 impl Catalogs {
@@ -183,6 +190,7 @@ mod tests {
             entity_type: "agent".into(),
             acquisition_channel: None,
             stamina_cost: None,
+            dispatch_hours: None,
             effective_at: at,
             snapshot_scope: Some("listed".into()),
             entries: vec![Entry {
@@ -192,16 +200,11 @@ mod tests {
                 original: Some(2),
             }],
         };
-        let mut d = record_doc(
-            "u",
-            &r,
-            &Producer {
-                platform: "local".into(),
-                version: None,
-            },
-            APPLIED,
-            at,
-        );
+        let producer = Producer {
+            platform: "local".into(),
+            version: None,
+        };
+        let mut d = record_doc("u", &r, &producer, APPLIED, at);
         d.insert("resourceRequestIdentity", "private");
         assert_eq!(d.get_str("_class").unwrap(), class("InventoryRecord"));
         let e = d.get_array("entries").unwrap()[0].as_document().unwrap();
@@ -214,6 +217,20 @@ mod tests {
         assert_eq!(decoded.effective_at, at);
         let v = dto(&d, None, None).unwrap();
         assert!(v.get("stamina_cost").is_none());
+        assert!(v.get("dispatch_hours").is_none());
+        assert!(!d.contains_key("dispatchHours"));
+        let reward = Record {
+            record_type: REWARD.into(),
+            snapshot_scope: None,
+            acquisition_channel: Some("派遣-寿春".into()),
+            stamina_cost: Some(180),
+            dispatch_hours: Some(20),
+            ..r.clone()
+        };
+        let saved = record_doc("u", &reward, &producer, APPLIED, at);
+        assert_eq!(saved.get_i64("dispatchHours").unwrap(), 20);
+        assert_eq!(record(&saved).unwrap().dispatch_hours, Some(20));
+        assert_eq!(dto(&saved, None, None).unwrap()["dispatch_hours"], 20);
         assert_eq!(v["entries"][0]["corrected"], true);
         assert_eq!(v.get("transaction_id"), Some(&Value::Null));
         assert!(!v.to_string().contains("private"));

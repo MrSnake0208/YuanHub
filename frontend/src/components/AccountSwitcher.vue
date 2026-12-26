@@ -1,6 +1,6 @@
 <template>
   <span class="account-switcher">
-    <button ref="trigger" type="button" class="context-selector" aria-haspopup="dialog"
+    <button ref="trigger" type="button" class="context-selector" :class="{ 'is-pill': ledger }" aria-haspopup="dialog"
       :aria-expanded="open" :aria-controls="panelId" :aria-label="label" :title="selected ? gameFor(selected) + ' · ' + selected.name : label"
       :disabled="loading || (disabled && !saving)" :aria-disabled="saving || undefined"
       :aria-describedby="saving ? reasonId : undefined" :aria-busy="pending" @click="show" @keydown.down.prevent="show">
@@ -15,7 +15,7 @@
     <small v-if="failure" class="switch-error" role="alert">{{ failure }}</small>
     <Teleport to="body">
       <p v-if="showSavingState" class="switch-saving-notice" role="status">{{ notice }}</p>
-      <div v-if="open" class="account-switch-mask" :class="{ 'is-desktop': desktop }" :style="desktop ? undefined : sheetViewport" v-on="backdropClose">
+      <div v-if="open" class="account-switch-mask" :class="{ 'is-desktop': desktop, 'is-ledger': ledger }" :style="desktop ? undefined : sheetViewport" v-on="backdropClose">
         <section :id="panelId" ref="panel" class="account-switch-panel" :style="desktop ? position : sheetSize"
           role="dialog" aria-modal="true" :aria-labelledby="panelId + '-title'" tabindex="-1">
           <header><h2 :id="panelId + '-title'">{{ desktop ? (accounts.length > 1 ? '切换游戏账号' : '游戏账号') : '切换 BOX' }}</h2><button type="button" class="switch-close" aria-label="关闭游戏账号切换器" @click="close"><X :size="18" aria-hidden="true" /></button></header>
@@ -31,7 +31,7 @@
             </section>
             <p v-if="!groups.length">{{ accounts.length ? '没有匹配的游戏账号' : '还没有游戏账号。' }}</p>
           </div>
-          <footer><button type="button" @click="openManager('create')"><Plus :size="16" aria-hidden="true" />{{ desktop ? '新建游戏账号' : '新建 BOX' }}</button><button type="button" @click="openManager('list')"><Settings :size="16" aria-hidden="true" />{{ desktop ? '管理游戏账号' : '管理 BOX' }}</button></footer>
+          <footer v-if="!ledger"><button type="button" @click="openManager('create')"><Plus :size="16" aria-hidden="true" />{{ desktop ? '新建游戏账号' : '新建 BOX' }}</button><button type="button" @click="openManager('list')"><Settings :size="16" aria-hidden="true" />{{ desktop ? '管理游戏账号' : '管理 BOX' }}</button></footer>
         </section>
       </div>
     </Teleport>
@@ -53,7 +53,7 @@ import GameAccountManager from './GameAccountManager.vue'
 
 const props = defineProps({
   accounts: { type: Array, default: () => [] }, accountId: { type: String, default: '' }, game: { type: String, default: '' },
-  loading: Boolean, disabled: Boolean, disabledReason: { type: String, default: '' }, showSavingState: Boolean, beforeSwitch: Function,
+  ledger: Boolean, loading: Boolean, disabled: Boolean, disabledReason: { type: String, default: '' }, showSavingState: Boolean, beforeSwitch: Function,
   loadError: { type: String, default: '' },
   manageTo: { type: [String, Object], default: '/user/profile#game-accounts' },
 })
@@ -107,7 +107,7 @@ function place() {
   const below = window.innerHeight - rect.bottom - 16, above = rect.top - 16
   const useBelow = below >= Math.min(360, window.innerHeight - 24) || below >= above
   position.value = {
-    left: Math.max(12, Math.min(rect.left, window.innerWidth - width - 12)) + 'px', width: width + 'px',
+    left: Math.max(12, Math.min(props.ledger ? rect.right - width : rect.left, window.innerWidth - width - 12)) + 'px', width: width + 'px',
     ...(useBelow ? { top: rect.bottom + 4 + 'px' } : { bottom: window.innerHeight - rect.top + 4 + 'px' }),
     maxHeight: Math.min(440, Math.max(0, useBelow ? below : above)) + 'px',
   }
@@ -132,14 +132,14 @@ watch(open, value => {
   desktop.value = media.matches
   place()
   const overflow = document.body.style.overflow, rootOverflow = document.documentElement.style.overflow
-  if (!desktop.value) document.body.style.overflow = document.documentElement.style.overflow = 'hidden'
+  if (!desktop.value && !props.ledger) document.body.style.overflow = document.documentElement.style.overflow = 'hidden'
   media.addEventListener('change', close)
   window.addEventListener('resize', place)
   window.addEventListener('scroll', place, true)
   window.visualViewport?.addEventListener('resize', place)
   window.visualViewport?.addEventListener('scroll', place)
   cleanup = () => {
-    if (!desktop.value) { document.body.style.overflow = overflow; document.documentElement.style.overflow = rootOverflow }
+    if (!desktop.value && !props.ledger) { document.body.style.overflow = overflow; document.documentElement.style.overflow = rootOverflow }
     media.removeEventListener('change', close)
     window.removeEventListener('resize', place)
     window.removeEventListener('scroll', place, true)
@@ -230,3 +230,13 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--theme-focus, va
 </style>
 <style scoped src="./accountSwitcherDesktop.css"></style>
 <style scoped src="./accountSwitcherMobile.css"></style>
+
+<style scoped>
+.account-switch-mask.is-ledger { z-index: var(--z-overlay-raised); }
+.context-selector.is-pill { min-height: var(--control-h-sm); padding: 4px 10px; border: 1px solid var(--line); border-radius: 99px; background: transparent; font-size: 12px; }
+@media (max-width: 767px) {
+  .context-selector.is-pill { position: relative; gap: 4px; }
+  .context-selector.is-pill::after { content: ''; position: absolute; inset: -6px 0; }
+  .is-pill .account-name { max-width: 6em; }
+}
+</style>

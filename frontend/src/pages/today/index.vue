@@ -92,7 +92,8 @@
         :account-id="validAccountId" :account-name="currentAccountName" :game="accountGame"
         :disabled="rewardEntryDisabled || opening === 'record' || rewardBusy || drawResourceBusy || !!rewardEntryWorkspace?.mode"
         @busy="dailyWorkspaceBusy = $event" @imported="onRewardImported" />
-      <RewardEntryWorkspace v-if="recordMounted && auth.isLoggedIn && validAccountId" :key="highlightContext" ref="rewardEntryWorkspace" compact
+      <RewardEntryWorkspace v-if="recordMounted && auth.isLoggedIn && validAccountId" :key="auth.userInfo?.id || ''" ref="rewardEntryWorkspace" compact
+        :accounts="accounts" :before-account-switch="beforeAccountSwitch" :account-switch-busy="accountSwitchBusy"
         :account-id="validAccountId" :account-name="currentAccountName" :game="accountGame"
         :disabled="rewardEntryDisabled || dailyBusy" :resource-busy="drawResourceBusy" :before-close="confirmDrawDraft"
         @busy="rewardBusy = $event" @imported="onRewardImported">
@@ -351,7 +352,7 @@ watch([highlightContext, showRedeemCard], () => { redeemState.value = null }, { 
 watch(highlightContext, () => {
   if (opening.value === 'record' || failedOpening.value === 'record') resetOpening()
   dailyWorkspaceBusy.value = false
-  recordMounted.value = false
+  if (!rewardEntryWorkspace.value?.ledgerMode) recordMounted.value = false
   rewardBusy.value = false
   drawResourceBusy.value = false
 }, { flush: 'sync' })
@@ -436,8 +437,9 @@ async function beforeAccountSwitch() {
   if (accountSwitchBusy.value) return false
   const context = highlightContext.value, sequence = loadSequence
   const current = () => context === highlightContext.value && sequence === loadSequence && !accountSwitchBusy.value
-  if (!(await confirmDrawDraft()) || !current()) return false
-  if ((rewardEntryWorkspace.value?.hasDraft() || dailyRewards.value?.hasDraft()) && !(await dialog.confirm({
+  const ledger = rewardEntryWorkspace.value?.ledgerMode
+  if ((!ledger && !(await confirmDrawDraft())) || !current()) return false
+  if (((ledger && drawResourceEntry.value?.hasDraft()) || rewardEntryWorkspace.value?.hasDraft() || dailyRewards.value?.hasDraft()) && !(await dialog.confirm({
     title: '放弃当前账号的录入草稿？', message: '切换账号会清空未保存的记录。已保存的数据不受影响。',
     type: 'danger', confirmText: '放弃并切换', cancelText: '继续填写'
   }))) return false

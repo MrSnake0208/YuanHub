@@ -10,7 +10,7 @@ vi.mock('vue-router', async () => {
 })
 
 beforeEach(() => { useRoute().query = {}; vi.clearAllMocks() })
-const render = (options = {}) => mount(DemoPage, { ...options, global: { stubs: { IslandSidebar: true } } })
+const render = (options = {}) => mount(DemoPage, { ...options, global: { stubs: { SiteFooter: true } } })
 
 it('演示保留样例标识且不承诺当天完成，未知材料优先提醒补记录', () => {
   const wrapper = render()

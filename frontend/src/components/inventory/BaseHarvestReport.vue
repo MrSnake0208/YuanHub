@@ -202,7 +202,7 @@
             </button>
             <div class="sh-search-box sh-rank-search">
               <Search :size="13" class="sh-muted" />
-              <input v-model.trim="searchText" type="search" placeholder="找密探…" aria-label="搜索掉落排行密探" />
+              <input class="field-unstyled" v-model.trim="searchText" type="search" placeholder="找密探…" aria-label="搜索掉落排行密探" />
             </div>
           </div>
         </div>

@@ -1,8 +1,15 @@
 package com.lhs.share.hub.controller.inventory.request
 
 import com.fasterxml.jackson.annotation.JsonAnySetter
+import com.fasterxml.jackson.annotation.JsonInclude
 import com.fasterxml.jackson.annotation.JsonSetter
 import com.fasterxml.jackson.annotation.Nulls
+import com.fasterxml.jackson.core.JsonParser
+import com.fasterxml.jackson.core.JsonToken
+import com.fasterxml.jackson.databind.DeserializationContext
+import com.fasterxml.jackson.databind.JsonDeserializer
+import com.fasterxml.jackson.databind.JsonMappingException
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize
 import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Max
@@ -117,6 +124,12 @@ data class InventoryRecordRequest(
     @field:Valid
     @field:NotNull(message = "entries 不能为空")
     val entries: List<InventoryEntryRequest>,
+    @field:Min(value = 1, message = "dispatch_hours 必须为正整数")
+    @field:Max(value = 2147483647, message = "dispatch_hours 超出协议上限")
+    @field:JsonSetter(nulls = Nulls.FAIL)
+    @field:JsonInclude(JsonInclude.Include.NON_NULL)
+    @field:JsonDeserialize(using = DispatchHoursDeserializer::class)
+    val dispatchHours: Long? = null,
 )
 
 /**
@@ -134,3 +147,10 @@ data class InventoryEntryRequest(
     @field:Max(value = 2147483647, message = "count 超出协议上限")
     val count: Long,
 )
+
+class DispatchHoursDeserializer : JsonDeserializer<Long>() {
+    override fun deserialize(parser: JsonParser, context: DeserializationContext): Long {
+        if (parser.currentToken != JsonToken.VALUE_NUMBER_INT) throw JsonMappingException.from(parser, "dispatch_hours 必须为整数")
+        return parser.longValue
+    }
+}
