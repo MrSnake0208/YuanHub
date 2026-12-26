@@ -186,7 +186,7 @@ SHARE_SES_CLOSURE_COMPLETED_TEMPLATE_ID=505
 
 ### 站内库存
 
-`GET /v1/inventory/item-summary` 的 `key_resources` 返回已记录的白金币、符传、天机符传与茱萸数量。仅渠道含「派遣」的奖励流水可选填 `stamina_cost`，未填时列表和导出省略该字段。详见[库存交换协议](../frontend/docs/exchange-specs/inventory-v2.md)。
+`GET /v1/inventory/item-summary` 的 `key_resources` 返回已记录的白金币、符传、天机符传与茱萸数量。仅渠道含「派遣」的奖励流水可选填 `stamina_cost` 和对应的合计时长 `dispatch_hours`（每小时 9 至 10 点），未填的字段在列表和导出中省略。详见[库存交换协议](../frontend/docs/exchange-specs/inventory-v2.md)。
 
 自动建索引开启时，`inventory_deleted_records` 同时建立外层记录号唯一索引和内嵌 `record.*` 索引。切换前需核对历史备份的内嵌归属和记录号唯一性，旧数据若有冲突会导致建索引失败。
 

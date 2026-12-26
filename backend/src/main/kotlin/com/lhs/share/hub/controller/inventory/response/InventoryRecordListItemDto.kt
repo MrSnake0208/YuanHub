@@ -10,7 +10,7 @@ import java.time.Instant
  * 导入记录列表项(记录排查与删除入口)
  *
  * Jackson SNAKE_CASE 序列化:record_id / record_type / entity_type /
- * acquisition_channel / stamina_cost / effective_at / received_at / stock_effect。
+ * acquisition_channel / stamina_cost / dispatch_hours / effective_at / received_at / stock_effect。
  */
 data class InventoryRecordListItemDto(
     val accountId: String,
@@ -20,6 +20,8 @@ data class InventoryRecordListItemDto(
     val acquisitionChannel: String?,
     @field:JsonInclude(JsonInclude.Include.NON_NULL)
     val staminaCost: Long?,
+    @field:JsonInclude(JsonInclude.Include.NON_NULL)
+    val dispatchHours: Long? = null,
     val effectiveAt: Instant,
     val receivedAt: Instant,
     val stockEffect: String,
@@ -45,6 +47,7 @@ data class InventoryRecordListItemDto(
             entityType = record.entityType,
             acquisitionChannel = record.acquisitionChannel,
             staminaCost = record.staminaCost,
+            dispatchHours = record.dispatchHours,
             effectiveAt = record.effectiveAt,
             receivedAt = record.receivedAt,
             stockEffect = record.stockEffect,

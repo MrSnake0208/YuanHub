@@ -473,7 +473,13 @@ class InventoryService(
     }
 
     private fun validateStaminaCost(record: InventoryRecordRequest) {
-        val cost = record.staminaCost ?: return
+        val cost = record.staminaCost
+        record.dispatchHours?.let { hours ->
+            if (hours !in 1L..MAX_COUNT || cost == null || cost !in (9 * hours)..(10 * hours)) {
+                throw schemaError("dispatch_hours requires a matching stamina_cost", record.recordId)
+            }
+        }
+        if (cost == null) return
         val isDispatchReward = record.recordType == REWARD_DELTA && record.acquisitionChannel?.contains("派遣") == true
         if (!isDispatchReward) {
             throw schemaError("stamina_cost is only allowed for dispatch rewards", record.recordId)
@@ -575,6 +581,7 @@ class InventoryService(
             entityType = record.entityType,
             acquisitionChannel = record.acquisitionChannel,
             staminaCost = record.staminaCost,
+            dispatchHours = record.dispatchHours,
             snapshotScope = record.snapshotScope,
             effectiveAt = validated.effectiveAt,
             producer = ProducerInfo(platform = producer.platform, version = producer.version),
@@ -598,6 +605,7 @@ class InventoryService(
             existing.entityType != newReq.entityType ||
             existing.acquisitionChannel != newReq.acquisitionChannel ||
             existing.staminaCost != newReq.staminaCost ||
+            existing.dispatchHours != newReq.dispatchHours ||
             existing.snapshotScope != newReq.snapshotScope ||
             !existing.effectiveAt.equals(parseInstant(newReq.effectiveAt, "effective_at"))
         ) {
@@ -619,6 +627,7 @@ class InventoryService(
             a.entityType != b.entityType ||
             a.acquisitionChannel != b.acquisitionChannel ||
             a.staminaCost != b.staminaCost ||
+            a.dispatchHours != b.dispatchHours ||
             a.snapshotScope != b.snapshotScope ||
             !first.effectiveAt.equals(second.effectiveAt) ||
             a.entries.size != b.entries.size
@@ -1421,6 +1430,7 @@ class InventoryService(
                             entityType = r.entityType,
                             acquisitionChannel = r.acquisitionChannel,
                             staminaCost = r.staminaCost,
+                            dispatchHours = r.dispatchHours,
                             effectiveAt = r.effectiveAt,
                             snapshotScope = r.snapshotScope,
                             entries = r.entries.map { e -> InventoryExportEntryDto(id = e.id, name = e.name, count = e.count) },

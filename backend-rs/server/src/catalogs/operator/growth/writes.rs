@@ -118,6 +118,7 @@ impl Movement<'_> {
             entity_type: t.into(),
             acquisition_channel: Some(self.channel.clone()),
             stamina_cost: None,
+            dispatch_hours: None,
             effective_at: self.now,
             snapshot_scope: None,
             entries: self

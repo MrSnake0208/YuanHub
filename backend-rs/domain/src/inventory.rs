@@ -134,6 +134,12 @@ pub struct Record {
         skip_serializing_if = "Option::is_none"
     )]
     pub stamina_cost: Option<i64>,
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub dispatch_hours: Option<i64>,
     #[serde(deserialize_with = "effective_time")]
     pub effective_at: Time,
     #[serde(
@@ -310,6 +316,14 @@ impl Record {
         if self.stamina_cost.is_some_and(|n| !(0..=MAX).contains(&n)) {
             return Err(invalid());
         }
+        if let Some(hours) = self.dispatch_hours
+            && (!(1..=MAX).contains(&hours)
+                || !self
+                    .stamina_cost
+                    .is_some_and(|cost| (9 * hours..=10 * hours).contains(&cost)))
+        {
+            return Err(fail("dispatch_hours requires a matching stamina_cost"));
+        }
         match (self.record_type.as_str(), self.snapshot_scope.as_deref()) {
             (REWARD, None) if self.entries.is_empty() => {
                 return Err(fail("reward_delta requires at least one entry"));
@@ -403,6 +417,7 @@ impl Record {
             || self.effective_at != old.effective_at
             || self.acquisition_channel != old.acquisition_channel
             || self.stamina_cost != old.stamina_cost
+            || self.dispatch_hours != old.dispatch_hours
             || self.snapshot_scope != old.snapshot_scope
             || self.entries.len() != old.entries.len()
             || !self.entries.iter().all(|e| {
@@ -620,6 +635,7 @@ mod tests {
             entity_type: "item".into(),
             acquisition_channel: None,
             stamina_cost: None,
+            dispatch_hours: None,
             effective_at: t(n),
             snapshot_scope: scope.map(str::to_owned),
             entries: pairs
@@ -740,6 +756,32 @@ mod tests {
         let mut old = r.clone();
         old.entity_type = "agent".into();
         assert!(r.duplicate(&old).is_err());
+    }
+    #[test]
+    fn dispatch_hours_are_optional_but_part_of_record_identity() {
+        let mut v = json!({"format":"myshare-inventory-exchange","version":2,"producer":{"platform":"local"},"exported_at":t(10),"records":[row(1,None,&[("x",2)])]});
+        v["records"][0]["acquisition_channel"] = json!("派遣-洛阳");
+        v["records"][0]["dispatch_hours"] = json!(20);
+        assert!(Exchange::parse(v.clone(), Mode::Import).is_err());
+        v["records"][0]["stamina_cost"] = json!(180);
+        let batch = Exchange::parse(v.clone(), Mode::Import).unwrap();
+        assert_eq!(json!(batch.records[0])["dispatch_hours"], 20);
+        for hours in [18, 19] {
+            v["records"][0]["dispatch_hours"] = json!(hours);
+            let other = Exchange::parse(v.clone(), Mode::Import).unwrap();
+            assert!(batch.records[0].duplicate(&other.records[0]).is_err());
+        }
+        for hours in [
+            Value::Null,
+            json!(0),
+            json!(17),
+            json!(21),
+            json!(i64::MAX),
+            json!(19.5),
+        ] {
+            v["records"][0]["dispatch_hours"] = hours;
+            assert!(Exchange::parse(v.clone(), Mode::Import).is_err());
+        }
     }
     #[test]
     fn exchange_omission_null_value_and_stable_order() {

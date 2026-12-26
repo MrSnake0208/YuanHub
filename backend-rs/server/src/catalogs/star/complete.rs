@@ -211,6 +211,7 @@ impl Work<'_> {
                 entity_type: "item".into(),
                 acquisition_channel: Some("星石养成".into()),
                 stamina_cost: None,
+                dispatch_hours: None,
                 effective_at,
                 snapshot_scope: None,
                 entries,

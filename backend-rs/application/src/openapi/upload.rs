@@ -147,6 +147,8 @@ pub fn valid_dto(scope: Scope, v: &Value) -> bool {
                     .is_none_or(|x| x == "full" || x == "listed")
                 && r.get("acquisition_channel").is_none_or(|x| length(x, 64))
                 && r.get("stamina_cost").is_none_or(positive)
+                && r.get("dispatch_hours")
+                    .is_none_or(|x| int(x) && x.as_i64().is_some_and(|n| n > 0))
                 && entries.iter().all(|e| {
                     length(&e["id"], 128)
                         && e["id"].as_str().is_some_and(|id| !id.trim().is_empty())
@@ -202,6 +204,12 @@ pub fn canonical(scope: Scope, v: &Value) -> Result<Value> {
             Scope::Inventory => fields(e, "id name count"),
             Scope::Operator => entry(e),
         })?;
+        // Omit absent hours to preserve existing upload receipt hashes.
+        if scope == Scope::Inventory
+            && let Some(hours) = r.get("dispatch_hours")
+        {
+            record["dispatch_hours"] = hours.clone();
+        }
         Ok(record)
     })?;
     Ok(dto)

@@ -11572,6 +11572,12 @@
             "items": {
               "$ref": "#/components/schemas/InventoryEntryRequest"
             }
+          },
+          "dispatch_hours": {
+            "type": "integer",
+            "format": "int64",
+            "maximum": 2147483647,
+            "minimum": 1
           }
         },
         "required": [
@@ -11649,6 +11655,13 @@
             "description": "acquisition_channel 包含‘派遣’时可选填消耗体力，其他渠道不得携带",
             "maximum": 2147483647,
             "minimum": 0
+          },
+          "dispatch_hours": {
+            "type": "integer",
+            "format": "int64",
+            "description": "仅派遣奖励可填，须同时提供 stamina_cost，且每小时消耗 9 至 10 点体力",
+            "maximum": 2147483647,
+            "minimum": 1
           },
           "effective_at": {
             "type": "string",
@@ -14322,6 +14335,10 @@
             "type": "integer",
             "format": "int64"
           },
+          "dispatch_hours": {
+            "type": "integer",
+            "format": "int64"
+          },
           "effective_at": {
             "type": "string",
             "format": "date-time"
@@ -14447,6 +14464,10 @@
             "items": {
               "$ref": "#/components/schemas/InventoryExportEntryDto"
             }
+          },
+          "dispatch_hours": {
+            "type": "integer",
+            "format": "int64"
           }
         },
         "required": [

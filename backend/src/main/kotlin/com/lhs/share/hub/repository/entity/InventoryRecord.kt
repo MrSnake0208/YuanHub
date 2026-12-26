@@ -119,6 +119,7 @@ data class InventoryRecord(
     val resourceRequestIdentity: String? = null,
     /** Orders same-millisecond draw commands during replay, including gain before/after exchange. */
     val resourceRevision: Long? = null,
+    val dispatchHours: Long? = null,
 ) : Serializable
 
 /**

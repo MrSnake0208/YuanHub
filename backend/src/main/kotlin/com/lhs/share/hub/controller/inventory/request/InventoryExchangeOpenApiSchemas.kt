@@ -29,6 +29,14 @@ class InventoryRewardRecordSchema(
         description = "acquisition_channel 包含‘派遣’时可选填消耗体力，其他渠道不得携带",
     )
     val staminaCost: Long? = null,
+    @field:Schema(
+        type = "integer",
+        format = "int64",
+        minimum = "1",
+        maximum = "2147483647",
+        description = "仅派遣奖励可填，须同时提供 stamina_cost，且每小时消耗 9 至 10 点体力",
+    )
+    val dispatchHours: Long? = null,
     @field:Schema(type = "string", format = "date-time")
     val effectiveAt: String,
     @field:ArraySchema(schema = Schema(implementation = InventoryRewardEntrySchema::class), minItems = 1)
