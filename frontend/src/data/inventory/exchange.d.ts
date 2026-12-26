@@ -17,11 +17,13 @@ export interface InventoryExchangeRecord {
   entries: InventoryExchangeEntry[]
   /** Domain-model name. Serialized to JSON as stamina_cost. */
   staminaCost?: number
+  dispatchHours?: number
 }
 
-export interface InventoryExchangeWireRecord extends Omit<InventoryExchangeRecord, 'staminaCost'> {
+export interface InventoryExchangeWireRecord extends Omit<InventoryExchangeRecord, 'staminaCost' | 'dispatchHours'> {
   /** Present only for reward_delta records whose channel contains "派遣". */
   stamina_cost?: number
+  dispatch_hours?: number
 }
 
 export interface InventoryExchangeDocument<TRecord = InventoryExchangeRecord> {

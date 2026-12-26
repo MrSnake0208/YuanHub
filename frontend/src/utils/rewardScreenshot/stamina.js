@@ -3,7 +3,7 @@ import { inkSignal, readDigits } from './digits.js'
 export const STAMINA_WIDTH = 102
 const H = 34
 const W = STAMINA_WIDTH
-const BOWL_WIDTH = 36
+export const BOWL_WIDTH = 36
 const BOWL_HEIGHT = 28
 export const BOWL_SIZE = BOWL_WIDTH * BOWL_HEIGHT
 

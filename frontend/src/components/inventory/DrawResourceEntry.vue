@@ -476,9 +476,12 @@ async function submit() {
   } finally { if (seq === sequence) saving.value = false }
   if (seq === sequence && !pending.value && (refreshConflict || !error.value)) await load({ keepError: refreshConflict })
 }
+function hasDraft() {
+  return !!heartEntries.value.length || Object.keys(forms).some(operation => JSON.stringify(draftFor(operation)) !== draftBaselines[operation])
+}
 async function confirmDiscard() {
   if (locked.value) return false
-  if (!heartEntries.value.length && Object.keys(forms).every(operation => JSON.stringify(draftFor(operation)) === draftBaselines[operation])) return true
+  if (!hasDraft()) return true
   const seq = sequence
   const confirmed = await dialog.confirm({ title: '放弃记账草稿？', message: '本次尚未提交的内容将清空。', confirmText: '放弃草稿', cancelText: '继续填写' })
   return confirmed && seq === sequence
@@ -509,7 +512,7 @@ function beforeUnload(event) { if (locked.value) { event.preventDefault(); event
 window.addEventListener('beforeunload', beforeUnload)
 if (inject(matchedRouteKey, null)?.value) onBeforeRouteLeave(confirmDiscard)
 onBeforeUnmount(() => { ++sequence; window.removeEventListener('beforeunload', beforeUnload); emit('busy', false) })
-defineExpose({ confirmDiscard, locked })
+defineExpose({ confirmDiscard, hasDraft, locked })
 </script>
 
 <style scoped>

@@ -67,6 +67,7 @@
           </div>
 
           <RewardEntryWorkspace ref="rewardEntryWorkspace" :key="auth.userInfo?.id || ''" compact
+            :accounts="accounts" :before-account-switch="beforeAccountSwitch" :account-switch-busy="accountSwitchBusy"
             :account-id="accountId" :account-name="currentAccountName" :game="agentGameFilter"
             :disabled="rewardEntryDisabled || dailyBusy || mailboxBusy" :resource-busy="drawResourceLocked" :before-close="confirmDrawDraft"
             @busy="rewardImportBusy = $event" @imported="onRewardImported"
@@ -2674,12 +2675,16 @@ const accountSwitchBusy = computed(() => dailyBusy.value || drawResourceLocked.v
 
 async function beforeAccountSwitch() {
   if (accountSwitchBusy.value) return false;
+  const ledger = rewardEntryWorkspace.value?.ledgerMode;
   const contextSeq = inventoryContextSeq;
-  if (drawResourceEntry.value && !(await drawResourceEntry.value.confirmDiscard())) return false;
+  if (!ledger && drawResourceEntry.value && !(await drawResourceEntry.value.confirmDiscard())) return false;
   if (mailboxReserve.value && !(await mailboxReserve.value.confirmDiscard())) return false;
   if (contextSeq !== inventoryContextSeq || !(await confirmStockDiscard()) || contextSeq !== inventoryContextSeq) return false;
-  if (rewardEntryWorkspace.value?.hasDraft?.() || dailyRewards.value?.hasDraft?.() || (importText.value.trim() && !importResult.value)) {
-    if (!(await dialog.confirm({ title: '放弃当前账号的录入草稿？', message: '切换账号会关闭录入工作台与导入预览。已保存的数据不受影响。', type: 'danger', confirmText: '放弃并切换', cancelText: '继续处理' }))) return false;
+  if ((ledger && drawResourceEntry.value?.hasDraft()) || rewardEntryWorkspace.value?.hasDraft?.() || dailyRewards.value?.hasDraft?.() || (importText.value.trim() && !importResult.value)) {
+    if (!(await dialog.confirm(ledger ? {
+      title: '放弃当前账号的录入草稿？', message: '切换账号会清空未保存的记录。已保存的数据不受影响。',
+      type: 'danger', confirmText: '放弃并切换', cancelText: '继续填写',
+    } : { title: '放弃当前账号的录入草稿？', message: '切换账号会关闭录入工作台与导入预览。已保存的数据不受影响。', type: 'danger', confirmText: '放弃并切换', cancelText: '继续处理' }))) return false;
   }
   if (recordsWorkspace.value && !(await recordsWorkspace.value.leaveCountEdit())) return false;
   return contextSeq === inventoryContextSeq && !accountSwitchBusy.value;

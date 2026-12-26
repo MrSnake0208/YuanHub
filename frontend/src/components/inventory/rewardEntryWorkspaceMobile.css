@@ -144,12 +144,6 @@ fieldset { margin: 0; padding: 0; min-width: 0; }
 .receipt-heading { position: relative; margin-bottom: 20px; padding-bottom: 15px; }
 .receipt-heading h4 { margin-top: 5px; font-size: 20px; }
 .receipt-mark { position: absolute; right: 0; top: 0; font: 900 19px var(--font-s); padding: 3px 7px; transform: rotate(5deg); }
-.stamina-field { display: block; }
-.stamina-field > span:first-child { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 12px; font-weight: 800; }
-.stamina-field small { font-size: 10px; font-weight: 400; }
-.stamina-input { display: flex; align-items: center; gap: 9px; padding: 0 11px; }
-.stamina-input input { min-width: 0; width: 100%; height: var(--control-h); font: 400 16px 'Archivo',var(--font-b); }
-.stamina-input > span { font-size: 11px; }
 .baseline-note { grid-column: 1 / -1; display: flex; align-items: flex-start; gap: 7px; margin: 0; font-size: 10px; line-height: 1.7; }
 .baseline-note svg { flex-shrink: 0; margin-top: 2px; }
 .basket-heading { display: flex; justify-content: space-between; align-items: center; margin: 0 0 8px; font-size: 11px; }

@@ -69,7 +69,7 @@ export function getCatalog({ fresh = false } = {}) {
   return readCatalog('inventory', PATH + '/catalog', 'entities')
 }
 
-// 导入（POST，需登录）——body 为完整交换文档 v2；staminaCost 会映射为 stamina_cost。
+// 导入（POST，需登录）——body 为完整交换文档 v2；staminaCost、dispatchHours 分别映射为 stamina_cost、dispatch_hours。
 // 响应 { accepted, duplicates, history_only, superseded, warnings: [] }
 export async function importInventory(doc, { expectedUserId } = {}) {
   const userId = String(expectedUserId ?? auth.userInfo?.id ?? '')

@@ -88,7 +88,8 @@ export function summarizeDispatchDuration(records) {
   list.forEach(function (record) {
     if (!isDispatchReward(record)) return
     summary.dispatchRecordCount += 1
-    const hours = dispatchHoursForStaminaCost(staminaCostOf(record))
+    const recorded = record.dispatchHours ?? record.dispatch_hours
+    const hours = Number.isInteger(recorded) && recorded > 0 ? recorded : dispatchHoursForStaminaCost(staminaCostOf(record))
     if (hours === undefined) {
       summary.unconvertedRecordCount += 1
       return

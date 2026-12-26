@@ -28,7 +28,22 @@
       </div>
       <ul v-if="phase === 'done' && issues.length" class="shot-issues">
         <li v-for="issue in issues" :key="issue.key">
-          <template v-if="issue.cell">
+          <template v-if="issue.stamina">
+            <button v-if="issue.stamina.image.bowl" type="button" class="shot-crop stamina-crop" :style="staminaCrop(issue.stamina.image)"
+              aria-label="在原图里查看" @click="openViewer(issue.stamina.image.index)" />
+            <CircleAlert v-else :size="18" aria-hidden="true" />
+            <label :for="issue.stamina.reading ? undefined : `shot-stamina-${issue.key}`">
+              <b v-if="issue.unsplit">没法自动分到洛阳、寿春</b>
+              <b v-else>第 {{ issue.stamina.image.index + 1 }} 张的体力</b>
+              <small v-if="issue.manual">已按下方手填的体力记录</small>
+              <small v-else-if="issue.unsplit">请在下方体力里手动填</small>
+              <small v-else>{{ issue.stamina.image.bowl ? '没看清，填括号前的数字' : '没找到体力，照原图填括号前的数字' }}</small>
+            </label>
+            <input v-if="!issue.stamina.reading" :id="`shot-stamina-${issue.key}`" :disabled="issue.manual" :value="issue.stamina.image.fixedStamina ?? ''"
+              :aria-label="`第 ${issue.stamina.image.index + 1} 张的体力`" type="text" inputmode="numeric" enterkeyhint="done" placeholder="体力"
+              @input="fixStamina(issue.stamina, $event.target)" @keydown.enter.prevent="$event.target.blur()" />
+          </template>
+          <template v-else-if="issue.cell">
             <button type="button" class="shot-crop" :style="cropStyle(issue.cell)" :aria-label="`在原图里查看${issue.cell.name}`" @click="openViewer(issue.cell.image)" />
             <label :for="`shot-count-${issue.key}`"><b>{{ issue.cell.name }}</b><small>数量没看清，照图填一下</small></label>
             <input :id="`shot-count-${issue.key}`" :value="issue.cell.fixed ?? ''" type="text" inputmode="numeric" enterkeyhint="done" placeholder="数量"
@@ -80,12 +95,12 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { ChevronDown, CircleAlert, ScanLine } from '@lucide/vue'
 import { canReportFailure, problemReports } from '../../utils/rewardScreenshot/report.js'
-import { splitDispatchStamina } from '../../utils/rewardScreenshot/dispatchStamina.js'
+import { inferDispatchStamina, splitDispatchStamina } from '../../utils/rewardScreenshot/dispatchStamina.js'
 import InventoryQuickDialog from './InventoryQuickDialog.vue'
 import { MAX_STAMINA_COST } from '../../data/inventory/exchange.js'
 import { BASE_INTEL_CHANNEL, DISPATCH_COMBO, SHOUCHUN_DISPATCH_CHANNEL, rewardOptionsForChannel } from '../../data/inventory/rewardChannels.js'
 
-const props = defineProps({ sharing: Boolean, sendFailure: Function, readFeiyunLocation: Function, disabled: Boolean, entities: Array, catalogPending: Boolean, catalogUnavailable: Boolean })
+const props = defineProps({ sharing: Boolean, sendFailure: Function, readFeiyunLocation: Function, manualStaminaTypes: Array, disabled: Boolean, entities: Array, catalogPending: Boolean, catalogUnavailable: Boolean })
 const emit = defineEmits(['sharing', 'apply', 'pick-manual', 'retry-catalog'])
 const fileInput = ref(null)
 const dragging = ref(false)
@@ -97,7 +112,13 @@ const pending = shallowRef(null)
 const retry = shallowRef(null)
 let controller
 let replacing = -1
-let stamina = null
+const groups = ref([])
+const staminaIssues = computed(() => groups.value.filter(group => !group.reading || !group.split).map(group => ({
+  key: 'stamina-' + group.image.index, stamina: group,
+  unsplit: !group.split && (group.reading || group.image.fixedStamina),
+  manual: [...group.types].every(type => props.manualStaminaTypes.includes(type)),
+})))
+const missingStamina = computed(() => staminaIssues.value.filter(issue => !issue.stamina.split && !issue.manual).length)
 
 const phase = computed(() => progress.value ? 'reading' : images.value.length || retry.value || pending.value ? 'done' : 'idle')
 const blocked = computed(() => props.disabled || phase.value === 'reading' || viewing.value >= 0)
@@ -136,14 +157,15 @@ const headline = computed(() => {
   if (retry.value && !readable.value) return '识别数据没加载出来'
   if (!readable.value) return '没有认出奖励'
   const filled = [...rewards.value.values()].filter(entry => entry.count).length
-  return `已填进 ${filled} 种` + (missing.value ? `，还有 ${missing.value} 种要填数量` : '')
+  const rest = [missing.value && `${missing.value} 种数量`, missingStamina.value && `${missingStamina.value} 笔体力`].filter(Boolean)
+  return `已填进 ${filled} 种` + (rest.length ? `，还有 ${rest.join('、')}要填` : '')
 })
 const subline = computed(() => {
   if (progress.value) return '正在本机识别图片'
   if (!readable.value) return ''
   const selected = previews.value.filter(image => image.kind === kind.value)
   const repeated = selected.some(image => image.cells.some(cell => cell.repeat))
-  return `${selected.length} 张${kindName(kind.value)}截图${repeated ? '，重复的行只算一次' : ''}`
+  return `${selected.length} 张${kindName(kind.value)}截图${groups.value.length > 1 ? '，已相加' : ''}${repeated ? '，重复的行只算一次' : ''}`
 })
 
 const failures = {
@@ -154,6 +176,7 @@ const failures = {
 const issues = computed(() => {
   if (pending.value) return [{ key: 'catalog', title: '请重新加载奖励目录', text: '目录就绪后会自动填入', action: '重新加载奖励目录', run: () => emit('retry-catalog') }]
   const list = fixes.value.map(cell => ({ key: cell.key, cell }))
+  list.push(...staminaIssues.value)
   if (retry.value) list.push({ key: 'load', title: '识别数据没加载出来', text: '检查网络后重试', action: '重试', run: () => read(retry.value) })
   for (const image of images.value) {
     const name = `第 ${image.index + 1} 张`
@@ -218,7 +241,7 @@ async function read(files) {
     const { recognizeRewardScreenshots } = await import('../../utils/rewardScreenshot/index.js')
     const result = await recognizeRewardScreenshots(files, {
       signal: task.signal,
-      onProgress: ({ done, total }) => { progress.value = { done, total } }
+      onProgress: ({ done, total }) => { if (!task.signal.aborted) progress.value = { done, total } }
     })
     if (task.signal.aborted) return
     pending.value = { result, files }
@@ -260,7 +283,7 @@ function finish() {
       return { ...cell, key, name, eligible, repeat, fixed: previous?.cells[index]?.fixed }
     })
     const report = previous?.report ?? { status: '' }
-    return { ...image, cells, file, report, sendable: image.status !== 'decode-failed', src: image.status === 'ok' ? URL.createObjectURL(file) : '' }
+    return { ...image, cells, file, report, fixedStamina: previous?.fixedStamina, sendable: image.status !== 'decode-failed', src: image.status === 'ok' ? URL.createObjectURL(file) : '' }
   })
   release()
   images.value = next
@@ -268,37 +291,59 @@ function finish() {
     if (!image.sendable) void canReportFailure(image.file).then(ok => { image.sendable = ok })
   }
   warnings.value = result.warnings
-  stamina = kind.value === 'dispatch' ? dispatchStamina(result.settlements, next) : null
+  groups.value = kind.value === 'dispatch' ? dispatchStamina(result.settlements, next) : []
   pending.value = retry.value = null
   sync()
 }
 function dispatchStamina(settlements, images) {
+  const location = props.readFeiyunLocation()
+  const groups = []
+  for (const { images: indices, stamina: reading } of settlements) {
+    if (images[indices[0]].kind !== 'dispatch') continue
+    const shots = indices.map(index => images[index])
+    const types = new Set(shots.flatMap(shot => shot.cells.filter(cell => cell.eligible).map(cell => cell.entityType)))
+    if (!types.size) continue
+    const image = shots.find(shot => shot.fixedStamina) ?? shots.find(shot => shot.bowl) ?? shots[0]
+    const split = reading ? splitDispatchStamina(reading.cost, reading.discount, types, location)
+      : inferDispatchStamina(image.fixedStamina, types, location)
+    groups.push({ image, reading, types, location, split })
+  }
+  return groups
+}
+function staminaTotals() {
   const totals = {}
-  const feiyunLocation = props.readFeiyunLocation()
-  for (const group of settlements) {
-    if (images[group.images[0]].kind !== 'dispatch') continue
-    const types = new Set()
-    for (const index of group.images) {
-      for (const cell of images[index].cells) if (cell.eligible) types.add(cell.entityType)
-    }
-    const costs = splitDispatchStamina(group.stamina?.cost ?? null, group.stamina?.discount, types, feiyunLocation)
-    if (!costs) return {}
-    // 有奖励但缺少读数的地点不填合计，没出现在这组里的地点不受影响。
-    for (const [id, cost] of Object.entries(costs)) {
-      if (cost === null || totals[id] === null) {
-        totals[id] = null
-        continue
-      }
-      const total = (totals[id] ?? 0) + cost
-      totals[id] = total <= MAX_STAMINA_COST ? total : null
+  for (const { split } of groups.value) {
+    if (!split) continue
+    for (const [id, hours] of Object.entries(split)) {
+      const total = totals[id] ??= { with: 0, without: 0 }
+      total.with += hours.with
+      total.without += hours.without
     }
   }
   return { '派遣-洛阳': totals.luoyang, [SHOUCHUN_DISPATCH_CHANNEL]: totals.shouchun }
+}
+function fixStamina(group, input) {
+  const value = input.value.trim()
+  const cost = /^\d+$/.test(value) && +value > 0 && +value <= MAX_STAMINA_COST ? +value : null
+  group.image.fixedStamina = cost
+  input.value = cost ?? ''
+  group.split = inferDispatchStamina(cost, group.types, group.location)
+  sync()
+}
+function staminaCrop({ bowl, src, width, height }) {
+  const w = bowl.width * 4, h = w / 2
+  const x = Math.max(0, Math.min(width - w, bowl.x - bowl.width * .8))
+  const y = Math.max(0, Math.min(height - h, bowl.y - h / 2))
+  return {
+    backgroundImage: `url("${src}")`, backgroundSize: `${width / w * 100}% auto`,
+    backgroundPosition: `${x / (width - w) * 100}% ${y / (height - h) * 100}%`
+  }
 }
 function sync() {
   const types = new Set([...rewards.value.values()].filter(entry => entry.count).map(entry => entry.entity_type))
   const channel = !types.size ? '' : kind.value === 'intel' ? BASE_INTEL_CHANNEL
     : types.size > 1 ? DISPATCH_COMBO.id : types.has('agent') ? SHOUCHUN_DISPATCH_CHANNEL : '派遣-洛阳'
+  const stamina = kind.value === 'dispatch' ? staminaTotals() : null
   emit('apply', { channel, rewards: new Map(rewards.value), stamina, undo: !images.value.length })
 }
 function fixCount(cell, input) {
@@ -318,7 +363,7 @@ function reset() {
   cancel()
   release()
   images.value = []
-  stamina = null
+  groups.value = []
   warnings.value = []
   retry.value = null
   viewing.value = -1
@@ -341,7 +386,7 @@ const frame = computed(() => {
   const image = viewed.value
   const { left, width } = image.window
   const ys = image.cells.map(cell => cell.y)
-  const top = Math.max(0, Math.min(...ys) - 80 * width / 720)
+  const top = Math.max(0, Math.min(Math.min(...ys) - 80 * width / 720, image.bowl ? image.bowl.y - image.bowl.width : Infinity))
   const bottom = Math.min(image.height, Math.max(...ys) + 70 * width / 720)
   const height = bottom - top
   const style = { left: `${-left / width * 100}%`, top: `${-top / height * 100}%`, width: `${image.width / width * 100}%` }
@@ -367,7 +412,7 @@ onBeforeUnmount(() => {
   document.removeEventListener('paste', paste)
   reset()
 })
-defineExpose({ reset, missing, remaining, addFiles, problems: amount => problemReports(images.value, cells.value, amount) })
+defineExpose({ reset, hasFiles: computed(() => phase.value !== 'idle'), missing, missingStamina, remaining, addFiles, problems: amount => problemReports(images.value, cells.value, amount) })
 </script>
 
 <style scoped>
@@ -411,6 +456,7 @@ small { font-size: 12px; font-weight: 400; color: var(--ink-60); }
 .shot-issues input { width: 72px; height: var(--control-h); padding: 5px 8px; border: 1px solid var(--theme-danger-text, var(--rouge)); border-radius: 8px; background: var(--surface); color: inherit; font-size: 16px; text-align: center; }
 .shot-issues input:not(:placeholder-shown) { border-color: var(--line); }
 .shot-crop { flex: none; width: 44px; height: 44px; border-radius: 8px; background-repeat: no-repeat; }
+.stamina-crop { width: 88px; }
 .shot-skipped { padding: 0 12px; border-top: 1px solid var(--line); }
 .shot-skipped summary { display: flex; align-items: center; gap: 8px; min-height: 40px; font-size: 13px; cursor: pointer; list-style: none; }
 .shot-skipped summary::-webkit-details-marker { display: none; }
