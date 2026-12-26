@@ -63,7 +63,7 @@ beforeEach(() => {
 const render = () => mount(Sidebar, { attachTo: document.body, global: { stubs: { RouterLink: RouterLinkStub, MobileHeader: { template: '<header><slot /></header>' } }, mocks: { $route: currentRoute } } })
 const routes = wrapper => wrapper.findAllComponents(RouterLinkStub).map(node => node.props('to'))
 
-it.each(['PLATFORM_ADMIN', 'SUPER_ADMIN', 'CHANGELOG_EDITOR', 'ACTIVITY_CALENDAR_EDITOR', ''])('双端配队图入口不受角色 %s 和登录状态限制', async role => {
+it.each(['PLATFORM_ADMIN', 'SUPER_ADMIN', 'CHANGELOG_EDITOR', 'ACTIVITY_CALENDAR_EDITOR', ''])('双端配队图入口登录后不受角色 %s 限制，退出后隐藏', async role => {
   isFeatureEnabled.mockImplementation(key => [FEATURE_KEYS.BATTLE_IMAGES, FEATURE_KEYS.ACTIVITY_CALENDAR, FEATURE_KEYS.RECRUITMENT_ARCHIVE].includes(key))
   Object.assign(auth, { accessToken: 'fixture', userInfo: { id: 'u' }, adminAccessLoaded: true, adminAccess: { roles: [role] } })
   const wrapper = render()
@@ -80,7 +80,7 @@ it.each(['PLATFORM_ADMIN', 'SUPER_ADMIN', 'CHANGELOG_EDITOR', 'ACTIVITY_CALENDAR
   await flushPromises()
   expect(wrapper.find('.mobile-drawer').exists()).toBe(false)
   await wrapper.get('.mobile-menu-button').trigger('click')
-  expect(count()).toBe(2)
+  expect(count()).toBe(0)
   wrapper.unmount()
 })
 
@@ -212,16 +212,16 @@ it('移动导航关闭时仍提供可达的导航按钮', () => {
   expect(target.attributes('aria-label')).toBe('打开导航')
   expect(target.attributes('aria-expanded')).toBe('false')
 })
-it('访客保留登录与反馈入口，不显示通知入口', async () => {
+it('访客保留登录入口，双端隐藏反馈和通知入口', async () => {
   const wrapper = render(); await flushPromises()
   expect(routes(wrapper)).toContain('/login')
   expect(routes(wrapper)).not.toContain('/notifications')
-  expect(routes(wrapper)).toContain('/feedback')
+  expect(routes(wrapper)).not.toContain('/feedback')
   expect(routes(wrapper)).not.toContain('/manage')
   await wrapper.get('.mobile-menu-button').trigger('click')
   const feedbackLinks = wrapper.findAllComponents(RouterLinkStub).filter(link => link.props('to') === '/feedback')
-  expect(feedbackLinks).toHaveLength(2)
-  for (const link of feedbackLinks) expect(link.element.closest('details')).toBeNull()
+  expect(feedbackLinks).toHaveLength(0)
+  expect(routes(wrapper)).not.toContain('/notifications')
 })
 it('登录用户获得实用导航与共享未读状态，不锁死入口顺序或桌面/手机 DOM 结构', async () => {
   auth.accessToken = 'test-only'; auth.userInfo = { user_name: '测试殿下' }
@@ -232,9 +232,9 @@ it('登录用户获得实用导航与共享未读状态，不锁死入口顺序�
   expect(wrapper.text()).toContain('测试殿下')
   expect(wrapper.text()).toContain('2')
 })
-it('招募入口对访客和普通用户公开，不再读取独立招募授权', async () => {
+it('招募入口仅登录后可见，不再读取独立招募授权', async () => {
   const wrapper = render(); await flushPromises()
-  expect(routes(wrapper)).toContain('/recruitment')
+  expect(routes(wrapper)).not.toContain('/recruitment')
   auth.accessToken = 'test-only'; auth.userInfo = { id: 'user-a' }
   await flushPromises()
   expect(routes(wrapper)).toContain('/recruitment')
@@ -347,10 +347,10 @@ it('关闭活动flag时两处导航都没有入口', async () => {
 })
 
 
-it('日历双端入口公开，普通用户不需要管理权限；访问资格由路由校验', async () => {
+it('日历双端入口仅登录后可见，普通用户不需要管理权限', async () => {
   const wrapper = render()
   await wrapper.get('.mobile-menu-button').trigger('click')
-  expect(routes(wrapper).filter(path => path === '/calendar')).toHaveLength(2)
+  expect(routes(wrapper).filter(path => path === '/calendar')).toHaveLength(0)
   auth.accessToken = 'test-only'; auth.userInfo = { id: 'user-a' }; auth.isAdmin = false
   await flushPromises()
   expect(wrapper.find('.mobile-drawer').exists()).toBe(false)
@@ -423,6 +423,7 @@ it('授权异步成功后双端同步显示，刷新与失败时立即隐藏并�
 })
 
 it('普通功能保持直达，更多默认收起且版本信息不重复跳转', async () => {
+  auth.accessToken = 'test-only'; auth.userInfo = { id: 'user-a' }
   const wrapper = render()
   await wrapper.get('.mobile-menu-button').trigger('click')
   const expected = ['/', '/operator', '/recruitment', '/inventory', '/star', '/cart', '/stronghold', '/taishan', '/calendar', '/feedback']
@@ -453,7 +454,7 @@ it.each([false, true])('软下线后游客/管理员双端均无大饼入口（�
   for (const selector of ['.sidebar-more', '.mobile-more']) {
     const detail = wrapper.get(selector)
     await detail.get('summary').trigger('click')
-    expect(detail.findAllComponents(RouterLinkStub).map(link => link.props('to'))).toEqual(['/help', '/developers', '/changelog', '/install'])
+    expect(detail.findAllComponents(RouterLinkStub).map(link => link.props('to'))).toEqual(admin ? ['/help', '/developers', '/changelog', '/install'] : ['/install'])
   }
   wrapper.unmount()
 })
@@ -533,7 +534,7 @@ it.each([false, true])('反馈页只高亮独立入口，登录状态：%s', asy
   const wrapper = render()
   await wrapper.get('.mobile-menu-button').trigger('click')
   const selected = wrapper.findAllComponents(RouterLinkStub).filter(link => link.classes().includes('active'))
-  expect(selected.map(link => link.props('to'))).toEqual([path, path])
+  expect(selected.map(link => link.props('to'))).toEqual(loggedIn ? [path, path] : [])
   expect(wrapper.get('.sidebar-more > summary').classes()).not.toContain('active')
   expect(wrapper.get('.mobile-more > summary').classes()).not.toContain('active')
 })
@@ -637,6 +638,7 @@ it('固定的管理入口双端直达且单独高亮，撤权和切换账号后�
 
 
 it('更多随当前位置展开，允许收起；路由跳转恢复当前位置并关闭手机抽屉', async () => {
+  auth.accessToken = 'test-only'; auth.userInfo = { id: 'user-a' }
   const wrapper = render()
   const details = wrapper.get('.sidebar-more')
   Object.assign(currentRoute, { path: '/developers/api/operator', fullPath: '/developers/api/operator' })

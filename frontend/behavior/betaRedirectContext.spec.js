@@ -45,8 +45,8 @@ it.each(['guest', 'waiting', 'error'])('无资格状态 %s 的公共出口可离
   const wrapper = renderBeta()
   const exit = wrapper.findAllComponents(RouterLinkStub).filter(link => ['beta-home-link', 'beta-brand-link'].some(name => link.classes().includes(name)))
   expect(exit).toHaveLength(2)
-  expect(exit.every(link => link.props('to') === '/help')).toBe(true)
-  expect(wrapper.get('.beta-home-link').text()).toBe('了解 YuanHub')
+  expect(exit.every(link => link.props('to') === '/')).toBe(true)
+  expect(wrapper.get('.beta-home-link').text()).toBe('返回首页')
   wrapper.unmount()
 })
 

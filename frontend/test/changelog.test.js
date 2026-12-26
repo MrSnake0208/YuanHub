@@ -86,10 +86,11 @@ test('detects empty text while accepting text and images', function () {
   assert.equal(isChangelogBodyEmpty({ type: 'doc', content: [{ type: 'image', attrs: { media_id: 'med_1' } }] }), false)
 })
 
-test('registers public and any-permission admin routes', function () {
-  const publicRoute = routes.find(function (route) { return route.path === '/changelog' })
+test('registers login-required changelog and any-permission admin routes', function () {
+  const changelogRoute = routes.find(function (route) { return route.path === '/changelog' })
   const adminRoute = routes.find(function (route) { return route.path === '/admin/changelog' })
-  assert.equal(publicRoute.meta.requiresAuth, undefined)
+  assert.equal(changelogRoute.meta.requiresAuth, true)
+  assert.equal(adminRoute.meta.requiresAuth, true)
   assert.deepEqual(adminRoute.meta.requiredAnyPermission, ['changelog:write', 'changelog:review'])
 
   const sidebar = readFileSync(new URL('../src/components/IslandSidebar.vue', import.meta.url), 'utf8')

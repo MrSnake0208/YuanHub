@@ -60,7 +60,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   listAdminOperatorCatalog.mockResolvedValue([{ id: 'char_001_demo', name: '测试密探', games: ['如鸢'], special_oddity_name: '增伤值', catalog_version: 'v3' }])
   listAdminLevelCatalog.mockResolvedValue({ catalogVersion: '目录-v3', levels: [
-    { id: 'level-a', name: '测试关卡', game: '如鸢', catOne: '地宫', revision: 3 },
+    { id: 'level-a', name: '测试关卡', game: '如鸢', catOne: '地宫', stageId: 'stage-a', levelId: 'level-a', revision: 3 },
     { id: 'level-b', name: '另一个关卡', game: '代号鸢', catOne: '主线', revision: 2 }
   ] })
 })
@@ -121,7 +121,7 @@ it('关卡导入错误就地显示，revision冲突仍保留编辑与重载入�
   expect(alert.get('button').text()).toBe('读取最新')
   expect(wrapper.get('button[form="adm-level-form"]').element.disabled).toBe(true)
   expect(name.element.value).toBe('未保存的关卡')
-  listAdminLevelCatalog.mockResolvedValue({ levels: [{ id: 'level-a', name: '服务器关卡', game: '如鸢', catOne: '地宫', revision: 4 }] })
+  listAdminLevelCatalog.mockResolvedValue({ levels: [{ id: 'level-a', name: '服务器关卡', game: '如鸢', catOne: '地宫', stageId: 'stage-a', levelId: 'level-a', revision: 4 }] })
   await alert.get('button').trigger('click'); await flushPromises()
   expect(wrapper.get('.adm-save-state').text()).toContain('r4')
   expect(wrapper.get('#adm-level-form input[name="name"]').element.value).toBe('未保存的关卡')

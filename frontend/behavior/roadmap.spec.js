@@ -31,13 +31,18 @@ function routerForRoadmap() {
   return router
 }
 
-it('访客直接打开规划页，无内测或管理权限请求；建议入口仍要求登录并保留回跳参数', async () => {
+it('规划页和建议入口要求登录并保留回跳参数，无内测或管理权限请求', async () => {
   const router = routerForRoadmap()
+  await router.push('/roadmap')
+  expect(router.currentRoute.value.path).toBe('/login')
+  expect(router.currentRoute.value.query.redirect).toBe('/roadmap')
+  Object.assign(auth, { accessToken: 'fixture', userInfo: { id: 'u' }, isLoggedIn: true })
   await router.push('/roadmap')
   expect(router.currentRoute.value.name).toBe('roadmap')
   expect(router.currentRoute.value.matched[0].components.default).toBe(Roadmap)
   expect(beta.refresh).not.toHaveBeenCalled()
   expect(auth.refreshAdminAccess).not.toHaveBeenCalled()
+  Object.assign(auth, { accessToken: '', userInfo: null, isLoggedIn: false })
   await router.push({ path: '/feedback', query: { new: '1', type: 'FEATURE' } })
   expect(router.currentRoute.value.path).toBe('/login')
   expect(router.currentRoute.value.query.redirect).toBe('/feedback?new=1&type=FEATURE')
@@ -45,7 +50,7 @@ it('访客直接打开规划页，无内测或管理权限请求；建议入口�
 
 it('展示五个真实规划方向和依赖说明，保留现有页头，未将规划变成可执行功能或虚构进度', async () => {
   const wrapper = mount(Roadmap, {
-    global: { stubs: { IslandSidebar: true, RouterLink: RouterLinkStub } }
+    global: { stubs: { SiteFooter: true, RouterLink: RouterLinkStub } }
   })
   await flushPromises()
   expect(wrapper.findAll('.roadmap-feature h4').map(node => node.element.firstChild.textContent.trim())).toEqual([
@@ -62,6 +67,7 @@ it('展示五个真实规划方向和依赖说明，保留现有页头，未将�
   const destinations = wrapper.findAllComponents(RouterLinkStub).map(link => link.props('to'))
   expect(destinations).toContainEqual({ path: '/feedback', query: { new: '1', type: 'FEATURE' } })
   expect(destinations).toContain('/changelog')
-  expect(getOperatorCatalog).toHaveBeenCalledTimes(1)
+  expect(wrapper.find('.lobby-duty').exists()).toBe(false)
+  expect(getOperatorCatalog).not.toHaveBeenCalled()
   expect(fetch).not.toHaveBeenCalled()
 })

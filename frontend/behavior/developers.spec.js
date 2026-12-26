@@ -12,7 +12,7 @@ import { loadInstanceFeatures } from '../src/config/instanceFeatures.js'
 import { fetchPublicConfig } from '../src/api/publicConfig.js'
 import { auth } from '../src/store/auth.js'
 
-vi.mock('../src/components/IslandSidebar.vue', () => ({ default: { template: '<div />' } }))
+vi.mock('../src/components/SiteFooter.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('../src/store/auth.js', () => ({ init: vi.fn(), auth: { accessToken: '', userInfo: null, refreshAdminAccess: vi.fn() } }))
 vi.mock('../src/store/beta.js', () => ({ beta: { setIdentity: vi.fn(), refresh: vi.fn(), canUseBetaFeatures: false, campaign: { accessMode: 'BETA' } } }))
 
@@ -41,15 +41,22 @@ async function render(path = '/developers/guide', attachTo) {
 }
 beforeEach(() => {
   vi.clearAllMocks()
-  auth.accessToken = ''; auth.userInfo = null
+  auth.accessToken = 'fixture'; auth.userInfo = { id: 'u' }
   viewport = installViewport(390)
   copy = vi.fn().mockResolvedValue(undefined)
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: copy } })
   fetch.mockResolvedValue(response('# 文档\n\n## 开始\n\n正文内容'))
 })
 
-it('all registered documents pass the actual guard anonymously without Beta refresh or admin access', async () => {
+it('all registered documents require login without Beta refresh or admin access', async () => {
   const router = makeRouter()
+  auth.accessToken = ''; auth.userInfo = null
+  for (const path of [...developerDocuments.map(doc => doc.path), '/developers/use-cases/operator-read']) {
+    await router.push(path)
+    expect(router.currentRoute.value.path).toBe('/login')
+    expect(router.currentRoute.value.query.redirect).toBe(path)
+  }
+  auth.accessToken = 'fixture'; auth.userInfo = { id: 'u' }
   for (const doc of developerDocuments) {
     await router.push(doc.path)
     expect(router.currentRoute.value.path).toBe(doc.path)
@@ -216,6 +223,7 @@ it('test-account connection creation follows the existing login guard with a ret
   expect(wrapper.find('a[href="/user/profile"]').exists()).toBe(false)
   await configureConnections(true)
   await nextTick()
+  auth.accessToken = ''; auth.userInfo = null
   await wrapper.get('a[href="/user/profile"]').trigger('click'); await flushPromises()
   expect(router.currentRoute.value.path).toBe('/login')
   expect(router.currentRoute.value.query.redirect).toBe('/user/profile')

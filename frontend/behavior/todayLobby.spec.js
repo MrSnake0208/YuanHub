@@ -43,25 +43,28 @@ async function choose(name) {
 afterEach(() => vi.restoreAllMocks())
 
 it('值守名单及搜索随当前游戏过滤，切换游戏不重复请求目录', async () => {
-  const wrapper = render({ game: '如鸢' })
+  const wrapper = render({ ownerId: 'user-a', game: '如鸢' })
   await open(wrapper)
   expect(picker().querySelector('[aria-label="选择郭嘉值守"]')).not.toBeNull()
   expect(picker().querySelector('[aria-label="选择孙尚香值守"]')).toBeNull()
+  // 立绘首次渲染也会读取图鉴，单独统计搜索和切换游戏后的请求。
+  expect(getOperatorCatalog).toHaveBeenCalled()
+  getOperatorCatalog.mockClear()
   for (const query of ['孙尚香', 'ssx']) {
     await search(query)
     expect(picker().textContent).toContain('没有找到密探')
   }
   await wrapper.setProps({ game: '代号鸢' })
   expect(picker().querySelector('[aria-label="选择孙尚香值守"]')).not.toBeNull()
-  expect(getOperatorCatalog).toHaveBeenCalledTimes(1)
   await wrapper.setProps({ game: '' })
   expect(picker().querySelector('[aria-label="选择孙尚香值守"]')).not.toBeNull()
+  expect(getOperatorCatalog).not.toHaveBeenCalled()
 })
 
 it('目录加载与失败时不放出未过滤名单，可重试恢复', async () => {
   let rejectCatalog
   getOperatorCatalog.mockImplementationOnce(() => new Promise((_, reject) => { rejectCatalog = reject }))
-  const wrapper = render({ game: '如鸢' })
+  const wrapper = render({ ownerId: 'user-a', game: '如鸢' })
   await open(wrapper)
   expect(picker().textContent).toContain('正在读取密探目录')
   expect(picker().querySelectorAll('.duty-candidates button')).toHaveLength(0)
@@ -99,7 +102,7 @@ it('公共图鉴新增且有立绘的密探可选择，刷新后仍保留', asyn
 })
 
 it('选择值守密探作为搜索框上方的可见关联标签', async () => {
-  const wrapper = render()
+  const wrapper = render({ ownerId: 'user-a' })
   await open(wrapper)
   const input = picker().querySelector('input')
   const label = input.labels[0]
@@ -147,14 +150,15 @@ it('不同用户与游客隔离，身份切换关闭正在打开的选择', asyn
   expect(wrapper.get('.lobby-duty').text()).toContain('阿蝉')
   await open(wrapper); await choose('郭嘉')
   await wrapper.setProps({ ownerId: '' })
-  expect(wrapper.get('.lobby-duty').text()).toContain('阿蝉')
-  await open(wrapper); await choose('孙尚香')
+  expect(wrapper.find('.lobby-duty').exists()).toBe(false)
+  expect(wrapper.find('.lobby-portrait').exists()).toBe(false)
   await wrapper.setProps({ ownerId: 'user-a' })
   expect(wrapper.get('.lobby-duty').text()).toContain('杨修')
   await wrapper.setProps({ ownerId: 'user-b' })
   expect(wrapper.get('.lobby-duty').text()).toContain('郭嘉')
   await wrapper.setProps({ ownerId: '' })
-  expect(wrapper.get('.lobby-duty').text()).toContain('孙尚香')
+  expect(wrapper.find('.lobby-duty').exists()).toBe(false)
+  expect(picker()).toBeNull()
 })
 
 it('失效选择回退默认，读取或写入存储失败仍可使用且不声称保存成功', async () => {
@@ -174,7 +178,7 @@ it('失效选择回退默认，读取或写入存储失败仍可使用且不声�
 })
 
 it('Esc、关闭按钮和遮罩均可退出且不保存；立绘失败可更换并恢复图片', async () => {
-  const wrapper = render()
+  const wrapper = render({ ownerId: 'user-a' })
   const write = vi.spyOn(Storage.prototype, 'setItem')
   await open(wrapper)
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))

@@ -86,7 +86,7 @@ it('network failure uses visibly dated cache and retry with empty published cata
   api.getLedgerCatalog.mockResolvedValue({ ...ledgerFixture(), packages: [] })
   await w.get('.cart-catalog-status button').trigger('click'); await flushPromises()
   expect(total(w)).toBe('¥16.00')
-  expect(w.get('.catalog-empty').text()).toContain('尚未发布可售礼包')
+  expect(w.get('.catalog-empty').text()).toContain('暂未收录可售礼包；已选礼包和私人方案仍保留。')
   w.unmount()
   const fresh = render(); await flushPromises()
   expect(fresh.findAll('.crow')).toHaveLength(1)

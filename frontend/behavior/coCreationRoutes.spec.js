@@ -23,8 +23,15 @@ beforeEach(() => {
   Object.assign(auth, { accessToken: '', userInfo: null, adminAccess: null, adminAccessError: '' })
 })
 
-it.each(['/co-creation', '/co-creation/', '/co-creation?tab=roadmap&type=FEATURE', '/co-creation?tab=unknown'])('%s 只跳更新日志，不加载目标页面', async path => {
+it.each(['/co-creation', '/co-creation/', '/co-creation?tab=roadmap&type=FEATURE', '/co-creation?tab=unknown'])('%s 回跳更新日志，游客须先登录且不保留旧参数', async path => {
   const { router, targetLoader } = guardRouter()
+  await router.push(path)
+  expect(router.currentRoute.value.path).toBe('/login')
+  expect(router.currentRoute.value.query).toEqual({ redirect: '/changelog' })
+  expect(targetLoader).toHaveBeenCalledTimes(1)
+  auth.accessToken = 'fixture'
+  auth.userInfo = { id: 'u' }
+  targetLoader.mockClear()
   await router.push(path)
   expect(router.currentRoute.value.path).toBe('/changelog')
   expect(router.currentRoute.value.query).toEqual({})
