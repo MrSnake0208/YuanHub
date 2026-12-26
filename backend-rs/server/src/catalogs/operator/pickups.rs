@@ -242,6 +242,7 @@ impl Catalogs {
                         level,
                         paired_from: None,
                         verified: true,
+                        manual: false,
                     });
                 }
             }
@@ -258,11 +259,13 @@ impl Catalogs {
                 && let Some(f) = facts.get_mut(id)
                 && let Some(level) = Level::read(&v, &catalog[id])
             {
+                let manual = v["reason"] == "manual_correction";
                 f.levels.push(Observation {
                     at,
                     level,
                     paired_from: None,
-                    verified: v["reason"] == "manual_correction",
+                    verified: manual,
+                    manual,
                 });
             }
         }
@@ -367,6 +370,7 @@ fn paired(v: &Value, movements: &HashMap<(String, bool), Value>) -> Option<Vec<O
         level,
         paired_from: Some(from),
         verified: true,
+        manual: false,
     }];
     if !v["undone_at"].is_null() {
         if !matches(movements.get(&(transaction, true))?, &v["undone_at"]) {
@@ -381,6 +385,7 @@ fn paired(v: &Value, movements: &HashMap<(String, bool), Value>) -> Option<Vec<O
             level: from,
             paired_from: Some(level),
             verified: true,
+            manual: false,
         });
     }
     Some(ops)

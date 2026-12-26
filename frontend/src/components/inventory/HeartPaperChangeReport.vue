@@ -874,7 +874,7 @@ function openHeartTarget(event) {
   const savedGroup = saved && !saved.awakened
     ? choices.groups.find(group => group.stages.some(stage => stage.value === saved.stage)) || null
     : null
-  if (saved?.awakened && choices.awakening) {
+  if (choices.awakening && (saved?.awakened || !choices.groups.length)) {
     heartTargetStar.value = 'awakening'
     heartTargetNode.value = null
     return

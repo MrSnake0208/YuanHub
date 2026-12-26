@@ -46,6 +46,10 @@ impl Level {
             Some(base)
         }
     }
+    fn higher_than(self, other: Self) -> bool {
+        self.stage > other.stage
+            || (self.stage == other.stage && self.awakened == Some(true) && other.awakened == Some(false))
+    }
     fn previous(self) -> Option<Self> {
         Self::new(
             if self.awakened == Some(true) {
@@ -71,6 +75,7 @@ pub struct Observation {
     pub level: Level,
     pub paired_from: Option<Level>,
     pub verified: bool,
+    pub manual: bool,
 }
 #[derive(Clone, Serialize)]
 pub struct Gain {
@@ -265,12 +270,23 @@ impl Facts {
         index: usize,
         floor: Option<i64>,
         check: Option<&CheckedLevel>,
+        ceiling: Option<Level>,
     ) -> (Option<Level>, &'static str, Option<[i64; 2]>) {
         let scan = &self.scans[index];
         let at = scan.at;
-        let split = self.levels.partition_point(|l| l.at <= at);
-        let before = self.levels[..split].last();
-        let after = self.levels.get(split);
+        let cap = |level: Level| ceiling.filter(|&c| level.higher_than(c)).unwrap_or(level);
+        let levels = match self.levels.as_slice() {
+            // 连续手动调低又改回原进度，不把中间的误操作当成盘点前后的变化。
+            [.., old, low, last]
+                if ceiling == Some(old.level) && low.manual && last.level.higher_than(low.level) =>
+            {
+                &self.levels[..self.levels.len() - 2]
+            }
+            levels => levels,
+        };
+        let split = levels.partition_point(|l| l.at <= at);
+        let before = levels[..split].last();
+        let after = levels.get(split);
         let checked = check.filter(|c| c.base.at <= at);
         let fixed = checked.filter(|c| c.base.matches(scan));
         let prior = checked
@@ -280,16 +296,17 @@ impl Facts {
         let later = after.map(|a| a.paired_from.unwrap_or(a.level));
         // 只报五星、没有觉醒字段的后续记录不能推翻已核对的觉醒状态。
         let prior = prior.map(|p| {
-            checked
+            let resolved = checked
                 .filter(|c| p.stage == 25 && p.awakened.is_none() && c.level.stage == 25)
-                .map_or(p, |c| c.level)
+                .map_or(p, |c| c.level);
+            cap(resolved)
         });
-        let later = later.map(|l| {
+        let later = later.map(cap).map(|l| {
             prior
                 .filter(|p| p.stage == 25 && l.stage == 25 && l.awakened.is_none())
                 .unwrap_or(l)
         });
-        let level = fixed.map(|c| c.level).or(prior).or(later).or(self.current);
+        let level = fixed.map(|c| cap(c.level)).or(prior).or(later).or(self.current);
         let Some(mut chosen) = level else {
             return (None, "operator", None);
         };
@@ -336,7 +353,7 @@ impl Facts {
             && fixed.and_then(|c| c.holding) != Some(scan.holding)
         {
             let verified = fixed.is_some()
-                || after.is_some_and(|a| a.verified && a.level == chosen)
+                || after.is_some_and(|a| a.verified && cap(a.level) == chosen)
                 || chosen.awakened == Some(true);
             return (level, if verified { "holding" } else { "operator" }, range);
         }
@@ -349,6 +366,16 @@ impl Facts {
         let Some(last) = self.scans.last() else {
             return json!({"issue":"bag","auto":false,"recent":null,"rumor":rumor});
         };
+        let correction = self.current.filter(|c| {
+            c.awakened.is_some() && self.levels.last().is_some_and(|l| l.manual && l.level == *c)
+        });
+        // 盘点后站内升星已经扣过心纸，不能用调低后的进度覆盖这笔消耗。
+        let recount = correction.is_some_and(|c| {
+            self.levels
+                .iter()
+                .any(|l| l.at > last.at && l.paired_from.is_some() && l.level.higher_than(c))
+        });
+        let ceiling = correction.filter(|_| !recount);
         let valid = |r: &Reference| self.scans.iter().any(|s| r.matches(s));
         let checked = review
             .and_then(|r| r.level.as_ref())
@@ -367,7 +394,7 @@ impl Facts {
             let active = manual.filter(|m| m.base.at <= scan.at);
             let mut draws = self.draws(scan.at, point.as_ref().map(|p| p.scan.at), active);
             let floor = point.as_ref().map(|p| p.total + PIECES * draws.certain);
-            (candidate, issue, range) = self.stage_at(i, floor, checked);
+            (candidate, issue, range) = self.stage_at(i, floor, checked, ceiling);
             if !matches!(issue, "" | "bag") {
                 continue;
             }
@@ -423,7 +450,7 @@ impl Facts {
             });
         }
 
-        if self.unpaired.is_some_and(|at| at > last.at) {
+        if recount || self.unpaired.is_some_and(|at| at > last.at) {
             issue = "bag";
         }
         let mut view = json!({
@@ -458,6 +485,12 @@ impl Facts {
             }
         }
         let current = match self.current {
+            Some(c) if issue.is_empty() && level.higher_than(c) => {
+                issue = if level != p.level { "bag" } else { "operator" };
+                view["candidate"] = json!(c);
+                view["range"] = Value::Null;
+                c
+            }
             Some(c)
                 if c.stage > level.stage
                     || (c.stage == level.stage && c.awakened == Some(true)) =>
@@ -737,7 +770,12 @@ impl Settings {
                             if !(lo..=hi).contains(&stage) {
                                 return Err(bad());
                             }
-                            Level::new(stage, None)
+                            let awakened = if issue == "operator" && view["candidate"] == view["current"] {
+                                view["candidate"]["awakened"].as_bool()
+                            } else {
+                                None
+                            };
+                            Level::new(stage, awakened)
                         }
                         "awaken" if keys("awakened") && issue == "awaken" => {
                             Level::new(25, Some(body["awakened"].as_bool().ok_or_else(bad)?))
@@ -915,6 +953,7 @@ mod tests {
             at: at(day),
             level: level(stage),
             verified: false,
+            manual: false,
             paired_from: None,
         }
     }
@@ -1225,6 +1264,49 @@ mod tests {
         f.scans[1].holding = 170;
         assert_eq!(view(&f)["issue"], "");
         Ok(())
+    }
+    #[test]
+    fn manual_correction_caps_earlier_scans_and_checked_awakening() -> Result<()> {
+        let mut f = sample(&[20, 30]);
+        f.levels = vec![observation(0, 25), observation(3, 25)];
+        f.levels[1].level.awakened = None;
+        f.current = Some(f.levels[1].level);
+        let mut settings = Settings::default();
+        apply(&f, &mut settings, json!({"action":"awaken","awakened":false}))?;
+        let original = checked(&f, &settings);
+        let correction = Observation {
+            manual: true,
+            verified: true,
+            ..observation(5, 19)
+        };
+        f.levels.push(correction);
+        f.current = Some(correction.level);
+        let v = checked(&f, &settings);
+        assert_eq!(v["issue"], "");
+        assert_eq!(v["current"], json!(level(19)));
+        assert_eq!(v["total"], 310);
+        assert_eq!(v["recent"]["gained"], 10);
+        assert_eq!(v["target"]["target"], 25);
+        assert_eq!(v["target"]["awakening"], false);
+
+        f.levels.push(Observation { at: at(6), level: level(25), ..correction });
+        f.current = Some(level(25));
+        assert_eq!(checked(&f, &settings), original);
+        Ok(())
+    }
+    #[test]
+    fn manual_correction_below_paired_upgrade_requires_new_scan() {
+        let mut f = sample(&[170]);
+        f.levels.push(Observation {
+            paired_from: Some(level(13)),
+            ..observation(3, 19)
+        });
+        f.levels.push(Observation {
+            manual: true,
+            verified: true,
+            ..observation(4, 13)
+        });
+        assert_eq!(view(&f)["issue"], "bag");
     }
     #[test]
     fn paired_upgrade_moves_balance_and_default_target_without_moving_day() {
