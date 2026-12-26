@@ -478,6 +478,8 @@
 .search-box input {
   flex: 1;
   min-width: 0;
+  height: 100%;
+  padding: 0 12px;
   border: none;
   background: transparent;
   color: var(--ink);
@@ -1010,7 +1012,7 @@
 .cth-context :deep(.is-loading .selector-arrow) { visibility: hidden; }
 .cth-context > :deep(.data-account-context-bar) { min-width: 0; flex: 0 1 min(208px, 58%); }
 .plan-status::after, .pricing-trigger::after, .plan-trigger::after { height: 38px; width: 100%; }
-.page-cart :focus-visible, .plan-dropdown :focus-visible {
+.page-cart :focus-visible:not(:where(.field-unstyled)), .plan-dropdown :focus-visible {
   outline: 2px solid var(--theme-focus, var(--accent));
   outline-offset: -2px;
 }

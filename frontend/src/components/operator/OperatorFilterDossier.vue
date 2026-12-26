@@ -13,7 +13,7 @@
       <div class="current-filter-tools">
         <label v-if="compact && searchable" class="current-filter-search">
           <Search :size="13" aria-hidden="true" /><span class="sr-only">搜索{{ contextLabel }}</span>
-          <input ref="searchInput" :value="searchQuery" type="search" autocomplete="off" :placeholder="searchPlaceholder" @input="$emit('update:searchQuery', $event.target.value)" />
+          <input class="field-unstyled" ref="searchInput" :value="searchQuery" type="search" autocomplete="off" :placeholder="searchPlaceholder" @input="$emit('update:searchQuery', $event.target.value)" />
         </label>
         <span class="current-filter-result" aria-live="polite">
           <b>{{ resultCount }}</b> / {{ totalCount }} 位
@@ -23,6 +23,7 @@
             <Search :size="13" aria-hidden="true" />
             <span class="sr-only">搜索{{ contextLabel }}</span>
             <input
+              class="field-unstyled"
               ref="searchInput"
               :value="searchQuery"
               type="search"
@@ -254,10 +255,12 @@ function statusCount(value) {
   color: var(--ink-35);
 }
 .current-filter-search:focus-within {
-  border-color: var(--theme-focus, var(--accent));
-  box-shadow: 0 0 0 3px rgba(var(--theme-shadow-rgb, 215, 137, 53), 0.13);
+  outline: 2px solid var(--theme-focus, var(--accent));
+  outline-offset: -2px;
 }
 .current-filter-search input {
+  min-height: 0;
+  align-self: stretch;
   border: 0;
   outline: 0;
   background: transparent;

@@ -79,6 +79,7 @@
         <div class="sh-search-box sh-hc-search">
           <Search :size="14" class="sh-muted" />
           <input
+            class="field-unstyled"
             v-model.trim="searchText" maxlength="128"
             type="search"
             placeholder="搜道具 / 密探 / 来源"
@@ -459,7 +460,7 @@
 
                   <div class="sh-search-box sh-snap-search">
                     <Search :size="13" class="sh-muted" />
-                    <input v-model.trim="snapQuery" type="search" placeholder="筛本次盘点项…" aria-label="筛本次盘点项" />
+                    <input class="field-unstyled" v-model.trim="snapQuery" type="search" placeholder="筛本次盘点项…" aria-label="筛本次盘点项" />
                   </div>
                 </div>
                 <div v-if="snapPicking" class="sh-snap-pick-bar" role="group" aria-label="补记来源">

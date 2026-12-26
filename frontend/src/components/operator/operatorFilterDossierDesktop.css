@@ -60,7 +60,7 @@
 .current-filter-search {
   display: inline-flex;
   width: clamp(150px, 20vw, 220px);
-  min-height: 32px;
+  min-height: calc(var(--control-h) + 8px);
   align-items: center;
   gap: 5px;
   padding: 3px 8px;

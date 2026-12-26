@@ -272,20 +272,22 @@
 }
 
 .sh-select {
-  height: var(--control-h-sm);
-  padding: 0 10px;
+  --field-chevron-offset: 4px;
+  padding: 0 16px 0 4px;
   border-radius: 8px;
   border: 1px solid var(--line);
-  background: var(--surface);
+  background-color: var(--surface);
   color: var(--ink);
   font-family: var(--font-b);
   font-size: 12.5px;
   font-weight: 700;
+  line-height: normal;
   cursor: pointer;
   min-width: 0;
 }
 
 .sh-select:focus {
+  box-shadow: none;
   outline: 2px solid var(--accent);
   outline-offset: -1px;
 }
@@ -1940,7 +1942,14 @@
   max-width: 300px;
 }
 
+.sh-search-box:focus-within {
+  outline: 2px solid var(--theme-focus, var(--tea));
+  outline-offset: -2px;
+}
+
 .sh-search-box input {
+  height: 100%;
+  padding: 0 12px;
   border: 0;
   outline: 0;
   background: transparent;
@@ -2666,7 +2675,7 @@
   font: var(--fs-secondary)/1.5 var(--font-b);
 }
 
-.inventory-ledger :is(button, select, input):focus-visible {
+.inventory-ledger :is(button, select, input):focus-visible:not(:where(.sh-search-box input)) {
   outline: 2px solid var(--theme-focus, var(--tea));
   outline-offset: -2px;
 }
@@ -2800,11 +2809,11 @@
   .sh-hist-toolbar { position: relative; }
   .sh-hist-controls { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 5px 3px; }
   .sh-hc-entity { grid-column: 1 / 6; justify-self: start; }
-  .sh-hc-period-mobile { grid-column: 6 / 9; width: 100%; padding-inline: 4px; font-size: 11.5px; }
+  .sh-hc-period-mobile { grid-column: 6 / 9; width: 100%; font-size: 11.5px; }
   .sh-hc-cal { grid-column: 9 / 11; justify-self: end; }
   .sh-hc-more { grid-column: 11 / 13; justify-self: end; }
   .sh-hc-search { grid-column: 1 / 9; width: 100%; min-height: 44px; }
-  .sh-hc-kind { grid-column: 9 / 13; width: 100%; padding-inline: 4px; }
+  .sh-hc-kind { grid-column: 9 / 13; width: 100%; }
   .sh-hc-entity .sh-seg-btn { padding-inline: 6px; }
   .sh-date-group-head { flex-wrap: wrap; }
 }

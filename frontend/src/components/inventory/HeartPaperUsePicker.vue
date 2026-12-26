@@ -32,7 +32,7 @@
               <button type="button" class="tile-minus" :aria-label="`减少${agent.name}，已选 ${countOf(agent) || 0} 张`" @click="decrease(agent, $event)"><span><Minus :size="12" aria-hidden="true" /></span></button>
               <label class="tile-count tile-count-editor">
                 <span aria-hidden="true">{{ countOf(agent) || '—' }}</span>
-                <input :value="countOf(agent)" type="text" inputmode="numeric" enterkeyhint="done" :aria-label="`${agent.name}的数量，最多 ${limitOf(agent)} 张`"
+                <input class="field-unstyled" :value="countOf(agent)" type="text" inputmode="numeric" enterkeyhint="done" :aria-label="`${agent.name}的数量，最多 ${limitOf(agent)} 张`"
                   @focus="$event.target.select()" @input="editCount(agent, $event.target)" @keydown.enter.prevent="$event.target.blur()" />
               </label>
             </template>
@@ -104,7 +104,7 @@ function editCount(agent, input) {
 fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 button { padding: 0; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 button:is(:disabled, [aria-disabled="true"]) { cursor: not-allowed; }
-:is(button, select):focus-visible, .search-field:focus-within, .tile-count-editor:focus-within { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 2px; }
+:is(button, select):focus-visible, .search-field:focus-within { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 2px; }
 .ledger-picker-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
 .search-field { flex: 1; display: flex; align-items: center; min-width: 120px; min-height: var(--control-h); padding-left: 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink-60); }
 .search-field svg { flex: none; }
@@ -135,9 +135,6 @@ button:is(:disabled, [aria-disabled="true"]) { cursor: not-allowed; }
 .tile-count { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; min-width: 20px; max-width: 100%; height: 20px; padding-inline: 5px; border: 2px solid var(--surface); border-radius: 99px; background: var(--tea); color: var(--on-strong); font: 10px 'Archivo', var(--font-b); }
 .tile-count > span { max-width: 100%; overflow: hidden; white-space: nowrap; }
 .tile-count-editor input { position: absolute; inset: -8px; width: calc(100% + 16px); height: calc(100% + 16px); padding: 0; border: 0; border-radius: inherit; background: transparent; color: inherit; font-size: 16px; text-align: center; opacity: 0; }
-.tile-count-editor:focus-within { width: min(88px, calc(100% - 8px)); height: var(--control-h-sm); }
-.tile-count-editor:focus-within > span { visibility: hidden; }
-.tile-count-editor input:focus { inset: 0; width: 100%; height: 100%; opacity: 1; }
 .picker-caption { margin: 12px 0 0; color: var(--ink-60); font-size: 12px; }
 .picker-state { padding: 26px; color: var(--ink-60); font-size: 12px; text-align: center; }
 .picker-state .btn { min-height: var(--control-h); margin: 8px auto 0; padding: 5px 10px; }

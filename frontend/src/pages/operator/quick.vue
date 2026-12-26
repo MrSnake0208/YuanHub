@@ -114,6 +114,7 @@
                     <ArrowUpDown v-if="isPhone" :size="16" aria-hidden="true" />
                     <span v-else>排序</span>
                     <select
+                      class="field-unstyled field-select"
                       aria-label="快捷录入排序"
                       :value="isPhone ? mobileValue : sort.mode"
                       :disabled="saving"
@@ -1727,6 +1728,8 @@ onBeforeUnmount(() => {
 .quick-sort select {
   --field-select-end: 24px;
   --field-chevron-offset: 8px;
+  min-width: 0;
+  outline: none;
   min-height: calc(var(--control-h) - 2px);
   padding: 0 var(--field-select-end) 0 0;
   border: none;

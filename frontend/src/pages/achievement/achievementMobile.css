@@ -31,7 +31,7 @@
   .achievement-search-row .achievement-search { flex-basis: 100%; }
   .achievement-search { padding-left: 9px; }
   .achievement-search svg { flex-shrink: 0; }
-  .achievement-search input { flex: 1; }
+  .achievement-search input { flex: 1; min-height: 42px; }
   .achievement-filter-band { display: grid; gap: 6px; margin-inline: 10px; padding-block: 6px; }
   .achievement-filter-row { display: grid; grid-template-columns: 52px minmax(0, 1fr); align-items: start; gap: 6px; font-size: 12px; }
   .achievement-filter-controls { margin-inline: 10px; padding-block: 6px; }

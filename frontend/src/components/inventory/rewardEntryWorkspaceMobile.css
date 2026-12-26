@@ -352,9 +352,6 @@ fieldset:disabled .tile-count-editor { opacity: .45; }
   text-align: center;
   opacity: 0;
 }
-.tile-count-editor:focus-within { width: min(88px, calc(100% - 8px)); height: var(--control-h-sm); }
-.tile-count-editor:focus-within > span { visibility: hidden; }
-.tile-count-editor input:focus { inset: 0; width: 100%; height: 100%; opacity: 1; }
 .compact-manual :deep(.ledger-input) { min-width: 0; padding: 16px; }
 .compact-manual :deep(:is(.ledger-slip-body, .ledger-footer)) { padding-inline: 16px; }
 .compact-manual .channel-choices label { min-width: 0; flex-direction: column; justify-content: center; gap: 4px; padding: 6px 4px; }

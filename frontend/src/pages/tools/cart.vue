@@ -85,6 +85,7 @@
                   <div class="search-box">
                     <Search :size="15" aria-hidden="true" />
                     <input
+                      class="field-unstyled"
                       v-model.trim="query"
                       type="search"
                       placeholder="搜索礼包、恋念或角色名…"

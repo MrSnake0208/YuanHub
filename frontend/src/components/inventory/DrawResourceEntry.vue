@@ -47,7 +47,7 @@
                 <template v-else>数量（{{ quantityUnit }}）</template>
                 <span class="draw-quantity">
                   <button type="button" :aria-label="`减少${resourceName}数量`" :disabled="Number(fields.quantity) <= step" @click="adjust(-1)"><Minus :size="14" aria-hidden="true" /></button>
-                  <input :id="embedded ? quantityId : undefined" v-model="fields.quantity" type="text" inputmode="numeric" :enterkeyhint="embedded ? 'done' : undefined" @focus="embedded && $event.target.select()" :aria-label="`${resourceName}数量`" required />
+                  <input :class="{ 'field-unstyled': embedded }" :id="embedded ? quantityId : undefined" v-model="fields.quantity" type="text" inputmode="numeric" :enterkeyhint="embedded ? 'done' : undefined" @focus="embedded && $event.target.select()" :aria-label="`${resourceName}数量`" required />
                   <button type="button" :aria-label="`增加${resourceName}数量`" @click="adjust(1)"><Plus :size="14" aria-hidden="true" /></button>
                 </span>
               </component>
@@ -133,7 +133,7 @@
                     <span class="draw-flow">{{ row.before.toLocaleString() }} → {{ row.after.toLocaleString() }}</span>
                     <span v-if="heartUse && !saved" class="row-stepper">
                       <button type="button" :disabled="disabled || locked" :aria-label="`${row.name}少扣一张`" @click="setHeartQuantity(row, -row.count - 1)"><Minus :size="12" aria-hidden="true" /></button>
-                      <input :value="heartEntries.find(entry => entry.id === row.id)?.quantity" type="text" inputmode="numeric" enterkeyhint="done" :aria-label="`${row.name}扣几张`" :disabled="disabled || locked" @focus="$event.target.select()" @change="editRow(row, $event.target)" />
+                      <input class="field-unstyled" :value="heartEntries.find(entry => entry.id === row.id)?.quantity" type="text" inputmode="numeric" enterkeyhint="done" :aria-label="`${row.name}扣几张`" :disabled="disabled || locked" @focus="$event.target.select()" @change="editRow(row, $event.target)" />
                       <button type="button" :disabled="disabled || locked || !row.after" :aria-label="`${row.name}多扣一张`" @click="setHeartQuantity(row, -row.count + 1)"><Plus :size="12" aria-hidden="true" /></button>
                     </span>
                   </template>
@@ -670,8 +670,10 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .is-embedded .draw-quantity { width: min(176px, 100%); gap: 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
 .is-embedded .draw-quantity button { flex-basis: 36px; min-height: 36px; border: 0; border-radius: 8px; background: transparent; transition: background-color .15s; }
 .is-embedded .draw-quantity button:hover:not(:disabled) { background: var(--cream); }
-.is-embedded .draw-quantity input { min-height: 36px; padding: 4px; border: 0; border-inline: 1px solid var(--line); border-radius: 0; }
-.is-embedded .draw-quantity :is(button, input):focus-visible { outline-offset: -3px; }
+.is-embedded .draw-quantity input { min-height: 36px; padding: 4px; border: 0; border-inline: 1px solid var(--line); border-radius: 0; background: var(--field-bg); }
+.is-embedded .draw-quantity button:focus-visible { outline-offset: -3px; }
+.is-embedded .draw-quantity:has(input:focus) { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: -2px; }
+.is-embedded :is(.draw-quantity, .row-stepper) input:focus { outline: none; }
 .is-embedded .exchange-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .is-embedded :is(.purpose-options, .resource-options) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .is-embedded .resource-options.use-resource-options { grid-template-columns: repeat(auto-fit, minmax(min(100%, 144px), 1fr)); }

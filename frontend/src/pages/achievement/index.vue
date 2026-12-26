@@ -37,7 +37,7 @@
               <template v-else-if="state.catalog">
                 <div class="achievement-toolbar">
                   <div class="achievement-search-row">
-                    <label class="achievement-search"><Search :size="16" aria-hidden="true" /><input v-model="filters.query" type="search" aria-label="搜索成就、条件、奖励或密探" placeholder="搜索成就、条件、奖励或密探"></label>
+                    <label class="achievement-search"><Search :size="16" aria-hidden="true" /><input class="field-unstyled" v-model="filters.query" type="search" aria-label="搜索成就、条件、奖励或密探" placeholder="搜索成就、条件、奖励或密探"></label>
                     <button v-if="hasFilters" class="achievement-reset" type="button" @click="resetFilters"><X :size="15" aria-hidden="true" />清除筛选</button>
                   </div>
                   <div class="achievement-filter-panel">

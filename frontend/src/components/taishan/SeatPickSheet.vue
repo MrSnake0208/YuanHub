@@ -83,7 +83,7 @@
         <div v-if="!stageDone" class="tsf-sheet-toolbar">
           <div class="tsf-search">
             <Search :size="15" aria-hidden="true" />
-            <input ref="searchInput" v-model.trim="query" type="search" aria-label="搜索密探" placeholder="搜密探名" autocomplete="off">
+            <input class="field-unstyled" ref="searchInput" v-model.trim="query" type="search" aria-label="搜索密探" placeholder="搜密探名" autocomplete="off">
             <button v-if="query" type="button" class="tsf-clear-btn touch-target" aria-label="清空搜索" @click="clearSearch">
               <X :size="14" aria-hidden="true" />
             </button>

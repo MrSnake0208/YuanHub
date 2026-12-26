@@ -307,6 +307,7 @@
                   <label v-if="editableTileCount && selectedReward(entity)" class="tile-count tile-count-editor">
                     <span aria-hidden="true">{{ tileCountText(entity) || '—' }}</span>
                     <input
+                      class="field-unstyled"
                       type="text" inputmode="numeric" enterkeyhint="done" :aria-label="`${entity.name}的数量`"
                       :value="selectedReward(entity).count" @focus="$event.target.select()"
                       @input="setCount(selectedReward(entity), $event.target.value)"
@@ -377,7 +378,7 @@
               <div v-if="!compact || dailyMode" class="receipt-heading"><span class="eyebrow">本次入账</span><span class="receipt-mark" aria-hidden="true"><ScrollText :size="20" /></span><h4>奖励清单</h4></div>
               <div class="basket-heading" :class="{ 'ledger-rule': ledgerMode }"><span :class="{ 'sr-only': ledgerMode && (!slipSheet || !basketEntries.length) }" role="status" aria-live="polite" aria-atomic="true">已选 <b>{{ basketEntries.length }}</b> 项</span><button v-if="trainingByRuns || basketEntries.length || hasStamina" type="button" class="text-button" @click="clearBasket">清空</button></div>
               <div v-if="!basketEntries.length" class="basket-empty"><PackageOpen v-if="!ledgerMode" :size="32" aria-hidden="true" /><span>{{ trainingByRuns ? (officialAffairs ? '请选择公务类型、档位和次数' : mainStage ? '请选择主线关卡并填写扫荡次数' : '请选择历练类型、关卡和次数') : dailyMode ? '勾选上方已经领取的日常项目' : ledgerMode ? (slipSheet ? '还没选奖励' : '从左侧选取本次奖励') : '从候选区选取本次奖励' }}</span><small v-if="!ledgerMode">{{ trainingByRuns ? '必得材料将自动计算' : '选中后可在这里调整数量' }}</small></div>
-              <ul v-else class="basket-list"><li v-for="entry in basketEntries" :key="rewardKey(entry)"><span class="basket-name" :class="{ 'training-material': manual.channel === '历练' }"><span v-if="compact && !dailyMode || manual.channel === '历练'" class="reward-item-icon" aria-hidden="true"><img class="xinzhi-icon" @load="onXinzhiLoad" v-if="!failedImages.has(iconSrc(entry))" :src="iconSrc(entry)" :data-rarity="xinzhiRarity(entry.id, agentRarityById.get(entry.id))" alt="" width="32" height="32" loading="lazy" @error="fallbackItemIcon($event) || fallbackXinzhiIcon($event) || failedImages.add(iconSrc(entry))" /><span v-else>{{ entry.name.slice(0, 1) }}</span></span><span>{{ entry.name }}</span></span><strong v-if="trainingByRuns" class="training-count">+{{ entry.count }}</strong><template v-else><div class="quantity-control"><button type="button" :aria-label="`减少${entry.name}`" @click="adjustReward(entry, -1)"><Minus :size="12" aria-hidden="true" /></button><input :value="entry.count" type="text" inputmode="numeric" :enterkeyhint="slipSheet ? 'done' : undefined" @focus="slipSheet && $event.target.select()" :aria-label="entry.channel ? entry.channel + entry.itemName + '数量' : `${entry.name}数量`" @input="setCount(entry, $event.target.value)" /><button type="button" :aria-label="`增加${entry.name}`" @click="adjustReward(entry, 1)"><Plus :size="12" aria-hidden="true" /></button></div><button type="button" class="remove-reward" :aria-label="`移除${entry.name}`" @click="removeReward(entry.id, entry.entity_type)"><X :size="13" aria-hidden="true" /></button></template></li></ul>
+              <ul v-else class="basket-list"><li v-for="entry in basketEntries" :key="rewardKey(entry)"><span class="basket-name" :class="{ 'training-material': manual.channel === '历练' }"><span v-if="compact && !dailyMode || manual.channel === '历练'" class="reward-item-icon" aria-hidden="true"><img class="xinzhi-icon" @load="onXinzhiLoad" v-if="!failedImages.has(iconSrc(entry))" :src="iconSrc(entry)" :data-rarity="xinzhiRarity(entry.id, agentRarityById.get(entry.id))" alt="" width="32" height="32" loading="lazy" @error="fallbackItemIcon($event) || fallbackXinzhiIcon($event) || failedImages.add(iconSrc(entry))" /><span v-else>{{ entry.name.slice(0, 1) }}</span></span><span>{{ entry.name }}</span></span><strong v-if="trainingByRuns" class="training-count">+{{ entry.count }}</strong><template v-else><div class="quantity-control"><button type="button" :aria-label="`减少${entry.name}`" @click="adjustReward(entry, -1)"><Minus :size="12" aria-hidden="true" /></button><input :class="{ 'long-count': slipSheet && String(entry.count).length > 4 }" :value="entry.count" type="text" inputmode="numeric" :enterkeyhint="slipSheet ? 'done' : undefined" @focus="slipSheet && $event.target.select()" :aria-label="entry.channel ? entry.channel + entry.itemName + '数量' : `${entry.name}数量`" @input="setCount(entry, $event.target.value)" /><button type="button" :aria-label="`增加${entry.name}`" @click="adjustReward(entry, 1)"><Plus :size="12" aria-hidden="true" /></button></div><button type="button" class="remove-reward" :aria-label="`移除${entry.name}`" @click="removeReward(entry.id, entry.entity_type)"><X :size="13" aria-hidden="true" /></button></template></li></ul>
               <p v-if="officialCostRow" class="shortcut-note" role="status">{{ officialUse?.completed ? '已同时扣减' : '同时扣减' }}：鸡炙 −{{ Math.abs(officialCostRow.count).toLocaleString() }}（{{ officialCostRow.before.toLocaleString() }} → {{ officialCostRow.after.toLocaleString() }}）</p>
               <p v-if="officialCostError" class="row-error" role="status">{{ officialCostError }}</p>
               <p v-if="manual.presets.length" class="shortcut-note">合计 {{ dailyRewardTotal }}，分别保存 {{ manual.presets.length }} 条来源流水。</p>
@@ -2592,6 +2593,19 @@ onBeforeUnmount(() => {
 .compact-manual .tile-image { width: var(--tile-size); height: var(--tile-size); }
 .compact-manual .tile-plus { display: none; }
 .compact-manual .tile-count { top: 4px; right: 4px; }
+/* 保留角标文字占位，让输入框随位数向左展开。 */
+.compact-manual :deep(.tile-count-editor:focus-within) {
+  min-width: 30px;
+  max-width: calc(100% - 8px);
+  height: 24px;
+  border: 2px solid var(--theme-focus, var(--tea));
+  background: var(--surface);
+  color: var(--ink);
+  font: 600 16px/1 var(--font-b);
+  font-variant-numeric: tabular-nums;
+}
+.compact-manual :deep(.tile-count-editor:focus-within > span) { visibility: hidden; }
+.compact-manual :deep(.tile-count-editor input:focus) { inset: 0; width: 100%; height: 100%; min-height: 0; padding: 0; outline: none; font: inherit; opacity: 1; }
 .compact-manual .tile-minus { top: calc(var(--tile-padding) + var(--tile-size) - 21px); left: calc(50% - var(--tile-half) - 4px); width: 28px; height: 28px; }
 .compact-manual :is(.tile-name, .picker-caption) { font-size: 12px; }
 .compact-manual .tile-name { font-weight: 600; }
@@ -2627,6 +2641,9 @@ onBeforeUnmount(() => {
 .ledger-slip .quantity-control { gap: 4px; }
 .ledger-slip :is(.quantity-control button, .remove-reward) { flex: none; width: 32px; min-height: 36px; }
 .ledger-slip .quantity-control input { width: 42px; height: 36px; font-size: 14px; }
+@media (min-width: 768px) {
+  .ledger-slip .quantity-control input.long-count { width: calc(6ch + 8px); }
+}
 .ledger-input > div > .error-message { margin: 0 0 16px; }
 .ledger-input .error-message a { align-content: center; min-height: var(--control-h); }
 .ledger-input :is(.preview-section, .result) { margin: 16px 0 0; }
@@ -2746,6 +2763,7 @@ onBeforeUnmount(() => {
   .slip-sheet .training-fields:not(.fixed-reward-fields) select { font-size: 14px; }
   .slip-sheet .training-entry-actions { gap: 8px; }
   .slip-sheet :deep(.tile-count-editor) { min-width: 30px; height: 24px; padding-inline: 5px; border: 1px solid var(--tea); border-radius: 6px; background: var(--surface); color: var(--ink); font: 600 14px/1 var(--font-b); }
+  .slip-sheet :deep(.tile-count-editor:focus-within) { min-width: 34px; }
   .slip-sheet :deep(.tile-count-editor input:not(:focus)) { inset: -4px; width: calc(100% + 8px); height: calc(100% + 8px); }
   .is-beside.filled ~ .channel-section .source-field { margin-right: 0; }
   .is-beside.filled ~ .channel-section .source-field > .channel-choices { right: 0; }

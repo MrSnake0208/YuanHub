@@ -18,7 +18,7 @@
       <div class="sh-acq-right">
         <div class="sh-search-box sh-acq-search">
           <Search :size="13" class="sh-muted" />
-          <input v-model.trim="searchText" type="search" placeholder="搜道具或密探…" aria-label="搜索道具或密探" />
+          <input class="field-unstyled" v-model.trim="searchText" type="search" placeholder="搜道具或密探…" aria-label="搜索道具或密探" />
         </div>
 
         <button
