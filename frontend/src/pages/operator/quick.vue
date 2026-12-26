@@ -353,6 +353,7 @@ import {
   matchesFilters,
   normalizeSavedRecord,
   recordsEqual,
+  starLabel,
 } from '@/components/operator/quick/quickEntryUtils.js'
 import {
   getOperatorCatalog,
@@ -427,6 +428,7 @@ const sessionSavedIds = new Set()
 const activePath = ref(resolveQueryPath())
 const pathChosen = ref(Boolean(resolveQueryPath(true)))
 const stagedMap = ref({})
+let stagedOrigins = {}
 
 const search = ref('')
 const rarityFilter = ref('all')
@@ -621,18 +623,26 @@ const hasAnyFilter = computed(() =>
   Boolean(search.value || activeAttrFilterCount.value > 0 || ownershipFilter.value !== 'all')
 )
 
+function stagedStarLabel(record, op) {
+  if (!isRecordOwned(record)) return '未建档'
+  return starLabel(record.star, record.node, op, record.stageUnknown).replace('星', ' 星')
+}
+
 const diffList = computed(() => {
   const list = []
   for (const op of gameOperators.value) {
     if (!Object.prototype.hasOwnProperty.call(stagedMap.value, op.id)) continue
     const next = stagedMap.value[op.id]
     const prev = savedMap.value[op.id] || null
-    if (recordsEqual(prev, next)) continue
+    if (sameGrowth(growthSnapshot(prev), growthSnapshot(next, stagedOrigins[op.id]))) continue
     const prevOwned = isRecordOwned(prev)
     const nextOwned = isRecordOwned(next)
+    const beforeStar = stagedStarLabel(prev, op)
+    const afterStar = stagedStarLabel(next, op)
     list.push({
       id: op.id,
       op,
+      starChange: beforeStar === afterStar ? '' : `${op.name} ${beforeStar} → ${afterStar}`,
       beforeText: formatRecordSummary(prev, op),
       afterText: formatRecordSummary(next, op),
       isNew: !prevOwned && nextOwned,
@@ -743,6 +753,37 @@ function resetAllFilters() {
 }
 
 // —— 编辑 / 批量加入 / 撤销 ——
+function growthSnapshot(rec, origin) {
+  if (!isRecordOwned(rec)) return { owned: false, star: 0, node: 0, level: 0, elite: 0 }
+  return {
+    owned: true,
+    star: rec.star,
+    node: rec.node ?? 0,
+    awakened: rec.awakened ?? (rec.star === 6 || (origin?.awakened === true && rec.star === origin.star)),
+    stageUnknown: Boolean(rec.stageUnknown),
+    level: rec.level,
+    elite: rec.elite,
+  }
+}
+
+function sameStage(a, b) {
+  return a.star === b.star && a.node === b.node &&
+    a.awakened === b.awakened && a.stageUnknown === b.stageUnknown
+}
+
+function sameGrowth(a, b) {
+  return recordsEqual(a, b) && (!a.owned || sameStage(a, b))
+}
+
+function replaceStaged(nextMap) {
+  const origins = {}
+  for (const id of Object.keys(nextMap)) {
+    origins[id] = stagedOrigins[id] ?? growthSnapshot(savedMap.value[id])
+  }
+  stagedOrigins = origins
+  stagedMap.value = nextMap
+}
+
 function setStagedEntry(id, nextRec, syncLinked = false) {
   const nextMap = { ...stagedMap.value }
   const saved = savedMap.value[id] || null
@@ -775,7 +816,7 @@ function setStagedEntry(id, nextRec, syncLinked = false) {
     }
   }
 
-  stagedMap.value = nextMap
+  replaceStaged(nextMap)
   saveError.value = ''
   savedFeedback.value = null
 }
@@ -869,7 +910,7 @@ function onBatchStamp({ ids, star, level, elite, overwriteOwnedGrowth }) {
     }
   }
 
-  stagedMap.value = nextMap
+  replaceStaged(nextMap)
   saveError.value = ''
   savedFeedback.value = null
   showToast(applied > 0 ? `已加入 ${applied} 位，可切到「逐行编辑」单独调整` : '所选密探与原档一致，无新增改动')
@@ -895,12 +936,12 @@ function revertOperator(id) {
       delete nextMap[peerId]
     }
   }
-  stagedMap.value = nextMap
+  replaceStaged(nextMap)
   saveError.value = ''
 }
 
 function clearAllStaged() {
-  stagedMap.value = {}
+  replaceStaged({})
   saveError.value = ''
 }
 
@@ -991,7 +1032,7 @@ async function reloadCurrent({ silent = false } = {}) {
     const data = await getOperatorCurrent({
       accountId: requestedAccountId,
       game: requestedGame,
-    })
+    }, { fresh: silent })
     if (!valid()) return { ok: false, error: '' }
     const list = Array.isArray(data) ? data : data ? [data] : []
     const combined = {}
@@ -1003,6 +1044,11 @@ async function reloadCurrent({ silent = false } = {}) {
     }
     currentEntries.value = Object.values(combined)
     currentLoadedContext.value = requestedContext
+    const remaining = { ...stagedMap.value }
+    for (const id of Object.keys(remaining)) {
+      if (sameGrowth(growthSnapshot(savedMap.value[id]), growthSnapshot(remaining[id], stagedOrigins[id]))) delete remaining[id]
+    }
+    replaceStaged(remaining)
 
     // 账号初次进入（未显式指定 query.mode 且未手动切换路径）按已有密探数决定默认路径
     if (!silent && !pathChosen.value) {
@@ -1158,6 +1204,77 @@ async function saveStagedChanges() {
   await commitSave()
 }
 
+function mergeStagedGrowth() {
+  const merged = {}
+  const latest = {}
+  const conflicts = []
+  for (const [id, draft] of Object.entries(stagedMap.value)) {
+    const base = stagedOrigins[id]
+    const current = growthSnapshot(savedMap.value[id])
+    const next = growthSnapshot(draft, base)
+    latest[id] = current
+    if (base.owned && next.owned && current.owned) {
+      const stage = sameStage(base, next) ? current : next
+      merged[id] = {
+        ...stage,
+        level: next.level === base.level ? current.level : next.level,
+        elite: next.elite === base.elite ? current.elite : next.elite,
+      }
+    } else {
+      merged[id] = next
+    }
+    if (draft.autoLinkedFrom) merged[id].autoLinkedFrom = draft.autoLinkedFrom
+  }
+
+  // 同组每项只选一次，优先采用玩家修改，其次采用最新档案的变化。
+  const synced = new Set()
+  for (const id of Object.keys(merged)) {
+    if (!linkedMap.value[id] || synced.has(id)) continue
+    const group = [id, ...linkedMap.value[id]].filter((key) => merged[key]?.owned)
+    if (!group.length) continue
+    for (const field of ['level', 'elite']) {
+      const source = group.find((key) => stagedMap.value[key][field] !== stagedOrigins[key][field])
+        ?? group.find((key) => latest[key][field] !== stagedOrigins[key][field])
+        ?? group[0]
+      for (const key of group) merged[key][field] = merged[source][field]
+    }
+    for (const key of group) synced.add(key)
+  }
+
+  for (const op of gameOperators.value) {
+    const id = op.id
+    const next = merged[id]
+    if (!next) continue
+    const base = stagedOrigins[id]
+    const current = latest[id]
+    if (next.owned) next.elite = clampGrowth(next.level, next.elite).elite
+    if (sameGrowth(current, next)) {
+      delete merged[id]
+      continue
+    }
+    const changes = []
+    const label = (rec) => rec.owned ? stagedStarLabel(rec, op) : '未拥有'
+    if (base.owned !== next.owned || base.owned !== current.owned) {
+      if (!sameGrowth(base, current) && label(current) !== label(next)) {
+        changes.push(`${label(current)} → ${label(next)}`)
+      }
+    } else if (!sameStage(base, current) && !sameStage(base, next) && !sameStage(current, next)) {
+      changes.push(`${label(current)} → ${label(next)}`)
+    }
+    if (current.owned && next.owned) {
+      for (const [field, prefix] of [['level', 'Lv'], ['elite', '修']]) {
+        if (current[field] !== base[field] && stagedMap.value[id][field] !== base[field] && current[field] !== next[field]) {
+          changes.push(`${prefix}${current[field]} → ${prefix}${next[field]}`)
+        }
+      }
+    }
+    if (changes.length) conflicts.push(`${op.name}：${changes.join('、')}`)
+  }
+  stagedOrigins = latest
+  replaceStaged(merged)
+  return conflicts
+}
+
 async function commitSave() {
   if (saving.value || !currentReady.value || diffList.value.length === 0) return
   const account = currentAccount.value
@@ -1167,9 +1284,9 @@ async function commitSave() {
   const game = gameFilter.value
   const label = currentAccountLabel.value
   const diffsSnapshot = diffList.value
-  const fingerprint = JSON.stringify([
+  const fingerprint = (diffs) => JSON.stringify([
     contextKey.value,
-    diffsSnapshot.map((d) => [d.id, stagedMap.value[d.id]]),
+    diffs.map((d) => [d.id, stagedMap.value[d.id]]),
   ])
 
   saving.value = true
@@ -1180,7 +1297,7 @@ async function commitSave() {
     let awakenedDowngrades = []
     let savedIds = diffsSnapshot.map((d) => d.id)
 
-    if (pendingSubmission?.fingerprint === fingerprint) {
+    if (pendingSubmission?.fingerprint === fingerprint(diffsSnapshot)) {
       doc = pendingSubmission.doc
       awakenedDowngrades = pendingSubmission.awakenedDowngrades
       savedIds = pendingSubmission.savedIds
@@ -1193,16 +1310,25 @@ async function commitSave() {
         showToast('读取最新命盘与星石失败，暂未保存', 'error')
         return
       }
+      const conflicts = mergeStagedGrowth()
       const latestDiffs = diffList.value
-      if (latestDiffs.length === 0) {
-        stagedMap.value = {}
-        return
+      if (latestDiffs.length === 0) return
+      if (conflicts.length) {
+        const lines = conflicts.slice(0, 3)
+        if (conflicts.length > 3) lines.push(`还有 ${conflicts.length - 3} 位`)
+        const confirmed = await dialog.confirm({
+          title: '要覆盖新记录吗？',
+          message: ['你修改期间，记录有更新：', ...lines].join('\n'),
+          confirmText: '覆盖保存',
+          cancelText: '先不保存',
+        })
+        if (!isCurrentContext(sequence) || !confirmed) return
       }
       const built = buildEntriesPayload(latestDiffs)
       doc = buildSubmissionDocument(built.entries, account, game)
       awakenedDowngrades = built.awakenedDowngrades
       savedIds = latestDiffs.map((d) => d.id)
-      pendingSubmission = { fingerprint, doc, awakenedDowngrades, savedIds }
+      pendingSubmission = { fingerprint: fingerprint(latestDiffs), doc, awakenedDowngrades, savedIds }
     }
 
     while (awakenedDowngrades.length > 0) {
@@ -1240,7 +1366,7 @@ async function commitSave() {
       sessionSavedIds.add(id)
     }
     sessionSavedCount.value = sessionSavedIds.size
-    stagedMap.value = {}
+    replaceStaged({})
     savedFeedback.value = {
       count: savedIds.length,
       accountLabel: label,
@@ -1282,6 +1408,7 @@ function humanErr(err, fallback = '操作失败，请刷新后重试；仍失败
 function captureDraft() {
   return {
     version: 2,
+    origins: { ...stagedOrigins },
     staged: JSON.parse(JSON.stringify(stagedMap.value)),
     activePath: activePath.value,
     pathChosen: pathChosen.value,
@@ -1298,7 +1425,7 @@ function captureDraft() {
 function restoreDraft(draft) {
   const validDraft = draft && draft.version === 2 && draft.staged && typeof draft.staged === 'object' && !Array.isArray(draft.staged)
   if (!validDraft) {
-    stagedMap.value = {}
+    replaceStaged({})
     const queryPath = resolveQueryPath(true)
     activePath.value = queryPath || 'quick'
     pathChosen.value = Boolean(queryPath)
@@ -1309,6 +1436,7 @@ function restoreDraft(draft) {
     return
   }
 
+  stagedOrigins = draft.origins
   stagedMap.value = draft.staged
   const queryPath = resolveQueryPath(true)
   activePath.value = queryPath || (draft.activePath === 'batch' ? 'batch' : 'quick')

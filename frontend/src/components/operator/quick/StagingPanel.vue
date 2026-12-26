@@ -147,7 +147,7 @@
       >
         <span class="mobile-bar-badge" :class="{ active: diffs.length > 0 }">{{ diffs.length }}</span>
         <span class="mobile-bar-label">
-          <strong>待保存清单</strong>
+          <strong>{{ mobileTitle }}</strong>
           <small v-if="saveError" class="mobile-bar-err">{{ saveError }}</small>
           <small v-else-if="diffs.length > 0">点击核对前后变化</small>
           <small v-else-if="savedFeedback">已保存 {{ savedFeedback.count }} 位</small>
@@ -282,7 +282,7 @@
 <script setup>
 import OperatorImage from '@/components/operator/OperatorImage.vue'
 import { getOperator } from '@/store/operatorCatalog.js'
-import { onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import {
   ArrowRight,
   CircleCheck,
@@ -296,7 +296,7 @@ import {
 } from '@lucide/vue'
 import { monogram } from './quickEntryUtils.js'
 
-defineProps({
+const props = defineProps({
   diffs: { type: Array, default: () => [] },
   linkedPairs: { type: Array, default: () => [] },
   accountLabel: { type: String, default: '' },
@@ -310,6 +310,12 @@ defineProps({
 })
 
 defineEmits(['revert', 'clear-all', 'save', 'focus-op', 'go-roster', 'dismiss-saved', 'stamp-batch', 'clear-batch'])
+
+const mobileTitle = computed(() => {
+  const changes = props.diffs.filter((item) => item.starChange)
+  if (!changes.length) return '待保存清单'
+  return changes.length === 1 ? changes[0].starChange : `${changes.length} 位星级有变`
+})
 
 const showRulePopover = ref(false)
 const sheetOpen = ref(false)
@@ -982,6 +988,13 @@ onBeforeUnmount(() => {
   flex-direction: column;
 }
 
+.mobile-bar-label strong,
+.mobile-bar-label small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .mobile-bar-label strong {
   font-size: 13px;
   line-height: 1.25;
@@ -992,9 +1005,6 @@ onBeforeUnmount(() => {
   font-size: 11px;
   line-height: 1.25;
   color: var(--ink-60);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .mobile-bar-label small.mobile-bar-err {
