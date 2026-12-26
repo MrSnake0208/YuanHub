@@ -2201,7 +2201,7 @@ describe('普通奖励混合录入', () => {
     await clickElement(document.querySelector('.luoyang-grid [aria-label^="添加白金币"]'))
     await clickElement(document.querySelector('.agent-grid [aria-label^="添加测试密探"]'))
     for (const [name, value] of [['洛阳', '20'], ['寿春', '40']]) {
-      const input = document.querySelector(`[aria-label="${name}体力"]`)
+      const input = document.querySelector(`input[aria-label="${name}体力"]`)
       input.value = value
       input.dispatchEvent(new Event('input', { bubbles: true }))
     }
@@ -2209,8 +2209,8 @@ describe('普通奖励混合录入', () => {
     expect(inventoryApi.importInventory).toHaveBeenCalledTimes(1)
     const { records } = inventoryApi.importInventory.mock.calls[0][0]
     expect(records).toMatchObject([
-      { acquisition_channel: '派遣-洛阳', entity_type: 'item', stamina_cost: 20, entries: [{ id: 'baijinbi' }] },
-      { acquisition_channel: '派遣-寿春', entity_type: 'agent', stamina_cost: 40, entries: [{ id: 'agent_test' }] },
+      { acquisition_channel: '派遣-洛阳', entity_type: 'item', stamina_cost: 20, dispatch_hours: 2, entries: [{ id: 'baijinbi', count: 10 }] },
+      { acquisition_channel: '派遣-寿春', entity_type: 'agent', stamina_cost: 40, dispatch_hours: 4, entries: [{ id: 'agent_test', count: 1 }] },
     ])
     expect(records[0].effective_at).toBe(records[1].effective_at)
     expect(records[0].record_id).not.toBe(records[1].record_id)
@@ -2255,11 +2255,23 @@ describe('普通奖励混合录入', () => {
       if (change === 'user') auth.userInfo = { id: 'another-mixed-user' }
       else await wrapper.setProps(change === 'account' ? { accountId: 'acc-2' } : { game: '如鸢' })
       await flushPromises()
+      const editor = document.querySelector('#reward-entry-panel')
+      if (change === 'user') expect(editor).toBeNull()
+      else {
+        expect(editor).not.toBeNull()
+        expect(editor.querySelector('.basket-list')).toBeNull()
+        expect(wrapper.vm.hasDraft()).toBe(false)
+      }
       pending.resolve(success); await flushPromises()
-      expect(document.querySelector('[role="dialog"]')).toBeNull()
+      expect(document.querySelector('#reward-entry-panel')).toBe(editor)
+      expect(document.querySelector('.saved-row, .result')).toBeNull()
       expect(wrapper.emitted('imported')).toBeUndefined()
-      expect(inventoryApi.importInventory.mock.calls[0][0].records.every(record => record.account_id === 'acc-1')).toBe(true)
-      await wrapper.vm.openManual(); await flushPromises()
+      expect(inventoryApi.importInventory).toHaveBeenCalledTimes(1)
+      expect(inventoryApi.importInventory.mock.calls[0][0].records).toMatchObject([
+        { account_id: 'acc-1', entries: [{ id: 'baijinbi', count: 65 }] },
+        { account_id: 'acc-1', entries: [{ id: 'agent_test', count: 7 }] },
+      ])
+      if (change === 'user') { await wrapper.vm.openManual(); await flushPromises() }
       expect(document.querySelector('.basket-list')).toBeNull()
       expect(document.querySelector('.ledger-primary').disabled).toBe(true)
     } finally { auth.userInfo = previousUser }

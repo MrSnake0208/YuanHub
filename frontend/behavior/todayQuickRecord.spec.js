@@ -86,6 +86,7 @@ async function render() {
   const router = createRouter({ history: createMemoryHistory(), routes: [
     { path: '/', component: TodayPage },
     { path: '/inventory', name: 'inventory', component: { template: '<p>库存</p>' } },
+    { path: '/year-review', name: 'year-review', component: { template: '<p>年度回顾</p>' } },
     { path: '/:pathMatch(.*)*', component: { template: '<p>其他页面</p>' } }
   ] })
   await router.push('/'); await router.isReady()
@@ -321,11 +322,22 @@ it.each(['account', 'identity', 'unmount'])('%s 变化后迟到的获得回执�
   if (change === 'identity') { auth.userInfo = { id: 'other-owner' }; auth.accessToken = 'other-token' }
   if (change === 'unmount') wrapper.unmount()
   await flushPromises()
+  const editor = panel()
+  if (change === 'account') {
+    expect(editor.textContent).toContain('测试小号')
+    expect(editor.querySelector('.basket-list')).toBeNull()
+  } else expect(editor).toBeNull()
   const reads = getCurrent.mock.calls.length
   pending.resolve(receipt); await flushPromises()
   await vi.advanceTimersByTimeAsync(60)
   expect(getCurrent.mock.calls.length).toBe(reads)
-  expect(panel()).toBeNull()
+  expect(panel()).toBe(editor)
+  if (change === 'account') {
+    expect(panel().querySelector('.basket-list, .saved-row')).toBeNull()
+    expect(panel().querySelector('.manual-form .ledger-primary').disabled).toBe(true)
+  }
+  expect(importInventory).toHaveBeenCalledTimes(1)
+  expect(importInventory.mock.calls[0][0].records).toMatchObject([{ account_id: 'a', entries: [{ id: 'baijinbi', count: 25 }] }])
   expect(document.querySelector('.result')).toBeNull()
 })
 
