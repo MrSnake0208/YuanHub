@@ -1,6 +1,6 @@
 import { nextTick, ref, toValue, watch } from 'vue'
 
-export function useModalViewport(visible, scrollBody, panel) {
+export function useModalViewport(visible, scrollBody, panel, { skipReveal } = {}) {
   const viewportStyle = ref({})
   const shortViewport = ref(false)
 
@@ -8,6 +8,7 @@ export function useModalViewport(visible, scrollBody, panel) {
     nextTick(() => {
       const body = shortViewport.value ? panel.value : scrollBody.value, target = document.activeElement
       if (!toValue(visible) || !body?.contains(target)) return
+      if (!shortViewport.value && skipReveal?.(target)) return
       // 点击面板空白会聚焦容器，不应把整个分区的顶部拉回视野。
       if (target === panel.value || target === scrollBody.value || target.matches('[role="tabpanel"]')) return
       const bounds = body.getBoundingClientRect(), rect = target.getBoundingClientRect()

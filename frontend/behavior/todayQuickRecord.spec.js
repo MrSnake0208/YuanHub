@@ -60,7 +60,8 @@ async function openDrawEntry(wrapper, operation) {
 }
 async function addReward(wrapper) {
   await wrapper.get('.today-record').trigger('click'); await flushPromises()
-  await vi.waitFor(() => expect(panel()?.querySelector('[aria-label^="添加白金币"]')).toBeTruthy())
+  await vi.waitFor(() => expect(panel()?.querySelector('.channel-choices')).toBeTruthy())
+  await click(panel().querySelector('.channel-choices input[value="手动补录"]'))
   await click(panel().querySelector('[aria-label^="添加白金币"]'))
   await input(document.querySelector('[aria-label="白金币数量"]'), '25')
 }
@@ -167,7 +168,7 @@ it('首页获得写入当前账号，成功刷新资料，关闭恢复入口焦�
   expect(importInventory).toHaveBeenCalledTimes(1)
   expect(importInventory.mock.lastCall[0].records[0]).toMatchObject({ account_id: 'a', record_type: 'reward_delta', entries: [{ id: 'baijinbi', count: 25 }] })
   await vi.waitFor(() => expect(getCurrent).toHaveBeenCalledTimes(reads + 1))
-  expect(panel().textContent).toContain('奖励已入簿')
+  expect(panel().querySelector('.saved-row button')).not.toBeNull()
   expect(wrapper.get('.gs-step.is-current .gs-btn-primary').text()).toBe('手动录入')
   await closeRecord()
   expect(panel()).toBeNull()
@@ -181,7 +182,8 @@ it.each(['使用', '兑换'])('首页%s接入原命令与当前账号，重复�
   await input(document.querySelector('[aria-label="符传数量"]'), '2')
   const pending = deferred()
   recordDrawResources.mockReturnValueOnce(pending.promise)
-  await click(bodyButton('核对并记账'))
+  await click(panel().querySelector('.draw-resource-entry .ledger-primary'))
+  expect(dialog.confirm).not.toHaveBeenCalled()
   expect(recordDrawResources).toHaveBeenCalledTimes(1)
   const [body, owner] = recordDrawResources.mock.lastCall
   expect(body).toMatchObject({ account_id: 'a', game: '代号鸢', action: operation === '使用' ? 'use' : 'exchange', quantity: 2, expected_inventory_revision: 7 })
@@ -192,7 +194,7 @@ it.each(['使用', '兑换'])('首页%s接入原命令与当前账号，重复�
   const reads = getCurrent.mock.calls.length
   pending.resolve({ account_id: 'a', record_id: `yuanhub:draw:${body.operation_id}`, entries: [] }); await flushPromises()
   await vi.waitFor(() => expect(getCurrent).toHaveBeenCalledTimes(reads + 1))
-  expect(panel().textContent).toContain('已记录')
+  expect(panel().querySelector('.draw-resource-entry .saved-row button')).not.toBeNull()
   expectSwitchEnabled(wrapper)
 })
 
@@ -243,15 +245,14 @@ it('获得草稿在离开首页前确认，拒绝时继续留在原弹窗', asyn
   expect(panel()).toBeNull()
 })
 
-it('使用草稿关闭前确认，拒绝保留数量；取消交易确认不写入', async () => {
+it('使用草稿关闭前确认，拒绝保留数量，确认放弃不写入', async () => {
   const { wrapper } = await render()
   await openDrawEntry(wrapper, '使用')
   await input(document.querySelector('[aria-label="符传数量"]'), '3')
   dialog.confirm.mockResolvedValueOnce(false)
   await closeRecord()
   expect(document.querySelector('[aria-label="符传数量"]').value).toBe('3')
-  dialog.confirm.mockResolvedValueOnce(false)
-  await click(bodyButton('核对并记账'))
+  expect(dialog.confirm).toHaveBeenCalledTimes(1)
   expect(recordDrawResources).not.toHaveBeenCalled()
   expectSwitchEnabled(wrapper)
   await closeRecord()
@@ -270,6 +271,7 @@ it('库存读取完成前禁用入口；账号被清空后卸载草稿，迟到�
   getRewardCatalog.mockReturnValueOnce(catalog.promise)
   await wrapper.get('.today-record').trigger('click'); await flushPromises()
   expect(getRewardCatalog).toHaveBeenCalledExactlyOnceWith({ onUnavailable: expect.any(Function) })
+  await click(panel().querySelector('.channel-choices input[value="手动补录"]'))
   expect(panel().querySelector('[aria-label^="添加白金币"]')).not.toBeNull()
   activeAccount.clear(); await flushPromises()
   catalog.resolve([{ id: 'baijinbi', entity_type: 'item', name: '白金币', rarity: 3 }]); await flushPromises()
@@ -303,7 +305,7 @@ it('同一用户令牌续期保留在途记录，回执仍可确认且不会重�
   expect(listAccounts.mock.calls.length).toBe(accountReads)
   await expectSwitchLocked(wrapper)
   pending.resolve(receipt); await flushPromises()
-  expect(panel().textContent).toContain('奖励已入簿')
+  expect(panel().querySelector('.saved-row button')).not.toBeNull()
   expect(importInventory).toHaveBeenCalledTimes(1)
   expectSwitchEnabled(wrapper)
 })

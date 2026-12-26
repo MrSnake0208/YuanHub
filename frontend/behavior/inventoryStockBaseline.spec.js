@@ -744,6 +744,7 @@ it('库存草稿时奖励禁用；奖励草稿关闭与切视图后保留，账�
   expect(document.querySelector('[role="dialog"]')).toBeNull()
   await wrapper.get('.manifest-edit-actions button').trigger('click'); await flushPromises()
   await wrapper.get('.reward-entry').trigger('click'); await flushPromises()
+  document.querySelector('.channel-choices input[value="手动补录"]').click(); await flushPromises()
   document.querySelector('.reward-tile[aria-label^="添加白金币"]').click(); await flushPromises()
   const historyReads = inventoryApi.listRecords.mock.calls.length
   const currentReads = inventoryApi.getCurrent.mock.calls.length
@@ -780,6 +781,7 @@ it('混合获得结果未知时锁定库存、账号和视图，原样重试两�
   const wrapper = render({ attachTo: document.body }, true)
   await flushPromises()
   await wrapper.get('.reward-entry').trigger('click'); await flushPromises()
+  document.querySelector('.channel-choices input[value="手动补录"]').click(); await flushPromises()
   document.querySelector('.reward-tile[aria-label^="添加白金币"]').click()
   await flushPromises()
   Array.from(document.querySelectorAll('#reward-entry-panel .type-options button')).find(node => node.textContent === '密探心纸').click()
@@ -807,7 +809,7 @@ it('混合获得结果未知时锁定库存、账号和视图，原样重试两�
   expect(inventoryApi.importInventory.mock.calls[1][0]).toEqual(original)
   expect(inventoryApi.getCurrent.mock.calls.length).toBeGreaterThan(currentReads)
   expect(inventoryApi.listRecords.mock.calls.length).toBeGreaterThan(historyReads)
-  expect(document.querySelector('.result').textContent).toContain('已计入当前数量的部分不会重复增加')
+  expect(document.querySelector('.saved-row').textContent).toContain('部分只补记录')
   expect(wrapper.get('#inventory-tab-acquired').attributes('aria-selected')).toBe('true')
   await closeReward()
   expect(document.activeElement).toBe(wrapper.get('.reward-entry').element)
@@ -820,6 +822,7 @@ it('同账号换登录身份时销毁旧奖励草稿并释放锁，迟到结果�
   const wrapper = render({ attachTo: document.body }, true)
   await flushPromises()
   await wrapper.get('.reward-entry').trigger('click'); await flushPromises()
+  document.querySelector('.channel-choices input[value="手动补录"]').click(); await flushPromises()
   document.querySelector('.reward-tile[aria-label^="添加白金币"]').click()
   await flushPromises()
   const oldSave = pending()

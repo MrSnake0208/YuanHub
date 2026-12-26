@@ -156,6 +156,13 @@ async function clickElement(element) {
   await flushPromises()
 }
 
+async function selectCustomChannel() {
+  const select = document.querySelector('.custom-channel-field select')
+  select.value = '__custom__'
+  select.dispatchEvent(new Event('change', { bubbles: true }))
+  await flushPromises()
+}
+
 async function openQuickCoin(wrapper, purpose = '') {
   await button(wrapper, '添加奖励流水').trigger('click')
   await flushPromises()
@@ -194,7 +201,7 @@ describe('寿春受保护补记', () => {
     await flushPromises()
     if (compact) {
       await clickElement(document.querySelector('.channel-choices input[value="派遣-寿春"]'))
-      await clickElement(bodyButton('补录过去时间'))
+      await clickElement(bodyButton('选时间'))
     } else await clickElement(bodyButton('寿春'))
     for (const agent of agents) await clickElement(document.querySelector(`button[aria-label="添加${agent.name}"]`) || Array.from(document.querySelectorAll('button')).find(node => node.getAttribute('aria-label')?.startsWith(`添加${agent.name}`)))
     const date = wrapper.findComponent(RewardDateTimePicker)
@@ -2041,6 +2048,7 @@ describe('普通奖励混合录入', () => {
     await flushPromises()
   }
   async function fillSource(value) {
+    if (!document.querySelector('.custom-channel-field input')) await selectCustomChannel()
     const input = document.querySelector('.custom-channel-field input')
     input.value = value; input.dispatchEvent(new Event('input', { bubbles: true }))
     await flushPromises()
@@ -2048,7 +2056,7 @@ describe('普通奖励混合录入', () => {
   async function openMixed(compact = true) {
     const wrapper = mountWorkspace({ compact, game: '代号鸢' })
     await wrapper.vm.openManual(); await flushPromises()
-    if (!compact) await clickElement(bodyButton('其他奖励'))
+    await clickElement(compact ? document.querySelector('.channel-choices input[value="手动补录"]') : bodyButton('其他奖励'))
     await clickElement(document.querySelector('[aria-label^="添加白金币"]'))
     await fillQuantity('白金币', 65)
     await switchType('密探心纸')
@@ -2090,9 +2098,10 @@ describe('普通奖励混合录入', () => {
     }
     expect(records[0].entries).toEqual([{ id: 'baijinbi', name: '白金币', count: 65 }])
     expect(records[1].entries).toEqual([{ id: 'agent_test', name: '测试密探', count: 7 }])
-    expect(document.querySelector('.result').textContent).toContain('已保存 2 条流水')
+    if (compact) expect(document.querySelector('.saved-row button')).not.toBeNull()
+    else expect(document.querySelector('.result').textContent).toContain('已保存 2 条流水')
     expect(wrapper.emitted('imported')).toEqual([['acc-1']])
-    await clickElement(bodyButton('再添加一条'))
+    await clickElement(bodyButton(compact ? '再记一笔' : '再添加一条'))
     expect(document.querySelector('.basket-list')).toBeNull()
   })
 
@@ -2105,8 +2114,9 @@ describe('普通奖励混合录入', () => {
     expect(records).toHaveLength(1)
     expect(records[0].entity_type).toBe('agent')
     expect(records[0].entries).toEqual([{ id: 'agent_test', name: '测试密探', count: 7 }])
-    expect(document.querySelector('.result').textContent).not.toContain('2 条流水')
-    await clickElement(bodyButton('再添加一条'))
+    expect(document.querySelector('.saved-row button')).not.toBeNull()
+    await clickElement(bodyButton('再记一笔'))
+    await clickElement(document.querySelector('.channel-choices input[value="手动补录"]'))
     await clickElement(document.querySelector('[aria-label^="添加白金币"]'))
     await switchType('密探心纸')
     await clickElement(document.querySelector('[aria-label^="添加测试密探"]'))
@@ -2120,6 +2130,7 @@ describe('普通奖励混合录入', () => {
     rewardCatalogApi.getRewardCatalog.mockResolvedValue([...catalog, { entity_type: 'agent', id: 'baijinbi', name: '同ID密探', rarity: 5 }])
     const wrapper = mountWorkspace({ compact: true })
     await wrapper.vm.openManual(); await flushPromises()
+    await clickElement(document.querySelector('.channel-choices input[value="手动补录"]'))
     await clickElement(document.querySelector('[aria-label^="添加白金币"]'))
     await switchType('密探心纸')
     expect(document.querySelector('[aria-label^="添加同ID密探"]').getAttribute('aria-label')).toContain('当前已选 0')
@@ -2306,16 +2317,17 @@ describe('库存页紧凑录入', () => {
     expect(inventoryApi.importInventory).toHaveBeenCalledTimes(2)
     expect(inventoryApi.importInventory.mock.lastCall[0].records[0].entries[0]).toMatchObject({ id: 'bingshucanjuan', count: 60 })
   })
-  it('普通获得常显来源，切换补录时间后可恢复现在并直接保存奖励', async () => {
+  it('首次获得不预选来源，切换补录时间后可恢复现在并直接保存奖励', async () => {
+    localStorage.removeItem('yuanhub:inventory:reward-entry:compact-user:acc-1')
     inventoryApi.importInventory.mockResolvedValue(success)
     const wrapper = mountWorkspace({ compact: true })
     await wrapper.vm.openManual(); await flushPromises()
     const channels = document.querySelectorAll('.channel-choices input[type="radio"]')
     expect(Array.from(channels, input => input.value)).toEqual(REWARD_CHANNELS.flatMap(({ id }) => id === '派遣-寿春' ? [id, '洛阳+寿春'] : [id]))
-    expect(document.querySelector('.channel-choices input:checked').value).toBe('手动补录')
+    expect(document.querySelector('.channel-choices input:checked')).toBeNull()
     expect(document.body.querySelector('.whitecoin-shortcuts')).toBeNull()
     const now = bodyButton('现在')
-    const backfill = bodyButton('补录过去时间')
+    const backfill = bodyButton('选时间')
     const editor = document.getElementById(backfill.getAttribute('aria-controls'))
     expect(now.getAttribute('aria-pressed')).toBe('true')
     expect(backfill.getAttribute('aria-expanded')).toBe('false')
@@ -2334,6 +2346,7 @@ describe('库存页紧凑录入', () => {
     expect(backfill.getAttribute('aria-expanded')).toBe('false')
     expect(editor.querySelector('input')).toBeNull()
     expect(wrapper.vm.hasDraft()).toBe(false)
+    await clickElement(document.querySelector('.channel-choices input[value="手动补录"]'))
     await clickElement(document.querySelector('[aria-label^="添加白金币"]'))
     expect(document.querySelector('.basket-list img').getAttribute('src')).toContain('/inventory-icons/items/baijinbi.webp')
     const quantity = document.querySelector('[aria-label="白金币数量"]')
@@ -2343,13 +2356,14 @@ describe('库存页紧凑录入', () => {
     const record = inventoryApi.importInventory.mock.lastCall[0].records[0]
     expect(record.acquisition_channel).toBe('手动记录')
     expect(record.entries).toEqual([{ id: 'baijinbi', name: '白金币', count: 65 }])
-    expect(document.querySelector('.result').textContent).toContain('奖励已入簿')
+    expect(document.querySelector('.saved-row button')).not.toBeNull()
   })
   it('紧凑心纸清单保留数量、搜索与来源草稿，使用和兑换不展示获得说明', async () => {
     const wrapper = mountWorkspace({ compact: true })
     await wrapper.vm.openManual(); await flushPromises()
     expect(bodyButton('获得').getAttribute('aria-pressed')).toBe('true')
     expect(document.querySelector('.ledger-primary').matches(':disabled')).toBe(true)
+    await clickElement(document.querySelector('.channel-choices input[value="手动补录"]'))
     await clickElement(Array.from(document.querySelectorAll('.type-options button')).find(node => node.textContent === '密探心纸'))
     await clickElement(document.querySelector('[aria-label^="添加测试密探"]'))
     expect(document.querySelector('.basket-list img').getAttribute('src')).toContain('/xinzhi/agent_test.png')
@@ -2359,6 +2373,7 @@ describe('库存页紧凑录入', () => {
     expect(document.querySelector('.tile-count').textContent).toBe('7')
     const search = document.querySelector('[aria-label="搜索密探姓名"]')
     search.value = '无匹配'; search.dispatchEvent(new Event('input', { bubbles: true }))
+    await selectCustomChannel()
     const source = document.querySelector('.custom-channel-field input')
     source.value = '活动补记'; source.dispatchEvent(new Event('input', { bubbles: true }))
     await flushPromises()

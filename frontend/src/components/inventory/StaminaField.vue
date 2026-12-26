@@ -1,5 +1,5 @@
 <template>
-  <div class="stamina-row" role="group" :aria-label="title">
+  <div class="stamina-row" :class="{ single: compact && !name, compact }" role="group" :aria-label="title">
     <div class="stamina-head">
       <label :for="id">{{ title }}</label>
       <span class="stamina-hours" role="status">{{ hint }}</span>
@@ -7,12 +7,14 @@
     <div class="stamina-controls">
       <span class="stamina-stepper">
         <button type="button" :aria-label="`${title}减 1 小时`" :disabled="disabled || !Number(value)" @click="step(-1)"><Minus :size="15" aria-hidden="true" /></button>
-        <input :id="id" :value="value" :aria-label="(name || '消耗') + '体力'" type="text" inputmode="numeric" placeholder="选填" :disabled="disabled" @input="type($event.target.value)" />
+        <input :id="id" :value="value" :aria-label="(name || '消耗') + '体力'" type="text" inputmode="numeric" :placeholder="!compact || name ? '选填' : '体力'" :enterkeyhint="compact ? 'done' : undefined" @focus="compact && $event.target.select()" :disabled="disabled" @input="type($event.target.value)" />
+        <small v-if="compact && !name && total" class="stamina-total" aria-hidden="true">{{ total }}小时</small>
         <button type="button" :aria-label="`${title}加 1 小时`" :disabled="disabled" @click="step(1)"><Plus :size="15" aria-hidden="true" /></button>
       </span>
       <button type="button" class="stamina-shift" :disabled="disabled" @click="step(8)">+8 小时</button>
       <button type="button" class="stamina-feiyun" :aria-pressed="feiyun" :disabled="disabled" title="带飞云每小时 9 点，不带每小时 10 点" @click="toggle">
-        <img src="/inventory-icons/agents/char_030_feiyun.webp" alt="" width="24" height="24" />带飞云
+        <span class="feiyun-avatar"><OperatorImage operator-id="char_030_feiyun" alt="" :position-y="54" /></span>
+        <span v-if="compact" class="feiyun-check" aria-hidden="true"><Check v-if="feiyun" :size="9" :stroke-width="4" /></span>带飞云
       </button>
     </div>
   </div>
@@ -20,10 +22,11 @@
 
 <script setup>
 import { computed, useId } from 'vue'
-import { Minus, Plus } from '@lucide/vue'
+import { Check, Minus, Plus } from '@lucide/vue'
+import OperatorImage from '../operator/OperatorImage.vue'
 import { staminaFromHours } from '../../utils/rewardScreenshot/dispatchStamina.js'
 
-const props = defineProps({ modelValue: Object, name: { type: String, default: '' }, feiyunDefault: Boolean, disabled: Boolean })
+const props = defineProps({ compact: Boolean, modelValue: Object, name: { type: String, default: '' }, feiyunDefault: Boolean, disabled: Boolean })
 const emit = defineEmits(['update:modelValue'])
 const id = useId()
 const title = computed(() => props.name + '体力')
@@ -79,12 +82,19 @@ button:focus-visible { outline: 2px solid var(--theme-focus, var(--tea)); outlin
 .stamina-stepper input::placeholder { color: var(--ink-60); font-size: 12px; }
 .stamina-shift, .stamina-feiyun { flex: none; height: var(--control-h); border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
 .stamina-shift { padding: 0 10px; }
-.stamina-feiyun { gap: 6px; padding: 0 10px 0 6px; color: var(--ink-60); }
-.stamina-feiyun img { width: 24px; height: 24px; border-radius: 50%; filter: grayscale(1); opacity: .5; }
+.stamina-feiyun { gap: 6px; padding: 0 10px 0 6px; color: var(--ink); }
+.feiyun-avatar { width: 24px; height: 24px; overflow: hidden; border-radius: 50%; background: var(--line); }
+.feiyun-avatar > :deep(*) { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 54%; transform: translateX(-1px) scale(1.2); }
+.stamina-row:not(.compact) .stamina-feiyun[aria-pressed="false"] { color: var(--ink-60); }
+.stamina-row:not(.compact) .stamina-feiyun[aria-pressed="false"] .feiyun-avatar { filter: grayscale(1); opacity: .5; }
+.feiyun-check { position: absolute; left: 19px; bottom: 4px; display: grid; place-items: center; width: 14px; height: 14px; border: 1.5px solid var(--ink-60); border-radius: 50%; background: var(--surface); }
+.stamina-feiyun[aria-pressed="true"] .feiyun-check { border-color: var(--tea); background: var(--tea); color: var(--on-strong); }
+.stamina-total { display: none; }
 .stamina-feiyun[aria-pressed="true"] { border-color: var(--theme-focus, var(--tea)); box-shadow: inset 0 0 0 .5px var(--theme-focus, var(--tea)); color: var(--ink); }
-.stamina-feiyun[aria-pressed="true"] img { filter: none; opacity: 1; }
 @media (hover: hover) { button:hover:not(:disabled) { background: var(--cream); } .stamina-stepper button:hover:not(:disabled) { background: transparent; color: var(--ink); } }
 @media (max-width: 767px) {
+  .single .stamina-head { display: none; }
+  .single .stamina-total { display: block; align-self: center; flex: none; margin-left: -6px; color: var(--ink-60); font-size: 11px; white-space: nowrap; }
   .stamina-row { max-width: none; }
   .stamina-stepper input { font-size: 16px; }
   button::after { content: ''; position: absolute; inset: -4px 0; }

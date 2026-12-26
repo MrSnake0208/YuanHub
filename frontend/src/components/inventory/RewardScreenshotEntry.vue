@@ -1,10 +1,10 @@
 <template>
-  <section class="shot-entry" :class="{ filled: phase !== 'idle', dragging }" aria-label="从结算截图识别"
+  <section class="shot-entry" :class="{ filled: phase !== 'idle', dragging, brief }" aria-label="从结算截图识别"
     :inert="disabled" @dragover.prevent="dragging = !blocked" @dragleave.prevent="dragging = false" @drop.prevent="dropFiles">
     <input ref="fileInput" hidden type="file" accept="image/*" multiple tabindex="-1" aria-label="选择结算截图" :disabled="blocked" @change="pickFiles" />
     <button v-if="phase === 'idle'" type="button" class="shot-pick" :disabled="disabled" @click="choose()">
       <span class="shot-pick-icon" aria-hidden="true"><ScanLine :size="18" /></span>
-      <span><b>{{ dragging ? '松手开始识别' : '传结算截图自动填' }}</b><small>派遣、据点情报 · 本机识别 · 可选多张</small></span>
+      <span><b>{{ dragging ? '松手开始识别' : brief ? '截图填' : '传结算截图自动填' }}</b><small>派遣、据点情报 · 本机识别 · 可选多张</small></span>
       <i aria-hidden="true">选图</i>
     </button>
     <template v-else>
@@ -40,13 +40,13 @@
               <small v-else>{{ issue.stamina.image.bowl ? '没看清，填括号前的数字' : '没找到体力，照原图填括号前的数字' }}</small>
             </label>
             <input v-if="!issue.stamina.reading" :id="`shot-stamina-${issue.key}`" :disabled="issue.manual" :value="issue.stamina.image.fixedStamina ?? ''"
-              :aria-label="`第 ${issue.stamina.image.index + 1} 张的体力`" type="text" inputmode="numeric" enterkeyhint="done" placeholder="体力"
+              :aria-label="`第 ${issue.stamina.image.index + 1} 张的体力`" type="text" inputmode="numeric" enterkeyhint="done" @focus="$event.target.select()" placeholder="体力"
               @input="fixStamina(issue.stamina, $event.target)" @keydown.enter.prevent="$event.target.blur()" />
           </template>
           <template v-else-if="issue.cell">
             <button type="button" class="shot-crop" :style="cropStyle(issue.cell)" :aria-label="`在原图里查看${issue.cell.name}`" @click="openViewer(issue.cell.image)" />
             <label :for="`shot-count-${issue.key}`"><b>{{ issue.cell.name }}</b><small>数量没看清，照图填一下</small></label>
-            <input :id="`shot-count-${issue.key}`" :value="issue.cell.fixed ?? ''" type="text" inputmode="numeric" enterkeyhint="done" placeholder="数量"
+            <input :id="`shot-count-${issue.key}`" :value="issue.cell.fixed ?? ''" type="text" inputmode="numeric" enterkeyhint="done" @focus="$event.target.select()" placeholder="数量"
               @input="fixCount(issue.cell, $event.target)" @keydown.enter.prevent="$event.target.blur()" />
           </template>
           <template v-else>
@@ -100,7 +100,7 @@ import InventoryQuickDialog from './InventoryQuickDialog.vue'
 import { MAX_STAMINA_COST } from '../../data/inventory/exchange.js'
 import { BASE_INTEL_CHANNEL, DISPATCH_COMBO, SHOUCHUN_DISPATCH_CHANNEL, rewardOptionsForChannel } from '../../data/inventory/rewardChannels.js'
 
-const props = defineProps({ sharing: Boolean, sendFailure: Function, readFeiyunLocation: Function, manualStaminaTypes: Array, disabled: Boolean, entities: Array, catalogPending: Boolean, catalogUnavailable: Boolean })
+const props = defineProps({ brief: Boolean, sharing: Boolean, sendFailure: Function, readFeiyunLocation: Function, manualStaminaTypes: Array, disabled: Boolean, entities: Array, catalogPending: Boolean, catalogUnavailable: Boolean })
 const emit = defineEmits(['sharing', 'apply', 'pick-manual', 'retry-catalog'])
 const fileInput = ref(null)
 const dragging = ref(false)
@@ -110,6 +110,7 @@ const viewing = ref(-1)
 const progress = ref(null)
 const pending = shallowRef(null)
 const retry = shallowRef(null)
+let batch = 0
 let controller
 let replacing = -1
 const groups = ref([])
@@ -286,6 +287,7 @@ function finish() {
     return { ...image, cells, file, report, fixedStamina: previous?.fixedStamina, sendable: image.status !== 'decode-failed', src: image.status === 'ok' ? URL.createObjectURL(file) : '' }
   })
   release()
+  batch++
   images.value = next
   for (const image of images.value) {
     if (!image.sendable) void canReportFailure(image.file).then(ok => { image.sendable = ok })
@@ -368,6 +370,23 @@ function reset() {
   retry.value = null
   viewing.value = -1
 }
+// 暂存时释放预览地址，恢复同一批截图不再触发 apply。
+function park() {
+  const state = { batch, images: images.value, groups: groups.value, warnings: warnings.value, retry: retry.value }
+  reset()
+  return state
+}
+function resume(state) {
+  if (!state || state.batch !== batch || phase.value !== 'idle') return false
+  for (const image of state.images) {
+    if (image.status === 'ok') image.src = URL.createObjectURL(image.file)
+  }
+  images.value = state.images
+  groups.value = state.groups
+  warnings.value = state.warnings
+  retry.value = state.retry
+  return true
+}
 function undo() {
   reset()
   sync()
@@ -412,7 +431,9 @@ onBeforeUnmount(() => {
   document.removeEventListener('paste', paste)
   reset()
 })
-defineExpose({ reset, hasFiles: computed(() => phase.value !== 'idle'), missing, missingStamina, remaining, addFiles, problems: amount => problemReports(images.value, cells.value, amount) })
+const hasWarnings = computed(() => warnings.value.length > 0 || issues.value.length > 0 ||
+  previews.value.some(image => image.cells.some(cell => cell.repeat)))
+defineExpose({ reset, park, resume, hasWarnings, hasFiles: computed(() => phase.value !== 'idle'), missing, missingStamina, remaining, addFiles, problems: amount => problemReports(images.value, cells.value, amount) })
 </script>
 
 <style scoped>
@@ -492,5 +513,15 @@ small { font-size: 12px; font-weight: 400; color: var(--ink-60); }
   .shot-actions .outline-button::after { bottom: 0; }
   .shot-actions .text-button::after { top: 0; }
   .shot-actions .text-button { min-height: 28px; padding: 0 7px; }
+}
+@media (max-width: 767px) {
+  .shot-entry { margin-bottom: 10px; }
+  .shot-pick { min-height: 42px; padding-block: 3px; }
+  .shot-pick small { display: none; }
+  .shot-pick > .shot-pick-icon { width: 28px; height: 28px; }
+  .shot-entry.brief:not(.filled) { float: right; width: 92px; height: 44px; margin: 0; padding: 0; }
+  .brief:not(.filled) .shot-pick { height: 100%; box-sizing: border-box; grid-template-columns: auto auto; justify-content: center; gap: 6px; min-height: 0; padding: 0 6px; border-radius: 12px; }
+  .brief .shot-pick i { display: none; }
+  .brief .shot-pick > .shot-pick-icon { width: 20px; height: 20px; border: 0; background: none; }
 }
 </style>

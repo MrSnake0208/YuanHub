@@ -88,11 +88,11 @@
 
     <Teleport v-if="!compactDaily" to="body">
       <Transition name="reward-dialog">
-        <div v-if="mode" class="reward-dialog-mask" :class="{ 'is-short-viewport': shortViewport, 'compact-manual': ledgerMode }" :style="viewportStyle" role="presentation" v-on="backdropClose">
+        <div v-if="mode" class="reward-dialog-mask" :class="{ 'is-short-viewport': shortViewport, 'compact-manual': ledgerMode, 'slip-sheet': slipSheet, 'is-typing': typing }" :style="viewportStyle" role="presentation" v-on="backdropClose">
           <section
             id="reward-entry-panel"
             ref="dialogEl"
-            @focusin="revealFocusedControl"
+            @focusin="onFocusIn" @keydown.enter="finishTyping"
             class="reward-panel reward-dialog"
             :class="[`mode-${mode}`, { 'daily-mode': dailyMode, 'compact-entry': compact && !dailyMode }]"
             role="dialog"
@@ -119,7 +119,7 @@
 
             <div ref="scrollBody" class="reward-dialog-scroll">
               <Teleport v-if="error && (!ledgerMode || operation === 'gain')" :to="ledgerError || 'body'" :disabled="!ledgerError">
-                <div ref="errorBox" class="error-message" role="alert" tabindex="-1"><CircleAlert :size="17" aria-hidden="true" /><span>{{ error }}<a v-if="dispatchAnnotation && !pendingDocument" href="#dispatch-reward-purpose" @click.prevent="dialogEl?.querySelector('#dispatch-reward-purpose')?.focus()">核对记录用途</a><a v-if="trainingByRuns && ['group', 'level', 'runs'].includes(trainingCalculation.field)" :href="`#${trainingErrorTarget}`" @click.prevent="focusTrainingError">{{ mainStage ? '返回主线关卡字段' : '返回历练字段' }}</a></span></div>
+                <div ref="errorBox" class="error-message" role="alert" tabindex="-1"><CircleAlert :size="17" aria-hidden="true" /><span>{{ error }}<a v-if="dispatchAnnotation && !pendingDocument && !savedInPlace" href="#dispatch-reward-purpose" @click.prevent="focusPurpose">核对记录用途</a><a v-if="trainingByRuns && ['group', 'level', 'runs'].includes(trainingCalculation.field)" :href="`#${trainingErrorTarget}`" @click.prevent="focusTrainingError">{{ mainStage ? '返回主线关卡字段' : '返回历练字段' }}</a></span></div>
               </Teleport>
               <template v-if="!ledgerMode || operation === 'gain'">
                 <div v-if="catalogLoading" class="loading-state" role="status">正在准备奖励目录…</div>
@@ -127,14 +127,14 @@
               </template>
 
       <div v-if="resourceOpened" v-show="operation !== 'gain'" class="resource-entry-pane"><slot name="resource-entry" :operation="operation" /></div>
-      <form v-if="mode === 'manual' && entities.length" v-show="operation === 'gain' || dailyMode" class="manual-form" novalidate @submit.prevent="dailyMode ? submitDaily() : compact ? submitQuick() : previewManual()">
+      <form v-if="mode === 'manual' && entities.length" v-show="operation === 'gain' || dailyMode" class="manual-form" :class="{ 'is-saved': slipSheet && !!result }" novalidate @submit.prevent="dailyMode ? submitDaily() : compact ? submitQuick() : previewManual()">
         <component :is="ledgerMode ? 'div' : 'fieldset'" :disabled="ledgerMode ? undefined : manualFieldsDisabled" :class="ledgerMode ? 'ledger-layout' : 'manual-columns legacy-manual'">
           <legend v-if="!ledgerMode" class="sr-only">填写奖励流水</legend>
           <div :class="ledgerMode ? 'ledger-input' : 'manual-contents'">
             <div v-if="ledgerMode" ref="ledgerError"></div>
             <component :is="ledgerMode ? 'fieldset' : 'div'" :class="!ledgerMode && 'manual-contents'" :disabled="ledgerMode ? manualFieldsDisabled : undefined">
               <legend v-if="ledgerMode" class="sr-only">填写奖励流水</legend>
-              <RewardScreenshotEntry v-if="ledgerMode && !snapshotBackfill && !manual.presets.length && !result"
+              <RewardScreenshotEntry v-if="ledgerMode && !snapshotBackfill && !manual.presets.length" v-show="!result || savedInPlace" :class="{ 'is-beside': sourceCollapsed && manual.channel }" :brief="sourceCollapsed && !!manual.channel"
                 :key="auth.sessionGeneration + '/' + accountId" :sharing="sharing" :send-failure="sendFailure" @sharing="setAllowed"
                 ref="screenshotEntry" :disabled="manualFieldsDisabled || ledgerConfirmation || operation !== 'gain'"
                 :manual-stamina-types="manualStaminaTypes"
@@ -161,16 +161,25 @@
             <p v-if="manual.presets.length" class="shortcut-note">如果这次领取已经包含在盘点数量中，选择“已包含在库存中，仅补记录”并填写实际领取时间；需要对应盘点覆盖实际领取时间。未包含的领取按新增收入记录。</p>
           </div>
           <component :is="ledgerMode ? 'div' : 'details'" class="channel-section" :open="ledgerMode ? undefined : true">
-            <h4 v-if="ledgerMode" class="ledger-step"><span aria-hidden="true">1</span>从哪里获得</h4>
-            <div v-if="ledgerMode" class="channel-choices" role="radiogroup" aria-label="获取渠道">
+            <h4 v-if="ledgerMode && (!sourceCollapsed || !manual.channel)" class="ledger-step"><span v-if="!slipSheet" aria-hidden="true">1</span>从哪里获得</h4>
+            <div :class="sourceCollapsed && manual.channel ? 'source-field' : 'manual-contents'">
+            <button v-if="sourceCollapsed && manual.channel" ref="sourceButton" type="button" class="source-row" :aria-expanded="sourceOpen" aria-controls="ledger-source-panel" @click="sourceOpen = !sourceOpen">
+              <span>来源</span>
+              <component :is="channelIcons[currentChannelIcon]" v-if="currentChannelIcon" :size="18" aria-hidden="true" />
+              <b>{{ currentChannelLabel || '选择来源' }}</b>
+              <ChevronDown :size="16" :class="{ rotated: sourceOpen }" aria-hidden="true" />
+            </button>
+            <div v-if="sourceCollapsed && sourceOpen" class="source-away" @click="sourceOpen = false" />
+            <div v-if="ledgerMode" v-show="!sourceCollapsed || sourceOpen || !manual.channel" id="ledger-source-panel" class="channel-choices" role="radiogroup" aria-label="获取渠道">
               <label v-for="channel in ledgerChannels" :key="channel.id">
-                <input class="sr-only" type="radio" name="reward-channel" :value="channel.id" :checked="manual.channel === channel.id" @change="changeChannel(channel.id)" />
+                <input class="sr-only" type="radio" name="reward-channel" :value="channel.id" :checked="manual.channel === channel.id" @click="sourceOpen = false" @change="pickChannel(channel.id)" />
                 <component :is="channelIcons[channel.icon]" :size="20" aria-hidden="true" />
                 <b>{{ channel.label }}</b>
                 <span v-if="manual.channel === channel.id" class="channel-check" aria-hidden="true"><Check :size="11" /></span>
               </label>
             </div>
-            <p v-if="ledgerMode && channelNotice" class="shortcut-note" role="status">{{ channelNotice }}</p>
+            </div>
+            <p v-if="snapshotBackfill && channelNotice" class="shortcut-note" role="status">{{ channelNotice }}</p>
             <div v-if="!compact && !dailyMode" class="section-label">获取渠道</div>
             <div v-if="!compact && !dailyMode" class="channel-options" role="group" aria-label="获取渠道">
               <button v-for="channel in REWARD_CHANNELS" :key="channel.id" type="button" class="channel-option" :class="{ selected: manual.channel === channel.id }" :aria-pressed="manual.channel === channel.id" @click="changeChannel(channel.id)">
@@ -180,23 +189,23 @@
             <div v-if="!ledgerMode || manual.channel === '手动补录' || staminaFields.length" :class="ledgerMode ? 'ledger-channel-extra' : 'manual-contents'">
               <div class="reward-metadata" :class="{ 'combo-stamina': dispatchCombo }">
                 <div v-if="!dailyMode && manual.channel === '手动补录' && !manual.presets.length" class="custom-channel-field">
-                  <span><label :for="customChannelInputId">自定义渠道名称</label><small>选常见渠道或自行填写</small></span>
-                  <div class="custom-channel-controls">
-                    <select :value="customChannelPreset" aria-label="常见渠道" @change="changeCustomChannelPreset($event.target.value)">
+                  <span><label :for="customChannelInputId">{{ slipSheet ? '来自哪里' : '自定义渠道名称' }}</label><small v-if="!slipSheet">选常见渠道或自行填写</small></span>
+                  <div class="custom-channel-controls" :class="{ 'single-control': slipSheet && customChannelPreset !== '__custom__' }">
+                    <select :id="slipSheet && customChannelPreset !== '__custom__' ? customChannelInputId : undefined" :value="customChannelPreset" aria-label="常见渠道" @change="changeCustomChannelPreset($event.target.value)">
                       <option v-for="preset in CUSTOM_REWARD_CHANNEL_PRESETS" :key="preset" :value="preset">{{ preset }}</option>
                       <option value="__custom__">其他（自定义）</option>
                     </select>
-                    <input :id="customChannelInputId" ref="customChannelInput" v-model.trim="manual.customChannel" type="text" maxlength="64" placeholder="填写这笔奖励的来源" @input="clearPreview" />
+                    <input v-if="!slipSheet || customChannelPreset === '__custom__'" :id="customChannelInputId" ref="customChannelInput" v-model.trim="manual.customChannel" type="text" maxlength="64" placeholder="填写这笔奖励的来源" @input="clearPreview" />
                   </div>
                 </div>
                 <RewardDateTimePicker v-if="!ledgerMode" v-model:date="manual.date" v-model:clock="manual.clock" :disabled="manualFieldsDisabled" @update:date="clearPreview" @update:clock="clearPreview" />
                 <StaminaField v-for="{ name, channel } in staminaFields" :key="channel"
-                  :model-value="manual.stamina[channel]" :name="dispatchCombo ? name : ''"
+                  :compact="slipSheet" :model-value="manual.stamina[channel]" :name="dispatchCombo ? name : ''"
                   :feiyun-default="feiyunDefault(channel)" :disabled="manualFieldsDisabled"
                   @update:model-value="editStamina(channel, $event)" />
                 <p v-if="!ledgerMode" class="baseline-note"><History :size="14" aria-hidden="true" /><span>{{ manualBeforeLatestSnapshot ? '这笔奖励早于最近一次已知盘点，已在盘点中计入的部分只补历史，不会再次增加库存。' : '按实际获得时间记录。已在后续盘点中计入的部分只补历史，不会再次增加库存；奖励记录不能代替完整盘点。' }}</span></p>
               </div>
-              <div v-if="manual.channel === '派遣-寿春' && !manual.presets.length" :class="ledgerMode ? 'ledger-dispatch-purpose' : 'manual-contents'">
+              <div v-if="manual.channel === '派遣-寿春' && !manual.presets.length && !slipSheet" :class="ledgerMode ? 'ledger-dispatch-purpose' : 'manual-contents'">
                 <label class="whitecoin-purpose">本次记录用途
                   <select id="dispatch-reward-purpose" v-model="manual.dispatchPurpose" aria-label="派遣记录用途" :aria-describedby="dispatchPurposeDescription" @change="clearPreview">
                     <option value="income">增加库存（新增收入）</option><option value="annotation">已包含在库存中，仅补记录</option>
@@ -207,11 +216,20 @@
               </div>
             </div>
           </component>
-          <h4 v-if="ledgerMode && !snapshotBackfill" class="ledger-step reward-step"><span aria-hidden="true">2</span>获得了什么</h4>
+          <h4 v-if="ledgerMode && !snapshotBackfill && manual.channel" class="ledger-step reward-step">获得了什么</h4>
           <div v-if="trainingChannel" class="training-mode-section">
             <div class="shortcut-options" role="group" :aria-label="`${currentChannelLabel}填写方式`">
               <button type="button" class="outline-button" :aria-pressed="trainingByRuns" :disabled="!!trainingUnavailable" @click="changeTrainingMode('runs')">{{ trainingRunsLabel }}</button>
               <button type="button" class="outline-button" :aria-pressed="!trainingByRuns" @click="changeTrainingMode('materials')">按材料填写</button>
+              <details v-if="slipSheet && trainingByRuns && !fixedRewardStages && !experienceTraining" class="training-level-settings">
+                  <summary>常用关卡<ChevronDown :size="13" aria-hidden="true" /></summary>
+                  <div class="training-settings-panel">
+                  <p id="training-level-help" class="shortcut-note">勾上的排在前面，至少留一关。</p>
+                  <div class="training-level-options" role="group" aria-label="常用关卡" aria-describedby="training-level-help">
+                    <label v-for="level in TRAINING_REWARD_LEVELS" :key="level" :class="{ selected: commonTrainingLevels.includes(level) }"><input type="checkbox" :value="level" :checked="commonTrainingLevels.includes(level)" :disabled="commonTrainingLevels.length === 1 && commonTrainingLevels.includes(level)" @change="changeCommonTrainingLevel(level, $event.target.checked)" />第 {{ level }} 关</label>
+                  </div>
+                  </div>
+                </details>
             </div>
             <p v-if="trainingUnavailable" class="shortcut-note">{{ trainingUnavailable }}</p>
             <div v-if="manual.training.replacePrompt" class="training-replace" role="group" aria-label="确认替换材料草稿">
@@ -221,7 +239,7 @@
             </div>
           </div>
             <section v-if="trainingByRuns" class="reward-picker training-picker" :aria-label="`按完成次数计算${currentChannelLabel}奖励`">
-              <div class="training-toolbar"><h4>{{ currentChannelLabel }}奖励</h4>
+              <div v-if="!slipSheet" class="training-toolbar"><h4>{{ currentChannelLabel }}奖励</h4>
                 <details v-if="!fixedRewardStages && !experienceTraining" class="training-level-settings">
                   <summary>常用关卡<ChevronDown :size="13" aria-hidden="true" /></summary>
                   <div class="training-settings-panel">
@@ -239,18 +257,19 @@
                 </div>
                 <p v-if="error && trainingInputError.field === 'group'" id="training-error" class="row-error" tabindex="-1">{{ trainingInputError.error }}</p>
                 <div class="training-fields" :class="{ 'fixed-reward-fields': fixedRewardStages }">
-                  <label for="training-level">{{ trainingLevelLabel }}<select id="training-level" v-model="manual.training.draft.level" :aria-invalid="!!error && trainingInputError.field === 'level'" :aria-describedby="error && trainingInputError.field === 'level' ? 'training-error' : undefined" @change="changeTrainingDraft"><option value="">请选择{{ trainingLevelLabel }}</option><option v-for="level in trainingLevelOptions(manual.training.draft.level)" :key="level" :value="level">{{ trainingStageLabel(manual.training.draft.groupId, level) }}{{ !fixedRewardStages && !experienceTraining && !showAllTrainingLevels && !commonTrainingLevels.includes(level) ? '（当前选择）' : '' }}</option></select><span v-if="error && trainingInputError.field === 'level'" id="training-error" class="row-error" tabindex="-1">{{ trainingInputError.error }}</span></label>
-                  <label for="training-runs">{{ trainingRunsFieldLabel }}<span class="training-stepper"><button type="button" class="outline-button" :aria-label="`减少${trainingRunsFieldLabel}`" :disabled="!canAdjustTrainingRuns(-1)" @click="adjustTrainingRuns(-1)">−</button><input id="training-runs" v-model="manual.training.draft.runs" type="text" inputmode="numeric" :aria-invalid="!!error && trainingInputError.field === 'runs'" :aria-describedby="error && trainingInputError.field === 'runs' ? (mainStage ? 'training-error' : 'training-error training-note') : (mainStage ? undefined : 'training-note')" @input="changeTrainingDraft" /><button type="button" class="outline-button" :aria-label="`增加${trainingRunsFieldLabel}`" :disabled="!canAdjustTrainingRuns(1)" @click="adjustTrainingRuns(1)">+</button></span><span v-if="error && trainingInputError.field === 'runs'" id="training-error" class="row-error" tabindex="-1">{{ trainingInputError.error }}</span></label>
+                  <label for="training-level">{{ trainingLevelLabel }}<select id="training-level" v-model="manual.training.draft.level" :aria-invalid="!!error && trainingInputError.field === 'level'" :aria-describedby="error && trainingInputError.field === 'level' ? 'training-error' : undefined" @change="changeTrainingDraft"><option value="">请选择{{ trainingLevelLabel }}</option><template v-if="trainingOtherLevels.length"><optgroup label="常用"><option v-for="level in commonTrainingLevels" :key="level" :value="level">{{ trainingStageLabel(manual.training.draft.groupId, level) }}</option></optgroup><optgroup label="其他关卡"><option v-for="level in trainingOtherLevels" :key="level" :value="level">{{ trainingStageLabel(manual.training.draft.groupId, level) }}</option></optgroup></template><template v-else><option v-for="level in trainingLevelOptions(manual.training.draft.level)" :key="level" :value="level">{{ trainingStageLabel(manual.training.draft.groupId, level) }}</option></template></select><span v-if="error && trainingInputError.field === 'level'" id="training-error" class="row-error" tabindex="-1">{{ trainingInputError.error }}</span></label>
+                  <label for="training-runs">{{ trainingRunsFieldLabel }}<span class="training-stepper"><button type="button" class="outline-button" :aria-label="`减少${trainingRunsFieldLabel}`" :disabled="!canAdjustTrainingRuns(-1)" @click="adjustTrainingRuns(-1)">−</button><input id="training-runs" v-model="manual.training.draft.runs" type="text" inputmode="numeric" :enterkeyhint="slipSheet ? 'done' : undefined" @focus="slipSheet && $event.target.select()" :aria-invalid="!!error && trainingInputError.field === 'runs'" :aria-describedby="error && trainingInputError.field === 'runs' ? (mainStage ? 'training-error' : 'training-error training-note') : (mainStage ? undefined : 'training-note')" @input="changeTrainingDraft" /><button type="button" class="outline-button" :aria-label="`增加${trainingRunsFieldLabel}`" :disabled="!canAdjustTrainingRuns(1)" @click="adjustTrainingRuns(1)">+</button></span><span v-if="error && trainingInputError.field === 'runs'" id="training-error" class="row-error" tabindex="-1">{{ trainingInputError.error }}</span></label>
                 </div>
                 <p v-if="trainingInputError.field === 'catalog' || trainingInputError.field === 'game'" class="row-error">{{ trainingInputError.error }}</p>
-                <div v-if="trainingDraftResult.entries.length" class="training-draft-rewards" aria-label="本条预计获得"><span v-for="entry in trainingDraftResult.entries" :key="entry.id" class="training-reward-chip"><span class="reward-item-icon" aria-hidden="true"><img class="xinzhi-icon" @load="onXinzhiLoad" v-if="!failedImages.has(iconSrc(entry))" :src="iconSrc(entry)" :data-rarity="xinzhiRarity(entry.id, agentRarityById.get(entry.id))" alt="" width="24" height="24" @error="fallbackItemIcon($event) || fallbackXinzhiIcon($event) || failedImages.add(iconSrc(entry))" /><span v-else>{{ entry.name.slice(0, 1) }}</span></span><span>{{ entry.name }} <strong>+{{ entry.count }}</strong></span></span></div>
-                <div class="training-entry-actions"><button v-if="manual.training.editingKey != null || manual.training.dirty" type="button" class="text-button" @click="cancelTrainingEdit">{{ manual.training.editingKey == null ? '清除本条' : '取消修改' }}</button><button type="button" class="outline-button add-training" :disabled="!trainingPending" @click="addTrainingSelection"><Plus v-if="manual.training.editingKey == null" :size="14" aria-hidden="true" />{{ manual.training.editingKey == null ? '加入本次记录' : '保存修改' }}</button></div>
-                <p class="shortcut-note">{{ trainingPending ? `当前输入会参与预览，加入相同${officialAffairs ? '档位' : '关卡'}将合并次数。` : '已加入清单，修改后可继续添加。' }}</p>
+                <div v-if="slipSheet || trainingDraftResult.entries.length" class="training-draft-rewards" aria-label="本条预计获得"><small v-if="!trainingDraftResult.entries.length">选好关卡，这里显示能拿到什么</small><span v-for="entry in trainingDraftResult.entries" :key="entry.id" class="training-reward-chip"><span class="reward-item-icon" aria-hidden="true"><img class="xinzhi-icon" @load="onXinzhiLoad" v-if="!failedImages.has(iconSrc(entry))" :src="iconSrc(entry)" :data-rarity="xinzhiRarity(entry.id, agentRarityById.get(entry.id))" alt="" width="24" height="24" @error="fallbackItemIcon($event) || fallbackXinzhiIcon($event) || failedImages.add(iconSrc(entry))" /><span v-else>{{ entry.name.slice(0, 1) }}</span></span><span>{{ entry.name }} <strong>+{{ entry.count }}</strong></span></span></div>
+                <div class="training-entry-actions"><span v-if="slipSheet && trainingDraftIsExtra" class="training-counted"><Check :size="13" aria-hidden="true" />已添加</span><button v-if="manual.training.editingKey != null || manual.training.dirty" type="button" class="text-button" @click="cancelTrainingEdit">{{ manual.training.editingKey == null ? '清除本条' : '取消修改' }}</button><button type="button" class="outline-button add-training" :disabled="slipSheet ? !trainingDraftResult.entries.length : !trainingPending" @click="addTrainingSelection"><Plus v-if="manual.training.editingKey == null" :size="14" aria-hidden="true" />{{ manual.training.editingKey == null ? (slipSheet ? `再记一${officialAffairs ? '档' : '关'}` : '加入本次记录') : (slipSheet ? '改好了' : '保存修改') }}</button></div>
+                <p v-if="!slipSheet" class="shortcut-note">{{ trainingPending ? `当前输入会参与预览，加入相同${officialAffairs ? '档位' : '关卡'}将合并次数。` : '已加入清单，修改后可继续添加。' }}</p>
               </div>
-              <p v-if="manual.training.notice" class="shortcut-note" role="status">{{ manual.training.notice }}</p>
-              <div class="training-records" :aria-label="`本次${currentChannelLabel}记录`">
-                <h4>已加入清单 <small>{{ manual.training.selections.length }} 条</small></h4>
-                <ul v-if="manual.training.selections.length"><li v-for="selection in manual.training.selections" :key="selection.key"><span><b>{{ trainingSelectionLabel(selection) }}</b><small>{{ selection.runs }} 次{{ manual.training.editingKey === selection.key ? ' · 正在编辑' : '' }}</small></span><div><button type="button" class="text-button" :aria-label="'编辑' + trainingSelectionLabel(selection)" @click="editTrainingSelection(selection)">编辑</button><button type="button" class="text-button" :aria-label="'删除' + trainingSelectionLabel(selection)" @click="removeTrainingSelection(selection.key)">删除</button></div></li></ul>
+              <p v-if="manual.training.notice" :class="slipSheet ? 'sr-only' : 'shortcut-note'" role="status">{{ manual.training.notice }}</p>
+              <div v-if="!slipSheet || manual.training.selections.length" class="training-records" :aria-label="`本次${currentChannelLabel}记录`">
+                <h4>{{ slipSheet ? '本次一共' : '已加入清单' }} <small>{{ trainingRecordCount }} 条</small></h4>
+                <ul v-if="manual.training.selections.length"><li v-for="selection in manual.training.selections" :key="selection.key"><span><b>{{ trainingSelectionLabel(selection) }}</b><small>{{ selection.runs }} 次{{ manual.training.editingKey === selection.key ? ' · 正在编辑' : '' }}</small></span><div><button type="button" class="text-button" :aria-label="'编辑' + trainingSelectionLabel(selection)" @click="editTrainingSelection(selection)">编辑</button><button type="button" class="text-button" :aria-label="'删除' + trainingSelectionLabel(selection)" @click="removeTrainingSelection(selection.key)">删除</button></div></li>
+                  <li v-if="trainingDraftIsExtra" class="is-drafting"><span><b>{{ trainingSelectionLabel(manual.training.draft) }}</b><small>{{ manual.training.draft.runs }} 次 · 正在上面填</small></span></li></ul>
               </div>
               <button v-if="trainingCalculation.field === 'catalog'" type="button" class="outline-button" @click="loadCatalog">重新加载奖励目录</button>
               <p v-if="trainingLevelNotice && !fixedRewardStages && !experienceTraining" class="shortcut-note" role="status">{{ trainingLevelNotice }}</p>
@@ -262,15 +281,18 @@
               <h4 v-if="dispatchCombo" class="ledger-step">{{ group.name }}</h4>
               <div v-if="group.channel !== '派遣-洛阳'" :class="ledgerMode ? 'ledger-picker-controls' : 'manual-contents'">
               <div v-if="rewardTypes.length" class="type-options" role="group" aria-label="奖励类型"><button v-for="type in rewardTypes" :key="type.id" type="button" :disabled="!!manual.presets.length" :class="{ selected: manual.entityType === type.id }" :aria-pressed="manual.entityType === type.id" @click="changeType(type.id)">{{ type.label }}</button></div>
-              <p v-if="manual.channel === '手动补录' && !manual.presets.length" class="shortcut-note">可切换类型继续添加，已选内容会保留。</p>
+              <p v-if="!slipSheet && manual.channel === '手动补录' && !manual.presets.length" class="shortcut-note">可切换类型继续添加，已选内容会保留。</p>
               <div class="picker-tools">
-                <label class="search-field"><Search :size="16" aria-hidden="true" /><input v-model="search" type="text" :aria-label="manual.entityType === 'agent' ? '搜索密探姓名' : '搜索奖励道具'" :placeholder="manual.entityType === 'agent' ? '搜索密探姓名…' : '搜索道具名称…'" /><button v-if="search" type="button" class="clear-search" aria-label="清空搜索" @click="search = ''"><X :size="14" aria-hidden="true" /></button></label>
+                <label class="search-field"><Search :size="16" aria-hidden="true" /><input v-model="search" type="text" :enterkeyhint="slipSheet ? 'done' : undefined" @focus="slipSheet && $event.target.select()" :aria-label="manual.entityType === 'agent' ? '搜索密探姓名' : '搜索奖励道具'" :placeholder="manual.entityType === 'agent' ? (slipSheet ? '搜索密探…' : '搜索密探姓名…') : '搜索道具名称…'" /><button v-if="search" type="button" class="clear-search" aria-label="清空搜索" @click="search = ''"><X :size="14" aria-hidden="true" /></button></label>
                 <div v-if="manual.entityType === 'agent'" class="rarity-options" role="group" aria-label="密探品质筛选"><button v-for="quality in qualities" :key="quality.id" type="button" :class="{ selected: rarity === quality.id }" :aria-pressed="rarity === quality.id" @click="rarity = quality.id">{{ quality.label }}</button></div>
-                <label v-if="manual.entityType === 'agent'" class="prof-filter">属性<select v-model="agentProf" aria-label="密探属性筛选"><option value="">全部</option><option v-for="prof in AGENT_PROFS" :key="prof" :value="prof">{{ prof }}</option></select></label>
+                <select v-if="slipSheet && manual.entityType === 'agent'" v-model.number="rarity" class="rarity-select" aria-label="密探品质筛选"><option v-for="quality in qualities" :key="quality.id" :value="quality.id">{{ quality.id ? quality.label : '品质' }}</option></select>
+                <label v-if="manual.entityType === 'agent'" class="prof-filter"><span>属性</span><select v-model="agentProf" aria-label="密探属性筛选"><option value="">{{ sourceCollapsed ? '属性' : '全部' }}</option><option v-for="prof in AGENT_PROFS" :key="prof" :value="prof">{{ prof }}</option></select></label>
               </div>
               </div>
               <div class="reward-grid" :class="{ 'agent-grid': group.entityType === 'agent', 'luoyang-grid': group.channel === '派遣-洛阳' }">
-                <div v-for="entity in group.visible" :key="rewardKey(entity)" class="reward-tile-wrap" :style="{ '--quality': qualityColor(entity.rarity) }">
+                <template v-for="(entity, index) in group.visible" :key="rewardKey(entity)">
+                <p v-if="group.top && (!index || index === group.top)" class="tile-section">{{ index ? '全部' : group.entityType === 'agent' ? '最近记过' : '常用' }}</p>
+                <div class="reward-tile-wrap" :style="{ '--quality': qualityColor(entity.rarity) }">
                   <button type="button" class="reward-tile" :disabled="!!manual.presets.length" :class="{ chosen: selectedReward(entity), 'is-agent': entity.entity_type === 'agent' }" :aria-label="`添加${entity.name}，${selectedCountLabel(entity)}`" @click="addReward(entity)">
                     <span class="tile-image">
                       <img v-if="!failedImages.has(iconSrc(entity))" v-batch-image="iconSrc(entity)" class="xinzhi-icon"
@@ -292,6 +314,7 @@
                     />
                   </label>
                 </div>
+                </template>
               </div>
               <p v-if="!group.visible.length" class="empty-search">{{ group.entityType === 'agent' ? '没有匹配的密探。' : '没有匹配的奖励。' }}</p>
               <p v-if="!dispatchCombo || group.entityType === 'agent'" class="picker-caption">{{ group.options.length }} {{ group.entityType === 'agent' ? '位密探可选' : '种道具可选' }}<span v-if="search || rarity || agentProf"> · 当前显示 {{ group.visible.length }} 项</span></p>
@@ -303,7 +326,7 @@
                 <label :for="officialCostInputId">同时消耗鸡炙（个）</label>
                 <span class="training-stepper cost-stepper" :class="{ deducted: officialUse?.completed, invalid: !!officialCostError }">
                   <button type="button" class="outline-button" aria-label="减少鸡炙消耗数量" :disabled="!canAdjustOfficialCost(-1)" @click="adjustOfficialCost(-1)">−</button>
-                  <input :id="officialCostInputId" v-model="manual.jizhiQuantity" type="text" inputmode="numeric" placeholder="选填" :disabled="officialCostDisabled" :aria-invalid="!!officialCostError || undefined" :aria-describedby="officialCostStatusId" @input="clearPreview" />
+                  <input :id="officialCostInputId" v-model="manual.jizhiQuantity" enterkeyhint="done" @focus="slipSheet && $event.target.select()" type="text" inputmode="numeric" placeholder="选填" :disabled="officialCostDisabled" :aria-invalid="!!officialCostError || undefined" :aria-describedby="officialCostStatusId" @input="clearPreview" />
                   <button type="button" class="outline-button" aria-label="增加鸡炙消耗数量" :disabled="!canAdjustOfficialCost(1)" @click="adjustOfficialCost(1)">+</button>
                 </span>
               </div>
@@ -317,11 +340,11 @@
             <div v-if="ledgerMode" ref="ledgerFeedback"></div>
           </div>
 
-            <aside :class="ledgerMode ? 'ledger-slip' : 'reward-receipt'" aria-label="本次入账清单">
+            <aside :class="ledgerMode ? ['ledger-slip', `show-${slipPart}`, { 'is-open': slipOpen }] : 'reward-receipt'" aria-label="本次入账清单" @click.self="slipOpen = false">
               <div :class="ledgerMode ? 'ledger-slip-body' : 'manual-contents'" :role="ledgerMode ? 'group' : undefined" :aria-label="ledgerMode ? '本次入账明细' : undefined">
               <component :is="ledgerMode ? 'fieldset' : 'div'" :class="!ledgerMode && 'manual-contents'" :disabled="ledgerMode ? manualFieldsDisabled : undefined">
               <template v-if="ledgerMode">
-                <h4 ref="rewardReceipt" class="ledger-title" tabindex="-1">本次入账</h4>
+                <h4 ref="rewardReceipt" class="ledger-title" tabindex="-1">{{ slipSheet ? '已选奖励' : '本次入账' }}</h4>
                 <dl class="ledger-metadata">
                   <dt>来源</dt><dd>{{ manual.channel === '手动补录' ? manual.customChannel || '其他奖励' : currentChannelLabel || '请选择来源' }}</dd>
                 </dl>
@@ -329,13 +352,22 @@
                   <div :id="`${ledgerTimeId}-label`" class="ledger-time-title">时间</div>
                   <div class="ledger-time-options" role="group" :aria-labelledby="`${ledgerTimeId}-label`">
                     <button ref="ledgerTimeButton" type="button" :aria-pressed="!ledgerBackfillSelected" @click="ledgerBackfillSelected && restoreLedgerNow()">现在</button>
-                    <button type="button" :aria-pressed="ledgerBackfillSelected" :aria-expanded="editingLedgerTime" :aria-controls="ledgerTimeId" @click="editLedgerTime">补录过去时间</button>
+                    <button type="button" :aria-pressed="ledgerBackfillSelected" :aria-expanded="editingLedgerTime" :aria-controls="ledgerTimeId" @click="editLedgerTime">{{ slipSheet ? '选时间' : '补录过去时间' }}</button>
                   </div>
                   <p v-if="!editingLedgerTime || !ledgerTime.isNow" class="ledger-time-summary">{{ officialAffairs && !ledgerBackfillSelected ? '按保存时间记录' : ledgerTime.label }}</p>
                   <div v-show="editingLedgerTime" :id="ledgerTimeId" class="ledger-time-editor">
-                    <RewardDateTimePicker v-if="editingLedgerTime" v-model:date="manual.date" v-model:clock="manual.clock" inline :disabled="manualFieldsDisabled" @update:date="clearPreview" @update:clock="clearPreview" />
+                    <RewardDateTimePicker v-if="editingLedgerTime" v-model:date="manual.date" v-model:clock="manual.clock" inline :precise="!!snapshotBackfill" :disabled="manualFieldsDisabled" @update:date="clearPreview" @update:clock="clearPreview" />
                   </div>
                 </div>
+              <div v-if="manual.channel === '派遣-寿春' && !manual.presets.length && slipSheet" :class="ledgerMode ? 'ledger-dispatch-purpose' : 'manual-contents'">
+                <label class="whitecoin-purpose">这批奖励
+                  <select id="dispatch-reward-purpose" v-model="manual.dispatchPurpose" aria-label="派遣记录用途" :aria-describedby="dispatchPurposeDescription" @change="clearPreview">
+                    <option value="income">加进库存</option><option value="annotation">库存里已经有了，只补记录</option>
+                  </select>
+                </label>
+                <p v-if="showDispatchPurposeHelp" id="dispatch-purpose-help" class="shortcut-note">按实际领取时间填写全部碎片，体力可留空。只补记录需要每个碎片都有覆盖领取时间的盘点；缺少覆盖时请先核对并盘点。</p>
+                <p v-if="dispatchAnnotation && error && !pendingDocument" id="dispatch-purpose-error" class="shortcut-note">{{ error }}</p>
+              </div>
                 <p v-if="snapshotBackfill" class="baseline-note" role="status">
                   {{ snapshotStockNote }}
                   <button v-if="snapshotStockError && snapshotAfterCount" type="button" class="text-button" @click="loadSnapshotStock">重试</button>
@@ -343,20 +375,31 @@
                 <p v-else-if="manualBeforeLatestSnapshot" class="baseline-note">这笔奖励早于最近一次已知盘点，已在盘点中计入的部分只补历史，不会再次增加库存。</p>
               </template>
               <div v-if="!compact || dailyMode" class="receipt-heading"><span class="eyebrow">本次入账</span><span class="receipt-mark" aria-hidden="true"><ScrollText :size="20" /></span><h4>奖励清单</h4></div>
-              <div class="basket-heading" :class="{ 'ledger-rule': ledgerMode }"><span :class="{ 'sr-only': ledgerMode }" role="status" aria-live="polite" aria-atomic="true">已选 <b>{{ basketEntries.length }}</b> 项</span><button v-if="trainingByRuns || basketEntries.length || hasStamina" type="button" class="text-button" @click="clearBasket">清空</button></div>
-              <div v-if="!basketEntries.length" class="basket-empty"><PackageOpen v-if="!ledgerMode" :size="32" aria-hidden="true" /><span>{{ trainingByRuns ? (officialAffairs ? '请选择公务类型、档位和次数' : mainStage ? '请选择主线关卡并填写扫荡次数' : '请选择历练类型、关卡和次数') : dailyMode ? '勾选上方已经领取的日常项目' : ledgerMode ? '从左侧选取本次奖励' : '从候选区选取本次奖励' }}</span><small v-if="!ledgerMode">{{ trainingByRuns ? '必得材料将自动计算' : '选中后可在这里调整数量' }}</small></div>
-              <ul v-else class="basket-list"><li v-for="entry in basketEntries" :key="rewardKey(entry)"><span class="basket-name" :class="{ 'training-material': manual.channel === '历练' }"><span v-if="compact && !dailyMode || manual.channel === '历练'" class="reward-item-icon" aria-hidden="true"><img class="xinzhi-icon" @load="onXinzhiLoad" v-if="!failedImages.has(iconSrc(entry))" :src="iconSrc(entry)" :data-rarity="xinzhiRarity(entry.id, agentRarityById.get(entry.id))" alt="" width="32" height="32" loading="lazy" @error="fallbackItemIcon($event) || fallbackXinzhiIcon($event) || failedImages.add(iconSrc(entry))" /><span v-else>{{ entry.name.slice(0, 1) }}</span></span><span>{{ entry.name }}</span></span><strong v-if="trainingByRuns" class="training-count">+{{ entry.count }}</strong><template v-else><div class="quantity-control"><button type="button" :aria-label="`减少${entry.name}`" @click="adjustReward(entry, -1)"><Minus :size="12" aria-hidden="true" /></button><input :value="entry.count" type="text" inputmode="numeric" :aria-label="entry.channel ? entry.channel + entry.itemName + '数量' : `${entry.name}数量`" @input="setCount(entry, $event.target.value)" /><button type="button" :aria-label="`增加${entry.name}`" @click="adjustReward(entry, 1)"><Plus :size="12" aria-hidden="true" /></button></div><button type="button" class="remove-reward" :aria-label="`移除${entry.name}`" @click="removeReward(entry.id, entry.entity_type)"><X :size="13" aria-hidden="true" /></button></template></li></ul>
+              <div class="basket-heading" :class="{ 'ledger-rule': ledgerMode }"><span :class="{ 'sr-only': ledgerMode && (!slipSheet || !basketEntries.length) }" role="status" aria-live="polite" aria-atomic="true">已选 <b>{{ basketEntries.length }}</b> 项</span><button v-if="trainingByRuns || basketEntries.length || hasStamina" type="button" class="text-button" @click="clearBasket">清空</button></div>
+              <div v-if="!basketEntries.length" class="basket-empty"><PackageOpen v-if="!ledgerMode" :size="32" aria-hidden="true" /><span>{{ trainingByRuns ? (officialAffairs ? '请选择公务类型、档位和次数' : mainStage ? '请选择主线关卡并填写扫荡次数' : '请选择历练类型、关卡和次数') : dailyMode ? '勾选上方已经领取的日常项目' : ledgerMode ? (slipSheet ? '还没选奖励' : '从左侧选取本次奖励') : '从候选区选取本次奖励' }}</span><small v-if="!ledgerMode">{{ trainingByRuns ? '必得材料将自动计算' : '选中后可在这里调整数量' }}</small></div>
+              <ul v-else class="basket-list"><li v-for="entry in basketEntries" :key="rewardKey(entry)"><span class="basket-name" :class="{ 'training-material': manual.channel === '历练' }"><span v-if="compact && !dailyMode || manual.channel === '历练'" class="reward-item-icon" aria-hidden="true"><img class="xinzhi-icon" @load="onXinzhiLoad" v-if="!failedImages.has(iconSrc(entry))" :src="iconSrc(entry)" :data-rarity="xinzhiRarity(entry.id, agentRarityById.get(entry.id))" alt="" width="32" height="32" loading="lazy" @error="fallbackItemIcon($event) || fallbackXinzhiIcon($event) || failedImages.add(iconSrc(entry))" /><span v-else>{{ entry.name.slice(0, 1) }}</span></span><span>{{ entry.name }}</span></span><strong v-if="trainingByRuns" class="training-count">+{{ entry.count }}</strong><template v-else><div class="quantity-control"><button type="button" :aria-label="`减少${entry.name}`" @click="adjustReward(entry, -1)"><Minus :size="12" aria-hidden="true" /></button><input :value="entry.count" type="text" inputmode="numeric" :enterkeyhint="slipSheet ? 'done' : undefined" @focus="slipSheet && $event.target.select()" :aria-label="entry.channel ? entry.channel + entry.itemName + '数量' : `${entry.name}数量`" @input="setCount(entry, $event.target.value)" /><button type="button" :aria-label="`增加${entry.name}`" @click="adjustReward(entry, 1)"><Plus :size="12" aria-hidden="true" /></button></div><button type="button" class="remove-reward" :aria-label="`移除${entry.name}`" @click="removeReward(entry.id, entry.entity_type)"><X :size="13" aria-hidden="true" /></button></template></li></ul>
               <p v-if="officialCostRow" class="shortcut-note" role="status">{{ officialUse?.completed ? '已同时扣减' : '同时扣减' }}：鸡炙 −{{ Math.abs(officialCostRow.count).toLocaleString() }}（{{ officialCostRow.before.toLocaleString() }} → {{ officialCostRow.after.toLocaleString() }}）</p>
               <p v-if="officialCostError" class="row-error" role="status">{{ officialCostError }}</p>
               <p v-if="manual.presets.length" class="shortcut-note">合计 {{ dailyRewardTotal }}，分别保存 {{ manual.presets.length }} 条来源流水。</p>
               <button v-if="!compact || dailyMode" type="submit" class="primary-button preview-button" :disabled="(!trainingByRuns && !basketEntries.length) || (dailyMode && (dailyLoading || !!dailyStatusError))"><span>{{ busy ? '保存中…' : checkingBaseline ? '核对中…' : dailyMode ? '一键记录' : previewed ? '更新预览' : '预览本次流水' }}</span><ArrowRight :size="16" aria-hidden="true" /></button>
               </component>
               </div>
-              <div v-if="ledgerMode" class="ledger-footer">
-                <div v-if="basketEntries.length" class="ledger-total"><span>合计</span><strong>{{ basketEntries.length }} 种 · {{ basketTotal }} 件</strong><button type="button" class="text-button basket-jump" aria-label="查看已选奖励" @click="rewardReceipt?.focus()">已选 {{ basketEntries.length }} 项</button></div>
-                <button v-if="ledgerConfirmation" type="button" class="ledger-primary" :disabled="confirmationDisabled" :aria-describedby="ledgerSaveHint ? ledgerSaveHintId : undefined" @click="submit">{{ confirmationLabel }}</button>
-                <button v-else type="submit" class="ledger-primary" :disabled="manualFieldsDisabled || !trainingByRuns && !basketEntries.length && !(dispatchCombo && hasStamina) || snapshotSaveBlocked" :aria-describedby="ledgerSaveHint ? ledgerSaveHintId : undefined">{{ busy ? '保存中…' : checkingBaseline ? '核对中…' : '保存记录' }}</button>
+              <div v-if="ledgerMode && !cardActions" class="ledger-footer">
+                <p v-if="undoError" class="undo-error" role="alert">{{ undoError }}</p>
+                <div v-if="savedInPlace" class="saved-row" role="status"><span><Check :size="15" aria-hidden="true" />{{ savedLabel }} {{ slipLines.join(' ') }}</span><button type="button" :disabled="locked || disabled" @click="undoSave">撤销</button></div>
+                <div v-else-if="basketEntries.length" class="ledger-total"><span>合计</span><strong>{{ basketEntries.length }} 种 · {{ basketTotal }} 件</strong><button v-if="!slipSheet" type="button" class="text-button basket-jump" aria-label="查看已选奖励" @click="rewardReceipt?.focus()">已选 {{ basketEntries.length }} 项</button></div>
+                <div v-if="slipSheet && !savedInPlace" class="slip-bar">
+                  <button type="button" class="slip-when" :aria-expanded="slipOpen && slipPart === 'time'" @click="openSlip('time')"><Clock :size="15" aria-hidden="true" />{{ ledgerBackfillSelected ? ledgerTime.label : '现在' }}</button>
+                  <button type="button" class="slip-open" :aria-expanded="slipOpen && slipPart === 'items'" @click="openSlip('items')">
+                    <span class="slip-count" aria-live="polite"><template v-if="slipLines.length"><b v-if="slipLines.length > 1">{{ slipLines.length }} {{ trainingByRuns ? '条' : '种' }}</b>{{ slipLines.join(' ') }}</template><template v-else>还没选奖励</template></span>
+                    <ChevronUp :size="16" :class="{ rotated: slipOpen && slipPart === 'items' }" aria-hidden="true" />
+                  </button>
+                </div>
+                <button v-if="slipSheet && result" type="button" class="ledger-primary" :disabled="locked" @click="startNext">再记一笔</button>
+                <button v-else-if="ledgerConfirmation" type="button" class="ledger-primary" :disabled="confirmationDisabled" :aria-describedby="ledgerSaveHint ? ledgerSaveHintId : undefined" @click="submit">{{ confirmationLabel }}</button>
+                <button v-else type="submit" class="ledger-primary" :disabled="manualFieldsDisabled || !basketEntries.length && !(dispatchCombo && hasStamina) || snapshotSaveBlocked" :aria-describedby="ledgerSaveHint ? ledgerSaveHintId : undefined">{{ busy ? '保存中…' : checkingBaseline ? '核对中…' : '保存记录' }}</button>
                 <p v-if="ledgerSaveHint" :id="ledgerSaveHintId" class="ledger-hint">{{ ledgerSaveHint }}</p>
+                <div v-if="!locked && !result && (undoSwitch || undone)" class="undo-bar" role="status"><span>{{ undoSwitch ? channelNotice : '已撤销，改好再保存' }}</span><button v-if="undoSwitch" type="button" @click="pickChannel(undoSwitch)">切回去</button></div>
               </div>
             </aside>
         </component>
@@ -381,7 +424,7 @@
       </div>
 
       <Teleport v-if="previewed || result" :to="ledgerFeedback || 'body'" :disabled="!ledgerFeedback">
-      <div v-if="previewed && (!compact || mode === 'report' || pendingDocument || dispatchAnnotation) && (!dailyMode || pendingDocument)" class="preview-section">
+      <div v-if="previewed && !savedInPlace && (!compact || mode === 'report' || pendingDocument || dispatchAnnotation) && (!dailyMode || pendingDocument)" class="preview-section">
         <p v-if="dispatchAnnotation" class="shortcut-note" role="status">
           {{ annotationPreview?.can_confirm ? '本次仅补充历史与获得报告，库存数量不增加。' : '预览已失效，请重新预览。' }}
           <template v-if="selectedRecords[0]?.stamina_cost != null">消耗体力：{{ selectedRecords[0].stamina_cost }} 点。</template>
@@ -412,22 +455,23 @@
         </li></ul>
         <div v-if="!result" class="confirm-bar"><p><ShieldCheck :size="16" aria-hidden="true" /><span>{{ pendingDocument ? '本次内容已锁定，请原样重试确认结果。' : dispatchAnnotation ? '请核对实际领取时间、全部碎片和体力；本次只补记报告。' : selectedRecords.some(record => record.snapshot_scope === 'full') ? '完整快照会按原始时间重设该类库存，未列出的条目归零；请核对账号、时间和数量。' : selectedRecords.some(record => record.record_type === 'stock_snapshot') ? '快照按原始时间更新列出项目的库存总量，零值也会更新；请核对账号、时间和数量。' : '请核对发生时间与奖励内容，再确认入账。' }}</span></p><button v-if="!ledgerMode" type="button" class="primary-button submit-button" :disabled="confirmationDisabled" @click="submit"><Check :size="16" aria-hidden="true" />{{ confirmationLabel }}</button></div>
       </div>
-      <div v-if="result && operation === 'gain'" ref="resultBox" class="result" role="status" tabindex="-1">
+      <div v-if="result && operation === 'gain' && !savedInPlace" ref="resultBox" class="result" role="status" tabindex="-1">
         <CircleCheck :size="23" aria-hidden="true" />
         <div>
           <h4>{{ annotationResult ? '已补记报告，库存数量未增加' : result.accepted === 0 && result.duplicates > 0 ? '记录已存在，未重复补录' : mode === 'report' ? '报告已补传' : officialAffairs ? '公务奖励已入簿' : '奖励已入簿' }}</h4>
           <p v-if="officialUse?.completed">已扣减鸡炙 {{ officialUse.body.quantity.toLocaleString() }} 个（{{ officialUse.row.before.toLocaleString() }} → {{ officialUse.row.after.toLocaleString() }}）。</p>
           <p v-if="dailyMode">本次提交：{{ dailyRewardTotal }}。仅历史部分不会增加库存。</p>
-          <p v-if="mode === 'manual' && !dailyMode && !manual.presets.length && selectedRecords.length === 2">已保存 2 条流水，可在操作历史中分别查看或撤销。</p>
-          <p v-if="compact">{{ result.history_only || result.superseded ? '已保存到最近记录，已计入当前数量的部分不会重复增加。' : '已保存，可在最近记录中查看或撤销。' }}</p>
-          <p v-else>接受 {{ result.accepted }} 条 · 重复 {{ result.duplicates }} 条 · 仅历史 {{ result.history_only }} 条 · 已归档 {{ result.superseded }} 条</p>
+          <p v-if="mode === 'manual' && !dailyMode && !manual.presets.length && selectedRecords.length === 2 && (!slipSheet || result.accepted === 2)">已保存 2 条流水，可在操作历史中分别查看或撤销。</p>
+          <p v-if="slipSheet && result.duplicates">可在操作历史中核对已记录的流水。</p>
+          <p v-else-if="compact && (!slipSheet || selectedRecords.length !== 2)">{{ result.history_only || result.superseded ? '已保存到最近记录，已计入当前数量的部分不会重复增加。' : '已保存，可在最近记录中查看或撤销。' }}</p>
+          <p v-else-if="!compact">接受 {{ result.accepted }} 条 · 重复 {{ result.duplicates }} 条 · 仅历史 {{ result.history_only }} 条 · 已归档 {{ result.superseded }} 条</p>
           <ul v-if="result.warnings?.length"><li v-for="(warning, index) in result.warnings" :key="index">{{ warningText(warning) }}</li></ul>
         </div>
         <span v-if="remainingShots" class="shot-next">
           <button type="button" class="primary-button" :disabled="locked || disabled" @click="continueScreenshots">接着记{{ remainingShots.name }}</button>
           <button type="button" class="outline-button" @click="startNext">再添加一条</button>
         </span>
-        <button v-else type="button" class="outline-button" @click="startNext">{{ dailyMode ? '继续打卡' : officialAffairs ? '继续记录' : mode === 'manual' ? '再添加一条' : '继续导入' }}<ArrowRight :size="14" aria-hidden="true" /></button>
+        <button v-else-if="!slipSheet || reportPrompt" type="button" class="outline-button" @click="startNext">{{ dailyMode ? '继续打卡' : officialAffairs ? '继续记录' : mode === 'manual' ? '再添加一条' : '继续导入' }}<ArrowRight :size="14" aria-hidden="true" /></button>
       </div>
       <div v-if="result && reportPrompt" class="report-prompt" :class="{ shared: sharing }">
         <span>没认好？允许把有问题的截图发给我们改进识别</span>
@@ -451,7 +495,7 @@ import { xinzhiRarity } from '../../utils/xinzhiRarity.js'
 import { batchImageDirective as vBatchImage } from '../../utils/batchImage.js'
 import { onXinzhiLoad, fallbackXinzhiIcon } from '../../api/images.js'
 import { xinzhiIconUrl } from '../../store/operatorCatalog.js'
-import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, shallowReactive, useId, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, shallowReactive, shallowRef, useId, watch } from 'vue'
 import { matchedRouteKey, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import InventoryQuickDialog from './InventoryQuickDialog.vue'
 import { classifyDeductionReceipt, classifyRewardReceipt } from './rewardReceipt.js'
@@ -461,8 +505,8 @@ import { useModalFocus } from '../../composables/useModalFocus.js'
 import { dialog } from '../../utils/dialog.js'
 import { useModalViewport } from '../../composables/useModalViewport.js'
 import { useViewportTier } from '../../composables/useViewportTier.js'
-import { Plus, Minus, Upload, X, Check, BookOpen, ScrollText, Bird, Flower2, Pencil, Search, Flame, PackageOpen, ArrowRight, ArrowUpRight, FileCheck2, ClipboardPaste, ChevronDown, CircleAlert, CircleCheck, ShieldCheck, Info, History, ListChecks } from '@lucide/vue'
-import { getCurrent, importInventory, listRecords, previewRewardAnnotations, annotateRewards } from '../../api/inventory.js'
+import { Plus, Minus, Upload, X, Check, BookOpen, ScrollText, Bird, Flower2, Pencil, Search, Flame, PackageOpen, ArrowRight, ArrowUpRight, FileCheck2, ClipboardPaste, ChevronDown, ChevronUp, Clock, CircleAlert, CircleCheck, ShieldCheck, Info, History, ListChecks } from '@lucide/vue'
+import { deleteRecord, getCurrent, importInventory, listRecords, previewRewardAnnotations, annotateRewards } from '../../api/inventory.js'
 import { getDrawResources, recordDrawResources } from '../../api/drawResources.js'
 import { hasLiveAccountEvents, subscribeAccountEvents } from '../../store/accountEvents.js'
 import { auth } from '../../store/auth.js'
@@ -509,6 +553,7 @@ let catalogSeq = 0
 let ordinaryDraft = null
 let dailyDraftBaseline = ''
 const operation = ref('gain'), resourceOpened = ref(false)
+const slipOpen = ref(false), slipPart = ref('items'), sourceOpen = ref(false), sourceButton = ref(null)
 const snapshotBackfill = ref(null)
 const snapshotStock = ref(null)
 const snapshotStockError = ref(false)
@@ -519,6 +564,7 @@ const ledgerChannels = computed(() => snapshotBackfill.value
 const rewardOperations = computed(() => snapshotBackfill.value ? [{ id: 'gain', name: '获得' }]
   : [{ id: 'gain', name: '获得' }, { id: 'use', name: '使用' }, { id: 'exchange', name: '兑换' }])
 const ledgerMode = computed(() => props.compact && !props.compactDaily && !dailyMode.value && mode.value === 'manual')
+const slipSheet = computed(() => ledgerMode.value && !snapshotBackfill.value)
 const { isPhone } = useViewportTier()
 const editableTileCount = computed(() => ledgerMode.value && isPhone.value)
 const ledgerTimeId = useId()
@@ -527,7 +573,12 @@ const ledgerError = ref(null)
 const ledgerFeedback = ref(null)
 const editingLedgerTime = ref(false)
 const ledgerTimeButton = ref(null)
-watch(operation, () => { if (result.value) { resetManual(); clearPreview() } })
+watch(operation, () => {
+  if (!result.value) return
+  resetManual()
+  clearPreview()
+  if (slipSheet.value) restorePreferences()
+})
 function changeOperation(value) {
   if (locked.value || snapshotBackfill.value || operation.value === value) return
   operation.value = value
@@ -632,10 +683,16 @@ const heading = ref(null)
 const dialogEl = ref(null)
 const scrollBody = ref(null)
 const screenshotEntry = ref(null)
-// 只保留截图写入的草稿引用，手填清空后允许截图重新回填。
+// 还原暂存后手填体力和截图体力可能并存，补图只替换截图部分。
 const screenshotStamina = shallowReactive(new Map())
 const remainingShots = ref(null)
-watch(() => auth.sessionGeneration, () => { remainingShots.value = null })
+watch(() => auth.sessionGeneration, () => {
+  remainingShots.value = null
+  if (slipSheet.value) {
+    clearStash()
+    if (savedRecord.value) { busy.value = false; resetManual(); clearPreview() }
+  }
+})
 const { allowed: sharing, setAllowed, asked: reportPrompt, saved: offerReports, reset: resetReports, sendFailure } = useScreenshotReports(props)
 const catalogPending = ref(false)
 const rewardTypes = computed(() => {
@@ -645,7 +702,40 @@ const rewardTypes = computed(() => {
   if (manual.value.channel === '手动补录') return [{ id: 'item', label: '背包道具' }, agent]
   return []
 })
-const { viewportStyle, shortViewport, revealFocusedControl } = useModalViewport(() => !props.compactDaily && !!mode.value, scrollBody, dialogEl)
+const { viewportStyle, shortViewport, revealFocusedControl } = useModalViewport(() => !props.compactDaily && !!mode.value, scrollBody, dialogEl, {
+  skipReveal: target => slipSheet.value && target.closest('.ledger-slip')
+})
+// 键盘弹起看高度，不看焦点：安卓点一下格子就会失焦，这时马上换布局会点错。
+const typing = ref(false)
+let fullHeight = 0
+const isTextField = target => target?.matches?.('input:not([type="radio"], [type="checkbox"], [type="file"]), textarea')
+function onFocusIn() { if (typing.value) nextTick(revealTyping); else revealFocusedControl() }
+function checkTyping() {
+  const height = parseFloat(viewportStyle.value['--modal-viewport-height']) || 0
+  if (!slipSheet.value || !isPhone.value || !height) return
+  fullHeight ||= height
+  typing.value = height <= fullHeight - 120
+  if (typing.value) nextTick(revealTyping)
+}
+function revealTyping() {
+  const target = document.activeElement
+  if (!typing.value || !isTextField(target)) return
+  const body = shortViewport.value ? dialogEl.value : target.closest('.ledger-slip-body') || scrollBody.value
+  if (!body?.contains(target)) return
+  const search = target.closest('.search-field')
+  if (search) body.scrollTop += search.getBoundingClientRect().top - body.getBoundingClientRect().top - 10
+  else {
+    const rect = target.getBoundingClientRect(), bounds = body.getBoundingClientRect()
+    body.scrollTop += rect.top + rect.height / 2 - bounds.top - bounds.height / 2
+  }
+}
+watch(() => viewportStyle.value['--modal-viewport-height'], checkTyping, { flush: 'post' })
+watch([mode, isPhone], () => { fullHeight = 0; typing.value = false; checkTyping() })
+function finishTyping(event) {
+  if (!slipSheet.value || event.isComposing || !isTextField(event.target)) return
+  event.preventDefault()
+  event.target.blur()
+}
 const lockNotice = ref(null)
 const manualButton = ref(null)
 const reportButton = ref(null)
@@ -700,8 +790,28 @@ function localRewardTime(date = new Date()) {
   const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString()
   return { date: local.slice(0, 10), clock: local.slice(11, 19) }
 }
+function preferenceKey() {
+  const user = auth.userInfo?.id
+  return user && props.accountId ? `yuanhub:inventory:reward-entry:${encodeURIComponent(user)}:${encodeURIComponent(props.accountId)}` : ''
+}
+function readPreferences() {
+  const key = preferenceKey()
+  if (!key) return {}
+  try {
+    const data = JSON.parse(localStorage.getItem(key))
+    if (!ledgerChannels.value.some(channel => channel.id === data?.channel) || !data.recent || typeof data.recent !== 'object' || Array.isArray(data.recent)) return {}
+    const recent = {}
+    for (const { id } of ledgerChannels.value) {
+      const keys = data.recent[id]
+      if (Array.isArray(keys) && keys.length <= 8 && keys.every(key => typeof key === 'string' && /^(item|agent):.+$/.test(key))) recent[id] = keys
+    }
+    return { channel: data.channel, recent }
+  } catch { return {} }
+}
+const recentRewards = shallowRef({})
 function freshManual() {
-  return { ...localRewardTime(), channel: props.compact ? '手动补录' : '派遣-洛阳', customChannel: props.compact ? '手动记录' : '', entityType: 'item', stamina: {}, entries: [], presets: [], whiteCoinPurpose: '', dispatchPurpose: 'income', training: freshTraining(), jizhiQuantity: '' }
+  const channel = props.compactDaily ? '手动补录' : props.compact ? '' : '派遣-洛阳'
+  return { ...localRewardTime(), channel, customChannel: props.compact ? '手动记录' : '', entityType: 'item', stamina: {}, entries: [], presets: [], whiteCoinPurpose: '', dispatchPurpose: 'income', training: freshTraining(), jizhiQuantity: '' }
 }
 function freshTrainingSelection() { return { key: ++trainingSelectionKey, groupId: '', level: '', runs: '1' } }
 function trainingUnavailableReason(channel, game) {
@@ -715,7 +825,9 @@ function freshTraining(channel = '历练') {
 const manual = ref(freshManual())
 const customChannelInputId = useId()
 const customChannelInput = ref(null)
+const customEditing = ref(false)
 const customChannelPreset = computed(() => {
+  if (slipSheet.value && customEditing.value) return '__custom__'
   const name = manual.value.customChannel.trim()
   return CUSTOM_REWARD_CHANNEL_PRESETS.includes(name) ? name : '__custom__'
 })
@@ -756,6 +868,7 @@ const ledgerTimeBaseline = ref({ date: manual.value.date, clock: manual.value.cl
 const channelNotice = ref('')
 const rewardReceipt = ref(null)
 const currentChannelLabel = computed(() => ledgerChannels.value.find(channel => channel.id === manual.value.channel)?.label || manual.value.channel)
+const ledgerClock = computed(() => slipSheet.value && editingLedgerTime.value ? manual.value.clock.split(':').slice(0, 2).join(':') + ':00' : manual.value.clock)
 const ledgerTime = computed(() => {
   const { date, clock } = manual.value
   let timestamp
@@ -806,7 +919,7 @@ function validateOfficialCost() {
   const [row] = drawResourcePreview(draft, officialStock.value.balances)
   let occurredAt
   if (ledgerBackfillSelected.value) {
-    occurredAt = manualRewardTimestamp(manual.value.date, manual.value.clock)
+    occurredAt = manualRewardTimestamp(manual.value.date, ledgerClock.value)
     const time = Date.parse(occurredAt)
     const cutoff = drawBackfillCutoff(draft, officialStock.value.earliest_backfill_at)
     if (time > Date.now()) throw new Error('鸡炙消耗时间不能晚于现在。')
@@ -836,6 +949,9 @@ function editLedgerTime() {
 }
 switchDraftBaseline = JSON.stringify(manual.value)
 function resetManual() {
+  customEditing.value = false
+  resetChannelNotice()
+  removedScreenshotKeys.clear()
   remainingShots.value = null
   screenshotStamina.clear()
   resetReports()
@@ -884,6 +1000,7 @@ function changeCommonTrainingLevel(level, selected) {
     trainingLevelNotice.value = ''
   } catch (_) { trainingLevelNotice.value = '无法保存到当前浏览器，常用关卡仅在本次页面内生效。' }
 }
+const trainingOtherLevels = computed(() => !slipSheet.value || mainStage.value || officialAffairs.value || experienceTraining.value ? [] : TRAINING_REWARD_LEVELS.filter(level => !commonTrainingLevels.value.includes(level)))
 function trainingLevelOptions(selectedLevel) {
   if (mainStage.value) return MAIN_STAGE_REWARD_STAGES.map(stage => stage.level)
   if (officialAffairs.value) return trainingGroups.value.find(group => group.id === manual.value.training.draft.groupId)?.stages.map(stage => stage.level) || []
@@ -901,7 +1018,13 @@ function trainingStageLabel(groupId, level) {
 }
 loadTrainingLevelPreference()
 const trainingByRuns = computed(() => trainingChannel.value && manual.value.training.mode === 'runs')
-const trainingPending = computed(() => manual.value.training.dirty || !manual.value.training.selections.length)
+// 已有记录时，下一关没选好就不参与计算，避免合计突然清空。
+const trainingPending = computed(() => {
+  const { dirty, selections, editingKey, draft } = manual.value.training
+  return !selections.length || dirty && (!slipSheet.value || editingKey != null || !!draft.level)
+})
+const trainingDraftIsExtra = computed(() => slipSheet.value && manual.value.training.editingKey == null && trainingPending.value && !!trainingDraftResult.value.entries.length)
+const trainingRecordCount = computed(() => manual.value.training.selections.length + (trainingDraftIsExtra.value ? 1 : 0))
 const trainingDraftResult = computed(() => {
   const calculate = fixedRewardStages.value ? calculateOfficialAffairsRewards : calculateTrainingRewards
   try { return calculate({ game: props.game, ...manual.value.training.draft, entities: entities.value, channel: manual.value.channel }) }
@@ -912,8 +1035,13 @@ const trainingCalculation = computed(() => {
   try {
     const training = manual.value.training
     const selections = training.selections.filter(selection => selection.key !== training.editingKey).map(selection => ({ ...selection }))
+    const calculate = fixedRewardStages.value ? calculateOfficialAffairsRewardBatch : calculateTrainingRewardBatch
     if (trainingPending.value) {
-      if (trainingDraftResult.value.error) return { ...trainingDraftResult.value, entries: [] }
+      if (trainingDraftResult.value.error) {
+        if (!slipSheet.value || !training.selections.length) return trainingDraftResult.value
+        const previous = calculate({ game: props.game, selections: training.selections, entities: entities.value, channel: manual.value.channel })
+        return { ...trainingDraftResult.value, entries: previous.entries }
+      }
       const draft = { ...training.draft, runs: trainingDraftResult.value.runs }
       const existing = selections.find(selection => selection.groupId === draft.groupId && selection.level === draft.level)
       if (existing) existing.runs = Number(existing.runs) + draft.runs
@@ -922,7 +1050,6 @@ const trainingCalculation = computed(() => {
         selections.splice(editingIndex < 0 ? selections.length : editingIndex, 0, draft)
       }
     }
-    const calculate = fixedRewardStages.value ? calculateOfficialAffairsRewardBatch : calculateTrainingRewardBatch
     return { ...calculate({ game: props.game, selections, entities: entities.value, channel: manual.value.channel }), selections }
   } catch (err) { return { entries: [], error: err.message, field: err.field } }
 })
@@ -938,9 +1065,17 @@ const basketTotal = computed(() => {
   }
   return total.toLocaleString()
 })
+const savedRecord = shallowRef(null)
+const undoError = ref('')
+const cardActions = computed(() => !!result.value && slipSheet.value && (!!remainingShots.value || !!reportPrompt.value))
+const savedInPlace = computed(() => !!savedRecord.value && !!result.value)
+const savedLabel = computed(() => {
+  if (annotationResult.value || result.value.history_only === result.value.accepted) return '已补记录，库存未增加'
+  return result.value.history_only ? '已记好，部分只补记录' : '已记好'
+})
 const ledgerSaveHint = computed(() => {
   if (busy.value || checkingBaseline.value) return ''
-  if (result.value) return '本次记录已处理。'
+  if (result.value) return slipSheet.value ? '' : '本次记录已处理。'
   if (props.disabled) return '选择可用账号后可保存。'
   const missing = screenshotEntry.value?.missing, unread = screenshotEntry.value?.missingStamina
   const parts = [missing && `${missing} 种奖励没填数量`, unread && `${unread} 笔体力没填`].filter(Boolean)
@@ -1194,6 +1329,7 @@ function captureRewardSubmission() {
   return { targetAccount, targetGame, targetDraft, current, requestOptions: { expectedUserId: String(targetUser || '') } }
 }
 async function submitQuick() {
+  slipOpen.value = false
   const token = dailyStatusSeq
   if (!await confirmDisplayedReads(props.accountId, ['daily', 'operator', 'inventory']) || disposed || token !== dailyStatusSeq) return
   if (locked.value || props.disabled || result.value) return
@@ -1232,8 +1368,35 @@ const optionGroups = computed(() => {
   return parts.map(part => ({ ...part, options: rewardOptionsForChannel(part.channel, entities.value, part.entityType) }))
 })
 const pickerGroups = computed(() => optionGroups.value.map(group => ({
-  ...group, visible: group.channel === '派遣-洛阳' ? group.options : filterOptions(group.options),
+  ...group, ...(group.channel === '派遣-洛阳' ? { visible: group.options } : frontOptions(group, filterOptions(group.options))),
 })))
+const COMMON_ITEMS = ['baijinbi', 'fuchuan', 'tianjifuchuan', 'jizhi']
+function frontOptions(group, options) {
+  if (!slipSheet.value || search.value || rarity.value || agentProf.value || options.length < 13) return { visible: options }
+  const keys = recentRewards.value[manual.value.channel] || []
+  const byKey = new Map(options.map(entity => [rewardKey(entity), entity]))
+  const top = [...new Set(keys)].map(key => byKey.get(key)).filter(Boolean).slice(0, 4)
+  if (!top.length && manual.value.channel === '手动补录' && group.entityType === 'item') {
+    top.push(...COMMON_ITEMS.map(id => byKey.get('item:' + id)).filter(Boolean))
+  }
+  return { visible: [...top, ...options.filter(entity => !top.includes(entity))], top: top.length }
+}
+function rememberRewards() {
+  const key = preferenceKey(), { channel, entries } = manual.value
+  if (!key || !channel) return
+  const { recent = {} } = readPreferences()
+  if (entries.length && !trainingByRuns.value) {
+    recent[channel] = [...new Set([...entries.map(rewardKey), ...(recent[channel] || [])])].slice(0, 8)
+  }
+  try { localStorage.setItem(key, JSON.stringify({ channel, recent })) } catch { /* 存储不可用时仍可记账。 */ }
+}
+function restorePreferences() {
+  const { channel, recent } = readPreferences()
+  recentRewards.value = recent || {}
+  if (JSON.stringify(manual.value) !== switchDraftBaseline) return
+  if (channel && !channelStash.has(channel)) changeChannel(channel)
+  switchDraftBaseline = JSON.stringify(manual.value)
+}
 function filterOptions(options) {
   const query = search.value.trim().toLowerCase()
   return options.filter(entity =>
@@ -1251,7 +1414,7 @@ const manualStaminaTypes = computed(() => DISPATCH_COMBO.parts
 const manualBeforeLatestSnapshot = computed(() => {
   if (officialAffairs.value && !ledgerBackfillSelected.value) return false
   if (!props.latestInventoryAt || !manual.value.date || !manual.value.clock) return false
-  const selected = Date.parse(`${manual.value.date}T${manual.value.clock}`)
+  const selected = Date.parse(`${manual.value.date}T${ledgerClock.value}`)
   const latest = Date.parse(props.latestInventoryAt)
   return Number.isFinite(selected) && Number.isFinite(latest) && selected < latest
 })
@@ -1294,7 +1457,7 @@ function unlockBackgroundScroll() {
 }
 
 watch(ownLocked, value => emit('busy', value), { flush: 'sync' })
-useModalFocus(() => !props.compactDaily && !!mode.value, dialogEl, { preventScroll: true, initialFocus: () => heading.value, onEscape: requestClose })
+useModalFocus(() => !props.compactDaily && !!mode.value, dialogEl, { preventScroll: true, initialFocus: () => heading.value, onEscape: escapeTop })
 watch(mode, (value, previous) => {
   if (props.compactDaily) return
   if (value && !previous) lockBackgroundScroll()
@@ -1302,8 +1465,6 @@ watch(mode, (value, previous) => {
 })
 watch(() => [props.accountId, props.game, auth.userInfo?.id], ([account, game, owner], [, , previousOwner]) => {
   const keepOpen = ledgerMode.value && !snapshotBackfill.value && account && owner === previousOwner
-  const channel = manual.value.channel
-  const keepChannel = !trainingChannel.value || !trainingUnavailableReason(channel, game)
   clearTimeout(refreshTimer); refreshTimer = undefined
   refreshQueued = false; monthlyQueued.value = false
   scheduleDailyBoundary()
@@ -1328,13 +1489,13 @@ watch(() => [props.accountId, props.game, auth.userInfo?.id], ([account, game, o
   reportText.value = ''
   fileName.value = ''
   showPaste.value = false
+  clearStash()
   resetManual()
   search.value = ''; rarity.value = 0; agentProf.value = ''
   clearPreview()
   if (props.compactDaily && props.accountId) void loadMonthlyPreference()
   if (keepOpen) {
-    if (keepChannel && ledgerChannels.value.some(item => item.id === channel)) changeChannel(channel)
-    switchDraftBaseline = JSON.stringify(manual.value)
+    restorePreferences()
     void loadMonthlyPreference()
     void loadCatalog()
   }
@@ -1399,6 +1560,7 @@ async function open(nextMode, trigger, daily = false) {
   dailyMode.value = daily
   operation.value = 'gain'
   mode.value = nextMode
+  if (slipSheet.value) restorePreferences()
   if (nextMode === 'manual' && !snapshotBackfill.value) void loadMonthlyPreference()
   // 每次打开重新核对目录，避免管理员删改密探后继续使用页面内缓存。
   await loadCatalog()
@@ -1431,7 +1593,7 @@ const manualDraftBaseline = () => snapshotBackfill.value?.draftBaseline ?? (dail
 function hasDraft() {
   return quickPanel.value === 'edit' && JSON.stringify(quickEdit.value) !== quickEditBaseline || !!ordinaryDraft && JSON.stringify(ordinaryDraft) !== (props.compactDaily ? quickOrdinaryBaseline : switchDraftBaseline) ||
     !!manualBeforeBackfill && JSON.stringify(manualBeforeBackfill) !== switchDraftBaseline ||
-    !result.value && (screenshotEntry.value?.hasFiles || JSON.stringify(manual.value) !== manualDraftBaseline() || !!reportText.value.trim() || readingFile.value)
+    channelStash.size > 0 || !result.value && (screenshotEntry.value?.hasFiles || JSON.stringify(manual.value) !== manualDraftBaseline() || !!reportText.value.trim() || readingFile.value)
 }
 async function confirmLeave() {
   if (locked.value) return false
@@ -1447,6 +1609,8 @@ defineExpose({ dailySettled, mode, dailyMode, ledgerMode, openDaily: trigger => 
 
 function close() {
   if (locked.value) return
+  clearStash()
+  if (slipSheet.value) resourceOpened.value = false
   if (officialUse.value?.rewardRejected) {
     officialUse.value = null
     manual.value.jizhiQuantity = ''
@@ -1461,12 +1625,15 @@ function close() {
   editingLedgerTime.value = false
   mode.value = ''
 }
-async function requestClose() {
+async function requestClose(discardConfirmed = false) {
   if (!locked.value) {
     const account = props.accountId
     if (snapshotBackfill.value) {
       if (backdropDraft.value && !(await confirmLeave())) return
-    } else if (props.beforeClose && !(await props.beforeClose())) return
+    } else {
+      if (slipSheet.value && channelStash.size && discardConfirmed !== true && !(await confirmLeave())) return
+      if (props.beforeClose && !(await props.beforeClose())) return
+    }
     if (!locked.value && props.accountId === account) {
       close()
       return true
@@ -1477,6 +1644,7 @@ async function requestClose() {
   lockNotice.value?.focus({ preventScroll: true })
 }
 const backdropDraft = computed(() => {
+  if (slipSheet.value && channelStash.size) return true
   if (result.value || officialUse.value?.rewardRejected) return false
   if (mode.value === 'report') return !!reportText.value
   return mode.value === 'manual' && JSON.stringify(manual.value) !== manualDraftBaseline()
@@ -1484,12 +1652,14 @@ const backdropDraft = computed(() => {
 const backdropClose = useBackdropClose(async () => {
   const currentMode = mode.value
   const discard = !snapshotBackfill.value && backdropDraft.value
-  if (!await requestClose() || !discard || mode.value) return
+  if (!await requestClose(discard) || !discard || mode.value) return
   if (currentMode === 'manual') resetManual()
   else { reportText.value = ''; fileName.value = ''; showPaste.value = false }
 }, { dirty: () => !snapshotBackfill.value && backdropDraft.value, busy: () => locked.value || readingFile.value || ledgerConfirmation.value })
 function clearPreview() {
   ++previewSeq
+  savedRecord.value = null
+  undoError.value = ''
   rows.value = []; previewed.value = false; result.value = null; error.value = ''; expandedRows.value.clear()
   annotationPreview.value = null; annotationDocument.value = null; annotationResult.value = false
 }
@@ -1567,7 +1737,7 @@ function addTrainingSelection() {
   training.notice = merged ? `已合并相同${officialAffairs.value ? '档位' : '关卡'}的次数，请核对本次记录。` : training.editingKey == null ? '已加入本次记录，尚未入账。' : '已保存修改，尚未入账。'
   training.editingKey = null
   training.dirty = false
-  training.draft = { ...freshTrainingSelection(), groupId: training.draft.groupId, level: training.draft.level }
+  training.draft = { ...freshTrainingSelection(), groupId: training.draft.groupId, level: slipSheet.value ? '' : training.draft.level }
 }
 function cancelTrainingEdit() {
   if (locked.value || result.value || props.disabled) return
@@ -1577,7 +1747,7 @@ function cancelTrainingEdit() {
 }
 async function editTrainingSelection(selection) {
   if (locked.value || result.value || props.disabled) return
-  if (manual.value.training.dirty) { showError('请先加入当前输入、保存修改或取消修改，再编辑其他记录。'); return }
+  if (manual.value.training.dirty && trainingPending.value) { showError('请先加入当前输入、保存修改或取消修改，再编辑其他记录。'); return }
   const training = manual.value.training
   training.draft = { ...selection, runs: String(selection.runs) }; training.editingKey = selection.key; training.dirty = true; training.notice = ''
   clearPreview()
@@ -1597,6 +1767,7 @@ async function removeTrainingSelection(key) {
 function changeCustomChannelPreset(value) {
   if (manualFieldsDisabled.value) return
   if (value !== '__custom__') {
+    customEditing.value = false
     manual.value.customChannel = value
     clearPreview()
     return
@@ -1605,6 +1776,7 @@ function changeCustomChannelPreset(value) {
     manual.value.customChannel = ''
     clearPreview()
   }
+  customEditing.value = true
   nextTick(() => customChannelInput.value?.focus())
 }
 function allowedRewardKeys() {
@@ -1613,32 +1785,209 @@ function allowedRewardKeys() {
     : optionGroups.value.flatMap(group => group.options)
   return new Set(options.map(rewardKey))
 }
-function changeChannel(channel, manualKeys = null) {
+const sourceCollapsed = computed(() => slipSheet.value && isPhone.value)
+const currentChannelIcon = computed(() => ledgerChannels.value.find(channel => channel.id === manual.value.channel)?.icon)
+const undoSwitch = shallowRef(null)
+let undoTimer
+// Esc 先收最上面的一层，都收完才关弹窗。
+function escapeTop() {
+  if (!slipSheet.value) return requestClose()
+  const popup = dialogEl.value.querySelector('.reward-datetime button[aria-expanded="true"]')
+  if (popup) { popup.click(); return }
+  const settings = dialogEl.value.querySelector('.training-level-settings[open]')
+  if (settings) { settings.open = false; settings.querySelector('summary')?.focus(); return }
+  const slip = [...dialogEl.value.querySelectorAll('.ledger-slip.is-open .slip-bar [aria-expanded="true"]')].find(item => item.offsetParent)
+  if (sourceOpen.value) { sourceOpen.value = false; sourceButton.value?.focus({ preventScroll: true }) }
+  else if (slip) { slip.click(); slip.focus({ preventScroll: true }) }
+  else requestClose()
+}
+// 其他来源的暂存跟随本次弹窗，切回时取出。
+const channelStash = shallowReactive(new Map())
+function clearStash() {
+  channelStash.clear()
+  resetChannelNotice()
+}
+function resetChannelNotice() {
+  window.clearTimeout(undoTimer)
+  window.clearTimeout(undoneTimer)
+  undoSwitch.value = null
+  undone.value = false
+  slipOpen.value = false
+  sourceOpen.value = false
+}
+function offerSwitch(channel, message) {
+  window.clearTimeout(undoTimer)
+  channelNotice.value = message
+  undoSwitch.value = channel
+  undoTimer = window.setTimeout(() => { undoSwitch.value = null }, 6000)
+}
+function mergeReward(entries, incoming) {
+  const index = entries.findIndex(entry => rewardKey(entry) === rewardKey(incoming))
+  if (index < 0) { entries.push(incoming); return }
+  // 保留带截图关联的那一项，另一项只增加手填基数。
+  const [entry, extra] = screenshotAmounts.has(incoming) ? [incoming, entries[index]] : [entries[index], incoming]
+  const amount = Number(extra.count)
+  const applied = screenshotAmounts.get(entry)
+  if (applied) {
+    applied.manual += amount
+    applied.initialManual += amount
+  }
+  entry.count = Number(entry.count) + amount
+  entries[index] = entry
+}
+function mergeStamina(first, second) {
+  if (!first?.value) return second || first
+  if (!second?.value) return first
+  const withHours = first.with + second.with, without = first.without + second.without
+  const value = Number(first.value) + Number(second.value)
+  if (withHours * 9 + without * 10 !== value) return { value: String(value), with: 0, without: 0, feiyun: first.feiyun }
+  return staminaFromHours({ with: withHours, without }, first.feiyun)
+}
+function pickChannel(channel, automatic = false) {
+  if (!slipSheet.value) return changeChannel(channel)
+  const draft = manual.value, from = draft.channel
+  if (channel === from || manualFieldsDisabled.value) return
+  const { training, entries, stamina, jizhiQuantity, dispatchPurpose, entityType, customChannel } = draft
+  const label = currentChannelLabel.value, trainingCount = trainingByRuns.value ? basketEntries.value.length : 0
+  const hasStages = training.dirty || training.selections.length > 0
+  const shots = screenshotEntry.value
+  const parked = !automatic && shots?.hasFiles ? shots.park() : null
+  const previousStamina = new Map(screenshotStamina), removed = [...removedScreenshotKeys]
+  screenshotStamina.clear()
+  removedScreenshotKeys.clear()
+  draft.entries = []
+  draft.stamina = {}
+  changeChannel(channel)
+  const kept = channelStash.get(channel)
+  if (kept) {
+    channelStash.delete(channel)
+    Object.assign(draft, kept.fields)
+    if (!automatic && kept.shots === shots && shots?.resume(kept.parked)) {
+      for (const [source, state] of kept.stamina) screenshotStamina.set(source, state)
+      for (const key of kept.removed) removedScreenshotKeys.add(key)
+    } else {
+      for (const entry of draft.entries) screenshotAmounts.delete(entry)
+    }
+  }
+
+  // 手填内容按适用范围移动。截图跟随识别批次，只有补图自动切换时才一起移动。
+  const fields = { entries: [], stamina: {}, training, jizhiQuantity, dispatchPurpose, entityType, customChannel }
+  // 由关卡转出的材料和原次数一起保留，避免切回次数后再算一遍。
+  const allowed = trainingByRuns.value || hasStages ? new Set() : allowedRewardKeys()
+  for (const entry of entries) {
+    const move = allowed.has(rewardKey(entry))
+    const applied = screenshotAmounts.get(entry)
+    if (applied && move !== automatic) {
+      const recognized = screenshotCount(entry)
+      const hand = Number(entry.count) - recognized
+      if (hand) mergeReward(move ? draft.entries : fields.entries, { ...entry, count: hand })
+      if (!automatic) {
+        entry.count = recognized
+        applied.manual = applied.initialManual = 0
+        if (recognized) fields.entries.push(entry)
+      }
+    } else if (move) mergeReward(draft.entries, entry)
+    else fields.entries.push(entry)
+  }
+  const parkedStamina = new Map()
+  for (const [source, state] of Object.entries(stamina)) {
+    const previous = previousStamina.get(source)
+    const hand = previous ? previous.manual : state
+    const move = staminaFields.value.some(field => field.channel === source)
+    if (hand && !move) fields.stamina[source] = hand
+    if (previous && !automatic) {
+      fields.stamina[source] = mergeStamina(fields.stamina[source], previous.shot)
+      parkedStamina.set(source, { shot: previous.shot, manual: move ? undefined : hand })
+    }
+    if (!move) continue
+    const reading = automatic ? previous : screenshotStamina.get(source)
+    const restored = !automatic && reading ? reading.manual : draft.stamina[source]
+    const manual = mergeStamina(restored, hand)
+    const total = mergeStamina(manual, reading?.shot)
+    if (total) draft.stamina[source] = total
+    if (reading) screenshotStamina.set(source, { shot: reading.shot, manual })
+  }
+  window.clearTimeout(undoTimer)
+  undoSwitch.value = null
+  const count = trainingCount || fields.entries.length
+  if (from && (count || hasStages || jizhiQuantity || Object.keys(fields.stamina).length || parked)) {
+    channelStash.set(from, { label, count, fields, shots, parked, stamina: parkedStamina, removed })
+    offerSwitch(from, `「${label}」的${count ? ' ' + count + ' 种' : '填写内容'}先留着`)
+  }
+  if (sourceCollapsed.value && !automatic) nextTick(() => sourceButton.value?.focus({ preventScroll: true }))
+}
+function openSlip(part) {
+  slipOpen.value = !(slipOpen.value && slipPart.value === part); slipPart.value = part
+}
+// 历练写哪几关、各几次；其余写选了什么、各多少。
+const slipLines = computed(() => {
+  if (!trainingByRuns.value) return basketEntries.value.map(entry => `${entry.name}×${Number(entry.count).toLocaleString()}`)
+  return (trainingCalculation.value.selections || manual.value.training.selections)
+    .map(item => `${trainingSelectionLabel(item).replace(/ · 第 (\d+) 关/, '$1关').replaceAll(' ', '')}×${item.runs}`)
+})
+const undone = ref(false)
+let undoneTimer
+// 撤销后内容原样留着，改完再保存
+async function undoSave() {
+  const record = savedRecord.value
+  if (locked.value || props.disabled || !record?.current()) return
+  const account = props.accountId
+  const before = record.pending.length
+  const current = () => record.current() && savedRecord.value === record
+  busy.value = true
+  undoError.value = ''
+  try {
+    // 接口一次删除一条，只重试尚未收到删除确认的流水。
+    while (record.pending.length) {
+      const deleted = await deleteRecord(record.pending[0], account)
+      if (!current()) return
+      if (deleted !== true) throw new Error('未收到删除确认，请到操作历史核对。')
+      record.pending.shift()
+    }
+    clearPreview()
+    undone.value = true
+    undoneTimer = window.setTimeout(() => { undone.value = false }, 4000)
+  } catch (err) {
+    if (!current()) return
+    const removed = record.total - record.pending.length
+    undoError.value = removed
+      ? `已撤 ${removed} 条，还剩 ${record.pending.length} 条。再点撤销，或到历史处理。`
+      : `撤销失败，${err.message || '请到操作历史核对。'}`
+  } finally {
+    if (record.current()) {
+      busy.value = false
+      if (record.pending.length < before) emit('imported', account)
+    }
+  }
+}
+async function focusPurpose() {
+  slipOpen.value = slipSheet.value; slipPart.value = 'items'
+  await nextTick()
+  dialogEl.value?.querySelector('#dispatch-reward-purpose')?.focus()
+}
+watch([mode, operation], () => { slipOpen.value = false; sourceOpen.value = false; undoSwitch.value = null })
+function changeChannel(channel) {
   if (channel === manual.value.channel || locked.value) return
   const previousCount = basketEntries.value.length
-  if (trainingChannel.value && !manualKeys) manual.value.entries = []
+  if (trainingChannel.value) manual.value.entries = []
   manual.value.training = freshTraining(channel)
   manual.value.jizhiQuantity = ''
   manual.value.presets = []; manual.value.whiteCoinPurpose = ''
   manual.value.dispatchPurpose = snapshotBackfill.value && channel === SHOUCHUN_DISPATCH_CHANNEL ? 'annotation' : 'income'
   const draft = manual.value
-  // 单地与组合共用同一份小时数。截图切到情报时只暂存手填值。
-  for (const [source, state] of Object.entries(draft.stamina)) {
+  for (const source of Object.keys(draft.stamina)) {
     const dispatch = DISPATCH_COMBO.parts.some(part => part.channel === source)
-    if (dispatch && (channel === DISPATCH_COMBO.id || channel === source ||
-        manualKeys && channel === BASE_INTEL_CHANNEL && state !== screenshotStamina.get(source))) continue
+    if (dispatch && (channel === DISPATCH_COMBO.id || channel === source)) continue
     delete draft.stamina[source]
     screenshotStamina.delete(source)
   }
   manual.value.channel = channel
   manual.value.entityType = dispatchCombo.value || channel === BASE_INTEL_CHANNEL ? 'agent' : REWARD_CHANNELS.find(item => item.id === channel).entityType || manual.value.entityType
-  if (!snapshotBackfill.value) {
+  if (!snapshotBackfill.value && draft.entries.length) {
     const allowed = allowedRewardKeys()
     manual.value.entries = manual.value.entries.filter(entry => allowed.has(rewardKey(entry)))
   }
-  const removed = manualKeys
-    ? [...manualKeys].filter(key => !selectedRewards.value.has(key)).length
-    : previousCount - basketEntries.value.length
+  const removed = previousCount - basketEntries.value.length
   channelNotice.value = removed > 0 ? `已移除 ${removed} 项不适用于「${currentChannelLabel.value}」的奖励` : ''
   search.value = ''; rarity.value = 0; agentProf.value = ''
   clearPreview()
@@ -1698,19 +2047,25 @@ function editStamina(channel, state) {
   clearPreview()
 }
 function hasManualStamina(channel) {
-  const state = manual.value.stamina[channel]
-  return !!state?.value && state !== screenshotStamina.get(channel)
+  const reading = screenshotStamina.get(channel)
+  return !!(reading ? reading.manual : manual.value.stamina[channel])?.value
 }
 function applyStamina(stamina) {
   const draft = manual.value.stamina
   for (const { channel } of staminaFields.value) {
-    if (hasManualStamina(channel)) continue
+    const previous = screenshotStamina.get(channel)
+    if (!previous && hasManualStamina(channel)) continue
     const hours = stamina[channel]
     if (hours) {
       const enabled = hours.with && hours.without ? draft[channel]?.feiyun ?? feiyunDefault(channel) : !!hours.with
-      draft[channel] = staminaFromHours(hours, enabled)
-    } else delete draft[channel]
-    screenshotStamina.set(channel, draft[channel])
+      const shot = staminaFromHours(hours, enabled)
+      draft[channel] = mergeStamina(previous?.manual, shot)
+      screenshotStamina.set(channel, { shot, manual: previous?.manual })
+    } else {
+      if (previous?.manual) draft[channel] = previous.manual
+      else delete draft[channel]
+      screenshotStamina.delete(channel)
+    }
   }
 }
 function screenshotCount(entry) {
@@ -1719,7 +2074,6 @@ function screenshotCount(entry) {
 }
 function applyScreenshot({ channel, rewards, stamina, undo }) {
   if (manualFieldsDisabled.value || ledgerConfirmation.value || operation.value !== 'gain') return
-  channelNotice.value = ''
   if (channel && channel !== manual.value.channel) {
     const manualKeys = new Set(manual.value.entries.filter(entry => Number(entry.count) > screenshotCount(entry)).map(rewardKey))
     if (channel !== BASE_INTEL_CHANNEL && channel !== DISPATCH_COMBO.id) {
@@ -1728,13 +2082,26 @@ function applyScreenshot({ channel, rewards, stamina, undo }) {
         .some(entry => manualKeys.has(rewardKey(entry)))
       if (hasManualStamina(other.channel) || manualRewards) channel = DISPATCH_COMBO.id
     }
-    changeChannel(channel, manualKeys)
+    const kept = channelStash.get(channel)
+    const overlap = kept?.parked && kept.fields.entries.some(entry => screenshotCount(entry) && rewards.has(rewardKey(entry)))
+    if (overlap) {
+      screenshotEntry.value?.reset()
+      applyStamina({})
+      syncScreenshotRewards(new Map())
+      pickChannel(channel)
+      showError('这个来源已暂存同类截图奖励，已保留原数量。为避免重复，本次截图未计入。')
+      return
+    }
+    pickChannel(channel, true)
   }
   if (stamina) applyStamina(stamina)
   if (undo) {
     applyStamina({})
     screenshotStamina.clear()
   }
+  syncScreenshotRewards(rewards)
+}
+function syncScreenshotRewards(rewards) {
   for (const entry of manual.value.entries) {
     const previous = screenshotAmounts.get(entry)
     if (!previous) continue
@@ -1828,7 +2195,7 @@ async function previewManual(submission = captureRewardSubmission()) {
     if (trainingByRuns.value && trainingCalculation.value.error) throw new TypeError(trainingCalculation.value.error)
     validateOfficialCost()
     if (draft.presets.length && !['income', 'annotation'].includes(draft.whiteCoinPurpose)) throw new Error('请选择新增收入或补标已盘点收入')
-    const effectiveAt = snapshotTimestamp.value ?? (officialAffairsActive.value && !ledgerBackfillSelected.value ? new Date().toISOString() : manualRewardTimestamp(draft.date, draft.clock))
+    const effectiveAt = snapshotTimestamp.value ?? (officialAffairsActive.value && !ledgerBackfillSelected.value ? new Date().toISOString() : manualRewardTimestamp(draft.date, ledgerClock.value))
     const count = value => /^\d+$/.test(String(value)) ? Number(value) : NaN
     const base = { record_type: 'reward_delta', entity_type: draft.entityType, effective_at: effectiveAt }
     function addStamina(record, state, name) {
@@ -2023,6 +2390,16 @@ async function submitReward({ targetAccount, targetGame, targetDraft, current, r
     }
     collectScreenshotProblems(pendingDocument.value.records)
     remainingShots.value = screenshotEntry.value?.remaining
+    if (slipSheet.value) {
+      channelStash.delete(manual.value.channel)
+      resetChannelNotice()
+      rememberRewards()
+      const records = pendingDocument.value.records
+      if (records.length && response.accepted === records.length && !response.duplicates &&
+          !response.warnings?.length && !screenshotEntry.value?.hasWarnings && !remainingShots.value && !reportPrompt.value && !officialUse.value) {
+        savedRecord.value = { pending: records.map(record => record.record_id), total: records.length, current }
+      }
+    }
     result.value = response; pendingDocument.value = null
     window.dispatchEvent(new CustomEvent('yuanhub:mailbox-updated', { detail: { accountId: targetAccount, userId: requestOptions.expectedUserId, source: 'reward' } }))
     if (snapshotBackfill.value) {
@@ -2036,7 +2413,7 @@ async function submitReward({ targetAccount, targetGame, targetDraft, current, r
     await nextTick()
     resultBox.value?.focus({ preventScroll: true })
     if (ledgerMode.value && reportPrompt.value) ledgerFeedback.value?.scrollIntoView({ block: 'center' })
-    else if (ledgerMode.value) resultBox.value?.scrollIntoView({ block: 'nearest' })
+    else if (ledgerMode.value) resultBox.value?.scrollIntoView({ block: slipSheet.value ? 'end' : 'nearest' })
     else if (resultBox.value) revealFocusedControl()
   } catch (err) {
     if (current()) {
@@ -2069,7 +2446,7 @@ async function continueScreenshots() {
   const { files, name } = remainingShots.value
   startNext()
   // 数量全没看清时也先选好来源，识别出数量后再细分派遣地点。
-  changeChannel(name === BASE_INTEL_CHANNEL ? BASE_INTEL_CHANNEL : DISPATCH_COMBO.id)
+  pickChannel(name === BASE_INTEL_CHANNEL ? BASE_INTEL_CHANNEL : DISPATCH_COMBO.id)
   const { current } = captureRewardSubmission()
   await nextTick()
   if (current()) screenshotEntry.value?.addFiles(files)
@@ -2079,6 +2456,14 @@ function startNext() {
   if (dailyMode.value) queueDailyRefresh()
   reportText.value = ''; fileName.value = ''; search.value = ''; rarity.value = 0; agentProf.value = ''
   if (ledgerMode.value) {
+    if (slipSheet.value) {
+      restorePreferences()
+      const last = [...channelStash.keys()].at(-1)
+      if (last) {
+        const { label, count } = channelStash.get(last)
+        offerSwitch(last, `「${label}」的${count ? ' ' + count + ' 种' : '填写内容'}还没保存`)
+      }
+    }
     const inputPane = scrollBody.value?.querySelector('.manual-form .ledger-input')
     if (inputPane) inputPane.scrollTop = 0
     if (scrollBody.value) scrollBody.value.scrollTop = 0
@@ -2099,6 +2484,7 @@ onMounted(() => {
   if (props.compactDaily && props.accountId) { resetManual(); void loadDailyStatus(); void loadMonthlyPreference(props.homeDaily) }
 })
 onBeforeUnmount(() => {
+  clearStash()
   unsubscribeDaily()
   clearTimeout(refreshTimer)
   clearTimeout(dayTimer)
@@ -2238,6 +2624,123 @@ onBeforeUnmount(() => {
 }
 .compact-manual.is-short-viewport :deep(.ledger-footer) { position: static; }
 
+.rotated { transform: rotate(180deg); }
+.slip-sheet:not(.is-short-viewport) .reward-panel { padding-bottom: 0; }
+.slip-bar { display: none; }
+.undo-bar { position: absolute; z-index: var(--z-sticky-low); right: 20px; bottom: calc(100% + 8px); left: 20px; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; padding: 4px 4px 4px 14px; border-radius: 10px; background: var(--tea); color: var(--on-strong); font-size: 13px; }
+.saved-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; font-size: 13px; }
+.saved-row svg { margin-right: 5px; vertical-align: -2px; }
+.saved-row button { position: relative; flex: none; min-height: 30px; padding: 0 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); font: 600 13px var(--font-b); }
+.saved-row button::after { content: ""; position: absolute; inset: -7px 0; }
+.undo-bar button { position: relative; min-width: 52px; min-height: 32px; border-radius: 8px; color: inherit; font: 700 13px var(--font-b); }
+.undo-bar button:hover { background: color-mix(in srgb, var(--on-strong) 14%, transparent); }
+.undo-bar button:focus-visible { outline-color: currentColor; outline-offset: -3px; }
+.compact-manual.slip-sheet:not(.is-short-viewport) :deep(.ledger-footer) { position: relative; grid-template-columns: minmax(0, 1fr); }
+.manual-form.is-saved :is(.ledger-input > fieldset, .ledger-slip-body) { opacity: .65; }
+.manual-form.is-saved :deep(:is(.ledger-input, .ledger-slip-body) :is(button, select):disabled) { opacity: 1; }
+.manual-form.is-saved .ledger-picker-controls select:disabled { background-color: var(--field-fill, var(--field-bg)); color: var(--ink); }
+.undo-error { position: absolute; bottom: 100%; inset-inline: 0; margin: 0; padding: 8px 16px; background: var(--surface); color: var(--theme-danger-text, var(--rouge)); font-size: 13px; }
+.is-short-viewport .undo-error { position: static; }
+.custom-channel-controls.single-control { grid-template-columns: minmax(0, 1fr); }
+.training-counted { display: inline-flex; align-items: center; gap: 4px; margin-right: auto; color: var(--ink-60); font-size: 12px; }
+.training-records .is-drafting b { color: var(--ink-60); }
+.ledger-slip .ledger-dispatch-purpose { margin-top: 14px; }
+.ledger-slip .ledger-dispatch-purpose select { flex: 1; min-width: 0; }
+.slip-sheet .ledger-slip .basket-heading { justify-content: space-between; min-height: 32px; font-size: 13px; }
+.slip-sheet .training-mode-section { position: relative; border-bottom: 0; }
+.slip-sheet .training-mode-section .shortcut-options { align-items: center; }
+.slip-sheet .training-level-settings { position: static; margin-left: auto; }
+.source-field { position: relative; }
+.source-row { position: relative; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); font: 700 14px var(--font-b); text-align: left; }
+.source-row > span { margin-right: 4px; color: var(--ink-60); font-size: 13px; font-weight: 400; }
+.source-row > svg { flex: none; color: var(--ink-60); }
+.source-row > svg:last-child { margin-left: auto; }
+.source-row[aria-expanded="true"] { border-color: var(--tea); z-index: 2; }
+.source-away { position: fixed; z-index: 1; inset: 0; }
+.source-field > .channel-choices { position: absolute; z-index: 3; top: calc(100% + 6px); right: 0; left: 0; padding: 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: 0 12px 28px -14px color-mix(in srgb, var(--ink) 50%, transparent); }
+@container not (min-width: 920px) {
+  /* 仅主内容为底栏预留滚动距离，避免浏览器把已吸底的控件再次滚到视口中央。 */
+  .slip-sheet:not(.is-short-viewport) .reward-dialog-scroll { scroll-padding-bottom: 0; }
+  .slip-sheet:not(.is-short-viewport) :deep(.ledger-input :is(:focus-visible, .result, .report-prompt)) { scroll-margin-bottom: calc(124px + env(safe-area-inset-bottom)); }
+  .slip-sheet:not(.is-short-viewport) :deep(.ledger-slip :focus-visible) { scroll-margin-bottom: 0; }
+  .slip-sheet:not(.is-short-viewport) :deep(.ledger-input) { flex: 1 0 auto; }
+  .slip-sheet:not(.is-short-viewport) :deep(.ledger-slip) { position: sticky; bottom: 0; z-index: var(--z-sticky-low); display: block; }
+  .slip-sheet:not(.is-short-viewport) :deep(.ledger-slip.is-open)::before { content: ""; position: fixed; inset: 0; background: var(--theme-overlay, color-mix(in srgb, var(--ink) 50%, transparent)); }
+  .slip-sheet:not(.is-short-viewport) :deep(.ledger-slip-body) { position: absolute; right: 0; bottom: 100%; left: 0; max-height: min(400px, calc(var(--modal-viewport-height, 100dvh) - 260px)); overflow-y: auto; overscroll-behavior: contain; border-top: 0; border-radius: 18px 18px 0 0; opacity: 0; visibility: hidden; transform: translateY(16px); transition: opacity .18s, transform .18s, visibility 0s .18s; }
+  .slip-sheet:not(.is-short-viewport) :deep(.ledger-slip.is-open .ledger-slip-body) { opacity: 1; visibility: visible; transform: none; transition: opacity .18s, transform .18s; }
+  .slip-sheet:not(.is-short-viewport) :deep(.ledger-footer) { padding-top: 6px; }
+  .slip-sheet:not(.is-short-viewport) :deep(.ledger-hint) { position: absolute; inset-inline: 0; bottom: 100%; padding: 4px 16px; background: var(--cream); }
+  .slip-sheet:not(.is-short-viewport) :deep(.is-open .ledger-hint) { display: none; }
+  .slip-sheet:not(.is-short-viewport) :is(.ledger-total, .ledger-metadata) { display: none; }
+  .slip-sheet:not(.is-short-viewport) .basket-heading { padding-top: 6px; }
+  .slip-sheet:not(.is-short-viewport) :deep(.slip-bar) { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; padding: 0; border: 0; background: transparent; color: var(--ink); font: 400 13px var(--font-b); font-variant-numeric: tabular-nums; cursor: pointer; }
+  .slip-sheet:not(.is-short-viewport) :deep(.slip-when) { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px 3px 8px; border-radius: 99px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); font-weight: 600; white-space: nowrap; }
+  .slip-sheet:not(.is-short-viewport) :deep(.slip-count) { flex: 1; min-width: 0; overflow: hidden; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+  .slip-sheet:not(.is-short-viewport) :deep(.slip-bar svg) { flex: none; color: var(--ink-60); }
+  .slip-sheet:not(.is-short-viewport) :deep(.slip-bar .rotated) { transform: rotate(180deg); }
+}
+@media (max-width: 767px) {
+  .undo-bar { right: 16px; left: 16px; }
+  .slip-sheet .ledger-channel-extra { margin-top: 10px; padding: 10px 12px; }
+}
+@media (prefers-reduced-motion: reduce) { .slip-sheet :deep(.ledger-slip-body) { transition: none !important; } }
+
+.slip-sheet :deep(:is(.search-field, .quantity-control, .training-stepper, .stamina-stepper, .draw-quantity, .clock-segments, .date-input) input:focus) { border-color: transparent; box-shadow: none; }
+.slip-sheet .ledger-slip .quantity-control:focus-within { border-color: var(--theme-focus, var(--tea)); box-shadow: inset 0 0 0 1px var(--theme-focus, var(--tea)); }
+@media (max-width: 767px) {
+  .slip-sheet .reward-grid:not(.luoyang-grid) { min-height: calc(var(--modal-viewport-height, 100dvh) - 300px); align-content: start; }
+  .slip-sheet .tile-minus { left: calc(50% - var(--tile-half) - 9px); }
+  .slip-sheet .tile-minus::after { content: ""; position: absolute; inset: 0 0 -8px -8px; }
+  .is-typing .panel-heading { display: none; }
+  .is-typing .reward-grid:not(.luoyang-grid) { min-height: calc(var(--modal-viewport-height, 100dvh) - 150px); }
+  .is-typing .manual-form .ledger-footer, .is-typing :deep(.ledger-footer) { padding-block: 4px max(4px, env(safe-area-inset-bottom)); }
+  .is-typing :deep(.ledger-primary), .is-typing .ledger-primary, .is-typing :deep(.ledger-hint), .is-typing .ledger-hint { display: none; }
+  .is-typing.slip-sheet:not(.is-short-viewport) :deep(.ledger-slip-body) { max-height: calc(var(--modal-viewport-height, 100dvh) - 60px); }
+}
+
+.tile-section { grid-column: 1 / -1; margin: 0; color: var(--ink-60); font-size: 12px; line-height: 18px; }
+.tile-section:not(:first-child) { padding-top: 6px; border-top: 1px dashed var(--line); }
+.rarity-select { display: none; }
+.slip-sheet .training-draft-rewards { min-height: 26px; align-items: center; }
+.training-draft-rewards small { color: var(--ink-60); font-size: 12px; }
+.slip-sheet .training-level-settings[open] summary::before { content: ""; position: fixed; inset: 0; z-index: 1; }
+.saved-row > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@container not (min-width: 920px) {
+  .slip-sheet:not(.is-short-viewport) :deep(.slip-open) { display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0; min-height: 36px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; }
+  .slip-sheet:not(.is-short-viewport) :deep(.slip-count b) { margin-right: 6px; }
+  .slip-sheet:not(.is-short-viewport) :deep(.slip-when) { position: relative; flex: none; min-height: 28px; border: 0; color: inherit; font-size: 13px; }
+  .slip-sheet:not(.is-short-viewport) :deep(.slip-when)::after { content: ""; position: absolute; inset: -6px -4px; }
+  .slip-sheet:not(.is-short-viewport) :deep(.slip-when[aria-expanded="true"]) { box-shadow: inset 0 0 0 1.5px var(--theme-focus, var(--tea)); }
+  .slip-sheet:not(.is-short-viewport) :deep(.show-items :is(.ledger-time, .bill-time)) { display: none; }
+  .slip-sheet:not(.is-short-viewport) :deep(.show-time :is(.ledger-title, .basket-heading, .basket-list, .basket-empty, .ledger-dispatch-purpose, .draw-ledger-detail)) { display: none; }
+  .slip-sheet:not(.is-short-viewport) .show-items .ledger-slip-body > fieldset { display: flex; flex-direction: column; }
+  .slip-sheet:not(.is-short-viewport) .show-items .ledger-dispatch-purpose { order: 5; }
+  .slip-sheet:not(.is-short-viewport) .show-items .basket-heading { border-top: 0; margin-top: -30px; padding-top: 0; }
+  .slip-sheet:not(.is-short-viewport) .show-items .basket-heading > span { visibility: hidden; }
+  .slip-sheet:not(.is-short-viewport) :deep(.show-items .ledger-rule) { border-top: 0; }
+  .slip-sheet:not(.is-short-viewport) :deep(.show-time .ledger-time) { margin-top: 0; }
+}
+@media (max-width: 767px) {
+  .source-field { display: flow-root; }
+  .source-field:has(> .source-row) { margin-right: 100px; }
+  .is-beside.filled ~ .channel-section .source-field { margin-right: 0; }
+  .is-beside.filled ~ .channel-section .source-field > .channel-choices { right: 0; }
+  .source-field ~ * { clear: both; }
+  .source-field > .channel-choices { right: -100px; }
+  .slip-sheet .ledger-channel-extra:not(:has(.custom-channel-field)) { margin-top: 8px; padding: 0; background: none; }
+  .slip-sheet .reward-step { display: none; }
+  .slip-sheet .reward-picker, .slip-sheet .training-mode-section { margin-top: 10px; }
+  .slip-sheet .ledger-picker-controls { flex-wrap: nowrap; margin-bottom: 8px; }
+  .slip-sheet .ledger-picker-controls:has(.type-options) { flex-wrap: wrap; }
+  .slip-sheet .ledger-picker-controls .rarity-options, .slip-sheet .prof-filter > span { display: none; }
+  .slip-sheet .ledger-picker-controls .search-field { flex: 1 1 120px; }
+  .slip-sheet .rarity-select { display: block; }
+  .slip-sheet :is(.rarity-select, .prof-filter select) { width: 70px; padding: 0 22px 0 10px; font-size: 14px; }
+  .slip-sheet .custom-channel-field { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px; }
+  .slip-sheet .custom-channel-field > * { margin: 0; }
+  .slip-sheet .reward-grid:not(.luoyang-grid) { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 4px 6px; }
+}
+
 /* 刻意共享字段外观与动效；布局和密度由独立双端文件持有。 */
 .reward-workspace, .reward-dialog-mask { color: var(--ink); }
 .whitecoin-shortcuts { border-bottom: 1px solid var(--line); }
@@ -2313,7 +2816,7 @@ fieldset { border: 0; }
 .is-agent .tile-image { border-radius: 11px; border: 0; background: radial-gradient(ellipse at center, var(--paper), transparent 72%); }
 .is-agent img { border-radius: 0; }
 .account-pill { min-width: 0; }
-@media (max-width: 767px) { .compact-manual .account-pill { grid-column: 3; grid-row: 1; justify-self: end; } }
+@media (max-width: 767px) { .slip-sheet .account-pill { grid-column: 3; grid-row: 1; justify-self: end; } }
 .tile-plus { border: 1px solid var(--line); border-radius: 50%; background: var(--surface); color: var(--ink-60); }
 .chosen .tile-plus { color: var(--theme-strong-text, var(--tea)); border-color: var(--reward-gold); }
 .tile-minus { color: var(--theme-strong-text, var(--tea)); }
@@ -2435,7 +2938,7 @@ fieldset { border: 0; }
 .training-picker summary:focus-visible, #training-group:focus-visible { outline: 2px solid var(--theme-focus, var(--tea)); outline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) {
   button, .reward-dialog-enter-active, .reward-dialog-leave-active, .reward-dialog-enter-active .reward-dialog, .reward-dialog-leave-active .reward-dialog { transition: none; }
-  .compact-manual :is(button, .channel-choices label), .compact-manual :deep(.ledger-primary), .compact-manual :deep(.ledger-time-options button) { transition: none; }
+  .slip-sheet :is(button, .channel-choices label), .slip-sheet :deep(.ledger-primary), .slip-sheet :deep(.ledger-time-options button) { transition: none; }
 }
 </style>
 <style scoped src="./dailyRewardLayoutDesktop.css"></style>

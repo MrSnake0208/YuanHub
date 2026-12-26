@@ -2,11 +2,12 @@
   <section class="reward-picker" aria-label="选择密探心纸">
     <fieldset :disabled="disabled">
       <div class="ledger-picker-controls">
-        <label class="search-field"><Search :size="16" aria-hidden="true" /><input ref="searchInput" v-model="search" type="text" aria-label="搜索密探姓名" placeholder="搜索密探姓名…" /><button v-if="search" type="button" class="clear-search" aria-label="清空搜索" @click="clearSearch"><X :size="14" aria-hidden="true" /></button></label>
+        <label class="search-field"><Search :size="16" aria-hidden="true" /><input ref="searchInput" v-model="search" type="text" enterkeyhint="done" @focus="$event.target.select()" aria-label="搜索密探姓名" placeholder="搜索密探…" /><button v-if="search" type="button" class="clear-search" aria-label="清空搜索" @click="clearSearch"><X :size="14" aria-hidden="true" /></button></label>
         <div class="rarity-options" role="group" aria-label="密探品质筛选">
           <button v-for="quality in qualities" :key="quality.id" type="button" :aria-pressed="rarity === quality.id" @click="rarity = quality.id">{{ quality.label }}</button>
         </div>
-        <label class="prof-filter">属性<select v-model="prof" aria-label="密探属性筛选"><option value="">全部</option><option v-for="value in AGENT_PROFS" :key="value" :value="value">{{ value }}</option></select></label>
+        <select v-model.number="rarity" class="rarity-select" aria-label="密探品质筛选"><option v-for="quality in qualities" :key="quality.id" :value="quality.id">{{ quality.id ? quality.label : '品质' }}</option></select>
+        <label class="prof-filter"><span>属性</span><select v-model="prof" aria-label="密探属性筛选"><option value="">{{ isPhone ? '属性' : '全部' }}</option><option v-for="value in AGENT_PROFS" :key="value" :value="value">{{ value }}</option></select></label>
       </div>
       <div class="picker-results">
         <p v-if="error" class="picker-state" role="alert">{{ error }}<button type="button" class="btn ghost" @click="$emit('retry')">重新读取库存</button></p>
@@ -50,6 +51,7 @@ import { fallbackXinzhiIcon, onXinzhiLoad } from '../../api/images.js'
 import { xinzhiIconUrl } from '../../store/operatorCatalog.js'
 import { AGENT_PROFS } from '../../data/inventory/catalog.js'
 import { MAX_HEART_PAPER_AGENTS } from '../../data/inventory/drawResources.js'
+import { useViewportTier } from '../../composables/useViewportTier.js'
 import { xinzhiRarity } from '../../utils/xinzhiRarity.js'
 import { batchImageDirective as vBatchImage } from '../../utils/batchImage.js'
 
@@ -57,6 +59,7 @@ const props = defineProps({ agents: Array, selected: { type: Array, required: tr
 const emit = defineEmits(['change', 'retry'])
 const search = ref(''), searchInput = ref(null), rarity = ref(0), prof = ref('')
 const qualities = [{ id: 0, label: '全部' }, { id: 5, label: '金' }, { id: 4, label: '紫' }, { id: 3, label: '蓝' }]
+const { isPhone } = useViewportTier()
 const failedImages = reactive(new Set())
 const selectedById = computed(() => new Map(props.selected.map(entry => [entry.id, entry])))
 const visibleOptions = computed(() => {
@@ -145,5 +148,16 @@ button:is(:disabled, [aria-disabled="true"]) { cursor: not-allowed; }
 @media (max-width: 480px) {
   .rarity-options button { padding-inline: 8px; }
   .reward-tile-wrap { --tile-size: 54px; --tile-half: 27px; --tile-padding: 6px; }
+}
+.rarity-select { display: none; }
+@media (max-width: 767px) {
+  .ledger-picker-controls { flex-wrap: nowrap; margin-bottom: 8px; }
+  .ledger-picker-controls .rarity-options, .prof-filter > span { display: none; }
+  .ledger-picker-controls .search-field { flex: 1 1 120px; }
+  .rarity-select { display: block; }
+  .ledger-picker-controls :is(.rarity-select, .prof-filter select) { flex: none; width: 76px; --field-chevron-offset: 7px; min-height: var(--control-h); padding: 0 22px 0 10px; font-size: 14px; font-weight: 400; }
+  .reward-grid.agent-grid { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 4px 6px; }
+  .tile-minus { left: calc(50% - var(--tile-half) - 9px); }
+  .tile-minus::after { content: ""; position: absolute; inset: 0 0 -8px -8px; }
 }
 </style>
