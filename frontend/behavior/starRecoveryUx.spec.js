@@ -207,7 +207,13 @@ it('more actions keep screenshot examples, focus restoration and import availabl
   menu.element.open = true
   examples[0].element.focus()
   await examples[0].trigger('click'); await flushPromises()
-  expect(document.querySelector('.recognition-example-panel img').getAttribute('src')).toBe('/tutorial/star/recognition-main-example.webp')
+  const panel = document.querySelector('.recognition-example-panel')
+  expect(panel.querySelector('img').getAttribute('src')).toBe('/tutorial/star/recognition-full-bag-example.jpg')
+  const nextExample = [...panel.querySelectorAll('button')].find(button => button.textContent.trim() === '下一张')
+  nextExample.click(); await flushPromises()
+  expect(panel.querySelector('img').getAttribute('src')).toBe('/tutorial/star/recognition-main-example.webp')
+  nextExample.click(); await flushPromises()
+  expect(panel.querySelector('img').getAttribute('src')).toBe('/tutorial/star/recognition-support-example.webp')
   document.querySelector('[aria-label="关闭示例图片"]').click(); await flushPromises()
   expect(document.activeElement).toBe(summary.element)
   menu.element.open = true

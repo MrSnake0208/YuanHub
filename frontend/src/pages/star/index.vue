@@ -208,8 +208,9 @@ import { FEATURE_KEYS, isFeatureEnabled } from '../../config/features.js';
 import { auth } from "../../store/auth.js";
 import { activeAccount, isAccountGame } from "../../store/activeAccount.js";
 import {
+  bindYuanStarReviewLevelPicker,
   disposeYuanStarHandle,
-  stepYuanStarLevelFromOne,
+  stepYuanStarLevel,
   waitForYuanStarDisposal,
 } from "./embedLifecycle.js";
 import { createStarCloudCoordinator } from "./starCloudCoordinator.js";
@@ -220,7 +221,7 @@ import { migrateLegacyYuanStarHostAccount } from "./legacyHostAccountMigration.j
 import { bindStarExchangePreview, isStarExchangePreviewCurrent } from "./starExchangePreviewScope.js";
 
 import { loadEmbedModule } from "./embedResources.js";
-import { observeLocalOcrProgressCopy } from "./localOcrProgressCopy.js";
+import { observeLocalOcrProgress } from "./localOcrProgress.js";
 import { observeBagNameGroups } from "./bagNameGroups.js";
 import { observeGrowthPlanFilter } from "./growthPlanFilter.js";
 import { observeStarDetailSort } from "./starDetailSort.js";
@@ -228,7 +229,7 @@ import { observeStarDetailSort } from "./starDetailSort.js";
 const bagDiscQualities = Object.fromEntries(Object.entries(STAR_QUALITY_LABELS).map(([key, label]) => [label, key]));
 const completionDemo = import.meta.env.DEV && isFeatureEnabled(FEATURE_KEYS.STAR_COMPLETION_DEMO);
 const mountRoot = ref(null);
-let bagNameGroups, growthPlanFilter, starDetailSort;
+let bagNameGroups, growthPlanFilter, starDetailSort, unbindReviewLevelPicker;
 let embedProduct;
 const mountError = ref("");
 const mountBusy = ref(false);
@@ -712,7 +713,10 @@ async function mountProduct() {
     handle = mountedHandle;
     syncStarDisplayMode(mountedHandle);
     localOcrProgressObserver?.disconnect();
-    localOcrProgressObserver = observeLocalOcrProgressCopy(mountRoot.value);
+    localOcrProgressObserver = observeLocalOcrProgress(mountRoot.value, () => {
+      if (unmounted || handle !== mountedHandle || !productReady.value || activeTab.value !== 'import') return;
+      setWorkspaceView('bag');
+    });
     await syncHostAccount({ migratedHost: initialHostAccount });
   } catch (error) {
     productReady.value = false;
@@ -770,7 +774,8 @@ onMounted(function () {
   bagNameGroups = observeBagNameGroups(mountRoot.value, closeBagEditorIfAllowed);
   growthPlanFilter = observeGrowthPlanFilter(mountRoot.value);
   starDetailSort = observeStarDetailSort(mountRoot.value, select => embedProduct?.syncSoftDropdownControl?.(select));
-  document.addEventListener('click', stepYuanStarLevelFromOne, true);
+  unbindReviewLevelPicker = bindYuanStarReviewLevelPicker(mountRoot.value);
+  document.addEventListener('click', stepYuanStarLevel, true);
   if (completionDemo) { void mountProduct(); return; }
   void mountProduct();
 });
@@ -778,7 +783,8 @@ onBeforeUnmount(function () {
   bagNameGroups?.disconnect();
   growthPlanFilter?.disconnect();
   starDetailSort?.disconnect();
-  document.removeEventListener('click', stepYuanStarLevelFromOne, true);
+  unbindReviewLevelPicker?.();
+  document.removeEventListener('click', stepYuanStarLevel, true);
   localOcrProgressObserver?.disconnect();
   unmounted = true;
   starCloud.leave();

@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { readFileSync } from 'node:fs'
 import { afterEach, beforeAll, expect, it, vi } from 'vitest'
-import { stepYuanStarLevelFromOne } from '../src/pages/star/embedLifecycle.js'
+import { stepYuanStarLevel } from '../src/pages/star/embedLifecycle.js'
 import { createGrowthPlanInventoryWriter } from '../src/pages/star/growthPlanInventory.js'
 import { mountYuanStar } from '../public/yuanstar-embed/yuanstar-embed.js'
 const workbook=readFileSync('public/yuanstar-embed/reference/YuanStar_Phase0_6A_经验星曜与突破材料规则_更新.xlsx')
@@ -331,20 +331,25 @@ function openNumberPicker(selector) {
   return picker
 }
 
-it('level picker steps from 1 to 10, keeps ordinary steps, and clamps at 1 and 60', async () => {
+it('level picker starts blank steps at zero, steps from 1 to 10, and otherwise uses arithmetic', async () => {
   await setup()
   const snapshot = await handle.getCloudBusinessSnapshot()
   await handle.applyCloudBusinessSnapshot({
     ...snapshot, inventory: snapshot.inventory.map(star => star.starInstanceId === 'a' ? { ...star, level: 1 } : star),
   })
   root.querySelector('[data-star-id="a"]').click()
-  document.addEventListener('click', stepYuanStarLevelFromOne, true)
+  document.addEventListener('click', stepYuanStarLevel, true)
   try {
     const picker = openNumberPicker('#growth-current-level')
     const value = () => picker.querySelector('[data-level-value]').textContent
     expect(value()).toBe('1级')
-    const steps = [[-10, 1], [10, 10], [-10, 1], [1, 2], [-1, 1], [10, 10], [10, 20],
-      [10, 30], [10, 40], [10, 50], [10, 60], [10, 60], [-10, 50]]
+    picker.querySelector('[data-level-value]').click()
+    const direct = picker.querySelector('[data-level-direct]')
+    direct.value = ''
+    direct.dispatchEvent(new Event('input', { bubbles: true }))
+    expect(value()).toBe('未识别')
+    const steps = [[1, 1], [-10, 1], [10, 10], [-10, 1], [1, 2], [10, 12], [-10, 2],
+      [-1, 1], [10, 10], [10, 20], [10, 30], [10, 40], [10, 50], [10, 60], [10, 60], [-10, 50]]
     for (const [step, level] of steps) {
       picker.querySelector('[data-level-step="' + step + '"]').click()
       expect(value()).toBe(level + '级')
@@ -353,7 +358,7 @@ it('level picker steps from 1 to 10, keeps ordinary steps, and clamps at 1 and 6
     picker.querySelector('[data-level-confirm]').click()
     await vi.waitFor(() => expect(root.querySelector('#growth-current-level').value).toBe('50'))
   } finally {
-    document.removeEventListener('click', stepYuanStarLevelFromOne, true)
+    document.removeEventListener('click', stepYuanStarLevel, true)
   }
 })
 
@@ -387,7 +392,7 @@ it('edits all three unrecorded bottles in the existing picker and recalculates t
     field.dispatchEvent(new Event('input', { bubbles: true }))
     picker.querySelector('[data-level-confirm]').click()
   }
-  document.addEventListener('click', stepYuanStarLevelFromOne, true)
+  document.addEventListener('click', stepYuanStarLevel, true)
   try {
     for (const [id, name, count] of bottles) {
       const field = root.querySelector(selector(id))
@@ -421,7 +426,7 @@ it('edits all three unrecorded bottles in the existing picker and recalculates t
     expect(writer.hasPending()).toBe(false)
     expect(entries.jiezheping.count).toBe(55)
   } finally {
-    document.removeEventListener('click', stepYuanStarLevelFromOne, true)
+    document.removeEventListener('click', stepYuanStarLevel, true)
   }
 })
 
