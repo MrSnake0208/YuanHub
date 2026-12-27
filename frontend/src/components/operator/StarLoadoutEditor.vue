@@ -807,6 +807,7 @@ async function savePresets(next) {
 }
 </script>
 
+<style scoped src="./editor/operatorStarEditor.css"></style>
 <style scoped src="./starLoadoutEditorRevamp.css"></style>
 
 <style scoped>

@@ -116,21 +116,10 @@
 .battle-dialog { box-sizing: border-box; display: flex; flex-direction: column; width: min(760px, 100%); max-height: min(86vh, 820px); max-height: min(86dvh, 820px); min-width: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); box-shadow: 0 16px 40px rgba(var(--theme-shadow-rgb, 73,59,44), .18); }
 .battle-dialog:focus { outline: none; }
 .battle-dialog-header { display: flex; align-items: center; gap: 12px; padding: 16px 20px 12px; }
-.battle-dialog-art { display: grid; place-items: center; width: 48px; height: 60px; flex-shrink: 0; border-radius: 6px; background: var(--cream); color: var(--ink-60); overflow: hidden; }
-.battle-dialog-art img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
-/* 头像即“更换密探”入口：底部常驻“更换”文字条，不只靠悬停或图标猜测。
-   需压过 .battle-tool button 的 inline-flex/内边距/间距，否则立绘被挤窄、标签跑到旁边。 */
-.battle-tool .battle-dialog-header .battle-swap-trigger { position: relative; display: block; flex-shrink: 0; width: 48px; height: 60px; padding: 0; gap: 0; overflow: hidden; border: 1px solid var(--battle-border); border-radius: 6px; background: var(--cream); color: var(--ink-60); }
-.battle-tool .battle-dialog-header .battle-swap-trigger > img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
-.battle-tool .battle-dialog-header .battle-swap-trigger > svg { display: block; margin: 12px auto 0; }
-.battle-tool .battle-dialog-header .battle-swap-trigger:hover:not(:disabled) { border-color: var(--battle-accent); }
-.battle-swap-label { position: absolute; right: 0; bottom: 0; left: 0; display: flex; align-items: center; justify-content: center; gap: 2px; padding: 1px 0 2px; background: rgba(40, 30, 20, .62); color: #fff; font-size: 10px; line-height: 14px; }
 .battle-dialog-header h3 { flex: 1; min-width: 0; margin: 0; font-size: 18px; font-weight: 650; overflow-wrap: anywhere; }
 .battle-dialog-header h3:focus { outline: none; }
-.battle-dialog-steps { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--ink-60); }
-.battle-tool .battle-dialog-steps button, .battle-tool .battle-dialog-close { min-width: 36px; min-height: 36px; padding: 6px; }
+.battle-tool .battle-dialog-close { min-width: 36px; min-height: 36px; padding: 6px; }
 .battle-tool .battle-dialog-close { border-color: transparent; }
-.battle-dialog > .battle-config-tools { margin: 0; padding: 0 20px 12px; border-bottom: 1px solid var(--line); }
 .battle-dialog-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px 20px; }
 .battle-dialog.battle-preset-dialog { width: min(540px, 100%); font: 400 14px/1.5 var(--font-b); }
 .battle-preset-dialog .battle-dialog-header { border-bottom: 1px solid var(--line); }
@@ -175,46 +164,15 @@
   .battle-tool .battle-preset-more:hover:not(:disabled) { background: var(--battle-selection); border-color: transparent; color: var(--ink); }
   .battle-tool .battle-preset-menu button:hover:not(:disabled) { background: var(--battle-selection); border-color: transparent; }
 }
-.battle-dialog .battle-picker-grid { max-height: none; overflow: visible; }
-.battle-dialog .battle-loadout-options { margin-top: 0; }
-/* 两列、顶部对齐：等级/修为下方的提示不再把同行的生命/攻击输入框撑高。 */
-.battle-stat-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 16px; max-width: 620px; }
-.battle-tool .battle-stat-fields label { align-content: start; font-size: 13px; color: var(--ink); }
-.battle-tool .battle-stat-fields > label > input { height: 40px; }
-.battle-stat-note { grid-column: 1 / -1; display: flex; align-items: flex-start; gap: 6px; margin: -4px 0 0; padding: 8px 10px; border-radius: 5px; background: var(--cream); font-size: 12px; line-height: 1.6; color: var(--ink-60); }
-.battle-stat-note > svg { flex-shrink: 0; margin-top: 2px; color: var(--battle-accent); }
-.battle-stepper-field { display: grid; align-content: start; gap: 6px; min-width: 0; }
-.battle-stepper-field > small { font-size: 11px; line-height: 1.5; color: var(--ink-60); }
-.battle-stepper-field > small.battle-field-warning { color: var(--theme-danger-text, var(--rouge)); }
-/* 步进器为一个整体：只保留外框，内部用细线分隔，不再是三个独立方框。 */
-.battle-stepper { display: grid; grid-template-columns: 38px minmax(0, 1fr) 38px; height: 40px; box-sizing: border-box; border: 1px solid var(--battle-border); border-radius: 5px; background: var(--surface); overflow: hidden; }
-.battle-stepper:focus-within { border-color: var(--battle-accent); }
-.battle-tool .battle-stepper > button { height: 100%; min-height: 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--ink-60); }
-.battle-tool .battle-stepper > button:first-child { border-right: 1px solid var(--line); }
-.battle-tool .battle-stepper > button:last-child { border-left: 1px solid var(--line); }
-.battle-tool .battle-stepper > button:hover:not(:disabled) { background: var(--battle-selection); color: var(--battle-accent); }
-.battle-tool .battle-stat-fields .battle-stepper > select { height: 100%; min-height: 0; padding-block: 0; border: 0; border-radius: 0; background-color: transparent; text-align: center; text-align-last: center; font-family: var(--font-d); font-size: 15px; }
-.battle-tool .battle-stat-fields .battle-stepper > select:focus-visible { outline-offset: -2px; }
+.picker-shell-body .battle-picker-grid { max-height: none; overflow: visible; }
 .battle-tool .battle-link-button { justify-self: start; padding: 0; border: 0; background: none; color: var(--battle-accent); font-size: 12px; text-decoration: underline; }
-.battle-huaji-field { grid-column: 1 / -1; display: grid; gap: 10px; min-width: 0; margin: 0; padding: 14px 0; border: 0; border-block: 1px solid var(--line); }
-.battle-huaji-field > legend { margin-bottom: 6px; padding: 0; font-size: 13px; color: var(--ink); }
-.battle-choice-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.battle-choice-row > span { width: 36px; font-size: 12px; color: var(--ink-60); }
-.battle-tool .battle-choice-row > button { min-width: var(--control-h-sm); min-height: 36px; padding: 6px 10px; font-weight: 400; }
-.battle-tool .battle-choice-row > button[aria-pressed=true] { background: var(--battle-selection); border-color: var(--battle-accent); color: var(--battle-accent); font-weight: 600; }
-.battle-tool .battle-choice-row > .battle-choice-clear { min-width: 0; margin-left: 4px; padding: 6px 4px; border: 0; background: none; color: var(--ink-60); text-decoration: none; }
-.battle-tool .battle-choice-row > .battle-choice-clear:hover { color: var(--battle-accent); }
-.battle-pending-tag { justify-self: start; margin: 0; padding: 4px 10px; border-radius: 5px; background: color-mix(in srgb, var(--yellow) 30%, var(--surface)); color: var(--battle-accent); font-size: 12px; line-height: 1.6; }
 .battle-dialog-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 20px; border-top: 1px solid var(--line); font-size: 12px; color: var(--ink-60); }
 .battle-tool .battle-dialog-footer .battle-primary { min-width: 96px; min-height: 40px; }
 .battle-tool .battle-inline-editor .battle-line-field > input { min-height: var(--control-h); padding: 6px 10px; text-align: left; font: 400 14px/1.5 var(--font-b); }
-.battle-section-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 14px 0 10px; }
-.battle-section-heading h3 { margin: 0; font-size: 14px; }
-.battle-section-heading > span { color: var(--ink-60); font-size: 12px; }
 .battle-subnav { display: flex; flex-wrap: wrap; gap: 8px; }
 .battle-subnav button { padding: 7px 12px; border-color: transparent; }
 .battle-subnav button[aria-pressed=true] { color: var(--battle-accent); border-bottom-color: var(--battle-accent); background: var(--battle-selection); }
-.battle-config-tools, .battle-picker-toolbar { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.battle-picker-toolbar { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .battle-picker-source { display: flex; align-items: center; gap: 12px; }
 .battle-picker-source > button { flex-shrink: 0; }
 .battle-recruit-count { color: var(--ink-60); font-family: var(--font-d); font-variant-numeric: tabular-nums; }
@@ -226,11 +184,6 @@
 .battle-tool .battle-picker-filter-options > button[aria-pressed=true], .battle-tool .battle-picker-filter-tags > button:not(:last-child) { background: var(--battle-selection); border-color: var(--battle-accent); color: var(--battle-accent); }
 .battle-picker-filters > button { justify-self: end; }
 .battle-picker-filter-tags { margin-bottom: 12px; }
-.battle-member-actions { display: flex; flex-wrap: wrap; gap: 4px; }
-.battle-tool .battle-member-source { width: 9em; max-width: 100%; min-height: var(--control-h); padding: 4px var(--field-select-end) 4px 8px; text-overflow: ellipsis; }
-.battle-tool :is(.battle-member-actions, .battle-config-tools) > button { border-color: transparent; padding-inline: 8px; font-size: 12px; }
-.battle-tool .battle-member-actions > .battle-danger-text { color: var(--theme-danger-text, var(--rouge)); }
-.battle-tool .battle-config-tools > .battle-back-button { gap: 2px; padding-left: 4px; font-size: 13px; color: var(--battle-accent); }
 .battle-tool .battle-search { position: relative; flex: 1; min-width: 200px; }
 .battle-search > svg { position: absolute; top: 50%; left: 10px; transform: translateY(-50%); color: var(--ink-60); pointer-events: none; }
 /* 与通用输入框规则同等特异性并后置，确保左侧留出图标位置，图标不压住占位文字。 */
@@ -254,47 +207,6 @@
 .battle-custom-name { display: flex; align-items: end; gap: 10px; margin-top: 16px; }
 .battle-custom-name label { flex: 1; max-width: 360px; }
 .battle-custom-name button { flex-shrink: 0; }
-.battle-loadout-options { display: flex; flex-wrap: wrap; gap: 10px; border: 0; padding: 0; margin: 16px 0; }
-.battle-loadout-options legend { font-size: 12px; color: var(--ink-60); margin-bottom: 8px; }
-.battle-tool .battle-loadout-options label { display: flex; align-items: center; flex: 1 1 200px; gap: 8px; padding: 10px; border: 1px solid var(--battle-border); border-radius: 5px; cursor: pointer; }
-.battle-loadout-options small { display: block; margin-top: 4px; overflow-wrap: anywhere; }
-.battle-loadout-options legend > span { margin-left: 4px; color: var(--battle-accent); }
-.battle-tool .battle-loadout-options label.selected { background: var(--battle-selection); border-color: var(--battle-accent); color: var(--ink); }
-.battle-selected-terms { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
-.battle-term-group { min-width: 56px; color: var(--ink-60); font-size: 12px; }
-.battle-selected-terms button { padding: 6px 9px; font-size: 12px; background: var(--cream); text-align: left; }
-.battle-selected-terms button > small { padding: 0 5px; border-radius: 4px; background: var(--battle-selection); color: var(--battle-accent); font-size: 11px; font-weight: 600; }
-.battle-tool .battle-selected-terms button.forbiddenDiscs { color: var(--theme-danger-text, var(--rouge)); }
-.battle-selected-terms svg { flex-shrink: 0; }
-.battle-disc-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: -4px 0 10px; color: var(--ink-60); font-size: 12px; }
-.battle-disc-legend > span { display: inline-flex; align-items: center; gap: 4px; }
-.battle-disc-legend > .carry, .battle-disc-legend > .required { color: var(--battle-accent); }
-.battle-disc-legend > .forbidden { color: var(--theme-danger-text, var(--rouge)); }
-.battle-catalog-terms { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
-.battle-disc-group-title { margin: 14px 0 8px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--ink-60); font-size: 12px; font-weight: 600; }
-.battle-disc-group-title + .battle-catalog-terms { margin-top: 0; }
-.battle-catalog-terms > li { padding: 9px 10px 10px 12px; border: 1px solid var(--line); border-radius: 6px; }
-.battle-disc-term-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.battle-catalog-terms strong { min-width: 0; color: var(--ink); font-size: 13px; overflow-wrap: anywhere; }
-.battle-catalog-terms small { display: block; margin-top: 2px; font-size: 12px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
-.battle-catalog-terms > li:is(.carry, .required) { background: var(--battle-selection); border-color: var(--battle-border); }
-.battle-catalog-terms > li.forbidden { border-color: color-mix(in srgb, var(--theme-danger-text, var(--rouge)) 35%, var(--surface)); }
-.battle-catalog-terms > li.forbidden strong { text-decoration: line-through; text-decoration-color: var(--theme-danger-text, var(--rouge)); }
-/* 三态图标按钮：同一词条只能处于一种状态，再次点击已亮起的状态即取消；名称见图例与读屏标签。 */
-.battle-disc-states { display: flex; flex-shrink: 0; gap: 2px; padding: 2px; border: 1px solid var(--battle-border); border-radius: 7px; background: var(--surface); }
-.battle-tool .battle-disc-states > button { width: 32px; height: 30px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--ink-60); }
-.battle-tool .battle-disc-states > button[aria-pressed=true] { background: var(--battle-accent); color: var(--surface); }
-.battle-tool .battle-disc-states > button.required[aria-pressed=true] svg { fill: currentColor; }
-.battle-tool .battle-disc-states > button.forbidden[aria-pressed=true] { background: var(--theme-danger-text, var(--rouge)); color: var(--surface); }
-.battle-tool .battle-disc-states > button:disabled { opacity: .35; cursor: not-allowed; }
-.battle-star-unparsed { margin-top: 14px; }
-.battle-star-unparsed ul { margin: 6px 0 8px; padding: 8px 12px 8px 28px; border: 1px solid var(--battle-border); border-radius: 6px; background: var(--cream); font-size: 13px; line-height: 1.7; overflow-wrap: anywhere; }
-.battle-star-slots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.battle-star-slots fieldset { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 10px 12px 12px; border: 1px solid var(--battle-border); border-radius: 6px; }
-.battle-star-slots legend { font-size: 13px; font-weight: 600; padding-inline: 6px; }
-.battle-star-row { display: grid; grid-template-columns: 18px minmax(0, 2fr) minmax(0, 1fr); align-items: center; gap: 8px; }
-.battle-star-head { font-size: 12px; color: var(--ink-60); }
-.battle-star-index { font-size: 12px; color: var(--ink-60); text-align: center; }
 .battle-action-legend { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-bottom: 14px; font-size: 12px; color: var(--ink-60); }
 .battle-action-legend > span { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 .battle-action-legend b { color: var(--ink); font-weight: 500; }
@@ -876,9 +788,6 @@
     border-color: var(--battle-accent);
     background: var(--battle-selection);
   }
-  .battle-tool .battle-team-matrix td:not(.is-empty-slot) input::placeholder { color: transparent; }
-  .battle-tool .battle-team-matrix td:not(.is-empty-slot):hover input::placeholder,
-  .battle-tool .battle-team-matrix td:not(.is-empty-slot) input:focus::placeholder { color: var(--ink-60); opacity: 1; }
   .battle-team-matrix td:not(.is-empty-slot) .battle-cell-placeholder { visibility: hidden; }
   .battle-team-matrix td:not(.is-empty-slot) .battle-cell-button:is(:hover, :focus-visible) .battle-cell-placeholder { visibility: visible; }
   .battle-team-matrix .battle-cell-button > svg { opacity: 0; }
@@ -930,18 +839,143 @@
   .battle-tool .battle-team-matrix .battle-member-button { flex-direction: column; gap: 6px; text-align: center; }
   .battle-tool .battle-team-matrix th.is-empty-slot .battle-member-button { height: 98px; gap: 4px; }
   .battle-tool .battle-record-identity { flex-direction: column; gap: 6px; }
-  .battle-team-matrix input:not([type=checkbox]):not([type=radio]) { min-height: var(--control-h); font-weight: 400; }
 }
 
 @media (hover: hover) {
   .battle-tool .battle-text-field > :is(input, textarea):hover { border-color: var(--battle-accent); }
   .battle-tool .battle-clear-draft:hover:not(:disabled) { color: var(--ink); background: color-mix(in srgb, var(--tea) 5%, transparent); }
   .battle-tool button.battle-record-identity:hover, .battle-tool .battle-pair-portraits > button:hover { background: var(--battle-selection); color: var(--battle-accent); }
-  .battle-tool .battle-disc-states > button:hover:not(:disabled):not([aria-pressed=true]) { background: var(--battle-selection); color: var(--battle-accent); }
   .battle-tool button:hover:not(:disabled), .battle-matrix input:hover:not(:disabled) { border-color: var(--battle-accent); }
   .battle-tool .battle-cell-button:hover:not(:disabled) { background: var(--battle-selection); }
   .battle-tool .is-target-cell .battle-cell-button:hover:not(:disabled) { background: transparent; }
   .battle-tool :is(.battle-sequence-chips button):hover:not(:disabled):not([aria-pressed=true]):not(.is-targeted), .battle-tool .battle-step-tools > button:hover:not(:disabled), .battle-tool :is(.battle-round-dock > button:not(.battle-round-export), .battle-round-tools > button):hover:not(:disabled) { border-color: transparent; background: var(--battle-selection); }
   .battle-tool .battle-composer-grid > button:hover:not(:disabled):not([aria-pressed=true]) { border-color: var(--battle-accent); background: var(--battle-selection); }
   .battle-tool .battle-sequence-chips button.is-targeted:hover:not([aria-pressed=true]) { border-color: transparent; }
+}
+
+/* 配队图在图鉴编辑器上增加槽位和攻略操作。 */
+.agent-editor.is-battle {
+  --editor-sidebar: 260px;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  box-shadow: 0 22px 54px rgba(var(--theme-shadow-rgb, 73, 59, 44), .24);
+}
+.agent-editor.is-battle .battle-slot-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left));
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+}
+.agent-editor.is-battle .slot-stepper-bar { display: inline-flex; align-items: center; gap: 4px; }
+.agent-editor.is-battle .slot-pill { font: 800 var(--fs-secondary) var(--font-d); color: var(--ink); padding: 0 4px; white-space: nowrap; }
+.agent-editor.is-battle .top-icon-btn {
+  position: relative; display: grid; place-items: center; width: var(--control-h-sm); height: var(--control-h-sm);
+  border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: var(--ink-60); cursor: pointer;
+}
+.agent-editor.is-battle .top-icon-btn::after { position: absolute; inset: -6px -2px; content: ""; }
+.agent-editor.is-battle .top-icon-btn:hover { border-color: var(--accent); color: var(--ink); }
+.agent-editor.is-battle .top-chip-btn {
+  position: relative; display: inline-flex; align-items: center; gap: 4px; height: var(--control-h-sm); padding: 0 10px;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink);
+  font: 700 var(--fs-caption) var(--font-b); white-space: nowrap; cursor: pointer;
+}
+.agent-editor.is-battle .top-chip-btn::after { position: absolute; inset: -6px -2px; content: ""; }
+.agent-editor.is-battle .topbar-actions { display: inline-flex; align-items: center; gap: 6px; }
+.agent-editor.is-battle .topbar-more { position: relative; }
+.agent-editor.is-battle .topbar-more summary { list-style: none; }
+.agent-editor.is-battle .topbar-more summary::-webkit-details-marker { display: none; }
+.agent-editor.is-battle .topbar-more-menu {
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: var(--z-popover); display: grid; min-width: 210px; padding: 6px;
+  border: 1px solid var(--line); border-radius: 14px; background: var(--surface);
+  box-shadow: 0 12px 30px rgba(var(--theme-shadow-rgb, 73, 59, 44), .2);
+}
+.agent-editor.is-battle .topbar-more-menu button {
+  display: flex; align-items: center; gap: 8px; min-height: var(--control-h); padding: 6px 10px;
+  border: 0; border-radius: 9px; background: none; color: var(--ink); font: 700 var(--fs-secondary) var(--font-b); text-align: left; cursor: pointer;
+}
+.agent-editor.is-battle .topbar-more-menu button:hover { background: var(--paper); }
+.agent-editor.is-battle .topbar-more-menu button.danger { color: var(--theme-danger-text, var(--rouge)); }
+
+.agent-editor.is-battle .hero-portrait-fallback {
+  display: grid; place-items: center; height: 100%; background: color-mix(in srgb, var(--yellow) 24%, var(--paper));
+  color: var(--ink-60); position: relative;
+}
+.agent-editor.is-battle .hero-portrait-fallback .fallback-seal {
+  position: absolute; top: 14px; left: 16px; padding: 2px 6px; border: 1px solid var(--line); border-radius: 6px;
+  font: 700 var(--fs-badge) var(--font-s); color: var(--ink-35);
+}
+.agent-editor.is-battle .hero-portrait-fallback b { font: 900 56px var(--font-s); opacity: .28; }
+
+.agent-editor.is-battle .battle-hero-note {
+  display: flex; align-items: start; gap: 6px; margin: 0; color: var(--ink-60);
+  font: 600 var(--fs-caption)/1.45 var(--font-b);
+}
+.agent-editor.is-battle .battle-hero-note.warn { color: var(--theme-accent-text, var(--accent-strong)); }
+.agent-editor.is-battle .battle-hero-note svg { flex: none; margin-top: 2px; }
+
+.agent-editor.is-battle .hero-battle-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding-top: 4px; }
+.agent-editor.is-battle .hero-import-menu { position: relative; }
+.agent-editor.is-battle .hero-import-menu summary { list-style: none; }
+.agent-editor.is-battle .hero-import-menu summary::-webkit-details-marker { display: none; }
+.agent-editor.is-battle .hero-menu-list {
+  position: absolute; bottom: calc(100% + 6px); left: 0; z-index: var(--z-popover); display: grid; min-width: 224px; padding: 6px;
+  border: 1px solid var(--line); border-radius: 14px; background: var(--surface);
+  box-shadow: 0 12px 28px rgba(var(--theme-shadow-rgb, 73, 59, 44), .2);
+}
+.agent-editor.is-battle .hero-menu-list button {
+  display: grid; gap: 1px; padding: 7px 10px; border: 0; border-radius: 9px; background: none;
+  color: var(--ink); text-align: left; cursor: pointer;
+}
+.agent-editor.is-battle .hero-menu-list button:hover { background: var(--paper); }
+.agent-editor.is-battle .hero-menu-list button b { font: 700 var(--fs-secondary) var(--font-b); }
+.agent-editor.is-battle .hero-menu-list button small { color: var(--ink-35); font-size: var(--fs-badge); }
+
+.agent-editor.is-battle .hero-menu-list, .agent-editor.is-battle .topbar-more-menu { max-height: min(42dvh, 320px); overflow: auto; overscroll-behavior: contain; overflow-wrap: anywhere; }
+.agent-editor.is-battle .topbar-more-menu { width: min(300px, calc(100vw - 68px)); }
+.agent-editor.is-battle .topbar-more-menu svg { flex: none; }
+.agent-editor.is-battle .hero-menu-list { width: 224px; }
+.agent-editor.is-battle .battle-slot-bar { position: relative; z-index: var(--z-popover); flex-wrap: wrap; }
+.agent-editor.is-battle .hero-name h2 { font-size: 32px; line-height: 1.12; }
+.agent-editor.is-battle .stat-head { min-height: 20px; }
+.agent-editor.is-battle .stat-value, .agent-editor.is-battle .stat-input { height: 30px; font-size: 22px; }
+.agent-editor.is-battle .stat-value { position: relative; }
+.agent-editor.is-battle .stat-value::after { position: absolute; inset: -3px -5px; content: ""; }
+.agent-editor.is-battle .stat-value span.is-empty-val { color: var(--ink-35); font: 700 var(--fs-secondary) var(--font-b); }
+.agent-editor.is-battle .mod-sub-badge { color: var(--ink-35); font: 700 var(--fs-caption) var(--font-d); }
+.agent-editor.is-battle .seg-combo-battle { max-width: 100%; }
+.agent-editor.is-battle .seg-combo-battle button { height: auto; min-height: var(--control-h-sm); padding: 0 10px; white-space: normal; overflow-wrap: anywhere; font-size: var(--fs-caption); }
+.agent-editor.is-battle .danger-link, .agent-editor.is-battle .field-label small.is-over { color: var(--theme-danger-text, var(--rouge)); }
+.agent-editor.is-battle .foot-status { color: var(--ink-60); }
+.agent-editor.is-battle .foot-dot { flex: none; background: var(--theme-success-line, var(--theme-success-control, var(--tea))); }
+.agent-editor.is-battle :is(.hero-panel, .mod, .hero-id) { overflow-wrap: anywhere; }
+.battle-star-sheet .editor-inline-warn, .agent-editor.is-battle .editor-inline-warn {
+  display: flex; align-items: start; gap: 6px; margin: 0;
+  color: var(--theme-danger-text, var(--rouge)); font: 600 var(--fs-caption)/1.45 var(--font-b);
+}
+.battle-star-sheet .editor-inline-warn svg, .agent-editor.is-battle .editor-inline-warn svg { flex: none; margin-top: 2px; }
+.agent-editor.is-battle .picker-shell { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; }
+.agent-editor.is-battle .picker-shell-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 14px 20px; border-bottom: 1px solid var(--line); background: var(--paper);
+}
+.agent-editor.is-battle .picker-shell-head h2 { margin: 0; font: 900 20px var(--font-s); }
+.agent-editor.is-battle .picker-shell-body { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 16px 20px 22px; }
+.agent-editor.is-battle .battle-picker-grid { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
+@media (min-width: 1200px) {
+  .agent-editor.is-battle:not(.is-picker) { grid-template-rows: minmax(0, 1fr) auto; }
+  .agent-editor.is-battle:not(.is-picker) .battle-slot-bar {
+    position: absolute; top: 0; left: 0; width: var(--editor-sidebar); flex-wrap: nowrap; padding: 14px 20px 0; border-bottom: 0;
+  }
+  .agent-editor.is-battle .agent-editor-hero { padding-top: 58px; gap: 12px; }
+  .agent-editor.is-battle .hero-portrait { height: 210px; margin-bottom: -64px; }
+  .agent-editor.is-battle .hero-portrait > :is(img, .hero-portrait-fallback) { mask-image: linear-gradient(var(--ink) 38%, transparent 90%); }
+  .agent-editor.is-battle #operator-editor-level { grid-row: 1; grid-column: 1 / 15; }
+  .agent-editor.is-battle #operator-editor-huaji { grid-row: 1; grid-column: 15 / 31; }
+  .agent-editor.is-battle #operator-editor-stars { grid-row: 2; grid-column: 1 / 13; }
+  .agent-editor.is-battle #operator-editor-discs { grid-row: 2; grid-column: 13 / 31; }
+}
+@media (min-width: 768px) and (max-width: 1199px) {
+  .agent-editor.is-battle .agent-editor-hero { grid-template-columns: 140px minmax(0, 190px) minmax(0, 1fr); }
 }

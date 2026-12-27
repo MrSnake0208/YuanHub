@@ -2,7 +2,7 @@
   <section class="battle-team-editor" aria-label="配队编辑">
     <div ref="scroller" class="battle-table-scroll" :class="{ 'has-extended-team': extended }" :style="extended ? { '--slot-count': operators.length } : null" role="region" :aria-label="(extended ? `${operators.length} 位配队表` : '五人配队表') + (overflowing ? '，左右滑动查看' : '')" tabindex="0">
       <table class="battle-matrix battle-team-matrix">
-        <caption class="sr-only">出战阵容，已选 {{ selectedCount }} / {{ operators.length }} 位。点击练度直接编辑，点击命盘或星石展开配置。</caption>
+        <caption class="sr-only">出战阵容，已选 {{ selectedCount }} / {{ operators.length }} 位。点击单元格编辑密探，空位可直接选人。</caption>
         <colgroup v-if="!isPhone && !extended" :style="{ '--battle-slot-count': operators.length, '--battle-filled-count': selectedCount }">
           <col class="battle-leading-column">
           <col v-for="(member, index) in operators" :key="index" class="battle-slot-column" :class="{ 'is-filled-slot': member.name }">
@@ -17,18 +17,18 @@
         </th></tr></thead>
         <tbody>
           <tr v-for="[key, label] in BATTLE_STATS" :key="key"><th scope="row">{{ label }}</th><td v-for="(member, index) in operators" :key="index" :class="{ selected: detail && slot === index, 'is-empty-slot': !member.name }">
-            <!-- 化极按星级/节点/觉醒选择，表格中只展示，点击进入练度页选择。 -->
-            <button v-if="key === 'huaji'" type="button" class="battle-cell-button" :disabled="!member.name" :aria-label="`编辑${index + 1}号位化极`" @click="open(index, 'stats', $event)">
-              <span :class="{ 'battle-cell-placeholder': !battleHuajiLabel(member.huaji) }"><span v-for="(part, partIndex) in huajiParts(member)" :key="partIndex" class="battle-huaji-part">{{ part }}</span></span>
+            <button type="button" class="battle-cell-button" :aria-label="`编辑${index + 1}号位${label}`" aria-haspopup="dialog"
+              :aria-describedby="key === 'elite' && eliteOver(member) ? `battle-elite-over-${index}` : undefined" @click="open(index, 'stats', $event)">
+              <span v-if="key === 'huaji'" :class="{ 'battle-cell-placeholder': !battleHuajiLabel(member.huaji) }">
+                <span v-for="(part, partIndex) in huajiParts(member)" :key="partIndex" class="battle-huaji-part">{{ part }}</span>
+              </span>
+              <span v-else :class="{ 'battle-cell-placeholder': !member[key] }">{{ member[key] || (member.name ? '填写' : '—') }}</span>
               <Pencil v-if="member.name" :size="13" aria-hidden="true" />
             </button>
-            <template v-else>
-              <input v-model="member[key]" :disabled="!member.name" :aria-label="`${index + 1}号位${label}`" :aria-describedby="key === 'elite' && eliteOver(member) ? `battle-elite-over-${index}` : undefined" inputmode="numeric" maxlength="30" :placeholder="member.name ? '填写' : '—'" @focus="statBefore = member[key]; selectedSlot = index" @change="commitStat(member, key)">
-              <span v-if="key === 'elite' && eliteOver(member)" :id="`battle-elite-over-${index}`" class="battle-cell-error">超出等级上限 {{ eliteOver(member) }}</span>
-            </template>
+            <span v-if="key === 'elite' && eliteOver(member)" :id="`battle-elite-over-${index}`" class="battle-cell-error">超出等级上限 {{ eliteOver(member) }}</span>
           </td></tr>
           <tr><th scope="row">携带命盘</th><td v-for="(member, index) in operators" :key="index" :class="{ selected: detail === 'discs' && slot === index, 'is-empty-slot': !member.name }">
-            <button type="button" class="battle-cell-button" :disabled="!member.name" :aria-label="`编辑${index + 1}号位携带命盘`" :aria-expanded="detail === 'discs' && slot === index" aria-controls="battle-member-detail" @click="open(index, 'discs', $event)">
+            <button type="button" class="battle-cell-button" aria-haspopup="dialog" :aria-label="`编辑${index + 1}号位携带命盘`" :aria-expanded="detail === 'discs' && slot === index" aria-controls="battle-member-detail" @click="open(index, 'discs', $event)">
               <span class="battle-disc-full" :class="{ 'battle-cell-placeholder': !member.discs }">{{ member.discs || (member.name ? '选择命盘' : '—') }}</span>
               <span class="battle-disc-short" aria-hidden="true">{{ discShort(member) || (member.name ? '选择' : '—') }}</span>
               <Pencil v-if="member.name" :size="13" aria-hidden="true" />
@@ -36,7 +36,7 @@
             <span v-if="battleDiscError(member.discs)" class="battle-cell-error">命盘待修正</span>
           </td></tr>
           <tr v-for="kind in ['主星', '辅星']" :key="kind"><th scope="row">{{ kind }}</th><td v-for="(member, index) in operators" :key="index" :class="{ selected: detail === 'stars' && slot === index, 'is-empty-slot': !member.name }">
-            <button type="button" class="battle-cell-button" :disabled="!member.name" :aria-label="`编辑${index + 1}号位${kind}`" :aria-expanded="detail === 'stars' && slot === index"
+            <button type="button" class="battle-cell-button" aria-haspopup="dialog" :aria-label="`编辑${index + 1}号位${kind}`" :aria-expanded="detail === 'stars' && slot === index"
               :aria-describedby="starReviews[index]?.[kind] ? `battle-star-review-${index}-${kind}` : undefined" aria-controls="battle-member-detail" @click="open(index, 'stars', $event)">
               <span v-if="starLabels(member.stars, kind)" :title="battleStarSummary(member.stars, kind) || undefined">{{ starLabels(member.stars, kind) }}</span>
               <span v-else class="battle-cell-placeholder" :title="battleStarSummary(member.stars, kind) || undefined">{{ member.name ? '选择' : '—' }}</span>
@@ -46,14 +46,14 @@
               :title="starReviews[index][kind]">{{ starReviews[index].label }}</span>
           </td></tr>
           <tr v-if="operators.some(member => otherStars(member.stars))"><th scope="row">星石其他说明</th><td v-for="(member, index) in operators" :key="index" :class="{ 'is-empty-slot': !member.name }">
-            <button type="button" class="battle-cell-button" :disabled="!member.name" :aria-label="`编辑${index + 1}号位星石说明`" @click="open(index, 'stars', $event)">
+            <button type="button" class="battle-cell-button" aria-haspopup="dialog" :aria-label="`编辑${index + 1}号位星石说明`" @click="open(index, 'stars', $event)">
               <template v-if="otherStars(member.stars)">{{ otherStars(member.stars) }}</template><span v-else class="battle-empty-value">—</span>
             </button>
           </td></tr>
         </tbody>
       </table>
     </div>
-    <p v-if="overflowing" class="battle-scroll-hint">左右滑动查看{{ extended ? `全部 ${operators.length} 位` : '五位' }}密探；点击数值直接修改。</p>
+    <p v-if="overflowing" class="battle-scroll-hint">左右滑动查看{{ extended ? `全部 ${operators.length} 位` : '五位' }}密探；点击数值编辑密探。</p>
     <div v-show="isPhone || !tabTools || extended" class="battle-round-toolbar">
       <Teleport defer :to="tabTools" :disabled="isPhone || !tabTools">
         <span v-if="!isPhone && tabTools">{{ selectedCount }}/{{ operators.length }} 已选</span>
@@ -66,63 +66,112 @@
     <p v-if="!detail && !presetOpen && (teamSaveError || presetNotice)" class="battle-hint" role="status">{{ presetNotice }} {{ teamSaveError }}</p>
     <BattlePresetLibrary ref="presetPanel" v-model:open="presetOpen" :presets="presetRecords" :game="game" :catalog="catalog" :target="presetTargetLabel" :loading="presetsLoading" :error="presetError" :busy="busy || presetsBusy" :notice="presetNotice" @refresh="refreshPresets" @apply="applyPreset" @rename="renamePreset" @remove="removePreset" />
     <Teleport to="body">
-      <div v-if="detail" class="page-battle-images battle-tool battle-dialog-mask" v-on="backdropClose">
-        <section id="battle-member-detail" ref="panel" class="battle-dialog" role="dialog" aria-modal="true" aria-labelledby="battle-member-dialog-title" tabindex="-1">
-          <header class="battle-dialog-header">
-            <!-- 更换密探是对整位密探的操作，不与“练度/命盘/星石”并列成页签：点击头像进入选人，角标常驻以便触屏发现。 -->
-            <button v-if="operator.name && detail !== 'picker'" type="button" class="battle-swap-trigger" :disabled="busy" :aria-label="`更换${slot + 1}号位密探`" title="更换密探" @click="open(slot, 'picker')">
-              <img v-if="portrait(operator)" :src="portrait(operator)" alt=""><UserRound v-else :size="22" aria-hidden="true" />
-              <span class="battle-swap-label" aria-hidden="true"><Repeat2 :size="11" />更换</span>
-            </button>
-            <span v-else class="battle-dialog-art" aria-hidden="true"><img v-if="portrait(operator)" :src="portrait(operator)" alt=""><UserRound v-else :size="22" /></span>
-            <h3 id="battle-member-dialog-title" ref="heading" tabindex="-1">{{ slot + 1 }}号位 · {{ operator.name || '选择密探' }}</h3>
-            <div class="battle-dialog-steps" role="group" aria-label="切换槽位">
-              <button type="button" :disabled="busy" :aria-label="`上一位：${slotLabel(slot - 1)}`" @click="step(-1)"><ChevronLeft :size="16" aria-hidden="true" /></button>
-              <span aria-hidden="true">{{ slot + 1 }} / {{ operators.length }}</span>
-              <button type="button" :disabled="busy" :aria-label="`下一位：${slotLabel(slot + 1)}`" @click="step(1)"><ChevronRight :size="16" aria-hidden="true" /></button>
+      <div v-if="detail" class="agent-editor-mask" :style="viewportStyle" v-on="backdropClose">
+        <section id="battle-member-detail" ref="panel" class="agent-editor is-battle" :class="{ 'is-picker': picking }"
+          role="dialog" aria-modal="true" aria-labelledby="battle-member-dialog-title" tabindex="-1" @focusin="revealFocusedControl">
+          <div class="battle-slot-bar">
+            <div class="slot-stepper-bar" role="group" aria-label="切换槽位">
+              <button type="button" class="top-icon-btn" :disabled="busy" :aria-label="`上一位：${slotLabel(slot - 1)}`" @click="step(-1)"><ChevronLeft :size="16" aria-hidden="true" /></button>
+              <span class="slot-pill">{{ slot + 1 }} / {{ operators.length }} 号位</span>
+              <button type="button" class="top-icon-btn" :disabled="busy" :aria-label="`下一位：${slotLabel(slot + 1)}`" @click="step(1)"><ChevronRight :size="16" aria-hidden="true" /></button>
             </div>
-            <button type="button" class="battle-dialog-close" aria-label="关闭密探编辑" @click="close"><X :size="18" aria-hidden="true" /></button>
-          </header>
-          <div v-if="detail === 'picker' && (operator.name || isExtraSlot)" class="battle-config-tools">
-            <button v-if="operator.name" type="button" class="battle-back-button" :disabled="busy" @click="open(slot, returnSection)"><ChevronLeft :size="16" aria-hidden="true" />返回配置</button>
-            <div v-if="isExtraSlot" class="battle-member-actions"><button type="button" class="battle-danger-text" :disabled="busy" @click="removeMemberSlot">移除该位置</button></div>
-          </div>
-          <div v-else-if="operator.name" class="battle-config-tools">
-            <nav class="battle-subnav" aria-label="配置内容">
-              <button v-for="[key, label] in SECTIONS" :key="key" type="button" :aria-pressed="detail === key" @click="open(slot, key)">{{ label }}</button>
-            </nav>
-            <div class="battle-member-actions">
-              <template v-if="detail === 'stats'">
-                <select v-if="savedMember || memberSources.length" class="battle-member-source" aria-label="练度配置来源" :disabled="busy" @change="importMember">
-                  <option value="">带入配置…</option>
-                  <option v-if="savedMember" value="account">账号档案</option>
-                  <option v-for="source in memberSources" :key="source.id" :value="source.id">{{ source.name }}</option>
-                </select>
-                <button type="button" :disabled="busy || presetsBusy || Boolean(presetSaveError)" :title="presetSaveError || undefined" @click="savePreset(operator)">存为方案</button>
-              </template>
-              <button v-if="isExtraSlot" type="button" class="battle-danger-text" :disabled="busy" @click="removeMemberSlot">移除该位置</button>
-              <button v-else type="button" class="battle-danger-text" :disabled="busy" @click="clearMember">清空该槽位</button>
+            <div class="topbar-actions">
+              <button v-if="!picking" type="button" class="top-chip-btn" :disabled="busy" :aria-label="`更换${slot + 1}号位密探`" @click="open(slot, 'picker')">
+                <Repeat2 :size="14" aria-hidden="true" />{{ isDesktop ? '更换' : '换人' }}
+              </button>
+              <button v-else-if="operator.name" type="button" class="top-chip-btn" :disabled="busy" @click="open(slot, returnSection)">
+                <ChevronLeft :size="14" aria-hidden="true" />返回配置
+              </button>
+              <details v-if="!picking && !isDesktop" class="topbar-more" data-editor-popover @focusout="onMenuBlur">
+                <summary class="top-icon-btn" aria-label="槽位更多操作"><Ellipsis :size="16" aria-hidden="true" /></summary>
+                <div class="topbar-more-menu">
+                  <button v-for="source in sources" :key="source.id" type="button" :disabled="busy" @click="importMember(source)">
+                    <Download :size="14" aria-hidden="true" />带入{{ source.name }}
+                  </button>
+                  <button type="button" :disabled="cannotSave" @click="saveMember"><BookmarkPlus :size="14" aria-hidden="true" />存为练度方案</button>
+                  <button type="button" class="danger" :disabled="busy" @click="removeSlot"><Trash2 :size="14" aria-hidden="true" />{{ removeLabel }}</button>
+                </div>
+              </details>
+              <button v-if="picking || !isDesktop" type="button" class="top-icon-btn" aria-label="关闭密探编辑" @click="close"><X :size="18" aria-hidden="true" /></button>
             </div>
           </div>
-          <div class="battle-dialog-body">
-            <BattleMemberPicker v-if="detail === 'picker'" :key="slot" v-model:filters="pickerFilters" :slot="slot" :agents="sortedAgents" :account-entries="accountEntries" :team="operators" :presets="presets" :busy="busy" @choose="choose" @pending-name="setPending" />
-            <!-- 面板来源只在练度页说明，紧邻生命与攻击；配队表不再常驻“面板来源”行。 -->
-            <template v-else-if="detail === 'stats'">
-              <p v-if="presetSaveError || presetNotice" class="battle-hint" role="status">{{ presetNotice }} {{ presetSaveError }}</p>
-              <BattleStatFields :operator="operator" :agent="catalogAgent" @change="updateField" />
-            </template>
-            <template v-else>
-              <fieldset v-if="detail === 'discs' && operator.discLoadouts?.length" class="battle-loadout-options">
-                <legend>带入的命盘组合<span v-if="activeLoadout(operator) < 0">（当前命盘已手动调整）</span></legend>
-                <label v-for="(loadout, index) in operator.discLoadouts" :key="index" :class="{ selected: activeLoadout(operator) === index }"><input ref="loadoutInputs" type="radio" name="battle-disc-loadout" :value="index" :checked="activeLoadout(operator) === index" :aria-label="`带入命盘组合${index + 1}`" @change="selectLoadout(index)"><span>{{ loadoutTitle(loadout, index) }}<small>{{ loadout.discNames.join('、') || '未带命盘' }}</small></span></label>
-              </fieldset>
-              <BattleStarEditor v-if="detail === 'stars'" :key="slot" :model-value="operator.stars" :slot="slot" :agent="starAgent" @update:model-value="updateField('stars', $event)" />
-              <BattleDiscEditor v-else :key="slot" :operator="operator" :slot="slot" :catalog="discTerms" @change="updateField" />
-            </template>
+          <div v-if="picking" class="picker-shell">
+            <header class="picker-shell-head">
+              <h2 id="battle-member-dialog-title" ref="heading" tabindex="-1">选择 {{ slot + 1 }} 号位密探</h2>
+              <button v-if="isExtraSlot" type="button" class="link-btn danger-link" :disabled="busy" @click="removeMemberSlot">移除该位置</button>
+            </header>
+            <div ref="editorScroll" class="picker-shell-body page-battle-images battle-tool">
+              <BattleMemberPicker :key="slot" v-model:filters="pickerFilters" :slot="slot" :agents="sortedAgents" :account-entries="accountEntries"
+                :team="operators" :presets="presets" :busy="busy" @choose="choose" @pending-name="setPending" />
+            </div>
           </div>
-          <footer class="battle-dialog-footer">
-            <span>{{ cloud ? '修改即时生效，并自动同步到云端' : '修改即时生效，并自动保存到本机' }}</span>
-            <button type="button" class="battle-primary" @click="close">完成</button>
+          <div v-else ref="editorScroll" class="agent-editor-scroll">
+            <header class="agent-editor-hero">
+              <div class="hero-portrait">
+                <img v-if="portrait(operator)" :src="portrait(operator)" alt="" />
+                <div v-else class="hero-portrait-fallback" aria-hidden="true"><span class="fallback-seal">自</span><b>{{ operator.name.slice(0, 1) }}</b></div>
+              </div>
+              <div class="hero-id">
+                <p class="hero-account">{{ slot + 1 }} 号位 · {{ game }}</p>
+                <div class="hero-name"><h2 id="battle-member-dialog-title" ref="heading" tabindex="-1">{{ operator.name }}</h2></div>
+                <div class="agent-tags">
+                  <template v-if="catalogAgent">
+                    <span v-if="catalogAgent.rarity" class="agent-tag gold">{{ rarityLabels[catalogAgent.rarity] || catalogAgent.rarity + ' 星' }}</span>
+                    <span v-if="profession" class="agent-tag"><img v-if="profIcon(profession)" :src="profIcon(profession)" alt="" />{{ profession }}</span>
+                    <span v-if="job" class="agent-tag">{{ job }}</span>
+                  </template>
+                  <span v-else class="agent-tag">图鉴外自定义</span>
+                </div>
+              </div>
+              <div class="hero-panel">
+                <div class="stats">
+                  <div v-for="[key, label] in panelStats" :key="key" class="stat-cell" :class="{ editing: editingStat === key }">
+                    <div class="stat-head"><span class="stat-label">{{ label }}</span><span class="stat-src" :class="{ manual: statSource(key) === '手填' }">{{ statSource(key) }}</span></div>
+                    <input v-if="editingStat === key" ref="statInput" :value="operator[key]" class="stat-input field-unstyled" type="text" inputmode="numeric"
+                      maxlength="30" placeholder="未知可留空" :aria-label="label" @input="updateField(key, $event.target.value)"
+                      @blur="editingStat = ''" @keydown.enter.prevent="$event.target.blur()" />
+                    <button v-else type="button" class="stat-value" :aria-label="'编辑' + label + '，' + (operator[key] || '未知')" @click="editStat(key)">
+                      <span :class="{ 'is-empty-val': !operator[key] }" :title="operator[key]">{{ formatStat(operator[key]) }}</span><Pencil :size="13" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+                <p v-if="operator.panelNote" class="battle-hero-note" :class="{ warn: operator.panelNote.includes('不会自动重算') }">
+                  <Info :size="14" aria-hidden="true" /><span>{{ operator.panelNote }}</span>
+                </p>
+                <p v-if="presetSaveError || presetNotice" class="editor-review-note" role="status">{{ presetNotice }} {{ presetSaveError }}</p>
+                <div v-if="isDesktop" class="hero-battle-actions">
+                  <details v-if="sources.length" class="hero-import-menu" data-editor-popover @focusout="onMenuBlur">
+                    <summary class="mini-chip"><Download :size="13" aria-hidden="true" />带入配置<ChevronDown :size="13" aria-hidden="true" /></summary>
+                    <div class="hero-menu-list">
+                      <button v-for="source in sources" :key="source.id" type="button" :disabled="busy" @click="importMember(source)">
+                        <b>{{ source.name }}</b><small>{{ source.account ? '带入当前账号该密探的练度与配装' : '从练度方案库带入' }}</small>
+                      </button>
+                    </div>
+                  </details>
+                  <button type="button" class="mini-chip" :disabled="cannotSave" :title="presetSaveError || undefined" @click="saveMember"><BookmarkPlus :size="13" aria-hidden="true" />存方案</button>
+                  <button type="button" class="link-btn danger-link" :disabled="busy" @click="removeSlot">{{ removeLabel }}</button>
+                </div>
+              </div>
+            </header>
+            <OperatorEditorNav :sections="sections" @jump="jumpToSection" />
+            <div class="mods-wrap">
+              <div :key="slot" class="mods">
+                <BattleStatFields :operator="operator" :agent="catalogAgent" @change="updateField" />
+                <BattleStarEditor :model-value="operator.stars" :slot="slot" :agent="starAgent" @update:model-value="updateField('stars', $event)" />
+                <BattleDiscEditor :operator="operator" :operator-id="catalogAgent?.id || ''" :catalog="discTerms" @change="updateField">
+                  <div v-if="operator.discLoadouts?.length" class="seg seg-combo-battle" role="group" aria-label="带入账号命盘组合">
+                    <button v-for="(loadout, index) in operator.discLoadouts" :key="index" type="button"
+                      :class="{ on: activeLoadout(operator) === index }" :aria-pressed="activeLoadout(operator) === index"
+                      :title="loadout.discNames.join('、') || '未带命盘'" :aria-label="`带入命盘组合${index + 1}，${loadoutTitle(loadout, index)}，${loadout.discNames.join('、') || '未带命盘'}`"
+                      @click="selectLoadout(index)">{{ loadoutTitle(loadout, index) }}</button>
+                  </div>
+                </BattleDiscEditor>
+              </div>
+            </div>
+          </div>
+          <footer class="ed-foot">
+            <p class="foot-status" role="status"><span class="foot-dot" aria-hidden="true"></span>{{ cloud ? '修改即时生效，并自动同步到云端' : '修改即时生效，并自动保存到本机' }}</p>
+            <button type="button" class="btn-save" @click="close">完成</button>
           </footer>
         </section>
       </div>
@@ -131,11 +180,15 @@
 </template>
 
 <script setup>
+import '@/components/operator/editor/operatorEditor.css'
+import OperatorEditorNav from '@/pages/operator/OperatorEditorNav.vue'
+import { profIcon } from '@/components/operator/editor/profIcon.js'
+import { useModalViewport } from '@/composables/useModalViewport.js'
 import { useBackdropClose } from '@/composables/useBackdropClose.js'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { ChevronLeft, ChevronRight, Pencil, Plus, Repeat2, UserRound, X } from '@lucide/vue'
+import { BookmarkPlus, ChevronDown, ChevronLeft, ChevronRight, Download, Ellipsis, Info, Pencil, Plus, Repeat2, Trash2, UserRound, X } from '@lucide/vue'
 import { resolveOperatorPortrait } from '../../utils/operatorPortrait.js'
-import { compareCatalogOrder } from '../../utils/operatorFilters.js'
+import { compareCatalogOrder, subProfList, tokens } from '../../utils/operatorFilters.js'
 import { getOperator, operatorAgents, operatorIdByName } from '../../store/operatorCatalog.js'
 import { agentMatchesGame } from '../../data/inventory/agentManifest.js'
 import { findBattleCatalogOperator } from '../../utils/battleAccountSnapshot.js'
@@ -153,7 +206,7 @@ import BattleStatFields from './BattleStatFields.vue'
 import { OPERATOR_ELITE_MAX, OPERATOR_LEVEL_MAX, getMaxEliteForLevel } from '../../utils/operatorGrowthRules.js'
 const props = defineProps({ operators: { type: Array, required: true }, game: { type: String, default: '如鸢' }, catalog: { type: Array, default: () => operatorAgents.value }, accountEntries: { type: Array, default: () => [] }, cloud: { type: Boolean, default: false }, tabTools: String, title: String, presetLibrary: { type: Object, required: true } })
 const emit = defineEmits(['update:operators', 'pending-name'])
-const { isPhone } = useViewportTier()
+const { isPhone, isDesktop } = useViewportTier()
 const huajiParts = member => (battleHuajiLabel(member.huaji) || (member.name ? '选择' : '—')).split(/\s*·\s*/)
 const sortedAgents = computed(() => {
   const owned = new Set(props.accountEntries.map(entry => entry.id))
@@ -161,7 +214,7 @@ const sortedAgents = computed(() => {
     .filter(agent => agentMatchesGame(agent, props.game))
     .sort((a, b) => Number(owned.has(b.id)) - Number(owned.has(a.id)) || compareCatalogOrder(a, b))
 })
-const slot = ref(0), selectedSlot = ref(-1), detail = ref(''), returnSection = ref('stats'), heading = ref(null), busy = ref(false), loadoutInputs = ref([]), namePending = ref(false)
+const slot = ref(0), selectedSlot = ref(-1), detail = ref(''), returnSection = ref('stats'), heading = ref(null), busy = ref(false), namePending = ref(false)
 const defaultPickerFilters = () => ({ recruit: 'all', rarity: 'all', prof: 'all', subProf: 'all' })
 const pickerFilters = ref(defaultPickerFilters())
 const scroller = ref(null), addSlotButton = ref(null), overflowing = useHorizontalOverflow(scroller)
@@ -169,11 +222,23 @@ const operator = computed(() => props.operators[slot.value])
 const selectedCount = computed(() => props.operators.filter(member => member.name).length)
 const extended = computed(() => props.operators.length > BATTLE_STARTER_SLOTS)
 const isExtraSlot = computed(() => slot.value >= BATTLE_STARTER_SLOTS)
-// 携带、必须、禁用是同一批命盘的不同状态，合并在“命盘”分区按词条标记；必须／禁用不在页面表格常驻。
-const SECTIONS = [['stats', '练度'], ['discs', '命盘'], ['stars', '星石']]
-const panel = ref(null), dialogOpen = computed(() => Boolean(detail.value))
-// 遮罩点击不关闭；Esc 与“完成”走同一关闭流程，未确认的自定义名称仍需确认。
-useModalFocus(dialogOpen, panel, { initialFocus: () => heading.value, onEscape: () => close() })
+const sections = [{ id: 'level', label: '等级修为' }, { id: 'huaji', label: '化极' }, { id: 'stars', label: '星石' }, { id: 'discs', label: '命盘' }]
+const panel = ref(null), editorScroll = ref(null), dialogOpen = computed(() => Boolean(detail.value))
+const picking = computed(() => detail.value === 'picker')
+const { viewportStyle, revealFocusedControl } = useModalViewport(dialogOpen, editorScroll, editorScroll, {
+  skipReveal: target => !target.matches('input, select, textarea'),
+})
+function closeMenu() {
+  const menu = panel.value?.querySelector('[data-editor-popover][open]')
+  if (!menu) return false
+  menu.open = false
+  menu.querySelector('summary').focus({ preventScroll: true })
+  return true
+}
+function onMenuBlur(event) {
+  if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false
+}
+useModalFocus(dialogOpen, panel, { initialFocus: () => heading.value, onEscape: () => closeMenu() || close(), preventScroll: true })
 watch(dialogOpen, (isOpen, _, onCleanup) => {
   if (!isOpen) { pickerFilters.value = defaultPickerFilters(); return }
   const previous = document.body.style.overflow
@@ -181,6 +246,23 @@ watch(dialogOpen, (isOpen, _, onCleanup) => {
   onCleanup(() => { document.body.style.overflow = previous })
 }, { immediate: true })
 const catalogAgent = computed(() => sortedAgents.value.find(agent => agent.id === operator.value.id || agent.name === operator.value.name) || null)
+const rarityLabels = { 5: '金卡', 4: '紫卡', 3: '蓝卡' }
+const profession = computed(() => tokens(catalogAgent.value?.prof)[0])
+const job = computed(() => catalogAgent.value && subProfList(catalogAgent.value)[0])
+const panelStats = [['attack', '攻击'], ['hp', '生命']]
+const editingStat = ref(''), statInput = ref([])
+function statSource(key) {
+  if (!operator.value[key]) return '未知'
+  if (operator.value.panelNote?.startsWith('导入时')) return '账号带入'
+  return operator.value.panelNote ? '待核对' : '手填'
+}
+const formatStat = value => !value ? '点击填写' : /^\d+$/.test(value) ? value.replace(/\B(?=(\d{3})+(?!\d))/g, ',') : value
+async function editStat(key) {
+  editingStat.value = key
+  await nextTick()
+  statInput.value[0]?.focus()
+  statInput.value[0]?.select()
+}
 const discTerms = computed(() => catalogAgent.value?.discs || [])
 function starAgentOf(member) {
   const matches = agent => member.id ? agent.id === member.id : agent.name === member.name
@@ -212,6 +294,13 @@ const memberSources = computed(() => presets.value.flatMap(preset => {
   const member = preset.members.find(candidate => sameBattleOperator(candidate, operator.value) || sameBattleOperator(operator.value, candidate))
   return member ? [{ id: preset.id, name: preset.name, member }] : []
 }))
+const sources = computed(() => savedMember.value
+  ? [{ id: 'account', name: '账号档案', member: savedMember.value, account: true }, ...memberSources.value]
+  : memberSources.value)
+const cannotSave = computed(() => busy.value || presetsBusy.value || Boolean(presetSaveError.value))
+const removeLabel = computed(() => isExtraSlot.value ? '移除该位置' : '清空槽位')
+function saveMember() { closeMenu(); savePreset(operator.value) }
+function removeSlot() { closeMenu(); return isExtraSlot.value ? removeMemberSlot() : clearMember() }
 const presetTarget = computed(() => props.operators[selectedSlot.value] ? selectedSlot.value : props.operators.findIndex(member => !member.name))
 const presetTargetLabel = computed(() => presetTarget.value < 0 ? '' : `${presetTarget.value + 1} 号位`)
 watch([presetScope, () => props.game], () => { presetOpen.value = false; presetNotice.value = ''; selectedSlot.value = -1 }, { flush: 'sync' })
@@ -240,17 +329,32 @@ const otherStars = value => String(value || '').split('\n').filter(line => !/^\s
 let alive = true, opener, pickOnly = false
 onBeforeUnmount(() => { alive = false })
 async function open(index, section, event) {
+  const member = props.operators[index]
+  if (!member?.name && !(section === 'discs' && battleDiscError(member?.discs))) section = 'picker'
   const trigger = event?.currentTarget
   if ((slot.value !== index || detail.value !== section) && !await discardPendingName()) return
   if (!alive) return
   const wasOpen = Boolean(detail.value)
   if (!wasOpen) { opener = trigger; pickOnly = false }
+  closeMenu()
+  editingStat.value = ''
   slot.value = index; selectedSlot.value = index; detail.value = section
   if (section !== 'picker') { returnSection.value = section; pickOnly = false }
   await nextTick()
   // 首次打开由弹窗焦点管理负责；弹窗内切换分区或槽位时把焦点移回标题，方便读屏确认位置。
   if (wasOpen) heading.value?.focus({ preventScroll: true })
+  if (section === 'stars' || section === 'discs') jumpToSection(section)
+  else if (editorScroll.value) editorScroll.value.scrollTop = 0
   return true
+}
+function jumpToSection(id) {
+  const target = panel.value?.querySelector('#operator-editor-' + id)
+  if (!target) return
+  target.focus({ preventScroll: true })
+  if (!isDesktop.value || target.getBoundingClientRect().top >= editorScroll.value.getBoundingClientRect().bottom) {
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    target.scrollIntoView({ block: 'start', behavior: reduced ? 'instant' : 'smooth' })
+  }
 }
 // 操作表只选人；主动进入其它配置分区后，由 open 恢复常规编辑流程。
 async function pickMember(index, trigger) {
@@ -283,9 +387,6 @@ async function close() {
   await nextTick()
   if (opener?.isConnected) opener.focus({ preventScroll: true })
 }
-// 表格内直接输入与练度弹窗同一规则，离开单元格才校验：最低为 1；等级不超过 100，修为不超过当前等级可解锁的上限
-// （未填等级时按 17）；清空或非数字恢复为输入前的值。值确有变化才标记面板已手动调整。
-let statBefore = ''
 const positiveInteger = value => (/^\d+$/.test(String(value ?? '').trim()) && Number(value) >= 1 ? Number(value) : null)
 function eliteLimit(member) {
   const level = positiveInteger(member.level)
@@ -295,15 +396,6 @@ function eliteLimit(member) {
 function eliteOver(member) {
   const elite = positiveInteger(member.elite), limit = eliteLimit(member)
   return elite != null && elite > limit ? limit : 0
-}
-function commitStat(member, key) {
-  const limit = key === 'level' ? OPERATOR_LEVEL_MAX : key === 'elite' ? eliteLimit(member) : 0
-  const raw = String(member[key] ?? '').trim()
-  if (limit && (raw || String(statBefore ?? '').trim())) {
-    const value = positiveInteger(raw)
-    member[key] = value != null ? String(Math.min(limit, value)) : statBefore
-  }
-  if (String(member[key] ?? '') !== String(statBefore ?? '')) markPanelEdited(member)
 }
 function markPanelEdited(member) {
   if (member.panelNote) member.panelNote = '本攻略已手动调整练度或配装，请核对生命与攻击；不会自动重算。'
@@ -356,12 +448,10 @@ async function choose(name) {
     if (updated && slot.value === index) { setPending(false); await (pickOnly ? close() : open(index, 'stats')) }
   } finally { busy.value = false }
 }
-async function importMember(event) {
-  const source = event.target.value
-  event.target.value = ''
-  const member = source === 'account' ? savedMember.value : memberSources.value.find(item => item.id === source)?.member
+async function importMember({ member, account }) {
+  closeMenu()
   if (!member || busy.value) return
-  const next = source === 'account' ? JSON.parse(JSON.stringify(member)) : copyPresetMember(member)
+  const next = account ? JSON.parse(JSON.stringify(member)) : copyPresetMember(member)
   busy.value = true
   try { await setMember(slot.value, next) } finally { busy.value = false }
 }
@@ -506,7 +596,6 @@ async function removeMemberSlot() {
 async function selectLoadout(index) {
   const member = operator.value, signature = JSON.stringify(member), game = props.game
   const active = activeLoadout(member)
-  loadoutInputs.value.forEach(input => { input.checked = Number(input.value) === active })
   if (index === active) return
   // 必须命盘只能是携带项：不在新组合里的必须要求随之取消；组合中被标为禁用的词条改为携带。
   const names = battleDiscNames(member.discLoadouts[index].discNames.join('\n'))
@@ -527,3 +616,5 @@ function revealDiscError() {
 defineExpose({ revealDiscError, pickMember })
 const backdropClose = useBackdropClose(close, { busy })
 </script>
+
+<style scoped src="../operator/operatorEditorHeadBase.css"></style>

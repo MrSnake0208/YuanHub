@@ -58,13 +58,14 @@
       <button v-if="!catalogOnly && search.trim()" type="button" :disabled="busy" @click="emit('choose', search.trim())">使用“{{ search.trim() }}”作为自定义名称</button>
       <button v-if="activeFilters.length" type="button" @click="clearFilters">清除筛选</button>
     </div>
-    <p v-if="!catalogOnly" class="battle-hint">选人时有账号档案就带入档案；练度方案可在练度页手动带入。</p>
+    <p v-if="!catalogOnly" class="battle-hint">选人时有账号档案就带入档案；选好后可在配置中带入练度方案。</p>
   </div>
 </template>
 
 <script setup>
 import { computed, onBeforeUnmount, ref, useId } from 'vue'
 import { ChevronRight, Search, SlidersHorizontal, X } from '@lucide/vue'
+import { profIcon } from '@/components/operator/editor/profIcon.js'
 import { avatarUrl } from '../../api/images.js'
 import { resolveOperatorPortrait } from '../../utils/operatorPortrait.js'
 import { AGENT_PROFS } from '../../data/inventory/catalog.js'
@@ -103,13 +104,6 @@ const filterRows = computed(() => {
 const activeFilters = computed(() => filterRows.value.filter(row => props.filters[row.key] !== 'all').map(row => ({
   ...row, selectedLabel: (row.key === 'rarity' ? OPERATOR_RARITY_OPTIONS : row.options).find(option => option.value === props.filters[row.key])?.label || props.filters[row.key]
 })))
-const PROF_ICON_FILES = Object.freeze({ 阳: 'yang.webp', 阴: 'yin.webp', 火: 'fire.webp', 风: 'wind.webp', 水: 'water.webp', 地: 'earth.webp', 混沌: 'chaos.webp' })
-function profIcon(value) {
-  const prof = tokens(Array.isArray(value) ? value[0] : String(value || '').split(/[\/／+＋]/)[0])[0]
-  const file = PROF_ICON_FILES[prof]
-  return file ? (import.meta.env.BASE_URL || '/') + 'assets/prof-icons/' + file : ''
-}
-
 const cards = computed(() => {
   if (recruitUnavailable.value) return []
   const { recruit, rarity, prof, subProf } = props.filters

@@ -34,8 +34,9 @@ const menu = ref(null)
 const undoNames = ref(null)
 const appliedSignature = ref('')
 const presets = computed(() => {
+  if (!Object.hasOwn(presetData, props.operatorId)) return []
   const known = new Set(props.catalog.map(discNameOf))
-  return (presetData[props.operatorId] || []).filter(names =>
+  return presetData[props.operatorId].filter(names =>
     names.length === 3 && new Set(names).size === 3 && names.every(name => known.has(name)),
   ).slice(0, 3)
 })
@@ -44,7 +45,7 @@ function apply(names) {
   if (props.disabled || matches(names)) return
   undoNames.value = props.modelValue.slice()
   appliedSignature.value = discSelectionSignature(names)
-  emit('update:modelValue', names.slice())
+  emit('update:modelValue', names.slice(), 'apply')
   menu.value.open = false
   menu.value.querySelector('summary').focus()
 }
@@ -52,7 +53,7 @@ function undo() {
   if (props.disabled || undoNames.value === null) return
   const previous = undoNames.value
   undoNames.value = null
-  emit('update:modelValue', previous.slice())
+  emit('update:modelValue', previous.slice(), 'undo')
 }
 // Manual edits invalidate undo so it cannot overwrite later work.
 watch(() => discSelectionSignature(props.modelValue), signature => {

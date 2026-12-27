@@ -1,45 +1,40 @@
 <template>
-  <!-- 先填决定面板的等级、修为、化极，再核对由它们得出的生命与攻击；核对提示紧随其后。 -->
-  <div class="battle-stat-fields">
-    <!-- 等级与修为：下拉可直接选（手机为滚轮），两侧按钮逐级调整；修为选项按项目等级规则限制上限。 -->
-    <div v-for="field in steppers" :key="field.key" class="battle-stepper-field">
-      <label :for="`battle-stat-${field.key}`">{{ field.label }}</label>
-      <div class="battle-stepper">
-        <button type="button" :aria-label="`${field.label}减 1`" :disabled="!canStep(field, -1)" @click="step(field, -1)"><Minus :size="14" aria-hidden="true" /></button>
-        <select :id="`battle-stat-${field.key}`" :value="operator[field.key]" @change="emit('change', field.key, $event.target.value)">
-          <!-- 等级、修为最低为 1，不提供“未知”；尚未填写时仅显示占位，选定后不能再回到空值。 -->
-          <option v-if="!String(operator[field.key] ?? '').trim()" value="" disabled hidden>请选择</option>
-          <option v-if="field.extra" :value="operator[field.key]">{{ operator[field.key] }}（{{ field.extra }}）</option>
-          <option v-for="value in field.options" :key="value" :value="String(value)">{{ value }}</option>
-        </select>
-        <button type="button" :aria-label="`${field.label}加 1`" :disabled="!canStep(field, 1)" @click="step(field, 1)"><Plus :size="14" aria-hidden="true" /></button>
-      </div>
-      <small :class="{ 'battle-field-warning': field.warning }">{{ field.hint }}</small>
-      <button v-if="field.fix" type="button" class="battle-link-button" @click="emit('change', field.key, String(field.fix))">改为修为 {{ field.fix }}</button>
-    </div>
-    <fieldset class="battle-huaji-field">
-      <legend>化极</legend>
-      <!-- 觉醒是 5 星之后的化极阶段，与星级同一组单选；节点只在未满星时细分。 -->
-      <div class="battle-choice-row" role="group" aria-label="化极" :aria-describedby="pendingAwakening ? 'battle-awakening-pending' : undefined">
-        <button v-for="star in maxStars" :key="star" type="button" :aria-pressed="huaji?.stars === star && !(star === maxStars && awakened)" @click="setHuaji(star, huaji?.nodes)">{{ star }} 星</button>
-        <button v-if="canAwaken" type="button" :aria-pressed="awakened" @click="setHuaji(maxStars, null, '已觉醒')">觉醒</button>
-        <button v-if="operator.huaji" type="button" class="battle-link-button battle-choice-clear" aria-label="清除化极" @click="emit('change', 'huaji', '')">清除</button>
-      </div>
-      <p v-if="pendingAwakening" id="battle-awakening-pending" class="battle-pending-tag">账号记录未确认是否觉醒：已觉醒选“觉醒”，否则选“{{ maxStars }} 星”。</p>
-      <div v-if="huaji && huaji.stars < maxStars && !sp" class="battle-choice-row" role="group" aria-label="化极节点">
-        <span aria-hidden="true">节点</span>
-        <button v-for="node in 6" :key="node" type="button" :aria-pressed="(huaji.nodes ?? 0) === node - 1" @click="setHuaji(huaji.stars, node - 1)">{{ node - 1 }}</button>
-      </div>
-      <p v-if="!huaji && operator.huaji" class="battle-hint">原记录“{{ operator.huaji }}”无法识别为星级，重新选择后会替换。</p>
-    </fieldset>
-    <label v-for="[key, label] in FREE_FIELDS" :key="key">{{ label }}<input :value="operator[key]" inputmode="numeric" maxlength="30" placeholder="未知可留空" @input="emit('change', key, $event.target.value)"></label>
-    <p v-if="operator.panelNote" class="battle-stat-note"><Info :size="14" aria-hidden="true" />{{ operator.panelNote }}</p>
-  </div>
+  <OperatorGrowthEditor :level="operator.level" :elite="operator.elite" :min="1" :max-elite="maxElite" revert-invalid
+    :extra-presets="[[80, 13]]" @update:level="change('level', $event)"
+    @update:elite="change('elite', $event)" @preset="applyPreset">
+    <template #actions>
+      <span class="mod-sub-badge" :title="nextLevelHint">{{ growthLabel }}</span>
+    </template>
+    <template #levelHint><small :title="nextLevelHint">1–100</small></template>
+    <p v-if="invalidGrowth" class="editor-inline-warn" role="status">{{ invalidGrowth }}</p>
+    <p v-if="over" class="editor-inline-warn" role="status">
+      <CircleAlert :size="14" aria-hidden="true" />
+      <span>修为 {{ operator.elite }}<template v-if="requiredLevel"> 需要 Lv.{{ requiredLevel }}，</template>当前上限为 {{ maxElite }}
+        <button type="button" class="link-btn strong" @click="change('elite', maxElite)">改为修为 {{ maxElite }}</button>
+      </span>
+    </p>
+  </OperatorGrowthEditor>
+  <OperatorHuajiSelector :label="huaji ? operator.huaji : '未填写'" :group="awakened ? 'awaken' : huaji?.stars"
+    :node="huaji?.nodes ?? 0" :max-stars="maxStars" :can-awaken="canAwaken"
+    :show-nodes="Boolean(huaji && huaji.stars < maxStars && !sp)"
+    :described-by="pendingAwakening ? 'battle-awakening-pending' : undefined"
+    @star="pickStar" @node="setHuaji(huaji.stars, $event)">
+    <template #actions>
+      <button v-if="operator.huaji" type="button" class="link-btn" aria-label="清除化极" @click="emit('change', 'huaji', '')">清除</button>
+    </template>
+    <p v-if="pendingAwakening" id="battle-awakening-pending" class="editor-inline-warn" role="status">
+      <CircleAlert :size="14" aria-hidden="true" />
+      <span>账号记录未确认是否觉醒。{{ canAwaken ? '已觉醒选“觉醒”，否则' : '' }}选“{{ maxStars }} 星”可确认未觉醒。</span>
+    </p>
+    <p v-if="!huaji && operator.huaji" class="editor-review-note">原记录“{{ operator.huaji }}”无法识别为星级，重新选择后会替换。</p>
+  </OperatorHuajiSelector>
 </template>
 
 <script setup>
 import { computed } from 'vue'
-import { Info, Minus, Plus } from '@lucide/vue'
+import { CircleAlert } from '@lucide/vue'
+import OperatorGrowthEditor from '@/components/operator/editor/OperatorGrowthEditor.vue'
+import OperatorHuajiSelector from '@/components/operator/editor/OperatorHuajiSelector.vue'
 import { battleHuajiProgress } from '../../utils/battleImages.js'
 import { OPERATOR_ELITE_MAX, OPERATOR_ELITE_UNLOCK_LEVELS, OPERATOR_LEVEL_MAX, getMaxEliteForLevel } from '../../utils/operatorGrowthRules.js'
 import { operatorAwakeningSupported, operatorHuajiMax } from '../../utils/operatorHuaji.js'
@@ -47,37 +42,40 @@ import { isMovieOperator } from '../../utils/operatorForms.js'
 // agent 为图鉴条目（含稀有度 / SP 信息）；自定义密探没有图鉴时按常规五星规则放开选择。
 const props = defineProps({ operator: { type: Object, required: true }, agent: { type: Object, default: null } })
 const emit = defineEmits(['change'])
-const FREE_FIELDS = [['hp', '生命'], ['attack', '攻击']]
-const range = (from, to) => Array.from({ length: Math.max(0, to - from + 1) }, (_, index) => from + index)
-const integer = value => (/^\d+$/.test(String(value ?? '').trim()) ? Number(value) : null)
 
-const steppers = computed(() => {
-  const level = integer(props.operator.level), elite = integer(props.operator.elite)
-  const validLevel = level != null && level >= 1 && level <= OPERATOR_LEVEL_MAX ? level : null
-  const eliteMax = validLevel ? getMaxEliteForLevel(validLevel) : OPERATOR_ELITE_MAX
-  const next = validLevel && OPERATOR_ELITE_UNLOCK_LEVELS.findIndex(unlock => unlock > validLevel)
-  const required = elite != null && elite >= 1 && elite <= OPERATOR_ELITE_MAX ? OPERATOR_ELITE_UNLOCK_LEVELS[elite - 1] : null
-  const over = Boolean(validLevel && elite != null && elite > eliteMax)
-  const extra = (value, options, overLabel) => (String(value ?? '').trim() && !options.includes(integer(value)) ? overLabel : '')
-  const levelOptions = range(1, OPERATOR_LEVEL_MAX), eliteOptions = range(1, eliteMax)
-  return [
-    { key: 'level', label: '等级', min: 1, max: OPERATOR_LEVEL_MAX, options: levelOptions, extra: extra(props.operator.level, levelOptions, '原记录'),
-      hint: !validLevel ? '请选择，最低为 1' : next > 0 ? `升到 Lv.${OPERATOR_ELITE_UNLOCK_LEVELS[next]} 可解锁修为 ${next + 1}` : '已满级' },
-    { key: 'elite', label: '修为', min: 1, max: eliteMax, options: eliteOptions, extra: extra(props.operator.elite, eliteOptions, over ? '超出等级上限' : '原记录'),
-      warning: over, fix: over ? eliteMax : 0,
-      hint: over ? `修为 ${elite} 需要 Lv.${required}，当前 Lv.${validLevel} 上限为 ${eliteMax}` : validLevel ? `Lv.${validLevel} 修为上限 ${eliteMax}` : `未填等级，修为可选 1–${OPERATOR_ELITE_MAX}` },
-  ]
+const positiveInteger = value => /^\d+$/.test(String(value ?? '').trim()) && Number(value) >= 1 ? Number(value) : null
+const level = computed(() => positiveInteger(props.operator.level))
+const elite = computed(() => positiveInteger(props.operator.elite))
+const validLevel = computed(() => level.value !== null && level.value <= OPERATOR_LEVEL_MAX)
+const maxElite = computed(() => validLevel.value ? getMaxEliteForLevel(level.value) : OPERATOR_ELITE_MAX)
+const over = computed(() => elite.value > maxElite.value)
+const requiredLevel = computed(() => OPERATOR_ELITE_UNLOCK_LEVELS[elite.value - 1])
+const nextLevelHint = computed(() => {
+  if (!validLevel.value) return '未填等级，修为可选 1–17'
+  const next = OPERATOR_ELITE_UNLOCK_LEVELS[maxElite.value]
+  return next ? `升到 Lv.${next} 可解锁修为 ${maxElite.value + 1}` : '已满级'
 })
-function canStep(field, offset) {
-  const raw = String(props.operator[field.key] ?? '').trim(), value = integer(raw)
-  if (!raw) return offset > 0
-  if (value == null) return false
-  // 超出上限的旧值可向下调整，结果会收回到上限以内。
-  return offset > 0 ? value < field.max : value > field.min
+const growthLabel = computed(() => {
+  if (!validLevel.value) return '等级待填写'
+  if (props.operator.elite && !elite.value) return '修为待核对'
+  if (level.value === OPERATOR_LEVEL_MAX && elite.value === OPERATOR_ELITE_MAX) return '已满级'
+  return `Lv.${level.value} · ${props.operator.elite ? '+' + props.operator.elite : '修为待填写'}`
+})
+const invalidGrowth = computed(() => {
+  if (props.operator.level && !validLevel.value) return `原等级“${props.operator.level}”不在 1–100 范围内，请重新填写。`
+  if (props.operator.elite && !elite.value) return `原修为“${props.operator.elite}”无效，请重新填写。`
+  return ''
+})
+function change(key, value) {
+  if (String(value) !== props.operator[key]) emit('change', key, String(value))
 }
-function step(field, offset) {
-  const value = integer(props.operator[field.key])
-  emit('change', field.key, String(value == null ? field.min : Math.min(field.max, value + offset)))
+function applyPreset(lv, elite) {
+  change('level', lv)
+  change('elite', elite)
+}
+function pickStar(group) {
+  if (group === 'awaken') setHuaji(maxStars.value, null, '已觉醒')
+  else setHuaji(group, huaji.value?.nodes)
 }
 
 // 化极文本沿用导入格式（“4 星 · 2 节点”“5 星 · 已觉醒”），出图解析与账号带入保持一致。

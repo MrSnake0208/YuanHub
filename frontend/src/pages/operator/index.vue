@@ -1271,54 +1271,31 @@
                 </div>
               </section>
               <div ref="editorBodyEl" class="mods" :inert="!editForm.owned || undefined" :aria-hidden="!editForm.owned || undefined">
-                <section id="operator-editor-level" class="mod mod-level" aria-labelledby="editor-heading-level" tabindex="-1">
-                  <header class="mod-head">
-                    <h3 id="editor-heading-level" title="记录游戏现状；保存不扣除库存。本体与 SP 共享等级和修为。">等级与修为</h3>
+                <OperatorGrowthEditor v-model:level="editForm.level" v-model:elite="editForm.elite" :max-elite="maxEliteForLevel"
+                  title="记录游戏现状；保存不扣除库存。本体与 SP 共享等级和修为。" @update:level="normalizeEditGrowth" @preset="applyEditGrowthPreset">
+                  <template #actions>
                     <button type="button" class="mini-chip strong fill-all" :disabled="editorGrowthFull"
                       title="等级 100、修为 17、奇闻全部拉满" @click="fillEditToMax()">{{ editorGrowthFull ? '全部已满' : '全满含漆园蝶' }}</button>
-                  </header>
-                  <div class="level-grid">
-                    <div class="editor-field">
-                      <span class="field-label">等级<OperatorLevelBreakthroughSelect inline v-model="editForm.levelBreakthroughStage" :level="Number(editForm.level) || 0" :disabled="savingEdit" /></span>
-                      <OperatorStepper v-model="editForm.level" :max="100" label="等级" @update:model-value="normalizeEditGrowth" />
-                    </div>
-                    <div class="editor-field">
-                      <span class="field-label">修为<small>{{ editForm.elite >= maxEliteForLevel ? '已满' : '上限' }} {{ maxEliteForLevel }}</small></span>
-                      <OperatorStepper v-model="editForm.elite" :max="maxEliteForLevel" label="修为" />
-                    </div>
-                  </div>
-                  <div class="quick">
-                    <button type="button" class="mini-chip" :class="{ on: editForm.level === 100 && editForm.elite === 17 }"
-                      :aria-pressed="editForm.level === 100 && editForm.elite === 17" @click="applyEditGrowthPreset(100, 17)">100/17</button>
-                    <button type="button" class="mini-chip" :class="{ on: editForm.level === 90 && editForm.elite === 15 }"
-                      :aria-pressed="editForm.level === 90 && editForm.elite === 15" @click="applyEditGrowthPreset(90, 15)">90/15</button>
-                  </div>
+                  </template>
+                  <template #levelHint>
+                    <OperatorLevelBreakthroughSelect inline v-model="editForm.levelBreakthroughStage" :level="Number(editForm.level) || 0" :disabled="savingEdit" />
+                  </template>
                   <div class="reset-row">
                     <span v-if="editorDirty" class="reset-note">先保存或放弃修改</span>
                     <button type="button" class="link-btn reset-link" :disabled="savingEdit || editorDirty || !accountId"
                       title="记录游戏内重置、返还库存，或撤销已记录的重置" @click="resetEntry = editingOp"><RotateCcw :size="14" aria-hidden="true" />鞭子重置 / 记录</button>
                   </div>
-                </section>
+                </OperatorGrowthEditor>
 
-                <section id="operator-editor-huaji" class="mod" aria-labelledby="editor-heading-huaji" tabindex="-1">
-                  <header class="mod-head">
-                    <h3 id="editor-heading-huaji">化极<span class="mod-value">{{ editorHuajiLabel }}</span></h3>
+                <OperatorHuajiSelector :label="editorHuajiLabel" :group="starGroupName" :node="starNode"
+                  :max-stars="operatorHuajiMax(editingOp) === 19 ? 4 : 5" :can-awaken="operatorAwakeningSupported(editingOp)"
+                  :show-nodes="editorShowsStarNodes" @star="pickStarGroup" @node="pickStarNode">
+                  <template #actions>
                     <button type="button" class="link-btn" :disabled="!accountId" :aria-label="(editingOp.name || editingId) + '的化极历程'"
                       title="查看或补录化极日期" @click="milestoneEntry = editingOp">查看历程<ChevronRight :size="14" aria-hidden="true" /></button>
-                  </header>
-                  <div class="seg seg-star" role="group" aria-label="化极星级">
-                    <button v-for="s in STAR_RANGE.filter(value => editingOp.spOf || value < 5 || Number(editingOp.rarity) !== 3)"
-                      :key="s" type="button" :class="{ on: starGroupName === s }"
-                      :aria-pressed="starGroupName === s" @click="pickStarGroup(s)">{{ s }}星</button>
-                    <button v-if="operatorAwakeningSupported(editingOp)" type="button" class="seg-awaken" :class="{ on: starGroupName === 'awaken' }"
-                      :aria-pressed="starGroupName === 'awaken'" @click="pickStarGroup('awaken')">觉醒</button>
-                  </div>
-                  <div v-if="editorShowsStarNodes" class="seg seg-node" role="group" :aria-label="starGroupName + '星节点'">
-                    <button v-for="n in NODE_RANGE" :key="n" type="button" :class="{ on: starNode === n }"
-                      :aria-pressed="starNode === n" @click="pickStarNode(n)">{{ starGroupName }}-{{ n }}</button>
-                  </div>
+                  </template>
                   <p v-if="starGroupName === 'unknown'" class="editor-review-note" role="status"><CircleAlert :size="16" aria-hidden="true" />历史化极待复核；可先保存其它养成，不会推断星级。</p>
-                </section>
+                </OperatorHuajiSelector>
 
                 <section id="operator-editor-odd" class="mod" aria-labelledby="editor-heading-odd" tabindex="-1">
                   <header class="mod-head">
@@ -1419,18 +1396,11 @@
                       <label class="check"><input v-model="editorDiscDescriptions" type="checkbox" />说明</label>
                     </div>
                     <div v-if="editingDiscs.length" class="disc-grid" :class="{ 'with-desc': editorDiscDescriptions }">
-                      <button v-for="d in editingDiscs" :key="discKey(d)" type="button" class="editor-disc" :data-color="d.color"
-                        :class="{ on: isDiscSelected(d), full: !isDiscSelected(d) && selectedDiscNames.length >= 3 }"
-                        :aria-pressed="isDiscSelected(d)"
+                      <OperatorDiscCard v-for="d in editingDiscs" :key="discKey(d)" :disc="d"
+                        :order="selectedDiscNames.indexOf(discKey(d)) + 1" :full="selectedDiscNames.length >= 3"
+                        :show-description="editorDiscDescriptions"
                         :aria-describedby="discTooltip.visible && discTooltip.editorDiscKey === discKey(d) ? 'disc-floating-tooltip' : undefined"
-                        @pointerenter="$event.pointerType === 'mouse' && showDiscTooltip($event, discDescription(d), discKey(d))"
-                        @pointerleave="hideDiscTooltip"
-                        @focus="$event.currentTarget.matches(':focus-visible') && showDiscTooltip($event, discDescription(d), discKey(d))"
-                        @blur="hideDiscTooltip"
-                        @click="toggleDiscSelection(d)">
-                        <span class="disc-order" aria-hidden="true">{{ isDiscSelected(d) ? selectedDiscNames.indexOf(discKey(d)) + 1 : '' }}</span>
-                        <span class="disc-text"><b>{{ discKey(d) }}</b><small v-if="editorDiscDescriptions">{{ discDescription(d) }}</small></span>
-                      </button>
+                        @describe="showDiscTooltip" @hide="hideDiscTooltip" @click="toggleDiscSelection(d)" />
                     </div>
                     <p v-else class="editor-review-note">该密探暂无命盘目录数据，可直接留空保存。</p>
                   </div>
@@ -1628,7 +1598,10 @@ import OperatorSkeleton from "../../components/operator/OperatorSkeleton.vue";
 import OperatorImage from '@/components/operator/OperatorImage.vue'
 import OperatorEditorNav from "./OperatorEditorNav.vue";
 import OperatorEditorHead from "../../components/operator/OperatorEditorHead.vue";
-import OperatorStepper from "../../components/operator/editor/OperatorStepper.vue";
+import "@/components/operator/editor/operatorEditor.css";
+import OperatorGrowthEditor from "@/components/operator/editor/OperatorGrowthEditor.vue";
+import OperatorHuajiSelector from "@/components/operator/editor/OperatorHuajiSelector.vue";
+import OperatorDiscCard from "@/components/operator/editor/OperatorDiscCard.vue";
 import OperatorDiscPresets from "../../components/operator/OperatorDiscPresets.vue";
 import OperatorDiscTargetModal from "../../components/operator/OperatorDiscTargetModal.vue";
 import StarLoadoutModal from "../../components/operator/StarLoadoutModal.vue";
@@ -2948,11 +2921,6 @@ function clearEditorDiscFullHint() {
 }
 watch(editingDiscTarget, clearEditorDiscFullHint);
 
-function isDiscSelected(disc) {
-  const loadout = selectedDiscLoadout.value;
-  return !!loadout && selectedDiscNames.value.indexOf(discKey(disc)) !== -1;
-}
-
 function applyDiscPresetNames(names) {
   const loadout = selectedDiscLoadout.value;
   if (!loadout || savingEdit.value) return;
@@ -3450,8 +3418,6 @@ function showEditGrowthError(message, section = 'level') {
 // 星级（starLevel）映射，与后端 OperatorService.MAX_STAR_LEVEL 对齐：
 // 新化极阶段最高25；旧25..30懒兼容五星，旧31只作为觉醒事实读取。
 const STAR_LEVEL_AWAKEN = 31;
-const STAR_RANGE = [1, 2, 3, 4, 5];
-const NODE_RANGE = [0, 1, 2, 3, 4, 5];
 function starLabel(v, spOf) {
   const n = Number(v) || 0;
   if (n === 0) return "未拥有";

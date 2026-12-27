@@ -1,7 +1,4 @@
-@media (max-width: 1199px) {
-  .agent-editor-mask { padding: 16px; }
-  .agent-editor { height: 100%; }
-  .agent-editor-scroll { scroll-padding-top: 50px; }
+@media (min-width: 768px) and (max-width: 1199px), (max-width: 767px) {
   .unowned {
     --unowned-offset: 112px;
     /* 抵消卡片的初始下移量，吸顶后卡片距滚动区顶部仍为 16px。 */
@@ -23,39 +20,18 @@
     border-style: solid;
     box-shadow: 0 12px 32px rgba(var(--theme-shadow-rgb, 73, 59, 44), .18);
   }
-  .mods { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; padding-top: 14px; }
-  .mod-discs { grid-column: 1 / -1; }
-  .disc-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 767px) {
   .mod-stars { grid-template-rows: minmax(calc(var(--control-h-sm) + 184px + 1.5 * var(--fs-secondary)), auto); }
-  .agent-editor-mask { padding: 0; }
-  .agent-editor { width: 100%; border-radius: 0; }
-  .agent-editor-scroll { scroll-padding-top: 46px; }
   .editor-contribution { width: calc(100% - 24px); margin: 10px 12px 0; }
-  .mods { grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 10px max(12px, env(safe-area-inset-right)) 24px max(12px, env(safe-area-inset-left)); }
-  .mod { gap: 10px; padding: 14px 12px; border-radius: 14px; scroll-margin-top: 4px; }
-  .mod-head h3 { font-size: 18px; }
   .unowned { --unowned-offset: 120px; }
   .unowned-card { width: min(360px, calc(100% - 48px)); padding: 22px 18px; }
-  .seg-node button { font-size: var(--fs-caption); }
   .odd-row { grid-template-columns: 52px minmax(0, 1fr) 40px; gap: 8px; }
-  .mod-discs .mod-head { flex-wrap: wrap; }
   .seg-mark { width: 100%; }
-  .disc-row { grid-template-columns: 52px minmax(0, 1fr); }
-  .disc-chip { font-size: var(--fs-caption); }
-  .disc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-  .ed-foot { flex-wrap: wrap; gap: 8px; padding: 10px max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
-  .foot-status { font-size: var(--fs-caption); }
   .foot-status.error { flex-basis: 100%; }
   .foot-status.error + .btn-cancel { margin-left: auto; }
   .btn-cancel { padding: 0 12px; }
-  .btn-save { padding: 0 22px; }
   .conflict { flex-wrap: wrap; }
   .conflict strong { flex-basis: 100%; }
   .conflict .btn-sec { flex: 1; }
-}
-
-@media (max-width: 767px) and (hover: none) {
-  .disc-grid.with-desc { grid-template-columns: minmax(0, 1fr); }
 }

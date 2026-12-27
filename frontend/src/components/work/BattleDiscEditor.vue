@@ -1,47 +1,71 @@
 <template>
-  <div ref="editor" class="battle-disc-editor">
-    <div class="battle-section-heading"><h3>命盘</h3><span>携带 {{ carried.length }} / {{ DISC_SELECTION_LIMIT }}{{ full ? '（已满）' : '' }} · 必须 {{ required.length }} · 禁用 {{ forbidden.length }}</span></div>
-    <!-- 图标含义常驻显示，不只放在悬浮提示里。 -->
-    <p class="battle-disc-legend"><span v-for="[state, text, icon] in STATES" :key="state" :class="state"><component :is="icon" :size="14" aria-hidden="true" />{{ text }}</span><span>再次点击可取消</span></p>
-    <p v-if="validation" role="alert" class="battle-error">{{ validation }}</p>
-    <p v-if="conflicts.length" role="alert" class="battle-error">{{ conflicts.join('；') }}。可在下方重新标记或移除。</p>
-    <div v-for="[field, label, values] in groups" :key="field" class="battle-selected-terms" :aria-label="`已选${label}`">
-      <span class="battle-term-group">{{ label }}</span>
-      <button v-for="(name, index) in values" :key="index" type="button" :class="field" :aria-label="`移除${label}第${index + 1}项：${name}`" @click="remove(field, name)">{{ name }}<small v-if="field === 'discs' && required.includes(name)">必须</small><X :size="14" aria-hidden="true" /></button>
+  <section id="operator-editor-discs" class="mod mod-discs" aria-labelledby="editor-heading-discs" tabindex="-1">
+    <header class="mod-head">
+      <h3 id="editor-heading-discs">命盘<span class="mod-value">携带 {{ carried.length }}/{{ DISC_SELECTION_LIMIT }} · 必须 {{ required.length }} · 禁用 {{ forbidden.length }}</span></h3>
+      <slot />
+    </header>
+    <p v-if="validation" role="alert" class="editor-inline-warn">{{ validation }}</p>
+    <p v-if="conflicts.length" role="alert" class="editor-inline-warn">{{ conflicts.join('；') }}。可重新标记或移除。</p>
+    <div class="disc-rows">
+      <div v-for="{ field, label, values, hint } in groups" :key="field" class="disc-row"
+        :class="{ active: field === 'discs' ? brush !== 'forbidden' : field === 'forbiddenDiscs' && brush === 'forbidden', forbidden: field === 'forbiddenDiscs' }">
+        <span class="row-label">{{ label }} <small>{{ values.length }}{{ field === 'discs' ? '/3' : '' }}</small></span>
+        <div class="row-chips">
+          <span v-for="(name, index) in values" :key="index" class="disc-chip" :title="name"
+            :class="{ required: required.includes(name) }" :data-color="byName.get(name)?.color">
+            <i v-if="field === 'discs'">{{ index + 1 }}</i>
+            <Ban v-else-if="field === 'forbiddenDiscs'" :size="12" aria-hidden="true" />
+            <span>{{ byName.get(name)?.abbreviation || name }}</span>
+            <button v-if="field === 'discs'" type="button" class="chip-star" :aria-label="pinLabel(name)"
+              :aria-pressed="required.includes(name)" :title="pinLabel(name)" @click="toggle(name, 'required')">
+              <Star :size="12" :fill="required.includes(name) ? 'currentColor' : 'none'" aria-hidden="true" />
+            </button>
+            <button type="button" :aria-label="'移除' + label + '第' + (index + 1) + '项：' + name" @click="remove(field, name)"><X :size="12" aria-hidden="true" /></button>
+          </span>
+          <span v-if="!values.length" class="row-empty">{{ hint }}</span>
+        </div>
+      </div>
     </div>
-    <template v-for="section in sections" :key="section.key">
-      <h4 v-if="section.key === 'rest' && sections.length > 1" class="battle-disc-group-title">其余命盘</h4>
-      <ul class="battle-catalog-terms" :aria-label="section.title">
-        <li v-for="term in section.terms" :key="term.name" :class="stateOf(term.name)">
-          <div class="battle-disc-term-head">
-            <strong>{{ term.name }}</strong>
-            <div class="battle-disc-states" role="group" :aria-label="`${term.name}的状态`">
-              <button v-for="[state, text, icon] in STATES" :key="state" type="button" :class="state" :aria-pressed="stateOf(term.name) === state" :disabled="blocked(term.name, state)" :aria-label="`${text}命盘：${term.name}`" :title="text" @click="toggle(term.name, state)"><component :is="icon" :size="16" aria-hidden="true" /></button>
-            </div>
-          </div>
-          <button v-if="term.description && isPhone && clipped.has(term.name)" type="button" class="battle-disc-desc" :aria-expanded="expanded.has(term.name)" :aria-label="`${expanded.has(term.name) ? '收起' : '展开'}说明：${term.name}`" @click="flip(term.name)">
-            <small :data-disc-desc="term.name">{{ term.description }}</small><ChevronDown :size="14" aria-hidden="true" />
-          </button>
-          <small v-else-if="term.description" :data-disc-desc="term.name" :class="{ 'is-clamped': isPhone }">{{ term.description }}</small>
-        </li>
-      </ul>
-    </template>
-    <p v-if="!sections.length" class="battle-hint">当前目录暂无该密探的命盘词条。</p>
-    <p class="battle-hint">必须命盘一定在携带的三项之中；禁用命盘提示读者不要携带，不计入三项。</p>
-    <p v-if="error" role="alert" class="battle-error">{{ error }}</p>
-  </div>
+    <div class="disc-tools">
+      <div class="seg disc-brush" role="group" aria-label="点击词条标记状态">
+        <button v-for="[state, label, icon] in STATES" :key="state" type="button" :class="{ on: brush === state }"
+          :aria-pressed="brush === state" @click="brush = state; error = ''"><component :is="icon" :size="13" aria-hidden="true" />{{ label }}</button>
+      </div>
+      <OperatorDiscPresets :key="presetKey" :operator-id="operatorId" :catalog="catalog" :model-value="carried"
+        destination="本攻略的携带命盘" @update:model-value="applyPreset" />
+      <label class="check"><input v-model="showDescription" type="checkbox" />说明</label>
+    </div>
+    <p v-if="error" role="alert" class="editor-inline-warn">{{ error }}</p>
+    <div v-if="terms.length" class="disc-grid" :class="{ 'with-desc': showDescription }">
+      <div v-for="term in terms" :key="term.name" class="editor-disc-wrap" :class="{ carried: carried.includes(term.name) }">
+        <OperatorDiscCard :disc="term.disc" :order="carried.indexOf(term.name) + 1" :show-description="showDescription"
+          :class="{ forbidden: forbidden.includes(term.name) }" :full="blocked(term.name, brush) && !forbidden.includes(term.name)"
+          :title="term.description" :aria-label="[term.name, stateLabels[stateOf(term.name)], term.description].filter(Boolean).join('，')"
+          :aria-pressed="stateOf(term.name) !== ''" @click="toggle(term.name, brush)">
+          <template v-if="forbidden.includes(term.name)"><Ban :size="12" /></template>
+        </OperatorDiscCard>
+        <button v-if="carried.includes(term.name)" type="button" class="disc-req-pin" :aria-label="pinLabel(term.name)"
+          :aria-pressed="required.includes(term.name)" :title="pinLabel(term.name)" @click="toggle(term.name, 'required')">
+          <Star :size="13" :fill="required.includes(term.name) ? 'currentColor' : 'none'" aria-hidden="true" />
+        </button>
+      </div>
+    </div>
+    <p v-else class="editor-review-note"><Info :size="15" aria-hidden="true" />暂无该密探的命盘词条目录，已有记录可在上方移除。</p>
+  </section>
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
-import { Ban, Check, ChevronDown, Star, X } from '@lucide/vue'
-import { useViewportTier } from '../../composables/useViewportTier.js'
+import { computed, ref, shallowRef, watch } from 'vue'
+import { Ban, Check, Info, Star, X } from '@lucide/vue'
+import OperatorDiscCard from '@/components/operator/editor/OperatorDiscCard.vue'
+import OperatorDiscPresets from '@/components/operator/OperatorDiscPresets.vue'
 import { battleDiscNames, battleDiscError } from '../../utils/battleImages.js'
 import { DISC_SELECTION_LIMIT, discNameOf } from '../../utils/operatorDiscLoadouts.js'
-const props = defineProps({ operator: { type: Object, required: true }, slot: { type: Number, required: true }, catalog: { type: Array, default: () => [] } })
+const props = defineProps({ operator: { type: Object, required: true }, operatorId: { type: String, required: true }, catalog: { type: Array, default: () => [] } })
 const emit = defineEmits(['change'])
 // 一个命盘只有一种状态：携带、必须（携带且要求读者携带）或禁用；三种状态仍写回原来的三个草稿字段。
 const STATES = [['carry', '携带', Check], ['required', '必须', Star], ['forbidden', '禁用', Ban]]
+const stateLabels = Object.fromEntries(STATES)
 const carried = computed(() => battleDiscNames(props.operator.discs))
 const required = computed(() => battleDiscNames(props.operator.requiredDiscs))
 const forbidden = computed(() => battleDiscNames(props.operator.forbiddenDiscs))
@@ -52,17 +76,18 @@ const conflicts = computed(() => [
   ...required.value.filter(name => !carried.value.includes(name)).map(name => `「${name}」标为必须但未携带`),
   ...forbidden.value.filter(name => carried.value.includes(name)).map(name => `「${name}」标为禁用却仍在携带`),
 ])
-const terms = computed(() => [...new Map(props.catalog.map(term => [discNameOf(term), { name: discNameOf(term), description: typeof term === 'string' ? '' : String(term?.desp || term?.description || term?.desc || '').trim() }])).values()].filter(term => term.name))
-const catalogNames = computed(() => new Set(terms.value.map(term => term.name)))
+const brush = ref('carry'), showDescription = ref(false)
+const pinLabel = name => (required.value.includes(name) ? '取消必须：' : '标为必须：') + name
+const byName = computed(() => new Map(props.catalog.map(disc => [discNameOf(disc), disc])))
 const groups = computed(() => {
-  const offCatalog = name => !catalogNames.value.has(name)
+  const orphaned = required.value.filter(name => !carried.value.includes(name))
   return [
-    ['discs', '图鉴外携带', carried.value.filter(offCatalog)],
-    ['requiredDiscs', '必须未携带', required.value.filter(name => !carried.value.includes(name))],
-    ['forbiddenDiscs', '图鉴外禁用', forbidden.value.filter(offCatalog)],
-  ].filter(([, , values]) => values.length)
+    { field: 'discs', label: '携带', values: carried.value, hint: '点下方词条加入携带（最多 3 项）' },
+    ...(orphaned.length ? [{ field: 'requiredDiscs', label: '必须未携带', values: orphaned }] : []),
+    ...(forbidden.value.length || brush.value === 'forbidden'
+      ? [{ field: 'forbiddenDiscs', label: '禁用', values: forbidden.value, hint: '提示读者不要携带，不占 3 项名额' }] : []),
+  ]
 })
-
 function snapshotRanks() {
   return new Map([
     ...carried.value.map(name => [name, 1]),
@@ -74,57 +99,43 @@ const pinnedRanks = shallowRef(snapshotRanks())
 let emittedDiscs
 // 等父级写完携带、必须和禁用字段，再更新组合的排序快照。
 watch(() => props.operator.discs, value => {
-  if (value !== emittedDiscs) pinnedRanks.value = snapshotRanks()
+  if (value !== emittedDiscs) {
+    resetPreset()
+    pinnedRanks.value = snapshotRanks()
+  }
   emittedDiscs = undefined
 })
-const sections = computed(() => {
-  const ranks = pinnedRanks.value
-  const top = terms.value.filter(term => ranks.has(term.name)).sort((a, b) => ranks.get(a.name) - ranks.get(b.name))
-  const rest = terms.value.filter(term => !ranks.has(term.name))
-  return [
-    { key: 'pinned', title: '已标记命盘', terms: top },
-    { key: 'rest', title: '其余命盘', terms: rest },
-  ].filter(section => section.terms.length)
-})
+const terms = computed(() => [...byName.value].filter(([name]) => name).map(([name, disc]) => ({
+  name, disc, description: String(disc.desp || disc.description || disc.desc || '').trim(),
+})).sort((a, b) => (pinnedRanks.value.get(a.name) ?? 3) - (pinnedRanks.value.get(b.name) ?? 3)))
 
-const { isPhone } = useViewportTier()
-const editor = ref(null)
-const expanded = reactive(new Set())
-const clipped = shallowRef(new Set())
-function flip(name) {
-  if (!expanded.delete(name)) expanded.add(name)
+const presetKey = ref(0)
+let undo
+function resetPreset() {
+  if (undo) presetKey.value++
+  undo = null
 }
-function measureDescriptions() {
-  if (!isPhone.value || !editor.value) return
-  const descriptions = editor.value.querySelectorAll('small[data-disc-desc]')
-  const next = new Set()
-  // 展开的说明也按单行宽度判断，测量时用整行空间，避免箭头本身制造截断。
-  editor.value.classList.add('is-measuring-descriptions')
-  for (const el of descriptions) {
-    const row = el.closest('.battle-disc-desc') || el
-    if (el.scrollWidth > row.clientWidth) next.add(el.dataset.discDesc)
+function applyPreset(names, action) {
+  // 预设会同步调整必须和禁用，撤销应一起恢复三个字段。
+  if (action === 'undo') {
+    if (undo) save(undo)
+    resetPreset()
+    return
   }
-  editor.value.classList.remove('is-measuring-descriptions')
-  clipped.value = next
-}
-watch([isPhone, sections], measureDescriptions, { flush: 'post' })
-let observer
-let editorWidth
-onMounted(() => {
-  measureDescriptions()
-  if (typeof ResizeObserver === 'undefined') return
-  observer = new ResizeObserver(([entry]) => {
-    const width = entry.contentRect.width
-    if (width === editorWidth) return
-    editorWidth = width
-    measureDescriptions()
+  undo = { discs: carried.value, requiredDiscs: required.value, forbiddenDiscs: forbidden.value }
+  save({
+    discs: names,
+    requiredDiscs: required.value.filter(name => names.includes(name)),
+    forbiddenDiscs: forbidden.value.filter(name => !names.includes(name)),
   })
-  observer.observe(editor.value)
-})
-onBeforeUnmount(() => observer?.disconnect())
-
+  if (error.value) resetPreset()
+}
 const error = ref('')
-watch(() => props.operator, () => { error.value = '' })
+watch([() => props.operator, () => props.operator.discIndex], () => {
+  resetPreset()
+  pinnedRanks.value = snapshotRanks()
+  error.value = ''
+})
 function stateOf(name) {
   if (forbidden.value.includes(name)) return 'forbidden'
   if (required.value.includes(name)) return 'required'
@@ -145,8 +156,14 @@ const without = (list, name) => list.filter(item => item !== name)
 const withName = (list, name) => (list.includes(name) ? list : [...list, name])
 // 再次点亮起的状态即取消：必须退回携带，携带与禁用退回未选。
 function toggle(name, state) {
-  if (blocked(name, state)) return
-  const current = stateOf(name), target = current === state ? (state === 'required' ? 'carry' : '') : state
+  if (blocked(name, state)) {
+    error.value = '携带命盘已满 3 项，请先移除一项。必须命盘也占用携带名额。'
+    return
+  }
+  resetPreset()
+  if (state === 'carry' && carried.value.includes(name)) return remove('discs', name)
+  const target = state === 'required' && required.value.includes(name) ? 'carry'
+    : state === 'forbidden' && forbidden.value.includes(name) ? '' : state
   save({
     discs: ['carry', 'required'].includes(target) ? withName(carried.value, name) : without(carried.value, name),
     requiredDiscs: target === 'required' ? withName(required.value, name) : without(required.value, name),
@@ -155,9 +172,41 @@ function toggle(name, state) {
 }
 // 移除携带项时一并取消其必须要求，保持“必须属于携带”。
 function remove(field, name) {
+  resetPreset()
   const list = { discs: carried.value, requiredDiscs: required.value, forbiddenDiscs: forbidden.value }[field]
   const index = list.indexOf(name), next = { [field]: list.filter((_, item) => item !== index) }
   if (field === 'discs' && !next.discs.includes(name)) next.requiredDiscs = without(required.value, name)
   save(next)
 }
 </script>
+
+<style scoped>
+.mod-discs .mod-head { flex-wrap: wrap; }
+.mod-discs .mod-head h3 { flex-wrap: wrap; gap: 4px 10px; white-space: normal; }
+.mod-discs .disc-row { cursor: default; }
+.mod-discs .disc-chip { border: 1px solid color-mix(in srgb, var(--line) 65%, transparent); }
+.mod-discs .disc-chip.required { border-color: var(--accent); }
+.mod-discs .disc-chip button::after { inset: -5px -2px; }
+.disc-chip .chip-star[aria-pressed=true] { color: var(--theme-accent-text, var(--accent)); }
+.mod-discs .disc-tools { flex-wrap: wrap; gap: 8px 12px; }
+.disc-brush { margin-right: auto; }
+.disc-brush button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; height: 28px; padding: 0 11px; font-size: var(--fs-caption); }
+.editor-disc-wrap { position: relative; min-width: 0; display: grid; }
+.editor-disc-wrap.carried .editor-disc { padding-right: 30px; }
+.mod-discs .editor-disc-wrap .editor-disc.on :deep(.disc-order) { background: var(--surface); }
+.mod-discs .forbidden.active, .mod-discs .forbidden .disc-chip, .editor-disc-wrap .editor-disc.forbidden {
+  border-color: var(--theme-danger-line, var(--rouge)); background: var(--theme-danger-wash, color-mix(in srgb, var(--rouge) 10%, var(--surface)));
+  color: var(--theme-danger-text, var(--rouge));
+}
+.forbidden .disc-chip, .editor-disc.forbidden { border-style: dashed; }
+.mod-discs .editor-disc-wrap .editor-disc.forbidden :deep(.disc-order) { border: 0; background: transparent; opacity: 1; color: inherit; }
+.editor-disc.forbidden :deep(b) { text-decoration: line-through; }
+.disc-req-pin {
+  position: absolute; top: 50%; right: 6px; transform: translateY(-50%);
+  display: grid; place-items: center; width: 22px; height: 22px;
+  border: 0; border-radius: 50%; background: color-mix(in srgb, var(--on-strong) 18%, transparent); color: var(--on-strong); cursor: pointer;
+}
+.disc-req-pin::after { position: absolute; inset: -6px -4px; content: ""; }
+.disc-req-pin[aria-pressed=true] { background: var(--yellow); color: var(--ink); }
+
+</style>

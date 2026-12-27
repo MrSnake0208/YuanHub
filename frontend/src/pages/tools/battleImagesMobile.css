@@ -120,7 +120,6 @@
   .battle-dialog { width: 100%; max-height: 92vh; max-height: 92dvh; border-radius: 14px 14px 0 0; border-bottom: 0; }
   .battle-dialog-header { padding: 14px 16px 10px; gap: 10px; }
   .battle-dialog-header h3 { font-size: 16px; }
-  .battle-dialog > .battle-config-tools { padding: 0 16px 10px; }
   .battle-dialog-body { padding: 14px 16px; }
   .battle-dialog.battle-preset-dialog { width: 100%; }
   .battle-preset-dialog .battle-dialog-header { gap: 12px; }
@@ -131,16 +130,10 @@
   .battle-tool .battle-preset-more { width: 36px; }
   .battle-tool .battle-preset-apply:hover:not(:disabled) { border-color: color-mix(in srgb, var(--battle-accent) 45%, var(--surface)); }
   .battle-tool .battle-preset-more:hover:not(:disabled), .battle-tool .battle-preset-menu button:hover:not(:disabled) { border-color: transparent; }
-  .battle-tool .battle-member-source { font-size: 16px; }
   .battle-tool .battle-preset-tool { min-height: var(--control-h); padding: 4px 8px; }
   .battle-dialog-footer { padding: 10px 16px max(10px, env(safe-area-inset-bottom)); }
   .battle-tool .battle-dialog-footer .battle-primary { min-height: var(--control-h-lg); }
   .battle-dialog.battle-export-dialog { height: 92vh; height: 92dvh; }
-  .battle-stat-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; max-width: none; }
-  .battle-stepper { height: var(--control-h); grid-template-columns: 40px minmax(0, 1fr) 40px; }
-  .battle-tool .battle-stat-fields > label > input { height: var(--control-h); font-weight: 400; font-size: 16px; }
-  .battle-tool .battle-choice-row > button { min-height: var(--control-h-sm); }
-  .battle-choice-row > span { width: 100%; }
   .battle-tool .battle-picker-toolbar { align-items: stretch; }
   .battle-tool .battle-search { flex-basis: 100%; }
   .battle-picker-source { width: 100%; justify-content: space-between; gap: 6px; }
@@ -158,11 +151,6 @@
   .battle-tool .battle-picker-grid .prof-badge img { width: 18px; height: 18px; }
   .battle-tool .battle-custom-name { align-items: stretch; flex-direction: column; }
   .battle-tool .battle-custom-name label { max-width: none; }
-  .battle-tool .battle-star-slots { grid-template-columns: 1fr; }
-  .battle-tool .battle-dialog > .battle-config-tools { align-items: flex-start; gap: 4px; }
-  .battle-tool .battle-member-actions { margin-left: -8px; }
-  /* 左移只为让无边框按钮的文字对齐；带边框的下拉收回 8px，右边线和换行保持不变。 */
-  .battle-tool .battle-config-tools > .battle-member-actions > .battle-member-source { position: relative; left: 8px; width: calc(100% - 8px); }
   /* 标题只保留焦点目标，回合信息由面板最后一行展示。 */
   .battle-tool .battle-inline-heading { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .battle-tool .battle-sequence { display: contents; }
@@ -280,18 +268,6 @@
   .battle-tool:has(:is(textarea, input:not([type=checkbox]):not([type=radio])):focus):not(:has(.battle-mobile-panel :focus)) :is(.battle-mobile-dock, .battle-mobile-panel) { display: none; }
   body:has(.battle-tool:not(.is-recording) .battle-mobile-dock):not(:has(.battle-tool :is(textarea, input):focus)) .back-to-top { bottom: calc(88px + env(safe-area-inset-bottom)); }
   body:has(.battle-tool.is-recording) .back-to-top { display: none; }
-  .page-battle-images .battle-disc-states > button[type] { width: var(--control-h-sm); height: var(--control-h-sm); }
-  .battle-tool .battle-catalog-terms small.is-clamped,
-  .battle-tool .battle-disc-desc > small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .battle-tool .battle-disc-desc { position: relative; display: flex; align-items: center; gap: 4px; width: 100%; min-width: 0; margin-top: 2px; padding: 0; border: 0; border-radius: 0; background: transparent; color: inherit; font: inherit; text-align: left; }
-  .battle-tool .battle-disc-desc > small { flex: 1; min-width: 0; margin-top: 0; }
-  .battle-tool .battle-disc-desc > svg { flex-shrink: 0; color: var(--ink-35); transition: transform .15s; }
-  .battle-tool .battle-disc-desc[aria-expanded=true] > small { white-space: pre-wrap; overflow: visible; }
-  .battle-tool .battle-disc-desc[aria-expanded=true] > svg { transform: rotate(180deg); align-self: flex-start; margin-top: 3px; }
-  .battle-tool .is-measuring-descriptions .battle-disc-desc[aria-expanded=true] > small { white-space: nowrap; overflow: hidden; }
-  /* 热区向下延伸到卡片内边距，避开上方的三态按钮。 */
-  .battle-tool .battle-disc-desc::after { content: ''; position: absolute; inset: 0 0 -8px; }
-  .battle-tool .battle-disc-desc:is(:hover, :active, :focus) { background: transparent; }
 }
 
 @media (max-width: 360px) {
@@ -303,4 +279,16 @@
   .battle-tool .battle-composer-grid > button { height: 36px; min-height: 36px; }
   .battle-grid-heading > img { width: 28px; height: 32px; }
   .battle-grid-heading > .battle-pair-portraits { --battle-pair-height: 32px; }
+}
+
+@media (max-width: 767px) {
+  .agent-editor.is-battle .agent-editor-hero { grid-template-columns: 92px minmax(0, 1fr); padding: 0 max(14px, env(safe-area-inset-right)) 0 env(safe-area-inset-left); }
+  .agent-editor.is-battle .hero-portrait { height: 112px; }
+  .agent-editor.is-battle .hero-id { margin-left: -14px; }
+  .agent-editor.is-battle .hero-name h2 { font-size: 26px; }
+  .agent-editor.is-battle .hero-panel { padding: 0 0 12px 14px; }
+  .agent-editor.is-battle .stat-value, .agent-editor.is-battle .stat-input { height: 28px; font-size: 20px; }
+  .agent-editor.is-battle .picker-shell-head { padding: 10px 12px; }
+  .agent-editor.is-battle .picker-shell-body { padding: 12px; }
+  .agent-editor.is-battle .battle-picker-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 }
