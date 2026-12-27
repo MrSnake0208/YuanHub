@@ -1337,8 +1337,10 @@ it.each([
     level: 90, elite: 15, starLevel: 8,
     combat_stats: { oddities: { attack: { current: 10 }, hp: { current: 20 }, special: { current: 7 } } },
   }, { ...operator, rarity: 4, oddity_schema: schema })
-  await wrapper.get(label === '奇闻全部拉满' ? '#operator-editor-odd .mini-chip' : '.quick .strong').trigger('click')
+  const odditiesOnly = label === '奇闻全部拉满'
+  await wrapper.get(odditiesOnly ? '#operator-editor-odd .mini-chip' : '#operator-editor-level .mod-head .fill-all').trigger('click')
   await flushPromises()
+  expect(wrapper.get('.foot-status').text()).toBe(odditiesOnly ? '有改动，未保存' : '已填满（含奇闻），未保存')
   expect(growthValues(wrapper)).toEqual(expectedGrowth.map(String))
   expect(wrapper.findAll('.odd-row input').map(input => input.element.value)).toEqual(['350', '1820', '11'])
   expect(operatorApi.patchOperatorCurrent).not.toHaveBeenCalled()

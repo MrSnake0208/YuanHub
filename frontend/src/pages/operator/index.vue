@@ -1272,7 +1272,11 @@
               </section>
               <div ref="editorBodyEl" class="mods" :inert="!editForm.owned || undefined" :aria-hidden="!editForm.owned || undefined">
                 <section id="operator-editor-level" class="mod mod-level" aria-labelledby="editor-heading-level" tabindex="-1">
-                  <header class="mod-head"><h3 id="editor-heading-level" title="记录游戏现状；保存不扣除库存。本体与 SP 共享等级和修为。">等级与修为</h3></header>
+                  <header class="mod-head">
+                    <h3 id="editor-heading-level" title="记录游戏现状；保存不扣除库存。本体与 SP 共享等级和修为。">等级与修为</h3>
+                    <button type="button" class="mini-chip strong fill-all" :disabled="editorGrowthFull"
+                      title="等级 100、修为 17、奇闻全部拉满" @click="fillEditToMax()">{{ editorGrowthFull ? '全部已满' : '全满含漆园蝶' }}</button>
+                  </header>
                   <div class="level-grid">
                     <div class="editor-field">
                       <span class="field-label">等级<OperatorLevelBreakthroughSelect inline v-model="editForm.levelBreakthroughStage" :level="Number(editForm.level) || 0" :disabled="savingEdit" /></span>
@@ -1284,9 +1288,10 @@
                     </div>
                   </div>
                   <div class="quick">
-                    <button type="button" class="mini-chip" :class="{ on: editForm.level === 100 && editForm.elite === 17 }" @click="applyEditGrowthPreset(100, 17)">100/17</button>
-                    <button type="button" class="mini-chip" :class="{ on: editForm.level === 90 && editForm.elite === 15 }" @click="applyEditGrowthPreset(90, 15)">90/15</button>
-                    <button type="button" class="mini-chip strong" title="等级 100、修为 17、奇闻全部拉满" @click="fillEditToMax()">全满含漆园蝶</button>
+                    <button type="button" class="mini-chip" :class="{ on: editForm.level === 100 && editForm.elite === 17 }"
+                      :aria-pressed="editForm.level === 100 && editForm.elite === 17" @click="applyEditGrowthPreset(100, 17)">100/17</button>
+                    <button type="button" class="mini-chip" :class="{ on: editForm.level === 90 && editForm.elite === 15 }"
+                      :aria-pressed="editForm.level === 90 && editForm.elite === 15" @click="applyEditGrowthPreset(90, 15)">90/15</button>
                   </div>
                   <div class="reset-row">
                     <span v-if="editorDirty" class="reset-note">先保存或放弃修改</span>
@@ -2037,6 +2042,7 @@ const savingEdit = ref(false);
 const editOriginalStoneSignature = ref("");
 const editConflictDraft = ref(null);
 const editBaseline = ref("");
+const editFillNotice = ref(null);
 function editorDraftSignature() {
   return JSON.stringify([editForm.value, combatDisplayMode.value, editForm.value.huaji?.stage == null && editorHuajiPicked.value]);
 }
@@ -2048,7 +2054,7 @@ const editorDirty = computed(function () {
 const editorActionStatus = computed(() => {
   if (savingEdit.value) return '保存中…';
   if (editNoticeError.value) return editNotice.value;
-  return editorDirty.value ? '有改动，未保存' : editNotice.value || '已与云端同步';
+  return editorDirty.value ? editFillNotice.value?.message || '有改动，未保存' : editNotice.value || '已与云端同步';
 });
 let editorHistoryPosition;
 async function interceptEditorBack() {
@@ -2071,6 +2077,16 @@ const starInventoryById = computed(() =>
 const starStateSnapshot = ref(null);
 const starLoadoutCurrent = ref({});
 const starLoadoutDrafts = ref({});
+function editorFillSignature() {
+  return JSON.stringify([
+    editorDraftSignature(),
+    starLoadoutSnapshotSignature(starLoadoutDrafts.value),
+    starBreakthroughDraft.value,
+  ]);
+}
+watch(() => editFillNotice.value && editorFillSignature(), signature => {
+  if (editFillNotice.value && signature !== editFillNotice.value.signature) editFillNotice.value = null;
+});
 const starLoadoutRevision = ref(0);
 const starLoadoutAccountId = ref("");
 const starStateGeneration = ref(0);
@@ -3365,6 +3381,7 @@ function editorOddityFull(key) {
   return value.max != null && value.current !== '' && value.current != null && Number(value.current) === Number(value.max);
 }
 const editorOdditiesFull = computed(() => ODDITY_KEYS.every(editorOddityFull));
+const editorGrowthFull = computed(() => editForm.value.level === 100 && editForm.value.elite === 17 && editorOdditiesFull.value);
 
 function oddityLimitLabel(key) {
   const oddity =
@@ -3401,6 +3418,10 @@ function fillEditToMax(odditiesOnly = false) {
     ? "已填入" + scope + "有上限的奇闻；" + missing.map(oddityFieldName).join("、") + "暂无图鉴上限，已保留原值，请确认后保存"
     : "已填入" + scope + "全部奇闻上限，请确认后保存";
   editNoticeError.value = false;
+  editFillNotice.value = odditiesOnly ? null : {
+    signature: editorFillSignature(),
+    message: missing.length ? "已填满（部分奇闻无上限），未保存" : "已填满（含奇闻），未保存",
+  };
 }
 
 function fillEditOddityToMax(key) {
@@ -6680,6 +6701,7 @@ async function openEdit(id, { floatingLoading = false } = {}) {
   applyEditorEntry(existing, op, id, Object.keys(existing).length > 0);
   editConflictDraft.value = null;
   editNotice.value = "";
+  editFillNotice.value = null;
   editNoticeError.value = false;
   editOddityErrorKey.value = "";
   editBaseline.value = editorDraftSignature();
@@ -6769,6 +6791,7 @@ function restoreConflictDraft() {
 
 function discardConflictDraft() {
   editConflictDraft.value = null;
+  editFillNotice.value = null;
   starBreakthroughDraft.value = {};
   starLoadoutDrafts.value = validStarLoadoutDrafts(starLoadoutCurrent.value, starInventoryEntries.value);
   editBaseline.value = editorDraftSignature();
@@ -6788,6 +6811,7 @@ async function closeEditor() {
   editingId.value = "";
   editingOp.value = null;
   editNotice.value = "";
+  editFillNotice.value = null;
   editNoticeError.value = false;
   editConflictDraft.value = null;
   clearEditorDiscFullHint();
@@ -7013,6 +7037,7 @@ async function saveEdit() {
     }
     await nextTick();
     if (contextSeq !== currentContextSeq) return;
+    editFillNotice.value = null;
     editNotice.value = skipStars ? "养成已保存，星石未读取，本次未改动星石" : "养成资料已保存";
     setTimeout(async function () {
       if (contextSeq === currentContextSeq && await closeEditor()) restoreCurrentLedgerCardPosition(op.id);
