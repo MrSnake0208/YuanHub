@@ -1,31 +1,45 @@
 <template>
   <div class="page-changelog">
     <main id="main-content">
-      <header class="page-header page-header--mobile-context"><div class="wrap">
-        <h1 class="page-header-title">更新日志</h1>
-        <p class="page-header-description">查看 YuanHub 已发布的功能与改进。</p>
-        <p class="page-header-context">当前站点版本 {{ productVersionLabel }}</p>
-      </div></header>
-      <section class="wrap changelog-feed" aria-live="polite">
-        <template v-if="loading && !entries.length && !error">
-          <p class="sr-only skeleton-status" role="status">正在加载更新日志…</p>
-          <ChangelogSkeleton />
-        </template>
-        <p v-else-if="error && !entries.length" class="state error" role="alert">{{ error }} <button type="button" @click="load(1)">重试</button></p>
-        <p v-else-if="!entries.length" class="state">还没有已发布的更新日志。</p>
-        <article v-for="(entry, index) in entries" :id="'version-' + entry.id" :key="entryKey(entry)" class="changelog-card">
-          <header><span class="version">{{ index === 0 ? '最新公开日志 · ' : '' }}{{ entry.versionLabel }}</span><time :datetime="entry.releaseDate">{{ formatDate(entry.releaseDate) }}</time><h2>{{ entry.title }}</h2></header>
-          <ul v-if="changelogHighlights(entry.body, entry.title).length" class="changelog-highlights" aria-label="更新摘要"><li v-for="(text, line) in changelogHighlights(entry.body, entry.title)" :key="line"><span>{{ text }}</span></li></ul>
-          <details class="changelog-full" :open="index === 0" @toggle="$event.target.open && opened.add(entryKey(entry))">
-            <summary>阅读完整更新</summary>
-            <ChangelogContent v-if="index === 0 || opened.has(entryKey(entry))" :body="entry.body" />
-          </details>
-        </article>
-        <p v-if="error && entries.length" class="inline-error" role="alert">{{ error }}</p>
-        <p v-if="anchorMissing" class="anchor-status" role="status">未找到此链接对应的公开日志。</p>
-        <p v-else-if="anchorPending" class="anchor-status" role="status">此日志尚未加载，可继续加载更多查找。</p>
-        <button v-if="hasNext" class="load-more" type="button" :disabled="loading" @click="load(page + 1)">{{ loading ? '正在加载…' : '加载更多' }}</button>
-      </section>
+      <div class="wrap changelog-wrap">
+        <section class="changelog-feed" aria-live="polite">
+          <header class="changelog-head">
+            <div class="changelog-head-top">
+              <h1>更新日志</h1>
+              <span class="site-version">当前站点版本 {{ productVersionLabel }}</span>
+            </div>
+            <p>查看 YuanHub 已发布的功能与改进，最新一期置顶展开，历史版本顺次归档。</p>
+          </header>
+          <template v-if="loading && !entries.length && !error">
+            <p class="sr-only skeleton-status" role="status">正在加载更新日志…</p>
+            <ChangelogSkeleton />
+          </template>
+          <p v-else-if="error && !entries.length" class="state error" role="alert">{{ error }} <button type="button" @click="load(1)">重试</button></p>
+          <p v-else-if="!entries.length" class="state">还没有已发布的更新日志。</p>
+          <article v-for="(entry, index) in entries" :id="'version-' + entry.id" :key="entryKey(entry)" class="changelog-card" :class="{ 'is-latest': index === 0 }">
+            <header class="changelog-meta">
+              <span class="version">{{ entry.versionLabel }}</span>
+              <span v-if="index === 0" class="latest-tag">最新公开日志</span>
+              <time :datetime="entry.releaseDate">{{ formatDate(entry.releaseDate) }}</time>
+            </header>
+            <h2>{{ entry.title }}</h2>
+            <ul v-if="entry.highlights.length" v-show="!entry.expanded" class="changelog-highlights" aria-label="更新摘要">
+              <li v-for="text in entry.highlights" :key="text"><span>{{ text }}</span></li>
+            </ul>
+            <details class="changelog-full" :open="entry.expanded" @toggle="setExpanded(entry, $event.target.open)">
+              <summary>
+                <span class="read">阅读完整更新</span><span class="collapse">收起完整更新</span>
+                <ChevronDown :size="15" aria-hidden="true" />
+              </summary>
+              <ChangelogContent v-if="entry.wasOpened" :body="entry.body" />
+            </details>
+          </article>
+          <p v-if="error && entries.length" class="inline-error" role="alert">{{ error }}</p>
+          <p v-if="anchorMissing" class="anchor-status" role="status">未找到此链接对应的公开日志。</p>
+          <p v-else-if="anchorPending" class="anchor-status" role="status">此日志尚未加载，可继续加载更多查找。</p>
+          <button v-if="hasNext" class="load-more" type="button" :disabled="loading" @click="load(page + 1)">{{ loading ? '正在加载…' : '加载更多' }}</button>
+        </section>
+      </div>
       <SiteFooter><template #big>持续更新<br><span>让每次改变都有迹可循</span></template><template #fine><b>YuanHub</b> · 更新日志</template></SiteFooter>
     </main>
   </div>
@@ -33,7 +47,7 @@
 
 <script setup>
 import ChangelogSkeleton from '@/components/skeleton/ChangelogSkeleton.vue'
-import '@/styles/page-header.css'
+import { ChevronDown } from '@lucide/vue'
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { listChangelog } from '../../api/changelog.js'
 import { productVersionLabel } from '../../config/buildInfo.js'
@@ -44,7 +58,6 @@ import ChangelogContent from '../../components/changelog/ChangelogContent.vue'
 
 const entries = ref([])
 const entryKey = entry => entry.id + '-' + entry.revision
-const opened = ref(new Set())
 const page = ref(1)
 const hasNext = ref(false)
 const loading = ref(false)
@@ -55,6 +68,26 @@ const anchorPending = ref(false)
 const ANCHOR_PAGE_LIMIT = 5
 let mounted = false
 let requestId = 0
+
+function setExpanded(entry, expanded) {
+  entry.expanded = expanded
+  if (expanded) entry.wasOpened = true
+}
+
+function readingEntry(entry) {
+  const { body, title } = entry
+  const first = body?.content?.[0]
+  const text = first?.content?.[0]
+  const repeatsTitle = body?.content?.length > 1 && first?.type === 'paragraph' &&
+    first.content?.length === 1 && text?.type === 'text' && !text.marks?.length && text.text?.trim() === title
+  return {
+    ...entry,
+    expanded: false,
+    wasOpened: false,
+    highlights: changelogHighlights(body, title),
+    body: repeatsTitle ? { ...body, content: body.content.slice(1) } : body
+  }
+}
 
 async function load(nextPage) {
   if (loading.value) return
@@ -70,7 +103,9 @@ async function load(nextPage) {
       const result = await listChangelog({ page: nextPage })
       if (!mounted || current !== requestId) return
       if (result.page !== nextPage || (!result.data.length && result.hasNext)) throw new Error('日志分页响应异常，请重试。')
-      entries.value = nextPage === 1 ? result.data : entries.value.concat(result.data)
+      const batch = result.data.map(readingEntry)
+      if (nextPage === 1 && batch.length) setExpanded(batch[0], true)
+      entries.value = nextPage === 1 ? batch : entries.value.concat(batch)
       if (nextPage === 1) {
         const latestNotifying = result.data.find(entry => entry.notify !== false)
         if (latestNotifying?.id) markChangelogSeen(latestNotifying.id)
@@ -82,11 +117,9 @@ async function load(nextPage) {
       if (!mounted || current !== requestId || window.location.hash !== hash) return
       const target = document.getElementById(hash.slice(1))
       if (target) {
-        const details = target.querySelector('details')
-        if (details) {
-          const entry = entries.value.find(item => 'version-' + item.id === target.id)
-          if (entry) opened.value.add(entryKey(entry))
-          details.open = true
+        const entry = entries.value.find(item => 'version-' + item.id === target.id)
+        if (entry) {
+          setExpanded(entry, true)
           await nextTick()
           if (!mounted || current !== requestId || window.location.hash !== hash) return
         }
@@ -113,19 +146,37 @@ onBeforeUnmount(function () { mounted = false; requestId += 1 })
 </script>
 
 <style scoped>
-/* 刻意共享字段外观与动效；布局和密度由独立双端文件持有。 */
-.changelog-highlights { color: var(--ink-60); }
-.changelog-full summary { color: var(--theme-strong-text, var(--tea)); cursor: pointer; }
-.changelog-card { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; box-shadow: 0 18px 38px -30px rgba(var(--theme-shadow-rgb, 73, 59, 44), 0.45); }
-.changelog-card header { border-bottom: 1px solid var(--line); }
-.version { background: var(--yellow); border-radius: 999px; }
-.changelog-card time { color: var(--ink-60); }
-.state { color: var(--ink-60); background: var(--theme-surface, rgba(255,253,246,.7)); border: 1px dashed var(--line); border-radius: 18px; }
+.changelog-feed {
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: 0 18px 44px -34px color-mix(in srgb, var(--ink) 32%, transparent);
+}
+.changelog-head { border-bottom: 2px solid var(--tea); }
+.changelog-head h1 { color: var(--theme-strong-text, var(--tea)); }
+.site-version {
+  border-radius: 999px;
+  background: var(--cream);
+  border: 1px solid var(--line);
+  color: var(--ink-60);
+}
+.changelog-head p { color: var(--ink-60); }
+.changelog-card + .changelog-card { border-top: 1px solid var(--line); }
+.changelog-card.is-latest { border-left: 3px solid var(--tea); }
+.version { border-radius: 6px; border: 1px solid var(--line); background: var(--cream); color: var(--ink); }
+.is-latest .version { background: var(--tea); border-color: var(--tea); color: var(--on-strong); }
+.latest-tag { color: var(--theme-accent-text, var(--accent-strong)); }
+.changelog-meta time { color: var(--ink-35); }
+.changelog-card h2 { color: var(--ink); }
+.changelog-highlights { color: var(--ink); }
+.changelog-highlights li::marker { color: var(--theme-accent-text, var(--accent-strong)); }
+.changelog-full summary { border-bottom: 1px solid var(--line); color: var(--theme-strong-text, var(--tea)); cursor: pointer; }
+.changelog-full[open] svg { transform: rotate(180deg); }
+.state { color: var(--ink-60); }
 .state button, .load-more { border: 0; border-radius: 999px; color: var(--on-strong); background: var(--tea); cursor: pointer; }
 .inline-error { color: var(--theme-danger-text, var(--rouge)); }
 .anchor-status { color: var(--ink-60); }
 .load-more:disabled { opacity: .55; cursor: wait; }
-@media (max-width: 640px) { .changelog-card { border-radius: 14px; } }
 </style>
 <style scoped src="./changelogPageDesktop.css"></style>
 <style scoped src="./changelogPageMobile.css"></style>
