@@ -24,7 +24,7 @@ export function estimateDate(info, option, today) {
   if (info.target?.gap === 0) return '现在就能升'
   if (!option.daysPerPiece) return '算不出日期'
   const days = Math.ceil(info.target.gap * option.days / option.picked)
-  const date = addCalendarDays(info.as_of, days)
+  const date = addCalendarDays(info.eta_from || info.as_of, days)
   const { prefix, day } = dayParts(date, today)
   return prefix ? prefix + Number(date.slice(5, 7)) + '月' : day
 }

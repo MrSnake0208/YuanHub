@@ -100,6 +100,17 @@
               </div>
             </section>
 
+            <div v-if="unowned.length" class="hs-unowned">
+              <button type="button" class="hs-fold" :aria-expanded="open.unowned" @click="open.unowned = !open.unowned">
+                <span class="hs-fold-text sh-num">{{ unowned.length }} 位还没抽到</span><ChevronDown :size="15" />
+              </button>
+              <template v-if="open.unowned">
+                <button v-for="row in unowned" :key="row.id" type="button" class="hs-row is-unowned"
+                  :class="{ 'is-selected': isSelected(row) }" :aria-pressed="isSelected(row)" @click="select(row)">
+                  <AgentIcon :row="row" /><strong>{{ row.name }}</strong><span class="hs-gap sh-num">{{ row.holding }} 片</span>
+                </button>
+              </template>
+            </div>
             <p v-if="!scoped.length" class="hs-none sh-muted">没有找到</p>
             <p v-else-if="rest" class="hs-none sh-muted">{{ rest }}</p>
           </div>
@@ -115,7 +126,7 @@ import { computed, nextTick, reactive, ref, shallowRef, watch } from 'vue'
 import { ChevronDown, ChevronRight, Search, Star } from '@lucide/vue'
 import { useViewportTier } from '../../composables/useViewportTier.js'
 import { RUMOR, rumorCount, shortPace } from '../../data/inventory/duplicateEstimate.js'
-import { scheduleGroups } from '../../data/inventory/heartSchedule.js'
+import { scheduleGroups, unownedRows } from '../../data/inventory/heartSchedule.js'
 import AgentIcon from './HeartScheduleIcon.vue'
 import JoinDateEditor from './JoinDateEditor.vue'
 
@@ -127,7 +138,7 @@ const emit = defineEmits(['switch-view', 'select', 'count-hearts', 'show-list', 
 const { isPhone, isDesktop } = useViewportTier()
 const onlyFav = ref(false)
 const search = ref('')
-const open = reactive({ check: false })
+const open = reactive({ check: false, unowned: false })
 const root = ref(null)
 const list = ref(null)
 function focusList() {
@@ -150,6 +161,7 @@ const note = computed(() => [
   (misses.value || blanks.value.length) && choices.value && choices.value + ' 个池没记自选'
 ].filter(Boolean).join(' · '))
 const ready = computed(() => of('ready'))
+const unowned = computed(() => unownedRows(scoped.value))
 const checks = computed(() => of('check').sort((a, b) => a.priority - b.priority))
 const checkNames = computed(() => checks.value.slice(0, 3).map(row => row.name).join('、') + (checks.value.length > 3 ? ' 等' : ''))
 const calendar = computed(() => scheduleGroups(scoped.value, props.batch.today))
@@ -172,6 +184,7 @@ const isOpen = group => open[group.key] ?? (onlyFav.value || !!search.value)
 watch(() => props.mobileDetail, (show, previous) => {
   if (show || !previous || !props.active || !props.batch) return
   if (checks.value.some(row => row.id === props.selectedId)) open.check = true
+  if (unowned.value.some(row => row.id === props.selectedId)) open.unowned = true
   const group = groups.value.find(group => group.rows.some(row => row.id === props.selectedId))
   if (group && !group.near) open[group.key] = true
 })
@@ -278,6 +291,7 @@ button.hs-when > svg { margin-left: auto; color: var(--ink-60); }
 .hs-rows { padding-bottom: 6px; }
 .hs-row { display: grid; grid-template-columns: 44px 28px minmax(0, 1fr) auto; align-items: center; gap: 9px; width: 100%; min-height: 42px; padding: 4px 14px; border: 0; background: transparent; color: var(--ink); font-size: 13px; text-align: left; cursor: pointer; }
 .hs-row.is-check { grid-template-columns: 28px auto minmax(0, 1fr) 14px; border-top: 1px solid var(--line); }
+.hs-row.is-unowned { grid-template-columns: 28px minmax(0, 1fr) auto; border-top: 1px solid var(--line); }
 .hs-row.is-selected { background: var(--yellow); }
 .hs-day { font-size: 14px; font-weight: 800; line-height: 1.2; white-space: nowrap; }
 .hs-day small { display: block; margin-top: 1px; color: var(--ink-60); font-size: 11px; font-weight: 700; line-height: 1.2; }
@@ -291,7 +305,8 @@ button.hs-when > svg { margin-left: auto; color: var(--ink-60); }
 .hs-gap b { color: var(--ink); font-size: 14px; }
 .is-selected :is(.hs-pace, .hs-gap, .hs-name small, .hs-day, .hs-day small) { color: var(--ink); }
 @media (hover: hover) { .hs-row:not(.is-selected):hover { background: var(--cream); } }
-.hs-none { margin: 0; padding: 14px; border-top: 1px solid var(--line); font-size: 12px; }
+.hs-group + .hs-unowned, .hs-none { border-top: 1px solid var(--line); }
+.hs-none { margin: 0; padding: 14px; font-size: 12px; }
 .hs-empty { display: grid; justify-items: center; gap: 8px; margin-top: 12px; padding: 48px 16px; font-size: 13px; }
 .hs-empty strong { font: 900 18px var(--font-s); }
 
@@ -313,7 +328,8 @@ button.hs-when > svg { margin-left: auto; color: var(--ink-60); }
   .hs-gap { min-width: 0; }
 }
 @media (min-width: 768px) and (max-width: 1199px) {
-  .hs .is-mobile-detail .hs-master, .hs .sh-split:not(.is-mobile-detail) :deep(.sh-split-detail) { display: none; }
-  .hs :deep(.sh-mobile-back) { display: flex; align-items: center; gap: 6px; padding: 10px 12px; border: 0; background: var(--cream); color: var(--ink); cursor: pointer; }
+  .sh-heart-report .is-mobile-detail :deep(.sh-split-master),
+  .sh-heart-report .sh-split:not(.is-mobile-detail) :deep(.sh-split-detail) { display: none; }
+  .sh-heart-report :deep(.sh-mobile-back) { display: flex; align-items: center; gap: 6px; padding: 10px 12px; border: 0; background: var(--cream); color: var(--ink); cursor: pointer; }
 }
 </style>

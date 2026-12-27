@@ -999,6 +999,7 @@
               :load-mailbox="loadMailboxReport" :read-mailbox="readMailboxReport" :mailbox-revision="mailboxReportRevision"
               :load-agent-records="loadAgentRecords"
               :loading="acquiredLoading" :error="statsError" :change-count="onHeartPaperChange"
+              :save-heart-count="saveHeartCount" :heart-saves="heartSaves"
               :pickup-version="pickupVersion" @count-hearts="openHeartStock" @update-operator="openOperatorEntry"
               :account-id="accountId" :game="agentGameFilter"
               :record-disabled="rewardEntryDisabled || rewardImportBusy || dailyBusy || mailboxBusy"
@@ -1053,7 +1054,7 @@ import { usePersistedTab } from "../../utils/persistedTab.js";
 import { batchImageDirective as vBatchImage } from "../../utils/batchImage.js";
 import { onXinzhiLoad, fallbackXinzhiIcon } from "../../api/images.js";
 import { xinzhiIconUrl } from "../../store/operatorCatalog.js";
-import { ref, computed, nextTick, watch, onMounted, onBeforeUnmount, shallowRef } from "vue";
+import { ref, computed, nextTick, watch, onMounted, onBeforeUnmount, shallowRef, shallowReactive } from "vue";
 import { useViewportTier } from "../../composables/useViewportTier.js";
 import { useRoute, useRouter } from "vue-router";
 import { useUnsavedChanges } from "../../utils/useUnsavedChanges.js";
@@ -2786,6 +2787,55 @@ function previewInventoryPaste() {
 function restartInventoryImport() {
   discardInventoryImport();
 }
+const heartSaves = shallowReactive(new Map());
+async function saveHeartCount({ id, name, count }) {
+  const expectedUserId = String(auth.userInfo?.id || "");
+  const account = accountId.value;
+  const seq = inventoryContextSeq;
+  const current = () => !inventoryDisposed && seq === inventoryContextSeq &&
+    account === accountId.value && expectedUserId === String(auth.userInfo?.id || "");
+  if (!expectedUserId || !inventoryAccountReady.value || !isValidStockCount(count))
+    throw new Error("请核对当前账号和片数");
+  const pending = heartSaves.get(id);
+  if (pending?.busy) return;
+  let doc = pending?.doc;
+  heartSaves.set(id, { count, busy: true });
+  try {
+    if (!doc) {
+      const query = { accountId: account, entityType: "agent" };
+      const data = await getCurrent(query, { fresh: true, expectedUserId });
+      if (!current()) return;
+      const stock = validateCurrentStock({ data, ...query });
+      if (stock.kind !== "valid") throw new Error("心纸库存读取失败，请重试");
+      doc = buildManualStockSnapshot({
+        ...query, snapshotScope: "listed", entries: [{ id, name, count }],
+        catalogVersion: catalogSnapshot.value?.catalog_version || CATALOG_VERSION,
+        effectiveAt: nextManualSnapshotTime(stock.fullBaselineAt, [stock.entries[id]?.listed_baseline_at]),
+        recordId: manualRecordId(),
+      });
+    }
+    const result = await importInventory(doc, { expectedUserId });
+    if (!current()) return;
+    const receipt = classifyStockReceipt({ result });
+    if (receipt === "superseded") {
+      doc = null;
+      throw new Error("库存已更新，请核对片数后再保存");
+    }
+    if (receipt === "unknown") throw new Error("结果未确认，请原样重试");
+    heartSaves.delete(id);
+    // 与 inventory_changed 合并刷新，统计流水更新后会重读心纸估算。
+    scheduleInventoryEventRefresh();
+  } catch (err) {
+    if (!current()) return;
+    if (doc && classifyStockReceipt({ error: err }) !== "rejected") {
+      heartSaves.set(id, { count, doc, busy: false, clear: () => heartSaves.delete(id) });
+    } else {
+      heartSaves.delete(id);
+    }
+    throw new Error(humanErr(err, "盘点失败，请重试"));
+  }
+}
+
 async function onHeartPaperChange(change) {
   const owner = auth.userInfo?.id;
   const account = accountId.value;
@@ -2996,6 +3046,7 @@ onMounted(async function () {
 
 watch([accountId, () => auth.isLoggedIn, () => auth.userInfo?.id, agentGameFilter], function (values, previous) {
   inventoryContextSeq += 1;
+  heartSaves.clear();
   // 锁由发起 generation 持有；失效时释放，旧 finally 不得清除新操作的锁。
   recordsBusyId.value = "";
   recordsActionError.value = "";

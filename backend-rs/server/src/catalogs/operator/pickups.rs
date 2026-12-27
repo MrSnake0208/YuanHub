@@ -9,6 +9,14 @@ use yuanhub_application::{
 };
 
 type Batch = BTreeMap<String, Facts>;
+type Changes = BTreeMap<String, AfterScan>;
+
+#[derive(serde::Serialize)]
+struct AfterScan {
+    date: chrono::NaiveDate,
+    holding: i64,
+    gains: BTreeMap<chrono::NaiveDate, i64>,
+}
 
 impl Catalogs {
     pub(super) async fn heart_pickups(&self, c: &Command) -> Result<Value> {
@@ -54,7 +62,7 @@ impl Catalogs {
         };
         let now = chrono::Utc::now();
         let today = business_day(now);
-        let mut facts = self.pickup_facts(c, &game, now, &mut tx).await?;
+        let (mut facts, after_scan) = self.pickup_facts(c, &game, now, &mut tx).await?;
         let (catalog, archive, events, batches) = self
             .pickup_recruitment(user, account, &game, &mut tx)
             .await?;
@@ -116,6 +124,7 @@ impl Catalogs {
                 || (f.current.is_none()
                     && f.levels.is_empty()
                     && f.gains.is_empty()
+                    && (!f.unowned || f.rewards.is_empty())
                     && !f.scans.iter().any(|s| s.explicit));
             if skip && !review.is_some_and(|r| r.rumor) {
                 continue;
@@ -126,11 +135,12 @@ impl Catalogs {
         }
         Ok(
             json!({"account_id":account,"game":game,"today":today,"revision":settings.revision,
-            "join_date":settings.join_date,"rumor_set":settings.rumor_set,"items":items,"unclaimed_choices":choices}),
+            "join_date":settings.join_date,"rumor_set":settings.rumor_set,"items":items,
+            "after_scan":after_scan,"unclaimed_choices":choices}),
         )
     }
 
-    async fn pickup_facts(&self, c: &Command, game: &str, now: Time, tx: &mut Tx) -> Result<Batch> {
+    async fn pickup_facts(&self, c: &Command, game: &str, now: Time, tx: &mut Tx) -> Result<(Batch, Changes)> {
         let (user, account) = (&c.user, &c.account);
         let scoped = |extra: Document| {
             let mut q = owner_filter(user, account);
@@ -168,6 +178,9 @@ impl Catalogs {
             );
             catalog.insert(id, cat);
         }
+        if let Some(row) = current.first() {
+            heart_pickup::mark_unowned(&mut facts, &row["entries"]);
+        }
         let mut rows = self
             .rows(HEARTS)
             .find(scoped(doc! {}))
@@ -188,21 +201,32 @@ impl Catalogs {
             .await
             .map_err(discard)?;
         let mut movements = HashMap::new();
+        let mut after_scan = Changes::new();
+        let earliest = stock.full.or_else(|| {
+            stock.entries.values().filter_map(|b| b.listed_baseline_at).min()
+        }).unwrap_or(now);
         let mut latest = None;
         let mut rows = self.rows(LOG).find(scoped(doc!{
             "entityType":"agent","stockEffect":{"$in":["applied",null]},"effectiveAt":{"$lte":DateTime::from_millis(now.timestamp_millis())},
-            "recordType":{"$in":["stock_snapshot","consumption_delta","resource_delta"]}
+            "$or":[{"recordType":{"$in":["stock_snapshot","consumption_delta","resource_delta"]}},
+                {"recordType":"reward_delta","effectiveAt":{"$gt":DateTime::from_millis(earliest.timestamp_millis())}}]
         })).projection(doc!{"recordType":1,"recordId":1,"effectiveAt":1,"snapshotScope":1,"transactionId":1,
-            "entries.id":1,"entries.count":1})
+            "acquisitionChannel":1,"entries.id":1,"entries.count":1})
             .sort(doc!{"effectiveAt":1,"resourceRevision":1,"_id":1}).session(&mut *tx).await.map_err(mongo)?;
         while let Some(d) = rows.next(&mut *tx).await {
             let v = read(d.map_err(mongo)?)?;
             let at = instant(&v["effective_at"])?;
             if v["record_type"] == "stock_snapshot" {
                 add_scan(&mut facts, &stock, &v, at)?;
-                latest = Some(at);
-            } else if let Some(id) = v["transaction_id"].as_str() {
-                movements.insert((id.to_owned(), v["record_type"] == "resource_delta"), v);
+                // 单独补填心纸不代表其余密探漏扫。
+                if v["snapshot_scope"] != "listed" || v["acquisition_channel"] != "手动调整" {
+                    latest = Some(at);
+                }
+            } else {
+                add_change(&mut after_scan, &mut facts, &stock, &v, at)?;
+                if v["record_type"] != "reward_delta" && let Some(id) = v["transaction_id"].as_str() {
+                    movements.insert((id.to_owned(), v["record_type"] == "resource_delta"), v);
+                }
             }
         }
         for (id, f) in &mut facts {
@@ -298,8 +322,30 @@ impl Catalogs {
             f.levels
                 .dedup_by(|a, b| !a.verified && a.paired_from.is_none() && a.level == b.level);
         }
-        Ok(facts)
+        Ok((facts, after_scan))
     }
+}
+
+fn add_change(changes: &mut Changes, facts: &mut Batch, stock: &Stock, row: &Value, at: Time) -> Result<()> {
+    for entry in array(&row["entries"]) {
+        let id = s(&entry["id"]);
+        let Some(base) = stock.baseline("agent", id).filter(|&base| base < at) else {
+            continue;
+        };
+        let change = changes.entry(id.to_owned()).or_insert_with(|| AfterScan {
+            date: business_day(base),
+            holding: stock.entries.get(id).map_or(0, |b| b.count),
+            gains: BTreeMap::new(),
+        });
+        if row["record_type"] == "reward_delta" {
+            let count = entry["count"].as_i64().filter(|&n| n > 0).ok_or_else(storage)?;
+            *change.gains.entry(business_day(at)).or_default() += count;
+            if let Some(f) = facts.get_mut(id) {
+                f.rewards.push((at, count));
+            }
+        }
+    }
+    Ok(())
 }
 
 fn add_scan(facts: &mut Batch, stock: &Stock, row: &Value, at: Time) -> Result<()> {
@@ -396,6 +442,28 @@ mod tests {
     use super::*;
 
     #[test]
+    fn changes_use_each_stock_baseline_and_only_rewards_count_as_gains() -> Result<()> {
+        let at = Time::UNIX_EPOCH;
+        let mut stock = Stock::default();
+        let balance = stock.entries.entry("char_a".into()).or_default();
+        balance.listed_baseline_at = Some(at);
+        balance.count = 7;
+        let mut facts = Batch::new();
+        let mut changes = Changes::new();
+        let mut row = json!({"record_type":"reward_delta","entries":[
+            {"id":"char_a","count":1},{"id":"char_b","count":1}]});
+        for minutes in [-1, 0, 1, 2] {
+            add_change(&mut changes, &mut facts, &stock, &row, at + chrono::Duration::minutes(minutes))?;
+        }
+        row["record_type"] = json!("resource_delta");
+        add_change(&mut changes, &mut facts, &stock, &row, at + chrono::Duration::minutes(3))?;
+        assert_eq!(changes.len(), 1);
+        assert_eq!(changes["char_a"].holding, 7);
+        assert_eq!(changes["char_a"].gains[&business_day(at)], 2);
+        Ok(())
+    }
+
+    #[test]
     fn listed_skips_missing_full_clears_and_review_round_trips() -> Result<()> {
         let at = Time::UNIX_EPOCH;
         let next = at + chrono::Duration::days(1);
@@ -438,6 +506,41 @@ mod tests {
         assert_eq!(result["rumor"], false);
         assert_eq!(result["duplicates"], 0);
         assert_eq!(result["record_id"], "x");
+        Ok(())
+    }
+
+    #[test]
+    fn listed_zero_after_three_stars_resolves_missed_scan() -> Result<()> {
+        let at = Time::UNIX_EPOCH;
+        let upgrade = at + chrono::Duration::days(1);
+        let next = at + chrono::Duration::days(2);
+        let today = business_day(next);
+        let mut stock = Stock::default();
+        stock.entries.entry("a".into()).or_default().listed_baseline_at = Some(next);
+        let mut f = Facts {
+            current: Level::new(13, Some(false)),
+            missed: Some(today),
+            ..Facts::default()
+        };
+        for (time, stage) in [(at, 7), (upgrade, 13)] {
+            f.levels.push(Observation {
+                at: time,
+                level: Level::new(stage, Some(false)).ok_or_else(storage)?,
+                paired_from: None,
+                verified: true,
+                manual: false,
+            });
+        }
+        let mut facts = Batch::from([("a".into(), f)]);
+        let row = |id, count| json!({"record_id":id,"snapshot_scope":"listed","entries":[{"id":"a","count":count}]});
+        add_scan(&mut facts, &stock, &row("before", 20), at)?;
+        assert_eq!(facts["a"].summary(None, None, today)["issue"], "bag");
+        add_scan(&mut facts, &stock, &row("now", 0), next)?;
+        facts.get_mut("a").ok_or_else(storage)?.missed = None;
+        let result = facts["a"].summary(None, None, today);
+        assert_eq!(result["issue"], "");
+        assert_eq!(result["holding"], 0);
+        assert_eq!(result["latest"]["explicit"], true);
         Ok(())
     }
 

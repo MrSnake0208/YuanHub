@@ -3,6 +3,7 @@ import { dayParts } from './heartPickup.js'
 import { heartTargetStageLabel } from '../operatorHeartGap.js'
 
 export function pickupQuestion(info, today) {
+  if (info.unowned) return ''
   switch (info.issue) {
     case 'operator': return info.candidate?.stage ? '心纸少了，可能升过星' : '还不知道化极进度'
     case 'bag': return '升过星，心纸还没更新'
@@ -28,11 +29,13 @@ function statusFor(info, joinDate) {
 export function scheduleRows(agents, batch) {
   if (!agents.length) return []
   const pace = commonPace(batch.items)
-  return agents.map(({ id, agent, isFav }) => {
+  return agents.map(({ id, agent, isFav, holding }) => {
     const info = batch.items[id]
+    const row = { id, agent, name: agent.name, fav: isFav, holding }
+    if (info.unowned) return { ...row, status: 'unowned', blank: false, missing: false, issue: '' }
     const status = statusFor(info, batch.join_date)
     return {
-      id, agent, name: agent.name, fav: isFav, status, blank: missingDraws(info),
+      ...row, status, blank: missingDraws(info),
       missing: candidates(info, pace).missing,
       target: heartTargetStageLabel(info.target), gap: info.target?.gap,
       eta: info.eta, waitDays: info.wait_days, daysPerPiece: info.days_per_piece,
@@ -40,6 +43,10 @@ export function scheduleRows(agents, batch) {
       priority: info.issue ? 0 : info.duplicates == null ? 2 : 1
     }
   })
+}
+
+export function unownedRows(rows) {
+  return rows.filter(row => row.status === 'unowned' && row.holding > 0).sort((a, b) => b.holding - a.holding)
 }
 
 export function scheduleGroups(rows, today) {

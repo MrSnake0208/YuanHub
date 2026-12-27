@@ -24,23 +24,26 @@ export function buildHeartPaperHistory(records, from, to) {
   const histories = new Map()
   const scanned = new Map()
   const seen = new Set()
-  let latestRecord
+  const observed = new Set()
+  let latestDay = ''
   let hasPriorScan = false
   let priorDay = ''
   for (const { record, day } of snapshots) {
     if (seen.has(record.record_id)) continue
     seen.add(record.record_id)
     const channel = record.acquisition_channel
+    if (record.snapshot_scope !== 'listed' || channel !== '手动调整') observed.clear()
     const source = channel === '手动调整' ? '手动盘点' : channel
-    latestRecord = { id: record.record_id, day }
     if (day < from) {
       hasPriorScan = true
       priorDay = day
     } else {
+      latestDay = day
       if (!scanned.has(day)) scanned.set(day, new Set())
       if (source) scanned.get(day).add(source)
     }
     for (const entry of record.entries) {
+      observed.add(entry.id)
       let history = histories.get(entry.id)
       if (!history) {
         const agent = getOperator(entry.id)
@@ -61,7 +64,6 @@ export function buildHeartPaperHistory(records, from, to) {
     const steps = series.slice(1)
     const first = series[0]
     const last = series.at(-1)
-    const observedInLatest = last.id === latestRecord.id
     return {
       ...agent,
       series,
@@ -73,10 +75,10 @@ export function buildHeartPaperHistory(records, from, to) {
       startStock: first.stock,
       endStock: last.stock,
       lastDay: last.day,
-      holding: observedInLatest ? last.stock : null
+      holding: observed.has(agent.id) ? last.stock : null
     }
   })
-  return { agents, scanned, hasPriorScan, priorDay, latestDay: scanned.size ? latestRecord.day : '' }
+  return { agents, scanned, hasPriorScan, priorDay, latestDay }
 }
 
 export function summarizeHeartPaperDays(agents, scanned, hasPriorScan, from, to) {

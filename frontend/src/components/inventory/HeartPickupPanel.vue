@@ -1,6 +1,10 @@
 <template>
   <section class="hp" aria-label="平时捡到的心纸">
     <div v-if="loading" class="hp-loading" role="status"><span class="sh-muted">读取中…</span></div>
+    <div v-else-if="info.unowned" class="hp-unowned">
+      抽到后开始算升星日期
+      <button type="button" class="sh-btn-text hp-edit" @click="emit('update-operator')">已经抽到了</button>
+    </div>
     <template v-else>
       <div class="hp-main">
         <div class="hp-col">
@@ -10,7 +14,7 @@
               <button type="button" class="sh-tip-btn hp-tip-btn" aria-label="怎么算的" :aria-expanded="tip"
                 @click="tip = !tip" @blur="tip = false"><CircleHelp :size="14" /></button>
               <span v-if="tip" class="sh-tip-box hp-tip">
-                升星用掉的 {{ info.spent }} 片，加上持有的 {{ info.holding }} 片<template v-if="!unrecorded">，减去抽卡送的 {{ info.drawn }} 片（第一次和自选都算，从第二次起每次送 80 片）<template v-if="info.rumor">，再减去传闻送的 10 片</template></template>。<template v-if="!unrecorded && !manual && !info.auto">次数按招募记录估算，漏记一次会多算 80 片。</template>
+                升星用掉的 {{ info.spent }} 片，加上持有的 {{ info.holding }} 片<template v-if="info.post_scan_gained > 0">，减去盘点后新记的 {{ info.post_scan_gained }} 片</template><template v-if="!unrecorded">，减去抽卡送的 {{ info.drawn }} 片（第一次和自选都算，从第二次起每次送 80 片）<template v-if="info.rumor">，再减去传闻送的 10 片</template></template>。<template v-if="!unrecorded && !manual && !info.auto">次数按招募记录估算，漏记一次会多算 80 片。</template>
               </span>
             </span>
             <span v-if="info.as_of || latest" class="hp-asof">截至 {{ short(info.as_of || latest.date) }}</span>
@@ -32,8 +36,17 @@
 
         <!-- 数据对不上时，右侧只问一件事 -->
         <div v-if="ask" class="hp-col">
-          <span class="hp-label">{{ ask.title }}</span>
-          <span class="hp-actions">
+          <span class="hp-label" :class="{ 'hp-bag-title': issue === 'bag' }">{{ ask.title }}</span>
+          <form v-if="issue === 'bag'" class="hp-actions hp-count" @submit.prevent="saveCount">
+            <input v-model="count" type="text" inputmode="numeric" aria-label="现在有几片" placeholder="现在几片"
+              :disabled="busy || !!heartSave" :aria-invalid="!!count && !validCount"
+              :aria-describedby="panelError ? errorId : undefined" @input="countError = ''"
+              @focus="isPhone && $event.target.scrollIntoView({ block: 'center', behavior: 'smooth' })" />
+            <button type="submit" class="sh-btn-ghost hp-fill" :disabled="busy || !validCount" :aria-busy="busy">
+              {{ heartSave?.doc ? '重试' : '保存' }}
+            </button>
+          </form>
+          <span v-else class="hp-actions">
             <button v-for="[label, run] in ask.actions" :key="label" type="button" class="sh-btn-ghost hp-fill"
               :disabled="busy" @click="run($event.currentTarget)">{{ label }}</button>
           </span>
@@ -85,7 +98,7 @@
         <button type="button" class="sh-btn-text hp-edit" :disabled="busy" aria-haspopup="dialog" @click="emit('rumor', $event.currentTarget)">一起选</button>
       </div>
     </template>
-    <p v-if="error && !editor" class="sh-edit-error" role="alert">{{ error }}</p>
+    <p v-if="panelError && !editor" :id="errorId" class="sh-edit-error" role="alert">{{ panelError }}</p>
     <DrawsEditor v-if="editor?.type === 'draws'" v-bind="editorProps" :name="name"
       :info="editor.info" :items="editor.items" @batch="openBatch"
       @close="close" @save="submit($event.auto ? { action: 'auto' } : { action: 'draws', ...$event })" />
@@ -98,8 +111,9 @@
 
 
 <script setup>
-import { computed, nextTick, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, ref, shallowRef, useId, watch } from 'vue'
 import { CircleHelp, Pencil } from '@lucide/vue'
+import { useViewportTier } from '../../composables/useViewportTier.js'
 import { pickupQuestion } from '../../data/inventory/heartSchedule.js'
 import { dayParts, paceLabel } from '../../data/inventory/heartPickup.js'
 import { heartTargetStageLabel } from '../../data/operatorHeartGap.js'
@@ -110,18 +124,34 @@ import StageEditor from './StageEditor.vue'
 import JoinDateEditor from './JoinDateEditor.vue'
 
 const props = defineProps({
-  info: Object, target: Object, batch: Object, operatorId: String, name: String, loading: Boolean, save: Function
+  info: Object, target: Object, batch: Object, operatorId: String, name: String, loading: Boolean, save: Function,
+  saveHeartCount: Function, heartSave: Object
 })
 const emit = defineEmits(['update-operator', 'count-hearts', 'fix-holding', 'batch', 'focus-list', 'rumor'])
+const { isPhone } = useViewportTier()
 const tip = ref(false)
-const busy = ref(false)
+const saving = ref(false)
+const busy = computed(() => saving.value || !!props.heartSave?.busy)
 const error = ref('')
+const errorId = useId()
+const count = ref(String(props.heartSave?.count ?? ''))
+const countError = ref('')
+const validCount = computed(() => /^\d+$/.test(count.value) && Number(count.value) <= 2147483647)
 const editor = shallowRef(null)
 const today = computed(() => props.batch?.today)
 const editorProps = computed(() => ({ anchor: editor.value?.anchor, today: today.value, busy: busy.value, error: error.value }))
 const target = computed(() => ({ label: heartTargetStageLabel(props.target), gap: props.target?.gap, full: props.target?.state === 'full' }))
 const short = day => dayParts(day, today.value).short
 const issue = computed(() => props.info?.issue)
+const panelError = computed(() => {
+  if (issue.value !== 'bag') return error.value
+  return props.heartSave?.doc ? '结果未确认，请原样重试' : countError.value || error.value
+})
+watch(issue, value => {
+  if (value == null || value === 'bag') return
+  countError.value = ''
+  count.value = ''
+}, { immediate: true })
 const latest = computed(() => props.info?.latest)
 const pending = computed(() => props.info?.pending || 0)
 const manual = computed(() => props.info?.manual)
@@ -189,9 +219,22 @@ function close() {
     else emit('focus-list')
   })
 }
+async function saveCount() {
+  if (busy.value || !validCount.value) return
+  saving.value = true
+  countError.value = ''
+  try {
+    await props.saveHeartCount({ id: props.operatorId, name: props.name, count: Number(count.value) })
+    count.value = ''
+  } catch (e) {
+    if (issue.value === 'bag') countError.value = e.message
+  } finally {
+    saving.value = false
+  }
+}
 async function submit(change, undoing = false) {
   if (busy.value) return
-  busy.value = true
+  saving.value = true
   error.value = ''
   const previous = review.value
   const original = editor.value
@@ -212,7 +255,7 @@ async function submit(change, undoing = false) {
   } catch (e) {
     error.value = e?.status === 409 ? '记录变了，请关闭后按最新盘点重新核对。' : '这次没保存，请重试。'
   } finally {
-    busy.value = false
+    saving.value = false
   }
 }
 
@@ -228,7 +271,7 @@ const ask = computed(() => {
       note: stage ? '已核对，星级没变' : '更新后接着算',
       confirm: stage && (() => submit({ action: 'stage', stage })) }
   }
-  if (issue.value === 'bag') return { title, actions: [['重新盘点心纸', bag]], note: '盘点后接着算' }
+  if (issue.value === 'bag') return { title, confirm: bag, note: '重新盘点全部' }
   if (issue.value === 'stage') return { title, actions: [['选当时的进度', anchor => edit('stage', anchor)]], note: '盘点前后都可能升过' }
   if (issue.value === 'holding') {
     const decrease = info.holding - latest.value.holding
@@ -248,6 +291,8 @@ const ask = computed(() => {
 <style scoped>
 .hp { padding: 10px 14px 6px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--yellow) 16%, var(--surface)); }
 .hp-loading { display: grid; place-items: center; min-height: 101px; font-size: 12px; }
+.hp-unowned { display: flex; align-items: center; justify-content: space-between; gap: 4px; color: var(--ink-60); font-size: 12px; }
+.hp-unowned .hp-edit, .hp-bag-title { white-space: nowrap; }
 .hp-main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
 .hp-col { display: grid; grid-template-rows: 20px 32px 17px; justify-items: start; align-items: center; min-width: 0; }
 .hp-label { display: inline-flex; align-items: center; color: var(--ink-60); font-size: 12px; font-weight: 700; }
@@ -265,6 +310,13 @@ const ask = computed(() => {
 .hp-val.is-suspect { text-decoration: underline dashed color-mix(in srgb, var(--rouge) 65%, transparent); text-underline-offset: 4px; }
 .hp-asof { margin-left: 4px; color: var(--ink-60); font: 600 11.5px var(--font-b); white-space: nowrap; }
 .hp-actions { display: flex; gap: 6px; }
+.hp-count { width: 100%; max-width: 162px; min-width: 0; gap: 4px; }
+.hp-count input { flex: 1; width: 0; min-width: 0; height: 28px; min-height: 0; padding: 0 5px; font-size: 16px; }
+.hp-count input::placeholder { font-size: 13px; }
+.hp-count .hp-fill { padding-inline: 7px; }
+.hp-count + .hp-edit { padding-block: 0; margin-left: -5px; }
+.hp-count + .hp-edit::after { inset: 0 0 -7px; }
+.hp .sh-edit-error { overflow-wrap: anywhere; }
 .hp-edit, .hp-fill { position: relative; }
 .hp-edit::after, .hp-fill::after { content: ''; position: absolute; inset: -3px 0; }
 .hp-fill { height: 28px; }
@@ -284,7 +336,11 @@ const ask = computed(() => {
 .hr-line .hp-edit { margin-right: -5px; }
 @media (max-width: 767px) {
   .hp { padding-inline: 12px; }
-  .hp-main { gap: 10px; }
+  .hp-main { display: flex; flex-wrap: wrap; gap: 8px; }
+  .hp-col { flex: 1 1 126px; min-width: min-content; grid-template-rows: minmax(20px, auto) 32px minmax(17px, auto); align-content: start; }
+  .hp-col:first-child .hp-label { white-space: nowrap; }
+  .hp-asof { margin-left: 0; }
+  .hp-sub, .hp-tip { white-space: normal; }
   .hp-val { font-size: 22px; }
   .hp-val .hp-year { font-size: 13px; }
   .hp-foot { flex-wrap: wrap; }

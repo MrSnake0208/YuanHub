@@ -115,6 +115,7 @@
           :to="toDate"
           :favorites="favorites"
           :change-count="changeCount"
+          :save-heart-count="saveHeartCount" :heart-saves="heartSaves"
           :period-days="dates.length"
           :pickups="pickups" @reload-pickups="loadPickups" :pickup-loading="pickupLoading" :save-pickup="savePickup" :pickup-version="pickupVersion"
           @count-hearts="$emit('count-hearts')" @update-operator="$emit('update-operator')"
@@ -190,6 +191,8 @@ const props = defineProps({
   readMailbox: Function,
   mailboxRevision: Number,
   changeCount: Function,
+  saveHeartCount: Function,
+  heartSaves: Map,
   pickupVersion: Number,
   accountId: { type: String, default: '' },
   game: { type: String, default: '' }
@@ -292,6 +295,7 @@ const emptyLedger = computed(() => {
   if (props.ledger === 'resources') return !props.records.length
   if (props.ledger === 'base') return !baseData.value.rank.length && !baseData.value.value && !baseData.value.records.length
   if (props.ledger === 'heartPaper') return !Object.values(pickups.value?.items || {}).some(item => item.latest?.date <= props.toDate)
+    && !Object.values(pickups.value?.after_scan || {}).some(change => change.date <= props.toDate)
     && !props.records.some(record =>
     record.record_type === 'stock_snapshot' && localDayKey(record.effective_at) >= props.fromDate)
   return !acquiredEntries.value.length

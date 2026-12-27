@@ -91,12 +91,26 @@ pub struct Facts {
     pub scans: Vec<Scan>,
     pub levels: Vec<Observation>,
     pub gains: Vec<Gain>,
+    // 盘点后的到账只影响余额和预计日，不改变核对用的 basis。
+    #[serde(skip)]
+    pub rewards: Vec<(Time, i64)>,
     pub current: Option<Level>,
+    #[serde(skip)]
+    pub unowned: bool,
     pub launch: Option<Day>,
     pub target: Option<Level>,
     pub missed: Option<Day>,
     pub unpaired: Option<Time>,
 }
+
+pub fn mark_unowned(facts: &mut BTreeMap<String, Facts>, entries: &Value) {
+    let owned = |entry: &Value| current::display_facts(entry, &Value::Null)["owned"] == true;
+    let recorded = entries.as_object().is_some_and(|rows| rows.values().any(owned));
+    for (id, f) in facts {
+        f.unowned = recorded && !owned(&entries[id]);
+    }
+}
+
 #[derive(Default, Serialize, Deserialize)]
 pub struct Settings {
     pub revision: i64,
@@ -364,8 +378,9 @@ impl Facts {
         let rumor = review.is_some_and(|r| r.rumor);
         let bonus = if rumor { RUMOR } else { 0 };
         let Some(last) = self.scans.last() else {
-            return json!({"issue":"bag","auto":false,"recent":null,"rumor":rumor});
+            return json!({"issue":"bag","unowned":false,"auto":false,"recent":null,"rumor":rumor,"post_scan_gained":0});
         };
+        let unowned = |issue: &str| issue == "operator" && self.unowned && self.gains.is_empty();
         let correction = self.current.filter(|c| {
             c.awakened.is_some() && self.levels.last().is_some_and(|l| l.manual && l.level == *c)
         });
@@ -457,6 +472,7 @@ impl Facts {
             "latest":{"record_id":last.id,"date":business_day(last.at),"holding":last.holding,"explicit":last.explicit},
             "range":range,"candidate":candidate,"missed":self.missed,"issue":issue,"rumor":rumor,
             "current":self.current,"recent":recent(&points),"auto":false,"target":null,"suggested":suggested,
+            "post_scan_gained":0,"unowned":unowned(issue),
         });
         if stale {
             view["stale_total"] = json!(review.and_then(|r| r.draws.as_ref()).map(|m| m.total));
@@ -465,22 +481,26 @@ impl Facts {
             return view;
         };
         let mut level = p.level;
-        let mut holding = p.scan.holding;
+        let gained_by = |at: Time| {
+            self.rewards
+                .iter()
+                .take_while(|(t, _)| *t <= at)
+                .map(|(_, n)| n)
+                .sum::<i64>()
+        };
+        let gained = self.rewards.iter().map(|(_, n)| n).sum::<i64>();
         if issue.is_empty() {
             for op in self
                 .levels
                 .iter()
                 .filter(|e| e.at > p.scan.at && e.paired_from.is_some())
             {
-                let Some(spent) = op
-                    .level
-                    .spent()
-                    .filter(|&s| s <= p.total && op.paired_from == Some(level))
-                else {
+                if op.paired_from != Some(level)
+                    || op.level.spent().is_none_or(|s| s > p.total + gained_by(op.at))
+                {
                     issue = "bag";
                     break;
-                };
-                holding = p.total - spent;
+                }
                 level = op.level;
             }
         }
@@ -503,9 +523,11 @@ impl Facts {
             issue = "awaken";
         }
         if issue.is_empty() && current != level {
-            if let Some(spent) = current.spent().filter(|&spent| spent <= p.total) {
+            let available = self.levels.iter().rev()
+                .find(|op| op.level == current && op.at > p.scan.at)
+                .map_or(gained, |op| gained_by(op.at));
+            if current.spent().is_some_and(|spent| spent <= p.total + available) {
                 level = current;
-                holding = p.total - spent;
             } else {
                 issue = "bag";
             }
@@ -515,9 +537,19 @@ impl Facts {
             view["candidate"] = Value::Null;
         }
         let as_of = business_day(p.scan.at);
+        let (added, eta_from) = if issue.is_empty() {
+            (gained, self.rewards.last().map_or(as_of, |(at, _)| as_of.max(business_day(*at))))
+        } else {
+            if level.spent().is_some_and(|spent| spent > p.total) {
+                level = p.level;
+            }
+            (0, as_of)
+        };
+        let spent = level.spent().unwrap_or(p.spent);
+        let holding = p.total + added - spent;
         let start = join.map(|j| j.max(self.launch.unwrap_or(j)));
         let days = start.map_or(0, |d| (as_of - d).num_days() + 1);
-        let target = target_for(level, self.target, p.total);
+        let target = target_for(level, self.target, p.total + added);
         let pace = p
             .picked
             .filter(|&n| n > 0 && days > 0 && target["state"] != "full")
@@ -527,17 +559,18 @@ impl Facts {
             .filter(|&g| g > 0 && pace.is_some() && issue.is_empty())
             .and_then(|g| {
                 let count = p.picked?;
-                as_of.checked_add_days(Days::new(((g * days + count - 1) / count) as u64))
+                eta_from.checked_add_days(Days::new(((g * days + count - 1) / count) as u64))
             });
         let m = manual.filter(|m| m.base.at <= p.scan.at);
         let result = json!({
-            "as_of":as_of,"record_id":p.scan.id,"at_scan":p.level,"spent":level.spent().unwrap_or(p.spent),
+            "as_of":as_of,"record_id":p.scan.id,"at_scan":p.level,"spent":spent,
+            "post_scan_gained":added,"eta_from":eta_from,
             "holding":holding,"total":p.total,"drawn":p.draws.count.map(|n| n*PIECES),
             "picked":p.picked,"auto":p.draws.auto,"duplicates":p.draws.count,"recorded":p.draws.recorded,
             "manual":m.map(|x| json!({"total":x.total,"since":p.draws.since})),
             "pending":p.draws.pending,"later":p.draws.later,"undated_choices":p.draws.undated_choices,
             "included_total":p.draws.count.filter(|_| !p.draws.auto).map_or((p.draws.pending - 1).max(0), |n| n + p.draws.pending),
-            "issue":issue,"current":current,"target":issue.is_empty().then_some(target),
+            "issue":issue,"unowned":unowned(issue),"current":current,"target":issue.is_empty().then_some(target),
             "start":start,"launched":start.is_some() && start==self.launch,
             "days_per_piece":pace,"eta":eta,"wait_days":eta.map(|d| (d-today).num_days())
         });
@@ -1020,6 +1053,33 @@ mod tests {
     }
 
     #[test]
+    fn unowned_requires_a_recorded_roster_and_no_recruitment() -> Result<()> {
+        let mut facts = BTreeMap::from([("a".into(), Facts {
+            current: None,
+            levels: vec![],
+            ..blank(&[12])
+        })]);
+        let mut entries = json!({});
+        mark_unowned(&mut facts, &entries);
+        assert_eq!(view(&facts["a"])["unowned"], false);
+        entries["b"] = json!({"star_level":1});
+        mark_unowned(&mut facts, &entries);
+        assert_eq!(view(&facts["a"])["issue"], "operator");
+        assert_eq!(view(&facts["a"])["unowned"], true);
+        entries["a"] = json!({"huaji":{"owned":false,"stage":0}});
+        mark_unowned(&mut facts, &entries);
+        let f = facts.get_mut("a").ok_or_else(conflict)?;
+        assert_eq!(view(f)["unowned"], true);
+        f.gains = sample(&[]).gains;
+        assert_eq!(view(f)["unowned"], false);
+        f.gains.clear();
+        entries["a"] = json!({"huaji":{"owned":true,"stage":null}});
+        mark_unowned(&mut facts, &entries);
+        assert_eq!(view(&facts["a"])["unowned"], false);
+        Ok(())
+    }
+
+    #[test]
     fn recent_uses_accepted_points_and_restarts_after_a_loss() {
         let mut f = blank(&[80, 85, 1, 168, 329]);
         f.scans[0].at = at(-81);
@@ -1307,6 +1367,41 @@ mod tests {
             ..observation(4, 13)
         });
         assert_eq!(view(&f)["issue"], "bag");
+    }
+    #[test]
+    fn post_scan_rewards_change_balance_and_eta_but_not_pickups() {
+        let mut f = sample(&[148]);
+        let before = view(&f);
+        let basis = json!(f);
+        f.rewards.push((at(4), 1));
+        let after = view(&f);
+        assert_eq!(json!(f), basis);
+        assert_eq!(after["holding"], 149);
+        assert_eq!(after["post_scan_gained"], 1);
+        assert_eq!(after["target"]["gap"], 1);
+        assert_eq!(after["eta"], json!(calendar(at(4)) + Days::new(2)));
+        for key in ["total", "picked", "as_of", "duplicates", "recent", "days_per_piece"] {
+            assert_eq!(after[key], before[key]);
+        }
+        f.rewards.push((at(4), 1));
+        assert_eq!(view(&f)["target"]["gap"], 0);
+        assert!(view(&f)["eta"].is_null());
+    }
+    #[test]
+    fn upgrade_can_only_spend_rewards_already_received() {
+        let mut f = sample(&[149]);
+        f.current = Some(level(19));
+        f.levels.push(Observation {
+            paired_from: Some(level(13)),
+            ..observation(3, 19)
+        });
+        f.rewards.push((at(3) + Duration::minutes(1), 1));
+        assert_eq!(view(&f)["issue"], "bag");
+        f.rewards[0].0 = at(3) - Duration::minutes(1);
+        let result = view(&f);
+        assert_eq!(result["issue"], "");
+        assert_eq!(result["holding"], 0);
+        assert_eq!(result["picked"], 119);
     }
     #[test]
     fn paired_upgrade_moves_balance_and_default_target_without_moving_day() {
