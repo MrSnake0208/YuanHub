@@ -19,7 +19,7 @@ class OpenApiAchievementScanCatalogController(
     private val catalogs: AchievementCatalogService,
     private val mapper: ObjectMapper,
 ) {
-    @AccessLimit(times = 60, second = 60, byIp = true)
+    @AccessLimit(times = 5, second = 60, byIp = true)
     @GetMapping("/open-api/achievements/scan-catalog", produces = [MediaType.APPLICATION_JSON_VALUE])
     fun catalog(@RequestParam(required = false) game: String?, request: WebRequest): ResponseEntity<ByteArray> {
         val published = catalogs.catalog(game.orEmpty())

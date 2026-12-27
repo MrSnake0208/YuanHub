@@ -383,7 +383,8 @@ fn limit(method: &Method, route: &str) -> Option<(bool, i64, u64)> {
     match (method.as_str(), route) {
         ("POST", "/v1/recruitment/sync/undo/preview" | "/v1/recruitment/sync/undo/commit") => Some((false,30,60)),
         ("GET"|"HEAD","/open-api/operator/catalog")=>Some((false,600,60)),
-        ("GET"|"HEAD","/open-api/achievements/catalog" | "/open-api/achievements/scan-catalog" | "/open-api/calendar/broadcast")=>Some((true,60,60)),
+        ("GET"|"HEAD","/open-api/achievements/catalog" | "/open-api/calendar/broadcast")=>Some((true,60,60)),
+        ("GET"|"HEAD","/open-api/achievements/scan-catalog")=>Some((true,5,60)),
         ("POST", "/open-api/recruitment/sync/pair") => Some((false,10,60)),
         ("POST", "/open-api/recruitment/sync/preview" | "/open-api/recruitment/sync/commit") => Some((false,30,60)),
         ("POST", "/open-api/recruitment/sync/preview/page") => Some((false,120,60)),
@@ -733,5 +734,6 @@ mod tests {
         assert!(!business_allowed("/user/open-api/tokens/{tokenId}/unknown"));
         assert_eq!(limit(&Method::POST, "/user/registration/start"), Some((true, 20, 120)));
         assert_eq!(limit(&Method::GET, "/user/choices"), Some((false, 60, 60)));
+        assert_eq!(limit(&Method::GET, "/open-api/achievements/scan-catalog"), Some((true, 5, 60)));
     }
 }
