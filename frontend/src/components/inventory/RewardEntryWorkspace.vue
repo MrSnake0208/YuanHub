@@ -190,12 +190,12 @@
               <div class="reward-metadata" :class="{ 'combo-stamina': dispatchCombo }">
                 <div v-if="!dailyMode && manual.channel === '手动补录' && !manual.presets.length" class="custom-channel-field">
                   <span><label :for="customChannelInputId">{{ slipSheet ? '来自哪里' : '自定义渠道名称' }}</label><small v-if="!slipSheet">选常见渠道或自行填写</small></span>
-                  <div class="custom-channel-controls" :class="{ 'single-control': slipSheet && customChannelPreset !== '__custom__' }">
-                    <select :id="slipSheet && customChannelPreset !== '__custom__' ? customChannelInputId : undefined" :value="customChannelPreset" aria-label="常见渠道" @change="changeCustomChannelPreset($event.target.value)">
+                  <div class="custom-channel-controls">
+                    <select :value="customChannelPreset" aria-label="常见渠道" @change="changeCustomChannelPreset($event.target.value)">
                       <option v-for="preset in CUSTOM_REWARD_CHANNEL_PRESETS" :key="preset" :value="preset">{{ preset }}</option>
                       <option value="__custom__">其他（自定义）</option>
                     </select>
-                    <input v-if="!slipSheet || customChannelPreset === '__custom__'" :id="customChannelInputId" ref="customChannelInput" v-model.trim="manual.customChannel" type="text" maxlength="64" placeholder="填写这笔奖励的来源" @input="clearPreview" />
+                    <input :id="customChannelInputId" ref="customChannelInput" v-model.trim="customChannelText" type="text" maxlength="64" :placeholder="customChannelPlaceholder" />
                   </div>
                 </div>
                 <RewardDateTimePicker v-if="!ledgerMode" v-model:date="manual.date" v-model:clock="manual.clock" :disabled="manualFieldsDisabled" @update:date="clearPreview" @update:clock="clearPreview" />
@@ -830,9 +830,21 @@ const customChannelInputId = useId()
 const customChannelInput = ref(null)
 const customEditing = ref(false)
 const customChannelPreset = computed(() => {
-  if (slipSheet.value && customEditing.value) return '__custom__'
+  if (customEditing.value) return '__custom__'
   const name = manual.value.customChannel.trim()
   return CUSTOM_REWARD_CHANNEL_PRESETS.includes(name) ? name : '__custom__'
+})
+const customChannelText = computed({
+  get: () => customChannelPreset.value === '__custom__' ? manual.value.customChannel : '',
+  set(value) {
+    customEditing.value = true
+    manual.value.customChannel = value
+    clearPreview()
+  },
+})
+const customChannelPlaceholder = computed(() => {
+  if (customChannelPreset.value !== '__custom__') return '或自己填'
+  return slipSheet.value ? '填写来源' : '填写这笔奖励的来源'
 })
 const officialAffairs = computed(() => manual.value.channel === OFFICIAL_AFFAIRS_CHANNEL)
 const mainStage = computed(() => manual.value.channel === MAIN_STAGE_CHANNEL)
@@ -2674,7 +2686,6 @@ onBeforeUnmount(() => {
 .manual-form.is-saved .ledger-picker-controls select:disabled { background-color: var(--field-fill, var(--field-bg)); color: var(--ink); }
 .undo-error { position: absolute; bottom: 100%; inset-inline: 0; margin: 0; padding: 8px 16px; background: var(--surface); color: var(--theme-danger-text, var(--rouge)); font-size: 13px; }
 .is-short-viewport .undo-error { position: static; }
-.custom-channel-controls.single-control { grid-template-columns: minmax(0, 1fr); }
 .training-counted { display: inline-flex; align-items: center; gap: 4px; margin-right: auto; color: var(--ink-60); font-size: 12px; }
 .training-records .is-drafting b { color: var(--ink-60); }
 .ledger-slip .ledger-dispatch-purpose { margin-top: 14px; }
@@ -2778,8 +2789,10 @@ onBeforeUnmount(() => {
   .slip-sheet .ledger-picker-controls .search-field { flex: 1 1 120px; }
   .slip-sheet .rarity-select { display: block; }
   .slip-sheet :is(.rarity-select, .prof-filter select) { width: 70px; padding: 0 22px 0 10px; font-size: 14px; }
-  .slip-sheet .custom-channel-field { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px; }
-  .slip-sheet .custom-channel-field > * { margin: 0; }
+  .slip-sheet .custom-channel-field > span { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .slip-sheet .custom-channel-controls { grid-template-columns: 152px minmax(0, 1fr); }
+  .slip-sheet .custom-channel-controls :is(input, select) { font-size: 16px; }
+  .slip-sheet .custom-channel-controls select { --field-select-end: 26px; --field-chevron-offset: 8px; }
   .slip-sheet .reward-grid:not(.luoyang-grid) { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 4px 6px; }
 }
 
