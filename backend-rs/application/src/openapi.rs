@@ -77,6 +77,8 @@ pub struct Identity {
 pub trait Store: Send + Sync {
     async fn training(&self, h: &str, call: Call) -> Result<Value>;
     async fn operator_catalog(&self) -> Result<Value>;
+    async fn achievement_scan_catalog(&self, game: &str) -> Result<Value>;
+    async fn achievement_sync(&self, grant: &upload::Grant, body: Value) -> Result<Value>;
     async fn achievements(&self, header: &str, game: &str) -> Result<Value>;
     async fn calendar_broadcast(&self, header: &str) -> Result<Value>;
     async fn calendar(

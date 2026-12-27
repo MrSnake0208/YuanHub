@@ -14,6 +14,8 @@ import com.lhs.share.hub.controller.star.StarLoadoutPresetController
 import com.lhs.share.hub.controller.star.StarStateController
 import com.lhs.share.hub.service.inventory.InventoryApiException
 import com.lhs.share.openapi.OpenApiAchievementController
+import com.lhs.share.openapi.OpenApiAchievementScanCatalogController
+import com.lhs.share.openapi.OpenApiAchievementSyncController
 import com.lhs.share.openapi.OpenApiInventoryController
 import io.github.oshai.kotlinlogging.KotlinLogging
 import jakarta.servlet.http.HttpServletRequest
@@ -40,6 +42,8 @@ private val inventoryLog = KotlinLogging.logger { }
         TodayAccountSummaryController::class,
         AchievementController::class,
         OpenApiAchievementController::class,
+        OpenApiAchievementScanCatalogController::class,
+        OpenApiAchievementSyncController::class,
         com.lhs.share.hub.controller.battle.BattleDraftController::class,
         com.lhs.share.hub.controller.operator.BattlePanelDraftController::class,
         com.lhs.share.hub.controller.battle.BattlePresetController::class,

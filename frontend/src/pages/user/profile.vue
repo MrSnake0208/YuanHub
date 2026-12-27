@@ -351,6 +351,7 @@ const permissionGroups = computed(() => [
   { key: "inventory", title: "库存数据" },
   { key: "operator", title: "密探数据" },
   { key: "star", title: "星石采集" },
+  { key: "achievement", title: "成就扫描" },
   { key: "calendar", title: "活动日历" },
   { key: "recruitment", title: "招募档案" },
 ].map(group => ({
@@ -451,6 +452,7 @@ const FRIENDLY_PERMISSION_TITLES = {
   "operator:scan:write": "上传密探自动采集结果",
   "operator:daily-tasks:write": "在手机小组件中记录今日历练完成",
   "operator:training-run:write": "按储备方案自动刷历练",
+  "achievement:sync:write": "同步成就状态和进度",
   "star:sync:write": "完整星石扫描自动同步（重建背包）",
   "star:inventory:read": "查看星石背包",
   "star:inventory:write": "逐颗新增、修改或删除星石",
@@ -827,7 +829,7 @@ async function upgradeForMaaYuan(tokenItem) {
       title: "补齐 MaaYuan 权限",
       message: "将为“" +
         label +
-        "”补齐 MaaYuan 的库存上传、密探采集上传、密探读取和星石截图上传权限。连接码不会变化，原有权限也会保留。",
+        "”补齐 MaaYuan 的库存上传、密探采集上传、密探读取、星石同步和成就状态与进度同步权限。核对时可将已完成或已放弃改为未完成并清除完成日期。连接码不会变化，原有权限也会保留。",
       type: "danger",
       confirmText: "补齐权限",
     })) || !isCurrent() || !beta.canUseBetaFeatures) return;
