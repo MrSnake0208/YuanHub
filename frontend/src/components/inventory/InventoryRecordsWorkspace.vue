@@ -208,7 +208,7 @@
             <span v-if="group.topChanges.length" class="sh-day-head-sum sh-num sh-segments">
               <template v-for="s in group.topChanges" :key="s.id">
                 <span class="sh-no-wrap">
-                  <span :title="s.name">{{ s.name }}</span>
+                  <span :title="s.spent ? s.name + '（消耗）' : s.name">{{ s.name }}</span>
                   <b :class="s.v > 0 ? 'sh-pos' : 'sh-neg'">{{ signed(s.v) }}</b>
                 </span>
               </template>
@@ -272,7 +272,7 @@
             <!-- 普通变动行：最多 3 个带图标的变动 chip，超出写「等 N 项」 -->
             <div v-else-if="rec.lines" class="sh-rec-chips">
               <span
-                v-for="ln in rec.lines.slice(0, 3)"
+                v-for="{ line: ln } in rec.displayLines.slice(0, 3)"
                 :key="ln[0]"
                 class="sh-line-chip"
               >
@@ -555,7 +555,7 @@
           <template v-else-if="selectedRecord.lines">
             <div class="sh-history-lines">
               <div
-                v-for="(ln, index) in selectedRecord.lines"
+                v-for="{ line: ln, index } in selectedRecord.displayLines"
                 :key="ln[0]"
                 class="sh-day-rec-row sh-history-line"
                 :class="{ 'is-editable': canEditCounts, 'is-editing': countEdit }"
@@ -674,9 +674,8 @@ const HISTORY_KINDS = [
   { id: 'grow', label: '养成与撤销' }, { id: 'count', label: '盘点与导入' }
 ]
 const QUICK_TRACE_ITEMS = [
-  { id: 'baijinbi', name: '白金币', entityType: 'item' }, { id: 'fuchuan', name: '符传', entityType: 'item' },
-  { id: 'tianjifuchuan', name: '天机符传', entityType: 'item' },
-  { id: 'char_003_sunshangxiang', name: '孙尚香', entityType: 'agent' }
+  { id: 'baijinbi', name: '白金币' }, { id: 'zhuyu', name: '茱萸' },
+  { id: 'fuchuan', name: '符传' }, { id: 'tianjifuchuan', name: '天机符传' }
 ]
 const props = defineProps({
   accountId: { type: String, required: true },
@@ -762,12 +761,31 @@ const filters = computed(() => ({
 const filterKey = computed(() => JSON.stringify(filters.value))
 const hasActivePresetChips = computed(() => jumpDate.value || sourceFilter.value != null || dateScope.value === 'range')
 const deletedSet = computed(() => new Set(props.deleted.map(row => row.recordId)))
+
+function heartPaperPriority(id) {
+  return -(Number(xinzhiRarity(id, AGENT_MAP[id]?.q)) || 0)
+}
+
+function historyItemPriority(row, id) {
+  if (row.agent) return heartPaperPriority(id)
+  if (!row.channel.includes('洛阳')) return 0
+  return id === 'baijinbi' ? -2 : id === 'zhuyu' ? -1 : 0
+}
+
+function historyRecordRow(record) {
+  const row = recordRow(record)
+  // 编辑数量及原始数量都按原记录索引读取，只有展示顺序变化。
+  const displayLines = row.lines?.map((line, index) => ({ line, index, priority: historyItemPriority(row, line[0]) }))
+    .sort((a, b) => a.priority - b.priority)
+  return { ...row, displayLines }
+}
+
 const rows = computed(() => {
   const present = new Set(raw.value.map(record => record.record_id))
   const tombstones = props.deleted.filter(row => row.filterKey === appliedKey.value && !present.has(row.recordId))
   return [...raw.value, ...tombstones.map(row => row.record)].sort((a, b) =>
     Date.parse(b.effective_at) - Date.parse(a.effective_at) || (a.record_id < b.record_id ? 1 : -1)
-  ).map(recordRow)
+  ).map(historyRecordRow)
 })
 const snapCache = computed(() => Object.fromEntries(rows.value.filter(row => row.snapshot)
   .map(row => [row.id, parseSnapshot(row)])))
@@ -809,6 +827,7 @@ const filteredSnapItems = computed(() => {
     : snapFilter.value === 'unrecorded' ? snapUnrecordedItems.value : snapItems.value
   const q = snapQuery.value.toLowerCase()
   return list.filter(item => item.name.toLowerCase().includes(q))
+    .sort((a, b) => historyItemPriority(selectedRecord.value, a.id) - historyItemPriority(selectedRecord.value, b.id))
 })
 const quickTraceList = computed(() => QUICK_TRACE_ITEMS.map(item => ({ ...item, net: quickNet.value[item.id] })))
 const readOptions = () => ({ fresh: true, expectedUserId: props.userId })
@@ -886,7 +905,7 @@ function applySavedCounts(id, entries) {
   if (countEdit.value?.record.id !== id) return
   selectedId.value = id
   const index = raw.value.findIndex(record => record.record_id === id)
-  if (index < 0) pinnedRecord.value = recordRow({ ...countEdit.value.record.original, entries })
+  if (index < 0) pinnedRecord.value = historyRecordRow({ ...countEdit.value.record.original, entries })
   else if (error.value) raw.value = raw.value.map(record => record.record_id === id ? { ...record, entries } : record)
   finishCountEdit(true)
 }
@@ -924,7 +943,7 @@ function resetAllFilters() {
 }
 function toggleQuickTrace(item) {
   if (exactItem.value === item.id) { setQuery(''); return }
-  typeFilter.value = item.entityType
+  typeFilter.value = 'item'
   setQuery(item.name, item.id)
 }
 function traceItem(id, name) {
@@ -971,7 +990,7 @@ async function jumpToPair(id) {
     const result = await listRecords({ accountId: props.accountId, recordId: id, details: true, limit: 1 }, readOptions())
     if (seq !== pairSeq) return
     if (!result.items?.[0]) throw new Error('关联记录已不存在')
-    pinnedRecord.value = recordRow(result.items[0])
+    pinnedRecord.value = historyRecordRow(result.items[0])
     selectedId.value = id
   } catch (err) {
     if (seq === pairSeq) pairError.value = err?.message || '关联记录读取失败'
@@ -1118,28 +1137,27 @@ async function loadQuick() {
   const toDay = toDate.value
   const isCurrent = () => seq === summarySeq
   quickNet.value = {}
-  await Promise.all(['item', 'agent'].map(async entityType => {
-    const ids = QUICK_TRACE_ITEMS.filter(item => item.entityType === entityType).map(item => item.id)
-    const records = []
-    const collect = record => {
-      const entries = record.entries.filter(entry => ids.includes(entry.id))
-      if (entries.length || record.snapshot_scope === 'full') records.push({ ...record, entries })
-    }
-    try {
-      const opening = await ledgerOpeningAt({ accountId: props.accountId, entityType, ids, from }, readOptions(), isCurrent)
-      if (!isCurrent()) return
-      const range = { from: opening, to, entityType }
-      const done = await Promise.all([
-        eachPage({ ...range, kind: 'count' }, isCurrent, collect),
-        eachPage({ ...range, kind: 'delta', item: ids }, isCurrent, collect)
-      ])
-      if (!isCurrent() || !done.every(Boolean)) return
-      const ordered = orderStockRecords(records)
-      quickNet.value = { ...quickNet.value, ...Object.fromEntries(ids.map(id => [id, stockPeriod(ordered, id, fromDay, toDay).net])) }
-    } catch {
-      // An unreadable period stays unknown, rather than showing zero.
-    }
-  }))
+  const entityType = 'item'
+  const ids = QUICK_TRACE_ITEMS.map(item => item.id)
+  const records = []
+  const collect = record => {
+    const entries = record.entries.filter(entry => ids.includes(entry.id))
+    if (entries.length || record.snapshot_scope === 'full') records.push({ ...record, entries })
+  }
+  try {
+    const opening = await ledgerOpeningAt({ accountId: props.accountId, entityType, ids, from }, readOptions(), isCurrent)
+    if (!isCurrent()) return
+    const range = { from: opening, to, entityType }
+    const done = await Promise.all([
+      eachPage({ ...range, kind: 'count' }, isCurrent, collect),
+      eachPage({ ...range, kind: 'delta', item: ids }, isCurrent, collect)
+    ])
+    if (!isCurrent() || !done.every(Boolean)) return
+    const ordered = orderStockRecords(records)
+    quickNet.value = Object.fromEntries(ids.map(id => [id, stockPeriod(ordered, id, fromDay, toDay).net]))
+  } catch {
+    // An unreadable period stays unknown, rather than showing zero.
+  }
 }
 async function loadCalendarDates(month) {
   const seq = ++calSeq
@@ -1156,23 +1174,38 @@ async function loadCalendarDates(month) {
     // Dates remain selectable even while availability is unknown.
   }
 }
+function dailyHighlightPriority(item) {
+  if (item.id === 'item:baijinbi') return 0
+  if (item.spent) return 1
+  if (item.id === 'item:zhuyu') return 2
+  return item.agent ? 4 : 3
+}
+
 function summarizeGroup(rows) {
   const acc = new Map()
   let snapshotChangedTotal = 0
   for (const row of rows) {
     if (row.undone || row.kind === 'restore' || deletedSet.value.has(row.id)) continue
     if (row.snapshot) snapshotChangedTotal += (snapCache.value[row.id] || parseSnapshot(row)).changedItems.length
+    const spendsHeartPaper = row.agent && (row.kind === 'spend' || row.kind === 'exchange')
     for (const [id, name, count] of row.lines || []) {
       const key = row.entityType + ':' + id
-      const item = acc.get(key) || { id: key, name, v: 0 }
+      const item = acc.get(key) || { id: key, name, agent: row.agent, rarity: row.agent ? heartPaperPriority(id) : 0, v: 0, spent: 0 }
       item.v += count
+      if (spendsHeartPaper && count < 0) item.spent += count
       acc.set(key, item)
     }
   }
-  return {
-    snapshotChangedTotal,
-    topChanges: [...acc.values()].filter(row => row.v !== 0).sort((a, b) => Math.abs(b.v) - Math.abs(a.v)).slice(0, 2)
-  }
+
+  const topChanges = [...acc.values()]
+    .map(item => ({ ...item, v: item.spent || item.v }))
+    .filter(item => item.v !== 0)
+    .sort((a, b) => dailyHighlightPriority(a) - dailyHighlightPriority(b)
+      || a.rarity - b.rarity
+      || Math.abs(b.v) - Math.abs(a.v))
+    .slice(0, 2)
+
+  return { snapshotChangedTotal, topChanges }
 }
 const groupedRecords = computed(() => {
   const groups = new Map()

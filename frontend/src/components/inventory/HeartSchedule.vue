@@ -310,9 +310,6 @@ button.hs-when > svg { margin-left: auto; color: var(--ink-60); }
 .hs-empty { display: grid; justify-items: center; gap: 8px; margin-top: 12px; padding: 48px 16px; font-size: 13px; }
 .hs-empty strong { font: 900 18px var(--font-s); }
 
-@media not all and (max-width: 1199px) {
-  .hs .sh-split { height: clamp(430px, calc(100dvh - 396px), 640px); }
-}
 @media (max-width: 767px) {
   .hs-top { gap: 8px; }
   .sh-heart-top :slotted(.sh-heart-filters) { flex-basis: 100%; }

@@ -224,6 +224,13 @@ watch(bySource, list => {
 
 const maxSourceCount = computed(() => Math.max(1, ...bySource.value.map(s => s.count)))
 
+const acquiredItemPriority = new Map([['baijinbi', 2], ['zhuyu', 1]])
+
+function displayPriority(item) {
+  if (!item.isAgent) return acquiredItemPriority.get(item.itemId) ?? 0
+  return Number(xinzhiRarity(item.itemId, AGENT_MAP[item.itemId]?.q)) || 0
+}
+
 const aggregatedItems = computed(() => {
   const map = new Map()
   for (const e of filteredEntries.value) {
@@ -243,7 +250,11 @@ const aggregatedItems = computed(() => {
     cur.sources.add(e.source)
     map.set(k, cur)
   }
-  return [...map.values()].sort((a, b) => b.total - a.total)
+  return [...map.values()].sort((a, b) =>
+    Number(a.isAgent) - Number(b.isAgent)
+    || displayPriority(b) - displayPriority(a)
+    || b.total - a.total
+  )
 })
 
 const itemLimit = computed(() => {

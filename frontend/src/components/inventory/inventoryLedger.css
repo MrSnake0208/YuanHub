@@ -3143,22 +3143,32 @@
 }
 
 @media not all and (max-width: 1199px) {
+  .sh-stats-workspace:has(.sh-stats-report > :is(.sh-draw-grid, .sh-base-grid, .sh-acq-grid, .sh-split)) {
+    display: flex;
+    flex-direction: column;
+    block-size: max(620px, calc(100vh - 16px));
+    block-size: max(620px, calc(100dvh - 16px));
+  }
+
   .sh-stats-workspace .sh-stats-bar {
+    flex: none;
     padding-block: 5px;
   }
 
-  .sh-draw-grid,
-  .sh-base-grid,
-  .sh-acq-grid,
-  .sh-heart-report .sh-split {
+  .sh-stats-panel,
+  .sh-stats-report {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-block-size: 0;
+  }
+
+  .sh-stats-report > :is(.sh-draw-grid, .sh-base-grid, .sh-acq-grid, .sh-split) {
+    flex: 1;
+    min-block-size: 0;
     align-items: stretch;
     grid-template-rows: minmax(0, 1fr);
   }
-
-  .sh-draw-grid { height: clamp(460px, calc(100dvh - 320px), 560px); }
-  .sh-base-grid { height: clamp(450px, calc(100dvh - 292px), 600px); }
-  .sh-heart-report .sh-split { height: clamp(390px, calc(100dvh - 398px), 540px); }
-  .sh-acq-grid { height: clamp(460px, calc(100dvh - 258px), 680px); }
 
   .sh-report-panel {
     display: flex;
@@ -3193,10 +3203,6 @@
     border-end-end-radius: 13px;
   }
 
-  .sh-stats-workspace.is-page-contained .sh-report-scroll {
-    overscroll-behavior-y: contain;
-  }
-
   .sh-draw-summary .sh-res-card {
     padding-block: 9px;
     gap: 6px;
@@ -3211,7 +3217,7 @@
 
   .sh-draw-grid .sh-chart-box .sh-svg {
     flex: none;
-    max-height: clamp(200px, calc(100dvh - 566px), 294px);
+    max-height: clamp(200px, 38dvh, 340px);
   }
 
   .sh-draw-grid .sh-day-cell-d,
@@ -3274,6 +3280,8 @@
     flex-wrap: nowrap;
     justify-content: flex-end;
   }
+
+  .sh-podium { min-height: 0; }
 
   .sh-rank-grid {
     grid-template-columns: repeat(auto-fill, minmax(min(100%, clamp(148px, calc(100% / 3 - 4px), 176px)), 1fr));
