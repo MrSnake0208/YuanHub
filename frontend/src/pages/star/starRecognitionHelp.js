@@ -1,6 +1,6 @@
 export const recognitionExamples = {
   screenshots: [
-    { title: '完整背包截图示例', src: '/tutorial/star/recognition-full-bag-example.jpg' },
+    { title: '完整背包截图示例', src: '/tutorial/star/recognition-full-bag-example.webp' },
     { title: '主星截图示例', src: '/tutorial/star/recognition-main-example.webp' },
     { title: '辅星截图示例', src: '/tutorial/star/recognition-support-example.webp' },
     { title: '经验星曜截图示例', src: '/tutorial/star/recognition-exp-example.webp' },

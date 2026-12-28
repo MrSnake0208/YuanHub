@@ -208,7 +208,7 @@ it('more actions keep screenshot examples, focus restoration and import availabl
   examples[0].element.focus()
   await examples[0].trigger('click'); await flushPromises()
   const panel = document.querySelector('.recognition-example-panel')
-  expect(panel.querySelector('img').getAttribute('src')).toBe('/tutorial/star/recognition-full-bag-example.jpg')
+  expect(panel.querySelector('img').getAttribute('src')).toBe('/tutorial/star/recognition-full-bag-example.webp')
   const nextExample = [...panel.querySelectorAll('button')].find(button => button.textContent.trim() === '下一张')
   nextExample.click(); await flushPromises()
   expect(panel.querySelector('img').getAttribute('src')).toBe('/tutorial/star/recognition-main-example.webp')
