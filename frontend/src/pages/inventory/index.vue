@@ -1274,6 +1274,7 @@ const reportBooks = [
   { id: "acquired", label: "获得明细" },
 ];
 const rangePresets = [
+  { id: "all", label: "全部" },
   { id: "today", label: "今日" },
   { id: "yesterday", label: "昨日" },
   { id: "7d", label: "近7日" },
@@ -1729,8 +1730,8 @@ function applyRangePreset(id, referenceDay = businessDate(new Date())) {
     from = new Date(today.getFullYear(), today.getMonth() - 1, 1, 12);
     to = new Date(today.getFullYear(), today.getMonth(), 0, 12);
   }
+  if (id !== "all" || rangePreset.value !== "all") rangeFrom.value = localDate(from);
   rangePreset.value = id;
-  rangeFrom.value = localDate(from);
   rangeTo.value = localDate(to);
   loadAcquired();
 }
@@ -2112,7 +2113,8 @@ const stockEditDirty = computed(function () {
 });
 const confirmStockDiscard = useUnsavedChanges(stockEditDirty, "库存草稿");
 const currentAcquiredKey = computed(function () {
-  return JSON.stringify([auth.userInfo?.id, accountId.value, reportBook.value, rangeFrom.value, rangeTo.value]);
+  const from = rangePreset.value === "all" ? null : rangeFrom.value;
+  return JSON.stringify([auth.userInfo?.id, accountId.value, reportBook.value, from, rangeTo.value]);
 });
 watch(reportBook, () => {
   if (activeTab.value === "acquired" && inventoryPageReady) void loadAcquired(true);
@@ -2487,23 +2489,36 @@ let acquiredSeq = 0;
 const MAX_ACQUIRED_RECORD_PAGES = 50;
 
 let acquiredRequestKey = "";
-function loadAgentRecords(from, to, isCurrent) {
-  return loadRecordPages({
-    accountId: accountId.value, entityType: "agent", limit: 100,
-    from: dayStartIso(addCalendarDays(from, -1)), to: nextDayStartIso(to),
-  }, { expectedUserId: String(auth.userInfo?.id || ""), fresh: true }, isCurrent);
+function allAcquiredKey(expectedUserId, account, to) {
+  return JSON.stringify([expectedUserId, account, to]);
 }
 
-async function loadRecordPages(params, readOptions, isCurrent) {
+function loadAgentRecords(from, to, isCurrent) {
+  const expectedUserId = String(auth.userInfo?.id || "");
+  const end = nextDayStartIso(to);
+  const allRecords = reportsByBook.get("all");
+  if (rangePreset.value === "all" && from === rangeFrom.value && isCurrent() &&
+    allRecords?.key === allAcquiredKey(expectedUserId, accountId.value, end)) {
+    return allRecords.records.filter(record => record.entity_type === "agent");
+  }
+  return loadRecordPages({
+    accountId: accountId.value, entityType: "agent", limit: 100,
+    from: dayStartIso(addCalendarDays(from, -1)), to: end,
+  }, { expectedUserId, fresh: true }, isCurrent);
+}
+
+async function loadRecordPages(params, readOptions, isCurrent, maxPages = MAX_ACQUIRED_RECORD_PAGES) {
   const records = [];
+  const seenCursors = new Set();
   let cursor = null;
-  for (let pageIndex = 0; pageIndex < MAX_ACQUIRED_RECORD_PAGES; pageIndex++) {
+  for (let pageIndex = 0; pageIndex < maxPages; pageIndex++) {
     const page = await listRecords({ ...params, cursor }, readOptions);
     if (!isCurrent()) return;
     records.push(...page.items);
     if (!page.next_cursor) return records;
-    if (cursor === page.next_cursor) throw new Error("记录分页游标重复");
+    if (seenCursors.has(page.next_cursor)) throw new Error("记录分页游标重复");
     cursor = page.next_cursor;
+    seenCursors.add(cursor);
   }
   throw new Error("统计范围内记录过多，无法完整读取。");
 }
@@ -2523,31 +2538,44 @@ async function loadAcquired(reuseBook = false) {
   const expectedUserId = String(auth.userInfo?.id || "");
   const entity = book === "resources" ? "item" : book === "heartPaper" ? "agent" : undefined;
   const to = nextDayStartIso(rangeTo.value);
-  const params = { accountId: accountId.value, entityType: entity, to, limit: 100 };
+  const allTime = rangePreset.value === "all";
+  const cacheSlot = allTime ? "all" : book;
+  const cacheKey = allTime ? allAcquiredKey(expectedUserId, accountId.value, to) : queryKey;
+  const params = { accountId: accountId.value, entityType: allTime ? undefined : entity, to, limit: 100 };
   const readOptions = { expectedUserId, fresh: true };
   if (book === "resources" || book === "base" || book === "heartPaper") void loadAgentFavorites();
   if (book === "resources") mailboxRefreshPending = false;
-  const saved = reportsByBook.get(book);
+  const saved = reportsByBook.get(cacheSlot);
   try {
     let records;
-    if (reuseBook === true && saved?.key === queryKey && Date.now() - saved.at < 30_000 && hasLiveAccountEvents(accountId.value)) {
+    if (reuseBook === true && saved?.key === cacheKey && Date.now() - saved.at < 30_000 && hasLiveAccountEvents(accountId.value)) {
       records = saved.records;
     } else {
-      const from = dayStartIso(rangeFrom.value);
-      if (book === "resources") {
-        params.from = await ledgerOpeningAt({
-          ...params, ids: [...DRAW_RESOURCES.map(resource => resource.id), "zhuyu"], from,
-        }, readOptions, isCurrent);
-        if (!isCurrent()) return;
-      } else if (book === "heartPaper") {
-        params.kind = "count";
-      } else {
-        params.from = from;
-        params.kind = "gain";
+      if (!allTime) {
+        const from = dayStartIso(rangeFrom.value);
+        if (book === "resources") {
+          params.from = await ledgerOpeningAt({
+            ...params, ids: [...DRAW_RESOURCES.map(resource => resource.id), "zhuyu"], from,
+          }, readOptions, isCurrent);
+          if (!isCurrent()) return;
+        } else if (book === "heartPaper") {
+          params.kind = "count";
+        } else {
+          params.from = from;
+          params.kind = "gain";
+        }
       }
-      records = await loadRecordPages(params, readOptions, isCurrent);
+      records = await loadRecordPages(params, readOptions, isCurrent, allTime ? Infinity : MAX_ACQUIRED_RECORD_PAGES);
       if (!isCurrent()) return;
-      reportsByBook.set(book, { key: queryKey, at: Date.now(), records });
+      reportsByBook.set(cacheSlot, { key: cacheKey, at: Date.now(), records });
+    }
+    if (allTime) {
+      // Record pages are newest first. Find the shared start before filtering by report.
+      const oldest = records.at(-1);
+      rangeFrom.value = (oldest && businessDate(oldest.effective_at)) || rangeTo.value;
+      const kind = book === "resources" ? null : book === "heartPaper" ? "stock_snapshot" : "reward_delta";
+      records = records.filter(record =>
+        (!entity || record.entity_type === entity) && (!kind || record.record_type === kind));
     }
     acquiredAllRecords.value = records;
     appliedAcquiredKey.value = queryKey;
