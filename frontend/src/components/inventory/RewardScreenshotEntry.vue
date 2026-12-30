@@ -79,8 +79,7 @@
             <i v-else-if="cell.state === 'clipped' && !cell.repeat" class="cut">未露全</i>
           </span>
         </div>
-        <p v-if="viewed.kind !== kind" class="shot-legend">这张是{{ kindName(viewed.kind) }}，保存{{ kindName(kind) }}后接着记。</p>
-        <p v-else class="shot-legend">左下角是读出的数量，变暗的不记入{{ viewed.cells.some(cell => cell.repeat) ? '或已在另一张算过' : '' }}。</p>
+        <p class="shot-legend">左下角是读出的数量，变暗的不记入{{ viewed.cells.some(cell => cell.repeat) ? '或已在另一张算过' : '' }}。</p>
       </div>
       <template #footer>
         <label class="shot-sharing">自动发送有识别问题的游戏窗口截图
@@ -98,7 +97,7 @@ import { canReportFailure, problemReports } from '../../utils/rewardScreenshot/r
 import { inferDispatchStamina, splitDispatchStamina } from '../../utils/rewardScreenshot/dispatchStamina.js'
 import InventoryQuickDialog from './InventoryQuickDialog.vue'
 import { MAX_STAMINA_COST } from '../../data/inventory/exchange.js'
-import { BASE_INTEL_CHANNEL, DISPATCH_COMBO, SHOUCHUN_DISPATCH_CHANNEL, rewardOptionsForChannel } from '../../data/inventory/rewardChannels.js'
+import { BASE_INTEL_CHANNEL, DISPATCH_COMBO, MIXED_REWARDS, SHOUCHUN_DISPATCH_CHANNEL, rewardOptionsForChannel } from '../../data/inventory/rewardChannels.js'
 
 const props = defineProps({ brief: Boolean, sharing: Boolean, sendFailure: Function, readFeiyunLocation: Function, manualStaminaTypes: Array, disabled: Boolean, entities: Array, catalogPending: Boolean, catalogUnavailable: Boolean })
 const emit = defineEmits(['sharing', 'apply', 'pick-manual', 'retry-catalog'])
@@ -110,7 +109,6 @@ const viewing = ref(-1)
 const progress = ref(null)
 const pending = shallowRef(null)
 const retry = shallowRef(null)
-let batch = 0
 let controller
 let replacing = -1
 const groups = ref([])
@@ -125,29 +123,27 @@ const phase = computed(() => progress.value ? 'reading' : images.value.length ||
 const blocked = computed(() => props.disabled || phase.value === 'reading' || viewing.value >= 0)
 const previews = computed(() => images.value.filter(image => image.status === 'ok'))
 const readable = computed(() => !!previews.value.length)
-const kind = computed(() => {
-  const first = previews.value[0]?.kind
-  const recordable = previews.value.filter(image => image.cells.some(cell => cell.eligible))
-  return recordable.some(image => image.kind === first) ? first : recordable[0]?.kind ?? first
-})
-const kindName = kind => kind === 'intel' ? BASE_INTEL_CHANNEL : '派遣'
-const remaining = computed(() => {
-  const other = previews.value.filter(image => image.kind !== kind.value)
-  if (other.length) return { name: kindName(other[0].kind), files: other.map(image => image.file) }
-})
-const cells = computed(() => previews.value.filter(image => image.kind === kind.value).flatMap(image => image.cells.filter(cell => !cell.repeat)))
+const cells = computed(() => previews.value.flatMap(image => image.cells.filter(cell => !cell.repeat)))
 const skipped = computed(() => cells.value.filter(cell => !cell.eligible && cell.state !== 'clipped'))
 const fixes = computed(() => cells.value.filter(cell => cell.eligible && cell.state === 'no-count'))
-const missing = computed(() => new Set(fixes.value.filter(cell => !cell.fixed).map(cell => cell.id)).size)
+const missing = computed(() => new Set(fixes.value.filter(cell => !cell.fixed).map(cell => `${cell.entityType}:${cell.id}`)).size)
 const rewards = computed(() => {
   const totals = new Map()
   for (const cell of cells.value) {
     if (!cell.eligible) continue
     const key = `${cell.entityType}:${cell.id}`
     if (!totals.has(key)) totals.set(key, { entity_type: cell.entityType, id: cell.id, name: cell.name, count: 0 })
-    totals.get(key).count += cell.count ?? cell.fixed ?? 0
+    const entry = totals.get(key), kind = images.value[cell.image].kind
+    const count = cell.count ?? cell.fixed ?? 0
+    entry.count += count
+    // 数量未读出也要保留这一格的来源。
+    entry[kind] = (entry[kind] ?? 0) + count
   }
   return totals
+})
+const mixed = computed(() => {
+  const entries = [...rewards.value.values()]
+  return entries.some(entry => entry.intel != null) && entries.some(entry => entry.dispatch != null)
 })
 const headline = computed(() => {
   if (progress.value) {
@@ -164,9 +160,12 @@ const headline = computed(() => {
 const subline = computed(() => {
   if (progress.value) return '正在本机识别图片'
   if (!readable.value) return ''
-  const selected = previews.value.filter(image => image.kind === kind.value)
-  const repeated = selected.some(image => image.cells.some(cell => cell.repeat))
-  return `${selected.length} 张${kindName(kind.value)}截图${groups.value.length > 1 ? '，已相加' : ''}${repeated ? '，重复的行只算一次' : ''}`
+  const intel = previews.value.filter(image => image.kind === 'intel').length
+  const dispatch = previews.value.length - intel
+  const repeated = previews.value.some(image => image.cells.some(cell => cell.repeat))
+  const summary = intel && dispatch ? `${intel} 张情报、${dispatch} 张派遣${mixed.value ? '，已相加' : ''}`
+    : `${previews.value.length} 张${intel ? BASE_INTEL_CHANNEL : '派遣'}截图${groups.value.length > 1 ? '，已相加' : ''}`
+  return summary + (repeated ? '，重复的行只算一次' : '')
 })
 
 const failures = {
@@ -186,14 +185,14 @@ const issues = computed(() => {
       list.push({ key: image.index, title: name + title, text, failure: image, action: '重新选图', run: () => choose(image.index) })
     }
   }
-  if (remaining.value) {
-    const { files, name } = remaining.value
-    list.push({ key: 'mixed', title: `还有 ${files.length} 张${name}`, text: '保存这笔后接着记' })
+  for (const key of ['multi-window', 'clipped-row', 'no-overlap']) {
+    const indices = new Set(warnings.value.filter(warning => warning.type === key).flatMap(warning => warning.images))
+    if (!indices.size) continue
+    const name = mixed.value ? `第 ${[...indices].sort((a, b) => a - b).map(i => i + 1).join('、')} 张` : ''
+    if (key === 'multi-window') list.push({ key, title: (name || '图里') + '有两个结算画面', text: '只记了左边那个，另一个请裁开后再传' })
+    if (key === 'clipped-row') list.push({ key, title: name + '有一行没露全', text: '在游戏里滑到底再截一张，补进来自动接上', action: '补一张', run: () => choose() })
+    if (key === 'no-overlap') list.push({ key, title: (name || '两张图') + '没接上', text: '已按两次结算相加，如果是同一次请补中间那张', action: '补一张', run: () => choose() })
   }
-  const has = type => warnings.value.some(w => w.type === type && images.value[w.images[0]].kind === kind.value)
-  if (has('multi-window')) list.push({ key: 'windows', title: '图里有两个结算画面', text: '只记了左边那个，另一个请裁开后再传' })
-  if (has('clipped-row')) list.push({ key: 'clipped', title: '有一行没露全', text: '在游戏里滑到底再截一张，补进来自动接上', action: '补一张', run: () => choose() })
-  if (has('no-overlap')) list.push({ key: 'gap', title: '两张图没接上', text: '已按两次结算相加，如果是同一次请补中间那张', action: '补一张', run: () => choose() })
   return list
 })
 
@@ -286,16 +285,14 @@ function finish() {
     const report = previous?.report ?? { status: '' }
     return { ...image, cells, file, report, fixedStamina: previous?.fixedStamina, sendable: image.status !== 'decode-failed', src: image.status === 'ok' ? URL.createObjectURL(file) : '' }
   })
-  release()
-  batch++
+  const previous = park()
   images.value = next
   for (const image of images.value) {
     if (!image.sendable) void canReportFailure(image.file).then(ok => { image.sendable = ok })
   }
-  warnings.value = result.warnings
-  groups.value = kind.value === 'dispatch' ? dispatchStamina(result.settlements, next) : []
-  pending.value = retry.value = null
-  sync()
+  warnings.value = result.warnings.filter(warning => warning.type !== 'mixed-kind')
+  groups.value = next.some(image => image.kind === 'dispatch') ? dispatchStamina(result.settlements, next) : []
+  sync(() => { reset(); resume(previous) }, !files.some(file => old.has(file)))
 }
 function dispatchStamina(settlements, images) {
   const location = props.readFeiyunLocation()
@@ -325,12 +322,17 @@ function staminaTotals() {
   return { '派遣-洛阳': totals.luoyang, [SHOUCHUN_DISPATCH_CHANNEL]: totals.shouchun }
 }
 function fixStamina(group, input) {
+  const previous = group.image.fixedStamina, split = group.split
   const value = input.value.trim()
   const cost = /^\d+$/.test(value) && +value > 0 && +value <= MAX_STAMINA_COST ? +value : null
   group.image.fixedStamina = cost
   input.value = cost ?? ''
   group.split = inferDispatchStamina(cost, group.types, group.location)
-  sync()
+  sync(() => {
+    group.image.fixedStamina = previous
+    group.split = split
+    input.value = previous ?? ''
+  })
 }
 function staminaCrop({ bowl, src, width, height }) {
   const w = bowl.width * 4, h = w / 2
@@ -341,18 +343,19 @@ function staminaCrop({ bowl, src, width, height }) {
     backgroundPosition: `${x / (width - w) * 100}% ${y / (height - h) * 100}%`
   }
 }
-function sync() {
-  const types = new Set([...rewards.value.values()].filter(entry => entry.count).map(entry => entry.entity_type))
-  const channel = !types.size ? '' : kind.value === 'intel' ? BASE_INTEL_CHANNEL
+function sync(reject, newBatch = false) {
+  const entries = [...rewards.value.values()]
+  const types = new Set(entries.filter(entry => entry.count).map(entry => entry.entity_type))
+  const channel = mixed.value ? MIXED_REWARDS.id : !types.size ? '' : entries.some(entry => entry.intel) ? BASE_INTEL_CHANNEL
     : types.size > 1 ? DISPATCH_COMBO.id : types.has('agent') ? SHOUCHUN_DISPATCH_CHANNEL : '派遣-洛阳'
-  const stamina = kind.value === 'dispatch' ? staminaTotals() : null
-  emit('apply', { channel, rewards: new Map(rewards.value), stamina, undo: !images.value.length })
+  emit('apply', { channel, rewards: rewards.value, stamina: staminaTotals(), undo: !images.value.length, reject, newBatch })
 }
 function fixCount(cell, input) {
+  const previous = cell.fixed
   const value = input.value.trim()
   cell.fixed = /^\d+$/.test(value) && +value > 0 && +value <= 2147483647 ? +value : null
   input.value = cell.fixed ?? ''
-  sync()
+  sync(() => { cell.fixed = previous; input.value = previous ?? '' })
 }
 function cancel() {
   controller?.abort()
@@ -372,12 +375,12 @@ function reset() {
 }
 // 暂存时释放预览地址，恢复同一批截图不再触发 apply。
 function park() {
-  const state = { batch, images: images.value, groups: groups.value, warnings: warnings.value, retry: retry.value }
+  const state = { images: images.value, groups: groups.value, warnings: warnings.value, retry: retry.value }
   reset()
   return state
 }
 function resume(state) {
-  if (!state || state.batch !== batch || phase.value !== 'idle') return false
+  if (!state || phase.value !== 'idle') return false
   for (const image of state.images) {
     if (image.status === 'ok') image.src = URL.createObjectURL(image.file)
   }
@@ -433,7 +436,7 @@ onBeforeUnmount(() => {
 })
 const hasWarnings = computed(() => warnings.value.length > 0 || issues.value.length > 0 ||
   previews.value.some(image => image.cells.some(cell => cell.repeat)))
-defineExpose({ reset, park, resume, hasWarnings, hasFiles: computed(() => phase.value !== 'idle'), missing, missingStamina, remaining, addFiles, problems: amount => problemReports(images.value, cells.value, amount) })
+defineExpose({ reset, park, resume, hasWarnings, hasFiles: computed(() => phase.value !== 'idle'), missing, missingStamina, problems: amount => problemReports(images.value, cells.value, amount) })
 </script>
 
 <style scoped>

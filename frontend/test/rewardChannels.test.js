@@ -1,12 +1,63 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { ITEM_CATALOG, AGENT_CATALOG } from '../src/data/inventory/catalog.js'
-import { REWARD_CHANNELS, dailyRewardRecordId, validateRewardAnnotation, rewardOptionsForChannel, validateManualRewardChannel, manualAcquisitionChannel, manualRewardTimestamp } from '../src/data/inventory/rewardChannels.js'
+import { REWARD_CHANNELS, dailyRewardRecordId, validateRewardAnnotation, rewardOptionsForChannel, validateManualRewardChannel, manualAcquisitionChannel, manualRewardTimestamp, splitMixedRewards, mixedHeartCounts } from '../src/data/inventory/rewardChannels.js'
 
 const entities = [
   ...ITEM_CATALOG.map(({ id, name }) => ({ entity_type: 'item', id, name })),
   ...AGENT_CATALOG.map(({ id, name }) => ({ entity_type: 'agent', id, name })),
 ]
+
+function heartSplit(count, shot, { manual, removed, otherDispatch = false } = {}) {
+  const key = 'agent:zhang'
+  const rewards = new Map()
+  if (shot) rewards.set(key, { entity_type: 'agent', ...shot })
+  if (otherDispatch) rewards.set('agent:li', { entity_type: 'agent', dispatch: 0 })
+  const parts = splitMixedRewards([{ entity_type: 'agent', id: 'zhang', count }], {
+    rewards, manualHearts: new Map([['zhang', manual]]), removed: new Map([[key, removed]]),
+  })
+  return Object.fromEntries(parts.filter(part => part.entries.length).map(part => [part.channel, part.entries[0].count]))
+}
+
+test('两边都有心纸时先留情报，减少到一张或增加到七张都不拆出零数量', () => {
+  const shot = { intel: 2, dispatch: 3 }
+  assert.deepEqual(heartSplit(1, shot), { 据点情报: 1 })
+  assert.deepEqual(heartSplit(5, shot), { 据点情报: 2, '派遣-寿春': 3 })
+  assert.deepEqual(heartSplit(7, shot), { 据点情报: 2, '派遣-寿春': 5 })
+  assert.deepEqual(heartSplit(2, { intel: 5, dispatch: 2 }, { removed: { intel: 5 } }), { '派遣-寿春': 2 })
+})
+
+test('未读出数量也算出现过，未出现的密探按有无寿春心纸分配', () => {
+  assert.deepEqual(heartSplit(4, { intel: 0 }, { otherDispatch: true }), { 据点情报: 4 })
+  assert.deepEqual(heartSplit(4, { dispatch: 0 }), { '派遣-寿春': 4 })
+  assert.deepEqual(heartSplit(4, { intel: 2, dispatch: 0 }), { 据点情报: 2, '派遣-寿春': 2 })
+  assert.deepEqual(heartSplit(4, null, { otherDispatch: true }), { '派遣-寿春': 4 })
+  assert.deepEqual(heartSplit(4, null), { 据点情报: 4 })
+})
+
+test('手填写入两边后只拆剩余数量，减少时先扣寿春', () => {
+  const manual = { intel: 1, dispatch: 2 }
+  assert.deepEqual(heartSplit(8, { intel: 2, dispatch: 3 }, { manual }), { 据点情报: 3, '派遣-寿春': 5 })
+  assert.deepEqual(heartSplit(2, null, { manual }), { 据点情报: 1, '派遣-寿春': 1 })
+  assert.deepEqual(heartSplit(1, null, { manual }), { 据点情报: 1 })
+})
+
+test('原图释放后沿用单一固定来源，重新识别出的部分仍随新图', () => {
+  const manual = { intel: 0, dispatch: 3 }
+  assert.deepEqual(heartSplit(4, null, { manual }), { '派遣-寿春': 4 })
+  assert.deepEqual(heartSplit(4, null, { manual: { intel: 2, dispatch: 0 }, otherDispatch: true }), { 据点情报: 4 })
+  assert.deepEqual(heartSplit(4, { intel: 1 }, { manual }), { 据点情报: 1, '派遣-寿春': 3 })
+})
+
+test('关闭时跳过无效心纸数量，保存时仍拒绝无效清单', () => {
+  const screenshot = { rewards: new Map(), manualHearts: new Map(), removed: new Map() }
+  for (const count of ['', 'abc', '2.5', 0, -1, 2147483648]) {
+    const entries = [{ id: 'zhang', entity_type: 'agent', count }]
+    assert.equal(mixedHeartCounts(entries, screenshot).size, 0)
+    assert.throws(() => splitMixedRewards(entries, screenshot), /数量必须/)
+  }
+})
+
 test('派遣补记逐个验证碎片基线，名称来自目录，完整基线与条目基线取较新者', () => {
   const [a, b] = AGENT_CATALOG
   const at = '2026-10-23T09:00:00Z'

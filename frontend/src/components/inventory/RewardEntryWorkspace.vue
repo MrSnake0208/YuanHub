@@ -171,7 +171,7 @@
             </button>
             <div v-if="sourceCollapsed && sourceOpen" class="source-away" @click="sourceOpen = false" />
             <div v-if="ledgerMode" v-show="!sourceCollapsed || sourceOpen || !manual.channel" id="ledger-source-panel" class="channel-choices" role="radiogroup" aria-label="获取渠道">
-              <label v-for="channel in ledgerChannels" :key="channel.id">
+              <label v-for="channel in visibleChannels" :key="channel.id">
                 <input class="sr-only" type="radio" name="reward-channel" :value="channel.id" :checked="manual.channel === channel.id" @click="sourceOpen = false" @change="pickChannel(channel.id)" />
                 <component :is="channelIcons[channel.icon]" :size="20" aria-hidden="true" />
                 <b>{{ channel.label }}</b>
@@ -279,7 +279,7 @@
               <div v-if="!ledgerMode" class="picker-heading"><h4>{{ manual.entityType === 'agent' ? '选择密探心纸' : '选择奖励道具' }}</h4><span v-if="!compact">{{ manual.presets.length ? '日常来源在本次入账中调整；其他奖励请选择普通补录' : '点击图标增加，选中后从左下角减少' }}</span></div>
               <template v-for="group in pickerGroups" :key="group.channel">
               <h4 v-if="dispatchCombo" class="ledger-step">{{ group.name }}</h4>
-              <div v-if="group.channel !== '派遣-洛阳'" :class="ledgerMode ? 'ledger-picker-controls' : 'manual-contents'">
+              <div v-if="!group.fixed" :class="ledgerMode ? 'ledger-picker-controls' : 'manual-contents'">
               <div v-if="rewardTypes.length" class="type-options" role="group" aria-label="奖励类型"><button v-for="type in rewardTypes" :key="type.id" type="button" :disabled="!!manual.presets.length" :class="{ selected: manual.entityType === type.id }" :aria-pressed="manual.entityType === type.id" @click="changeType(type.id)">{{ type.label }}</button></div>
               <p v-if="!slipSheet && manual.channel === '手动补录' && !manual.presets.length" class="shortcut-note">可切换类型继续添加，已选内容会保留。</p>
               <div class="picker-tools">
@@ -289,7 +289,7 @@
                 <label v-if="manual.entityType === 'agent'" class="prof-filter"><span>属性</span><select v-model="agentProf" aria-label="密探属性筛选"><option value="">{{ sourceCollapsed ? '属性' : '全部' }}</option><option v-for="prof in AGENT_PROFS" :key="prof" :value="prof">{{ prof }}</option></select></label>
               </div>
               </div>
-              <div class="reward-grid" :class="{ 'agent-grid': group.entityType === 'agent', 'luoyang-grid': group.channel === '派遣-洛阳' }">
+              <div class="reward-grid" :class="{ 'agent-grid': group.entityType === 'agent', 'luoyang-grid': group.channel === '派遣-洛阳', 'fixed-grid': group.fixed }">
                 <template v-for="(entity, index) in group.visible" :key="rewardKey(entity)">
                 <p v-if="group.top && (!index || index === group.top)" class="tile-section">{{ index ? '全部' : group.entityType === 'agent' ? '最近记过' : '常用' }}</p>
                 <div class="reward-tile-wrap" :style="{ '--quality': qualityColor(entity.rarity) }">
@@ -463,17 +463,13 @@
           <p v-if="slipSheet && ledgerBackfillSelected && result.accepted">已记好 {{ ledgerTime.label }}</p>
           <p v-if="officialUse?.completed">已扣减鸡炙 {{ officialUse.body.quantity.toLocaleString() }} 个（{{ officialUse.row.before.toLocaleString() }} → {{ officialUse.row.after.toLocaleString() }}）。</p>
           <p v-if="dailyMode">本次提交：{{ dailyRewardTotal }}。仅历史部分不会增加库存。</p>
-          <p v-if="mode === 'manual' && !dailyMode && !manual.presets.length && selectedRecords.length === 2 && (!slipSheet || result.accepted === 2)">已保存 2 条流水，可在操作历史中分别查看或撤销。</p>
+          <p v-if="mode === 'manual' && !dailyMode && !manual.presets.length && selectedRecords.length > 1 && result.accepted === selectedRecords.length">已保存 {{ result.accepted }} 条流水，可在操作历史中分别查看或撤销。</p>
           <p v-if="slipSheet && result.duplicates">可在操作历史中核对已记录的流水。</p>
-          <p v-else-if="compact && (!slipSheet || selectedRecords.length !== 2)">{{ result.history_only || result.superseded ? '已保存到最近记录，已计入当前数量的部分不会重复增加。' : '已保存，可在最近记录中查看或撤销。' }}</p>
+          <p v-else-if="compact && (!slipSheet || selectedRecords.length < 2)">{{ result.history_only || result.superseded ? '已保存到最近记录，已计入当前数量的部分不会重复增加。' : '已保存，可在最近记录中查看或撤销。' }}</p>
           <p v-else-if="!compact">接受 {{ result.accepted }} 条 · 重复 {{ result.duplicates }} 条 · 仅历史 {{ result.history_only }} 条 · 已归档 {{ result.superseded }} 条</p>
           <ul v-if="result.warnings?.length"><li v-for="(warning, index) in result.warnings" :key="index">{{ warningText(warning) }}</li></ul>
         </div>
-        <span v-if="remainingShots" class="shot-next">
-          <button type="button" class="primary-button" :disabled="locked || disabled" @click="continueScreenshots">接着记{{ remainingShots.name }}</button>
-          <button type="button" class="outline-button" @click="startNext">再添加一条</button>
-        </span>
-        <button v-else-if="!slipSheet || reportPrompt" type="button" class="outline-button" @click="startNext">{{ dailyMode ? '继续打卡' : officialAffairs ? '继续记录' : mode === 'manual' ? '再添加一条' : '继续导入' }}<ArrowRight :size="14" aria-hidden="true" /></button>
+        <button v-if="!slipSheet || reportPrompt" type="button" class="outline-button" @click="startNext">{{ dailyMode ? '继续打卡' : officialAffairs ? '继续记录' : mode === 'manual' ? '再添加一条' : '继续导入' }}<ArrowRight :size="14" aria-hidden="true" /></button>
       </div>
       <div v-if="result && reportPrompt" class="report-prompt" :class="{ shared: sharing }">
         <span>没认好？允许把有问题的截图发给我们改进识别</span>
@@ -521,7 +517,7 @@ import { routineForDate } from '../../data/plannerRoutinePeriods.js'
 import { getDailyZhuyuPreference, saveDailyZhuyuPreference } from '../../api/dailyZhuyuPreference.js'
 import { monthlyCardTier, monthlyCardTiers } from '../../data/monthlyCard.js'
 import { buildRewardDocument, buildReportDocument, parseRewardReport } from '../../data/inventory/rewardImport.js'
-import { REWARD_CHANNELS, DISPATCH_COMBO, BASE_INTEL_CHANNEL, SHOUCHUN_DISPATCH_CHANNEL, CUSTOM_REWARD_CHANNEL_PRESETS, DAILY_REWARD_PRESETS, dailyRewardRecordId, validateRewardAnnotation, rewardOptionsForChannel, validateManualRewardChannel, manualAcquisitionChannel, manualRewardTimestamp } from '../../data/inventory/rewardChannels.js'
+import { REWARD_CHANNELS, DISPATCH_COMBO, MIXED_REWARDS, mixedHeartCounts, splitMixedRewards, BASE_INTEL_CHANNEL, SHOUCHUN_DISPATCH_CHANNEL, CUSTOM_REWARD_CHANNEL_PRESETS, DAILY_REWARD_PRESETS, dailyRewardRecordId, validateRewardAnnotation, rewardOptionsForChannel, validateManualRewardChannel, manualAcquisitionChannel, manualRewardTimestamp } from '../../data/inventory/rewardChannels.js'
 import { MAX_STAMINA_COST } from '../../data/inventory/exchange.js'
 import { agentMatchesGame } from '../../data/inventory/agentManifest.js'
 import { AGENT_PROFS } from '../../data/inventory/catalog.js'
@@ -688,9 +684,7 @@ const scrollBody = ref(null)
 const screenshotEntry = ref(null)
 // 还原暂存后手填体力和截图体力可能并存，补图只替换截图部分。
 const screenshotStamina = shallowReactive(new Map())
-const remainingShots = ref(null)
 watch(() => auth.sessionGeneration, () => {
-  remainingShots.value = null
   if (slipSheet.value) {
     clearStash()
     if (savedRecord.value) { busy.value = false; resetManual(); clearPreview() }
@@ -969,8 +963,6 @@ switchDraftBaseline = JSON.stringify(manual.value)
 function resetManual() {
   customEditing.value = false
   resetChannelNotice()
-  removedScreenshotKeys.clear()
-  remainingShots.value = null
   screenshotStamina.clear()
   resetReports()
   screenshotEntry.value?.reset()
@@ -1097,7 +1089,7 @@ const basketTotal = computed(() => {
 })
 const savedRecord = shallowRef(null)
 const undoError = ref('')
-const cardActions = computed(() => !!result.value && slipSheet.value && (!!remainingShots.value || !!reportPrompt.value))
+const cardActions = computed(() => !!result.value && slipSheet.value && !!reportPrompt.value)
 const savedInPlace = computed(() => !!savedRecord.value && !!result.value)
 const savedLabel = computed(() => {
   const time = ledgerBackfillSelected.value ? ' ' + ledgerTime.value.label : ''
@@ -1391,15 +1383,17 @@ async function submitDaily() {
   if (submission.current() && dailyMode.value && previewed.value && selectedRecords.value.length && !error.value) await submitReward(submission)
 }
 
-const dispatchCombo = computed(() => manual.value.channel === DISPATCH_COMBO.id)
+const mixedRewards = computed(() => manual.value.channel === MIXED_REWARDS.id)
+const dispatchCombo = computed(() => mixedRewards.value || manual.value.channel === DISPATCH_COMBO.id)
 const optionGroups = computed(() => {
   const { channel, entityType } = manual.value
   if (!channel) return []
-  const parts = dispatchCombo.value ? DISPATCH_COMBO.parts : [{ channel, entityType }]
+  const parts = mixedRewards.value ? MIXED_REWARDS.parts : dispatchCombo.value ? DISPATCH_COMBO.parts : [{ channel, entityType }]
   return parts.map(part => ({ ...part, options: rewardOptionsForChannel(part.channel, entities.value, part.entityType) }))
 })
 const pickerGroups = computed(() => optionGroups.value.map(group => ({
-  ...group, ...(group.channel === '派遣-洛阳' ? { visible: group.options } : frontOptions(group, filterOptions(group.options))),
+  ...group, ...(group.channel === '派遣-洛阳' || mixedRewards.value && group.entityType === 'item'
+    ? { fixed: true, visible: group.options } : frontOptions(group, filterOptions(group.options))),
 })))
 const COMMON_ITEMS = ['baijinbi', 'fuchuan', 'tianjifuchuan', 'jizhi']
 function frontOptions(group, options) {
@@ -1414,7 +1408,7 @@ function frontOptions(group, options) {
 }
 function rememberRewards() {
   const key = preferenceKey(), { channel, entries } = manual.value
-  if (!key || !channel) return
+  if (!key || !channel || mixedRewards.value) return
   const { recent = {} } = readPreferences()
   if (entries.length && !trainingByRuns.value) {
     recent[channel] = [...new Set([...entries.map(rewardKey), ...(recent[channel] || [])])].slice(0, 8)
@@ -1817,7 +1811,9 @@ function allowedRewardKeys() {
   return new Set(options.map(rewardKey))
 }
 const sourceCollapsed = computed(() => slipSheet.value && isPhone.value)
-const currentChannelIcon = computed(() => ledgerChannels.value.find(channel => channel.id === manual.value.channel)?.icon)
+const visibleChannels = computed(() => mixedRewards.value || channelStash.has(MIXED_REWARDS.id)
+  ? [...ledgerChannels.value, MIXED_REWARDS] : ledgerChannels.value)
+const currentChannelIcon = computed(() => visibleChannels.value.find(channel => channel.id === manual.value.channel)?.icon)
 const undoSwitch = shallowRef(null)
 let undoTimer
 // Esc 先收最上面的一层，都收完才关弹窗。
@@ -1883,19 +1879,25 @@ function pickChannel(channel, automatic = false) {
   const hasStages = training.dirty || training.selections.length > 0
   const shots = screenshotEntry.value
   const parked = !automatic && shots?.hasFiles ? shots.park() : null
-  const previousStamina = new Map(screenshotStamina), removed = [...removedScreenshotKeys]
+  const screenshot = draft.screenshot
+  if (!automatic) delete draft.screenshot
+  const previousStamina = new Map(screenshotStamina)
   screenshotStamina.clear()
-  removedScreenshotKeys.clear()
   draft.entries = []
   draft.stamina = {}
   changeChannel(channel)
-  const kept = channelStash.get(channel)
+  // 首批单一来源没能带走的手填材料或体力，补成混合截图后也适用。
+  const original = screenshot?.from
+  const recover = automatic && mixedRewards.value && (original === BASE_INTEL_CHANNEL || original === DISPATCH_COMBO.id ||
+    DISPATCH_COMBO.parts.some(part => part.channel === original)) && !channelStash.get(original)?.parked
+  const restoreChannel = recover ? original : channel
+  const kept = channelStash.get(restoreChannel)
   if (kept) {
-    channelStash.delete(channel)
+    channelStash.delete(restoreChannel)
     Object.assign(draft, kept.fields)
+    if (mixedRewards.value) draft.entityType = 'agent'
     if (!automatic && kept.shots === shots && shots?.resume(kept.parked)) {
       for (const [source, state] of kept.stamina) screenshotStamina.set(source, state)
-      for (const key of kept.removed) removedScreenshotKeys.add(key)
     } else {
       for (const entry of draft.entries) screenshotAmounts.delete(entry)
     }
@@ -1904,10 +1906,29 @@ function pickChannel(channel, automatic = false) {
   // 手填内容按适用范围移动。截图跟随识别批次，只有补图自动切换时才一起移动。
   const fields = { entries: [], stamina: {}, training, jizhiQuantity, dispatchPurpose, entityType, customChannel }
   // 由关卡转出的材料和原次数一起保留，避免切回次数后再算一遍。
-  const allowed = trainingByRuns.value || hasStages ? new Set() : allowedRewardKeys()
+  // 混合清单里的同一项可跨来源，手动切走时整份暂存，避免切回时改变归属。
+  const separate = !automatic && (from === MIXED_REWARDS.id || mixedRewards.value)
+  const leavingMixed = automatic && from === MIXED_REWARDS.id
+  const allowed = trainingByRuns.value || hasStages || separate ? new Set() : allowedRewardKeys()
+  if (!automatic && screenshot) fields.screenshot = screenshot
   for (const entry of entries) {
     const move = allowed.has(rewardKey(entry))
     const applied = screenshotAmounts.get(entry)
+    if (leavingMixed && move && entry.entity_type === 'agent') {
+      const hand = Number(entry.count) - screenshotCount(entry)
+      const { intel, dispatch } = manualHeartCounts(hand, screenshot.manualHearts.get(entry.id), channel)
+      const retained = channel === BASE_INTEL_CHANNEL ? dispatch : intel
+      if (retained > 0) {
+        fields.entries.push({ ...entry, count: retained })
+        entry.count -= retained
+        if (applied) {
+          applied.manual = Math.max(0, applied.manual - retained)
+          applied.initialManual = Math.max(0, applied.initialManual - retained)
+        }
+        screenshot.manualHearts.delete(entry.id)
+        if (!entry.count) continue
+      }
+    }
     if (applied && move !== automatic) {
       const recognized = screenshotCount(entry)
       const hand = Number(entry.count) - recognized
@@ -1924,7 +1945,7 @@ function pickChannel(channel, automatic = false) {
   for (const [source, state] of Object.entries(stamina)) {
     const previous = previousStamina.get(source)
     const hand = previous ? previous.manual : state
-    const move = staminaFields.value.some(field => field.channel === source)
+    const move = !separate && staminaFields.value.some(field => field.channel === source)
     if (hand && !move) fields.stamina[source] = hand
     if (previous && !automatic) {
       fields.stamina[source] = mergeStamina(fields.stamina[source], previous.shot)
@@ -1940,11 +1961,20 @@ function pickChannel(channel, automatic = false) {
   }
   window.clearTimeout(undoTimer)
   undoSwitch.value = null
-  const remaining = materials || fields.entries, count = remaining.length
+  const retained = materials || fields.entries, count = retained.length
   if (from && (count || hasStages || jizhiQuantity || Object.keys(fields.stamina).length || parked)) {
-    const summary = count === 1 && remaining[0].name ? remaining[0].name : `「${label}」的${count ? ' ' + count + ' 种' : '填写内容'}`
-    channelStash.set(from, { summary, fields, shots, parked, stamina: parkedStamina, removed })
-    offerSwitch(from, summary + '先留着')
+    const target = leavingMixed ? (channel === BASE_INTEL_CHANNEL ? DISPATCH_COMBO.id : BASE_INTEL_CHANNEL) : from
+    const summary = count === 1 && retained[0].name ? retained[0].name : `「${leavingMixed ? target : label}」的${count ? ' ' + count + ' 种' : '填写内容'}`
+    const existing = channelStash.get(target)
+    if (existing) {
+      for (const entry of fields.entries) mergeReward(existing.fields.entries, entry)
+      for (const [source, state] of Object.entries(fields.stamina)) {
+        const reading = existing.stamina.get(source)
+        if (reading) reading.manual = mergeStamina(reading.manual, state)
+        existing.fields.stamina[source] = mergeStamina(existing.fields.stamina[source], state)
+      }
+    } else channelStash.set(target, { summary, fields, shots, parked, stamina: parkedStamina })
+    offerSwitch(target, summary + '先留着')
   }
   if (sourceCollapsed.value && !automatic) nextTick(() => sourceButton.value?.focus({ preventScroll: true }))
 }
@@ -2009,12 +2039,12 @@ function changeChannel(channel) {
   const draft = manual.value
   for (const source of Object.keys(draft.stamina)) {
     const dispatch = DISPATCH_COMBO.parts.some(part => part.channel === source)
-    if (dispatch && (channel === DISPATCH_COMBO.id || channel === source)) continue
+    if (dispatch && (channel === DISPATCH_COMBO.id || channel === MIXED_REWARDS.id || channel === source)) continue
     delete draft.stamina[source]
     screenshotStamina.delete(source)
   }
   manual.value.channel = channel
-  manual.value.entityType = dispatchCombo.value || channel === BASE_INTEL_CHANNEL ? 'agent' : REWARD_CHANNELS.find(item => item.id === channel).entityType || manual.value.entityType
+  manual.value.entityType = dispatchCombo.value || channel === BASE_INTEL_CHANNEL ? 'agent' : REWARD_CHANNELS.find(item => item.id === channel)?.entityType || manual.value.entityType
   if (!snapshotBackfill.value && draft.entries.length) {
     const allowed = allowedRewardKeys()
     manual.value.entries = manual.value.entries.filter(entry => allowed.has(rewardKey(entry)))
@@ -2047,11 +2077,18 @@ function focusPicker() {
 
 // 清单条目被移除后，同名的新条目不继承旧截图的数量。
 let screenshotAmounts = new WeakMap()
-const removedScreenshotKeys = new Set()
-watch(screenshotEntry, () => {
+watch(screenshotEntry, (_, previous) => {
   screenshotAmounts = new WeakMap()
-  removedScreenshotKeys.clear()
   screenshotStamina.clear()
+  // 原图随弹窗释放，留在草稿里的心纸按本次分配固定来源。
+  const draft = ordinaryDraft ?? manualBeforeBackfill ?? manual.value
+  if (previous && draft.screenshot) {
+    const screenshot = draft.screenshot
+    if (draft.channel === MIXED_REWARDS.id) screenshot.manualHearts = mixedHeartCounts(draft.entries, screenshot)
+    else rememberManualHearts(draft, screenshot.manualHearts)
+    screenshot.rewards = new Map()
+    screenshot.removed.clear()
+  }
 })
 function readFeiyunLocation() {
   const account = props.accountId
@@ -2104,52 +2141,92 @@ function screenshotCount(entry) {
   const applied = screenshotAmounts.get(entry)
   return applied ? Math.min(applied.requested, Math.max(0, (Number(entry.count) || 0) - applied.manual)) : 0
 }
-function applyScreenshot({ channel, rewards, stamina, undo }) {
-  if (manualFieldsDisabled.value || ledgerConfirmation.value || operation.value !== 'gain') return
-  if (channel && channel !== manual.value.channel) {
-    const manualKeys = new Set(manual.value.entries.filter(entry => Number(entry.count) > screenshotCount(entry)).map(rewardKey))
-    if (channel !== BASE_INTEL_CHANNEL && channel !== DISPATCH_COMBO.id) {
-      const other = DISPATCH_COMBO.parts.find(part => part.channel !== channel)
-      const manualRewards = manualKeys.size && rewardOptionsForChannel(other.channel, entities.value, other.entityType)
-        .some(entry => manualKeys.has(rewardKey(entry)))
-      if (hasManualStamina(other.channel) || manualRewards) channel = DISPATCH_COMBO.id
-    }
-    const kept = channelStash.get(channel)
-    const overlap = kept?.parked && kept.fields.entries.some(entry => screenshotCount(entry) && rewards.has(rewardKey(entry)))
-    if (overlap) {
-      screenshotEntry.value?.reset()
-      applyStamina({})
-      syncScreenshotRewards(new Map())
-      pickChannel(channel)
-      showError('这个来源已暂存同类截图奖励，已保留原数量。为避免重复，本次截图未计入。')
-      return
-    }
-    pickChannel(channel, true)
-  }
-  if (stamina) applyStamina(stamina)
-  if (undo) {
-    applyStamina({})
-    screenshotStamina.clear()
-  }
-  syncScreenshotRewards(rewards)
+// 新增归当前来源，减少时优先保留情报。
+function manualHeartCounts(count, previous, channel) {
+  const { intel = 0, dispatch = 0 } = previous ?? {}
+  const added = channel === BASE_INTEL_CHANNEL ? Math.max(0, count - intel - dispatch) : 0
+  const kept = Math.min(count, intel + added)
+  return { intel: kept, dispatch: count - kept }
 }
-function syncScreenshotRewards(rewards) {
+function rememberManualHearts(draft, manualHearts) {
+  if (![BASE_INTEL_CHANNEL, SHOUCHUN_DISPATCH_CHANNEL, DISPATCH_COMBO.id].includes(draft.channel)) return
+  for (const entry of draft.entries) {
+    if (entry.entity_type !== 'agent') continue
+    const count = Number(entry.count) - screenshotCount(entry)
+    if (!Number.isInteger(count) || count < 0 || count > 2147483647) continue
+    manualHearts.set(entry.id, manualHeartCounts(count, manualHearts.get(entry.id), draft.channel))
+  }
+}
+function applyScreenshot({ channel, rewards, stamina, undo, reject, newBatch }) {
+  if (manualFieldsDisabled.value || ledgerConfirmation.value || operation.value !== 'gain') return
+  const draft = manual.value
+  if (channel && channel !== draft.channel && DISPATCH_COMBO.parts.some(part => part.channel === channel)) {
+    const other = DISPATCH_COMBO.parts.find(part => part.channel !== channel)
+    const manualKeys = new Set(draft.entries.filter(entry => Number(entry.count) > screenshotCount(entry)).map(rewardKey))
+    const manualRewards = manualKeys.size && rewardOptionsForChannel(other.channel, entities.value, other.entityType)
+      .some(entry => manualKeys.has(rewardKey(entry)))
+    if (hasManualStamina(other.channel) || manualRewards) channel = DISPATCH_COMBO.id
+  }
+  if (dispatchAnnotation.value && channel && channel !== draft.channel) {
+    reject()
+    showError('请先保存这笔补记，再单独上传其他截图。')
+    return
+  }
+  for (const [source, kept] of channelStash) {
+    if (!kept.parked || !channel) continue
+    if (channel !== source && channel !== MIXED_REWARDS.id && source !== MIXED_REWARDS.id) continue
+    const overlap = kept.fields.entries.some(entry => screenshotCount(entry) && rewards.has(rewardKey(entry)))
+    if (!overlap && (channel !== source || source !== MIXED_REWARDS.id)) continue
+    reject()
+    offerSwitch(source, '已暂存「' + source + '」的截图')
+    showError('这个来源已暂存截图奖励，请切回去补图。本次截图未计入。')
+    return
+  }
+  const screenshot = draft.screenshot ?? { from: draft.channel, manualHearts: new Map(), removed: new Map() }
+  if (newBatch) screenshot.removed.clear()
+  rememberManualHearts(draft, screenshot.manualHearts)
+  if (channel === MIXED_REWARDS.id && !mixedRewards.value && !screenshot.from) screenshot.from = draft.channel
+  const leaveMixed = mixedRewards.value && !channel
+  if (channel && channel !== draft.channel) pickChannel(channel, true)
+  applyStamina(leaveMixed ? {} : stamina)
+  syncScreenshotRewards(rewards, screenshot.removed)
+  if (leaveMixed) pickChannel(mixedFallback(screenshot.from), true)
+  if (undo) delete draft.screenshot
+  else draft.screenshot = { ...screenshot, rewards }
+}
+function mixedFallback(from) {
+  if (channelStash.has(from)) from = ''
+  const entries = manual.value.entries
+  const luoyang = hasManualStamina('派遣-洛阳') || optionGroups.value[0].options.some(entity => selectedReward(entity))
+  const shouchun = hasManualStamina(SHOUCHUN_DISPATCH_CHANNEL) || entries.some(entry => entry.entity_type === 'agent')
+  if (from === BASE_INTEL_CHANNEL || from === DISPATCH_COMBO.id) return from
+  if (luoyang) return shouchun ? DISPATCH_COMBO.id : '派遣-洛阳'
+  if (from === SHOUCHUN_DISPATCH_CHANNEL || hasManualStamina(SHOUCHUN_DISPATCH_CHANNEL)) return SHOUCHUN_DISPATCH_CHANNEL
+  if (from === '派遣-洛阳' && !entries.length) return from
+  return entries.length ? BASE_INTEL_CHANNEL : ''
+}
+function syncScreenshotRewards(rewards, removed) {
+  const pending = new Map(rewards)
+  for (const [key, deleted] of removed) {
+    const reward = rewards.get(key)
+    if (reward) pending.set(key, { ...reward, count: Math.max(0, reward.count - deleted.count) })
+  }
   for (const entry of manual.value.entries) {
     const previous = screenshotAmounts.get(entry)
     if (!previous) continue
     const key = rewardKey(entry)
-    const desired = rewards.get(key)?.count || 0
+    const desired = pending.get(key)?.count || 0
     const applied = screenshotCount(entry)
     const delta = Math.max(-applied, desired - previous.requested)
     const current = Number(entry.count) || 0
     const count = current + delta
+    if (desired && count > 0) screenshotAmounts.set(entry, { manual: current - applied, initialManual: previous.initialManual, requested: desired })
+    else screenshotAmounts.delete(entry)
     if (count <= 0) removeReward(entry.id, entry.entity_type)
     else if (delta) entry.count = count
-    if (desired) screenshotAmounts.set(entry, { manual: current - applied, initialManual: previous.initialManual, requested: desired })
-    else screenshotAmounts.delete(entry)
-    rewards.delete(key)
+    pending.delete(key)
   }
-  for (const { id, name, entity_type, count } of rewards.values()) {
+  for (const { id, name, entity_type, count } of pending.values()) {
     if (!count) continue
     let entry = selectedReward({ id, entity_type })
     const existing = Number(entry?.count) || 0
@@ -2160,8 +2237,6 @@ function syncScreenshotRewards(rewards) {
     }
     screenshotAmounts.set(entry, { manual: existing, initialManual: existing, requested: count })
   }
-  // 补图或撤销后只认本次重新填入的条目。
-  removedScreenshotKeys.clear()
   clearPreview()
 }
 function changeType(type) {
@@ -2194,20 +2269,24 @@ function decreaseRewardFromTile(entity, event) {
 function setCount(entry, value) { entry.count = value; clearPreview() }
 function removeReward(id, entityType = 'item') {
   const key = rewardKey({ id, entity_type: entityType })
-  if (screenshotAmounts.has(selectedRewards.value.get(key))) removedScreenshotKeys.add(key)
+  const screenshot = manual.value.screenshot
+  if (entityType === 'agent') screenshot?.manualHearts.delete(id)
+  if (screenshotAmounts.has(selectedRewards.value.get(key))) screenshot.removed.set(key, screenshot.rewards.get(key))
   manual.value.entries = manual.value.entries.filter(entry => entry.id !== id || entry.entity_type !== entityType)
   manual.value.presets = manual.value.presets.filter(entry => entry.id !== id)
   if (!manual.value.presets.length) manual.value.whiteCoinPurpose = ''
   clearPreview()
 }
 function clearBasket() {
-  removedScreenshotKeys.clear()
+  const from = manual.value.screenshot?.from
   screenshotEntry.value?.reset()
   manual.value.stamina = {}
   screenshotStamina.clear()
   const trainingMode = manual.value.training.mode
   manual.value.training = { ...freshTraining(manual.value.channel), mode: trainingMode }
   manual.value.entries = []; manual.value.presets = []; manual.value.whiteCoinPurpose = ''; clearPreview()
+  delete manual.value.screenshot
+  if (mixedRewards.value) changeChannel(mixedFallback(from))
 }
 async function previewManual(submission = captureRewardSubmission()) {
   if (locked.value || props.disabled || officialUse.value?.rewardRejected || snapshotSaveBlocked.value) return
@@ -2240,12 +2319,13 @@ async function previewManual(submission = captureRewardSubmission()) {
     }
     if (isDispatchChannel.value && draft.stamina[draft.channel]?.value) addStamina(base, draft.stamina[draft.channel])
     const entries = trainingByRuns.value ? trainingCalculation.value.entries : draft.entries
-    const parts = dispatchCombo.value ? DISPATCH_COMBO.parts : [{ entityType: 'item' }, { entityType: 'agent' }]
+    const parts = mixedRewards.value ? splitMixedRewards(entries, draft.screenshot)
+      : dispatchCombo.value ? DISPATCH_COMBO.parts : [{ entityType: 'item' }, { entityType: 'agent' }]
     const groups = parts.map(part => {
-      const rewards = entries.filter(entry => (entry.entity_type || draft.entityType) === part.entityType)
+      const rewards = part.entries ?? entries.filter(entry => (entry.entity_type || draft.entityType) === part.entityType)
       const group = { entity_type: part.entityType, acquisition_channel: part.channel ?? manualAcquisitionChannel(draft.channel, draft.customChannel), entries: rewards }
       const state = draft.stamina[part.channel]
-      if (part.channel && state?.value) {
+      if (part.channel && part.channel !== BASE_INTEL_CHANNEL && state?.value) {
         if (!rewards.length) throw new TypeError(`已填写${part.name}体力，请选择${part.name}奖励或清空该地体力。`)
         addStamina(group, state, part.name)
       }
@@ -2318,14 +2398,20 @@ const retryRewardMessage = '鸡炙已扣减，公务奖励入账尚未确认。�
 function collectScreenshotProblems(records) {
   if (!screenshotEntry.value || trainingByRuns.value) return
   try {
-    const saved = new Map(records.flatMap(record =>
-      record.entries.map(entry => [record.entity_type + ':' + entry.id, Number(entry.count)])))
-    const allowed = removedScreenshotKeys.size ? allowedRewardKeys() : null
+    const saved = new Map()
+    for (const record of records) {
+      for (const entry of record.entries) {
+        const key = record.entity_type + ':' + entry.id
+        saved.set(key, (saved.get(key) ?? 0) + Number(entry.count))
+      }
+    }
+    const removed = manual.value.screenshot?.removed
+    const allowed = removed?.size ? allowedRewardKeys() : null
     offerReports(screenshotEntry.value.problems(key => {
-      if (!saved.has(key)) return removedScreenshotKeys.has(key) && allowed?.has(key) ? 0 : undefined
       const entry = selectedRewards.value.get(key)
       const applied = screenshotAmounts.get(entry)
-      if (applied) return Math.max(0, saved.get(key) - applied.initialManual)
+      if (applied && saved.has(key)) return Math.max(0, saved.get(key) - applied.initialManual)
+      if (!saved.has(key) && removed?.has(key) && allowed?.has(key)) return 0
     }))
   } catch { /* 截图诊断失败不影响已确认的入簿结果。 */ }
 }
@@ -2421,14 +2507,13 @@ async function submitReward({ targetAccount, targetGame, targetDraft, current, r
       manual.value.presets.forEach(preset => dailyRecorded.value.add(preset.id))
     }
     collectScreenshotProblems(pendingDocument.value.records)
-    remainingShots.value = screenshotEntry.value?.remaining
     if (slipSheet.value) {
       channelStash.delete(manual.value.channel)
       resetChannelNotice()
       rememberRewards()
       const records = pendingDocument.value.records
       if (records.length && response.accepted === records.length && !response.duplicates &&
-          !response.warnings?.length && !screenshotEntry.value?.hasWarnings && !remainingShots.value && !reportPrompt.value && !officialUse.value) {
+          !response.warnings?.length && !screenshotEntry.value?.hasWarnings && !reportPrompt.value && !officialUse.value) {
         savedRecord.value = { pending: records.map(record => record.record_id), total: records.length, current }
       }
     }
@@ -2473,15 +2558,6 @@ async function submitReward({ targetAccount, targetGame, targetDraft, current, r
       await showError(err.code === 'mailbox_claim_conflict' ? err.message : rejectedAnnotation ? `${err.message || '库存盘点已变化'}。草稿已保留，请核对盘点后重新预览。` : receipt === 'conflict' && (dailyMode.value || manual.value.presets.length) ? '所选日常来源已有记录，未重复入账。请核对已记录项目后补录其他来源；修正时先在操作历史删除原记录。' : err.message || '补录失败，请重试')
     }
   } finally { if (manual.value === targetDraft) busy.value = false }
-}
-async function continueScreenshots() {
-  const { files, name } = remainingShots.value
-  startNext()
-  // 数量全没看清时也先选好来源，识别出数量后再细分派遣地点。
-  pickChannel(name === BASE_INTEL_CHANNEL ? BASE_INTEL_CHANNEL : DISPATCH_COMBO.id)
-  const { current } = captureRewardSubmission()
-  await nextTick()
-  if (current()) screenshotEntry.value?.addFiles(files)
 }
 function startNext() {
   clearPreview(); resetManual(); quickCounts.value = {}; dailyZhuyuSelectionNote.value = ''
@@ -2574,7 +2650,7 @@ onBeforeUnmount(() => {
 .ledger-channel-extra .combo-stamina { width: 100%; min-width: 0; gap: 16px 24px; }
 .ledger-channel-extra .reward-metadata:has(.stamina-row) { flex: 1 1 100%; }
 @media (min-width: 768px) { .ledger-channel-extra .combo-stamina .stamina-row { flex: 1 1 252px; } }
-.luoyang-grid + .ledger-step { margin-top: 16px; }
+.fixed-grid + .ledger-step { margin-top: 16px; }
 .ledger-channel-extra .reward-metadata:has(.custom-channel-field), .ledger-dispatch-purpose { flex: 1 1 240px; min-width: 0; }
 .ledger-channel-extra :is(label, .custom-channel-field) > span:first-child, .ledger-dispatch-purpose .whitecoin-purpose { font-size: 13px; font-weight: 600; }
 .ledger-channel-extra :is(label, .custom-channel-field) small { font-size: 12px; }
@@ -2732,11 +2808,11 @@ onBeforeUnmount(() => {
 .slip-sheet :deep(:is(.search-field, .quantity-control, .training-stepper, .stamina-stepper, .draw-quantity, .clock-segments, .date-input) input:focus) { border-color: transparent; box-shadow: none; }
 .slip-sheet .ledger-slip .quantity-control:focus-within { border-color: var(--theme-focus, var(--tea)); box-shadow: inset 0 0 0 1px var(--theme-focus, var(--tea)); }
 @media (max-width: 767px) {
-  .slip-sheet .reward-grid:not(.luoyang-grid) { min-height: calc(var(--modal-viewport-height, 100dvh) - 300px); align-content: start; }
+  .slip-sheet .reward-grid:not(.fixed-grid) { min-height: calc(var(--modal-viewport-height, 100dvh) - 300px); align-content: start; }
   .slip-sheet .tile-minus { left: calc(50% - var(--tile-half) - 9px); }
   .slip-sheet .tile-minus::after { content: ""; position: absolute; inset: 0 0 -8px -8px; }
   .is-typing .panel-heading { display: none; }
-  .is-typing .reward-grid:not(.luoyang-grid) { min-height: calc(var(--modal-viewport-height, 100dvh) - 150px); }
+  .is-typing .reward-grid:not(.fixed-grid) { min-height: calc(var(--modal-viewport-height, 100dvh) - 150px); }
   .is-typing .manual-form .ledger-footer, .is-typing :deep(.ledger-footer) { padding-block: 4px max(4px, env(safe-area-inset-bottom)); }
   .is-typing :deep(.ledger-primary), .is-typing .ledger-primary, .is-typing :deep(.ledger-hint), .is-typing .ledger-hint { display: none; }
   .is-typing.slip-sheet:not(.is-short-viewport) :deep(.ledger-slip-body) { max-height: calc(var(--modal-viewport-height, 100dvh) - 60px); }
@@ -2770,7 +2846,7 @@ onBeforeUnmount(() => {
   .source-row { gap: 6px; padding-inline: 10px; white-space: nowrap; }
   .slip-sheet .ledger-channel-extra .combo-stamina { row-gap: 6px; }
   .slip-sheet .reward-picker > .ledger-step { margin-bottom: 6px; }
-  .slip-sheet .luoyang-grid + .ledger-step { margin-top: 4px; }
+  .slip-sheet .fixed-grid + .ledger-step { margin-top: 4px; }
   .slip-sheet .training-fields:not(.fixed-reward-fields) select { font-size: 14px; }
   .slip-sheet .training-entry-actions { gap: 8px; }
   .slip-sheet :deep(.tile-count-editor) { min-width: 30px; height: 24px; padding-inline: 5px; border: 1px solid var(--tea); border-radius: 6px; background: var(--surface); color: var(--ink); font: 600 14px/1 var(--font-b); }
@@ -2793,7 +2869,7 @@ onBeforeUnmount(() => {
   .slip-sheet .custom-channel-controls { grid-template-columns: 152px minmax(0, 1fr); }
   .slip-sheet .custom-channel-controls :is(input, select) { font-size: 16px; }
   .slip-sheet .custom-channel-controls select { --field-select-end: 26px; --field-chevron-offset: 8px; }
-  .slip-sheet .reward-grid:not(.luoyang-grid) { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 4px 6px; }
+  .slip-sheet .reward-grid:not(.fixed-grid) { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 4px 6px; }
 }
 
 /* 刻意共享字段外观与动效；布局和密度由独立双端文件持有。 */
@@ -2945,9 +3021,6 @@ fieldset { border: 0; }
 .report-prompt button { flex: none; min-height: 32px; color: var(--tea); font-weight: 600; }
 .report-prompt.shared > :is(button, span:first-child) { visibility: hidden; }
 .report-prompt [role="status"] { position: absolute; text-align: center; }
-.result:has(.shot-next) { flex-wrap: wrap; }
-.shot-next { display: flex; flex: 0 0 100%; flex-wrap: wrap; gap: 8px; }
-.shot-next button { flex: 1 0 auto; white-space: nowrap; }
 .result > svg { color: var(--reward-gold); }
 .sr-only { border: 0; }
 @media (max-width: 767px) {

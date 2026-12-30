@@ -52,6 +52,14 @@ export const DISPATCH_COMBO = Object.freeze({
   ],
 })
 export const BASE_INTEL_CHANNEL = '据点情报'
+export const MIXED_REWARDS = Object.freeze({
+  id: '派遣+情报', label: '派遣+情报', icon: 'bird',
+  parts: [
+    DISPATCH_COMBO.parts[0],
+    { channel: BASE_INTEL_CHANNEL, name: '情报材料', entityType: 'item' },
+    { ...DISPATCH_COMBO.parts[1], name: '密探心纸' },
+  ],
+})
 
 export const REWARD_CHANNELS = Object.freeze([
   { id: '派遣-洛阳', label: '派遣 · 洛阳', hint: '鸟食、白金币与兵书全卷', entityType: 'item', icon: 'bird' },
@@ -128,4 +136,51 @@ export function manualRewardTimestamp(date, clock) {
     throw new TypeError('该日期或时间不存在，请重新选择')
   }
   return value.toISOString()
+}
+
+export function mixedHeartCounts(entries, { rewards, manualHearts, removed }) {
+  const counts = new Map()
+  const hasShouchun = [...rewards.values()].some(entry => entry.entity_type === 'agent' && entry.dispatch != null)
+  for (const entry of entries) {
+    if (entry.entity_type !== 'agent') continue
+    const total = Number(entry.count)
+    if (!/^\d+$/.test(String(entry.count)) || total < 1 || total > 2147483647) continue
+    const key = 'agent:' + entry.id
+    const shot = rewards.get(key)
+    const manual = manualHearts.get(entry.id)
+    let intel = Math.min(total, manual?.intel ?? 0)
+    const rest = Math.max(0, total - intel - (manual?.dispatch ?? 0))
+    if (shot?.dispatch != null) {
+      const recognized = Math.max(0, (shot.intel ?? 0) - (removed.get(key)?.intel ?? 0))
+      intel += Math.min(recognized, rest)
+    } else if (shot?.intel != null) intel += rest
+    else {
+      const fixedIntel = manual?.intel > 0, fixedDispatch = manual?.dispatch > 0
+      if (fixedIntel !== fixedDispatch ? fixedIntel : !hasShouchun) intel += rest
+    }
+    counts.set(entry.id, { intel, dispatch: total - intel })
+  }
+  return counts
+}
+
+export function splitMixedRewards(entries, screenshot) {
+  const intelItems = [], intelHearts = [], luoyang = [], shouchun = []
+  const hearts = mixedHeartCounts(entries, screenshot)
+  for (const entry of entries) {
+    if (entry.entity_type === 'item') {
+      const items = BASE_INTEL_IDS.has(entry.id) ? intelItems : luoyang
+      items.push(entry)
+      continue
+    }
+    if (!hearts.has(entry.id)) throw new TypeError(`${entry.name || entry.id}：数量必须为 1 至 2147483647 的整数`)
+    const { intel, dispatch } = hearts.get(entry.id)
+    if (intel) intelHearts.push({ ...entry, count: intel })
+    if (dispatch) shouchun.push({ ...entry, count: dispatch })
+  }
+  return [
+    { channel: BASE_INTEL_CHANNEL, entityType: 'agent', entries: intelHearts },
+    { channel: BASE_INTEL_CHANNEL, entityType: 'item', entries: intelItems },
+    { ...DISPATCH_COMBO.parts[0], entries: luoyang },
+    { ...DISPATCH_COMBO.parts[1], entries: shouchun },
+  ]
 }
