@@ -62,8 +62,9 @@ const render = (reveal = () => {}) => {
 }
 
 const saveButton = wrapper => wrapper.get('.staging-desktop .staging-save-btn')
-async function stageFirst(wrapper) {
+async function stageFirst(wrapper, star = 4) {
   await wrapper.get('.op-tile-check').setValue(true)
+  await wrapper.findAll('.star-pill')[star - 1].trigger('click')
   await wrapper.get('.stamp-btn').trigger('click')
   expect(wrapper.find('.staging-item').exists()).toBe(true)
 }
@@ -214,8 +215,7 @@ it('一星加入待保存后使用1级1修为，保留已有命盘星石', async
   const wrapper = render()
   await flushPromises()
   expect(importOperator).not.toHaveBeenCalled()
-  await wrapper.get('.star-pill').trigger('click')
-  await stageFirst(wrapper)
+  await stageFirst(wrapper, 1)
   await saveButton(wrapper).trigger('click')
   await flushPromises()
   expect(importOperator).toHaveBeenCalledTimes(1)
@@ -256,6 +256,12 @@ it('清空勾选不提交，保存后停在摘要直到用户返回', async () =
   const wrapper = render()
   await flushPromises()
   await wrapper.get('.op-tile-check').setValue(true)
+  expect(wrapper.find('.star-pill.on').exists()).toBe(false)
+  expect(wrapper.get('.brush-summary-btn').attributes('aria-expanded')).toBe('true')
+  for (const selector of ['.stamp-btn', '.mobile-select-stamp']) {
+    expect(wrapper.get(selector).element.disabled).toBe(true)
+    expect(wrapper.get(selector).text()).toBe('先选星级')
+  }
   await wrapper.get('.shortcut-btn.ghost').trigger('click')
   expect(wrapper.get('.op-tile-check').element.checked).toBe(false)
   expect(importOperator).not.toHaveBeenCalled()
@@ -365,6 +371,8 @@ it('选择统一练度后提交批量等级修为', async () => {
   const wrapper = render()
   await flushPromises()
   await wrapper.get('.op-tile-check').setValue(true)
+  expect(wrapper.get('.policy-seg button.on').text()).toBe('保留各自原有练度')
+  await wrapper.findAll('.star-pill')[3].trigger('click')
   await wrapper.get('.policy-seg button').trigger('click')
   await wrapper.get('.stamp-btn').trigger('click')
   expect(wrapper.get('.diff-before').text()).toContain('90')

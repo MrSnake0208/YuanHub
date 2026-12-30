@@ -2,9 +2,13 @@
   <section class="batch-workspace" :class="{ 'is-saving': saving }" aria-label="批量建档工作区">
     <!-- 双区批量设定栏：上排设星阶/练度，下排快选与写入待保存，避免折断 -->
     <div class="brush-panel">
-      <!-- 手机：设定收成一行，点「修改」才展开，首屏留给密探 -->
+      <!-- 手机默认展开，选完后可手动收起 -->
       <div class="brush-summary">
-        <span><span class="step-no">1</span>按 <b>{{ targetStarLabel }}</b> · Lv{{ targetLevel }} / 修{{ targetElite }} 录入</span>
+        <span>
+          <span class="step-no">1</span>
+          <b v-if="targetStar === null">还没选星级</b>
+          <template v-else>按 <b>{{ targetStarLabel }}</b> · Lv{{ targetLevel }} / 修{{ targetElite }} 录入</template>
+        </span>
         <button
           type="button"
           class="brush-summary-btn"
@@ -155,11 +159,11 @@
           <button
             type="button"
             class="stamp-btn"
-            :disabled="saving || applicableSelectedIds.length === 0"
+            :disabled="saving || !stampCount"
             @click="stampSelection"
           >
             <Plus :size="15" aria-hidden="true" />
-            <span>加入待保存 ({{ applicableSelectedIds.length }})</span>
+            <span>{{ stampCount === null ? '先选星级' : `加入待保存 (${stampCount})` }}</span>
           </button>
         </div>
       </div>
@@ -237,23 +241,23 @@ const props = defineProps({
 
 const emit = defineEmits(['stamp', 'selection-change'])
 
-const targetStar = ref(4)
+const targetStar = ref(null)
 const targetLevel = ref(1)
 const targetElite = ref(1)
-const overwriteOwnedGrowth = ref(true)
+const overwriteOwnedGrowth = ref(false)
 const selectedIds = ref([])
 const brokenAvatars = reactive({})
-const brushOpen = ref(false)
+const brushOpen = ref(true)
 
 const maxElite = computed(() => getMaxEliteForLevel(targetLevel.value))
 const selectedSet = computed(() => new Set(selectedIds.value))
 
 const targetStarLabel = computed(() => {
-  return STAR_CHOICES.find((s) => s.value === targetStar.value)?.label || `${targetStar.value}星`
+  return STAR_CHOICES.find((s) => s.value === targetStar.value)?.label || ''
 })
 
 function limitReason(op) {
-  return starLimitReason(op, targetStar.value)
+  return targetStar.value === null ? '' : starLimitReason(op, targetStar.value)
 }
 
 function isSavedOwned(id) {
@@ -298,7 +302,9 @@ const selectedOwnedCount = computed(() =>
   applicableSelectedIds.value.filter((id) => isSavedOwned(id)).length
 )
 
-watch([() => selectedIds.value.length, () => applicableSelectedIds.value.length], ([total, applicable]) => {
+const stampCount = computed(() => targetStar.value === null ? null : applicableSelectedIds.value.length)
+
+watch([() => selectedIds.value.length, stampCount], ([total, applicable]) => {
   emit('selection-change', { total, applicable })
 }, { immediate: true })
 
@@ -331,8 +337,8 @@ function clearSelection() {
 }
 
 function stampSelection() {
+  if (props.saving || !stampCount.value) return
   normalizeGrowth()
-  if (!applicableSelectedIds.value.length) return
   emit('stamp', {
     ids: [...applicableSelectedIds.value],
     star: targetStar.value,
@@ -637,6 +643,9 @@ defineExpose({ stampSelection, clearSelection })
 }
 
 .stamp-btn {
+  min-width: 12em;
+  justify-content: center;
+  white-space: nowrap;
   min-height: var(--control-h);
   padding: 0 14px;
   border: 1px solid var(--yellow-deep);

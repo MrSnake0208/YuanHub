@@ -439,7 +439,7 @@ const ownershipFilter = ref('all')
 const filtersExpanded = ref(false)
 const highlightedOpId = ref('')
 const batchRef = ref(null)
-const batchSelection = reactive({ total: 0, applicable: 0 })
+const batchSelection = reactive({ total: 0, applicable: null })
 
 const toastMessage = ref('')
 const toastKind = ref('success')

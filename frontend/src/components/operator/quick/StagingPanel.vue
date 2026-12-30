@@ -132,10 +132,10 @@
       <button
         type="button"
         class="mobile-select-stamp"
-        :disabled="saving || batchApplicableCount === 0"
+        :disabled="saving || !batchApplicableCount"
         @click="$emit('stamp-batch')"
       >
-        加入待保存 ({{ batchApplicableCount }})
+        {{ batchApplicableCount === null ? '先选星级' : `加入待保存 (${batchApplicableCount})` }}
       </button>
     </div>
     <div class="mobile-bar-main">
@@ -306,7 +306,7 @@ const props = defineProps({
   savedFeedback: { type: Object, default: null },
   sessionSavedCount: { type: Number, default: 0 },
   batchSelectedCount: { type: Number, default: 0 },
-  batchApplicableCount: { type: Number, default: 0 },
+  batchApplicableCount: { type: Number, default: null },
 })
 
 defineEmits(['revert', 'clear-all', 'save', 'focus-op', 'go-roster', 'dismiss-saved', 'stamp-batch', 'clear-batch'])
@@ -925,6 +925,8 @@ onBeforeUnmount(() => {
 }
 
 .mobile-select-stamp {
+  min-width: 10.5em;
+  white-space: nowrap;
   min-height: 36px;
   padding: 0 14px;
   border: 1px solid var(--yellow-deep);
