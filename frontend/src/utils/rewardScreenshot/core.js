@@ -28,7 +28,8 @@ function identify(frame, layout, templates) {
       })
     }
   }
-  const scores = cells.filter(c => c.id).map(c => c.score).sort((a, b) => a - b)
+  // 仅用原有高置信匹配选择缩放和窗口，补认格保留真实分数。
+  const scores = cells.filter(c => c.id && c.score >= .9).map(c => c.score).sort((a, b) => a - b)
   const n = scores.length
   const median = n ? (scores[n >> 1] + scores[(n - 1) >> 1]) / 2 : 0
   return { frame, cells, median, layoutScore: layout.score, kind: layout.kind, score: scores.reduce((a, b) => a + b, 0) }
@@ -76,8 +77,11 @@ function recognizeWindow(rgba, width, height, templates, offset = 0, span = widt
     if (!cell.id) {
       cell.signature = signature(frame, cell.x, cell.y)
       cell.label = count
-      if (cell.unknownHeart && !cell.base) cell.readCount = count
-      else delete cell.unknownHeart
+      if (cell.base) delete cell.unknownHeart
+      else if (cell.unknownHeart || cell.score >= .68) {
+        if (!cell.unknownHeart) cell.unknownItem = true
+        cell.readCount = count
+      }
     }
     if (cell.count === null) incomplete.add(cell.row)
     cell.x = offset + cell.x / frame.scale
@@ -114,9 +118,9 @@ function selectWindow(rgba, width, height, templates) {
     const fullWidth = centered && Math.abs(span - width) < r * .2
     let result = fullWidth ? (initial ??= full()) : recognizeWindow(rgba, width, height, templates, Math.round(x - span / 2), span)
     // 居中铺满高度时，用原图高度复核缩略图估算误差造成的数字留空。
-    if (centered && Math.abs(span - height * 720 / 1280) < r * .2 && result.cells.some(c => c.id && c.count === null)) {
+    if (centered && Math.abs(span - height * 720 / 1280) < r * .2 && result.cells.some(c => c.id && c.score >= .9 && c.count === null)) {
       initial ??= full()
-      const confirmed = image => image.cells.filter(c => c.state === 'ok').length
+      const confirmed = image => image.cells.filter(c => c.state === 'ok' && c.score >= .9).length
       if (confirmed(initial) > confirmed(result)) result = initial
     }
     if (result.status === 'too-small') small ??= result

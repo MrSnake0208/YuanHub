@@ -157,9 +157,9 @@ class MaayuanDiagnosticParser(mapper: ObjectMapper) {
                 validateBox(cell.box, w, h)
                 valid(cell.score in BigDecimal.ZERO..BigDecimal.ONE && (cell.count ?: 1) > 0)
                 valid((cell.finalCount ?: 1) > 0 || cell.finalCount == 0 && cell.code == "reward_count_changed")
-                if (cell.code == "reward_unknown_heart") {
+                if (cell.code == "reward_unknown_heart" || cell.code == "reward_unknown_item") {
                     valid(cell.entityId == null && cell.name == null && cell.finalCount == null)
-                    DiagnosticIssue(cell.code, "heart")
+                    DiagnosticIssue(cell.code, if (cell.code == "reward_unknown_heart") "heart" else "item")
                 } else {
                     val id = cell.entityId.orEmpty()
                     val name = cell.name.orEmpty()

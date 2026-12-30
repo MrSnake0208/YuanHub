@@ -61,6 +61,7 @@ export function diagnosticIssueTitle(issue) {
 const rewardLabels = {
   reward_unrecognized: '整张没认出',
   reward_unknown_heart: '心纸认不出',
+  reward_unknown_item: '道具认不出',
   reward_count_blank: '数量留空',
   reward_count_changed: '数量被改'
 }

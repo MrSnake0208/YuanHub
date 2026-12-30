@@ -142,7 +142,7 @@ export function matchIcon(frame, icons, x, y) {
   } else if (margin < .018) return unknown()
   const { dx, dy } = winner
   let score = winner.score
-  // 淡出边缘须同时满足全图间隔和可见半区的确认门槛。
+  // 优先保留淡出边缘的半区确认分，模糊图标才按整图分和领先幅度补认。
   if (score < .9) {
     if (isLock(winner) || margin < .08) return unknown()
     const half = part => {
@@ -150,8 +150,10 @@ export function matchIcon(frame, icons, x, y) {
       return first - Math.max(...others) >= .08 ? first : 0
     }
     const visible = Math.max(half('upper'), half('lower'))
-    if (visible < (score >= .85 ? .9 : .94)) return unknown()
-    score = visible
+    if (visible >= (score >= .85 ? .9 : .94)) score = visible
+    else if (winner.icon.info.entityType === 'agent'
+      ? score < .8 || margin < .12
+      : score < .75 || margin < .2) return unknown()
   }
   return { ...winner.icon.info, score, x: x + dx, y: y + dy }
 }

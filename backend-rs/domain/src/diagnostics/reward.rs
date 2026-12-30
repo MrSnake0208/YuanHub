@@ -185,9 +185,10 @@ impl Reward {
                         && c.count.is_none_or(|n| n > 0)
                         && c.final_count.is_none_or(|n| n > 0 || n == 0 && c.code == "reward_count_changed"),
                 )?;
-                if c.code == "reward_unknown_heart" {
+                if matches!(c.code.as_str(), "reward_unknown_heart" | "reward_unknown_item") {
                     valid(c.entity_id.is_none() && c.name.is_none() && c.final_count.is_none())?;
-                    return Ok(issue(&c.code, "heart"));
+                    let subject = if c.code == "reward_unknown_heart" { "heart" } else { "item" };
+                    return Ok(issue(&c.code, subject));
                 }
                 let id = c.entity_id.as_deref().ok_or_else(invalid)?;
                 valid(
@@ -245,6 +246,9 @@ mod tests {
             bad["reward"]["cells"][0][key] = value;
             assert!(parse(&bad).is_err());
         }
+        v["reward"]["cells"][0] = json!({"code":"reward_unknown_item","row":0,"col":0,
+            "box":[0,0,50,50],"score":0.72,"count":40});
+        assert_eq!(parse(&v).unwrap().issues[0].stage, "item");
         v["reward"] = json!({"version":"v1","source":"unknown","original":[100,200],"crop":[0,0,100,200],
             "size":[100,200],"failure":"no-reward","cells":[]});
         assert_eq!(parse(&v).unwrap().issues[0].stage, "screen");

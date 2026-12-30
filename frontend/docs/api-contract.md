@@ -448,7 +448,8 @@ Authorization: Bearer <open-api-token>
 `event_id` 为 UUID，`occurred_at` 为 RFC 3339 时间。模板版本 `version` 最多 40 个字母、数字、点、下划线或连字符。`original` 和 `size` 分别为原图和 JPEG 宽高。`crop` 按原图像素标记游戏窗口，纵向保留全高。`box` 按上传 JPEG 像素标记问题格，两种框都按左、上、宽、高排列。JPEG 等比缩小或保留原尺寸，单边最多 4096 像素，最多 4194304 像素。
 
 - `source` 为派遣 `dispatch` 或据点情报 `intel` 时，`cells` 含 1～64 个不重复的问题格。行列从 0 开始，最多 64 行，派遣 5 列、据点情报 4 列。`score` 为 0～1，识别数量 `count` 为正整数。
-- `reward_unknown_heart` 表示心纸认不出，可带读到的 `count`，无对象和最终数量。两种数量问题均带识别对象 `entity_id` 和 `name`。 `reward_count_blank` 不带 `count`，可带正整数 `final_count`。`reward_count_changed` 要求两者都有且不同，`final_count` 为非负整数。移除自动填入的整条奖励或仅保留原有手填量时记 0。同名多格全部移除时各记 0。切换来源自动移除、撤销截图和清空不触发此类上报。
+- `reward_unknown_heart` 表示心纸认不出，问题主体为 `heart`。`reward_unknown_item` 表示道具认不出，问题主体为 `item`。两者均可带读到的 `count`，不得带 `entity_id`、`name` 或 `final_count`。
+- 两种数量问题均带识别对象 `entity_id` 和 `name`。`reward_count_blank` 不带 `count`，可带正整数 `final_count`。`reward_count_changed` 要求两者都有且不同，`final_count` 为非负整数。移除自动填入的整条奖励或仅保留原有手填量时记 0。同名多格全部移除时各记 0。切换来源自动移除、撤销截图和清空不触发此类上报。
 - 整张没认出须由玩家逐张确认。此时 `source` 为 `unknown`，`crop` 为整图，`cells` 为空数组，`reward.failure` 为 `no-reward`、`too-small` 或 `decode-failed`。服务端归类为 `reward_unrecognized`。
 
 成功直接返回 HTTP 200 和 `{status,event_id}`，状态为 `accepted`、`accepted_without_images` 或 `duplicate`。沿用诊断配额和重编码，图片保留 30 天，事件与清单保留 90 天。发送失败不影响入簿，不产生反馈工单或通知。

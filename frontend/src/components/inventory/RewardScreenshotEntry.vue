@@ -27,7 +27,7 @@
         </div>
       </div>
       <ul v-if="phase === 'done' && issues.length" class="shot-issues">
-        <li v-for="issue in issues" :key="issue.key">
+        <li v-for="issue in issues" :key="issue.key" :class="{ 'with-crops': issue.crops }">
           <template v-if="issue.stamina">
             <button v-if="issue.stamina.image.bowl" type="button" class="shot-crop stamina-crop" :style="staminaCrop(issue.stamina.image)"
               aria-label="在原图里查看" @click="openViewer(issue.stamina.image.index)" />
@@ -50,19 +50,23 @@
               @input="fixCount(issue.cell, $event.target)" @keydown.enter.prevent="$event.target.blur()" />
           </template>
           <template v-else>
-            <CircleAlert :size="18" aria-hidden="true" />
+            <CircleAlert v-if="!issue.crops" :size="18" aria-hidden="true" />
             <span><b>{{ issue.title }}</b><small>{{ issue.text }}</small></span>
             <div v-if="issue.action" class="issue-actions">
               <button type="button" class="outline-button touch-target" @click="issue.run">{{ issue.action }}</button>
               <button v-if="issue.failure" type="button" class="text-button" :disabled="!canSendWhole(issue.failure)"
                 :aria-label="issue.failure.report.status || '发给我们整张截图'" @click="sendWhole(issue.failure)">{{ issue.failure.report.status || '发给我们' }}</button>
             </div>
+            <div v-if="issue.crops" class="shot-crops">
+              <button v-for="cell in issue.crops" :key="cell.key" type="button" class="shot-crop" :style="cropStyle(cell)"
+                :aria-label="`查看第 ${cell.image + 1} 张原图第 ${cell.row + 1} 行第 ${cell.col + 1} 格`" @click="openViewer(cell.image)" />
+            </div>
           </template>
         </li>
       </ul>
       <details v-if="phase === 'done' && skipped.length" class="shot-skipped">
         <summary><span>没有记入的 {{ skipped.length }} 格</span><small>五铢钱、粮草等不记账</small><ChevronDown :size="14" aria-hidden="true" /></summary>
-        <div><button v-for="cell in skipped" :key="cell.key" type="button" class="shot-crop" :style="cropStyle(cell)" aria-label="在原图里查看" @click="openViewer(cell.image)" /></div>
+        <div class="shot-crops"><button v-for="cell in skipped" :key="cell.key" type="button" class="shot-crop" :style="cropStyle(cell)" aria-label="在原图里查看" @click="openViewer(cell.image)" /></div>
         <p>里面有该记的？<button type="button" class="touch-target" @click="emit('pick-manual')">去手动点选</button></p>
       </details>
     </template>
@@ -76,10 +80,11 @@
           <img :src="viewed.src" alt="" :style="frame.style" />
           <span v-for="cell in viewed.cells" :key="cell.key" class="shot-mark" :class="markClass(cell)" :style="markStyle(cell)">
             <template v-if="cell.eligible"><i>{{ cell.name }}</i><b>{{ cell.count ?? cell.fixed ?? '？' }}</b></template>
+            <i v-else-if="isUnrecognizedReward(cell)">没认出</i>
             <i v-else-if="cell.state === 'clipped' && !cell.repeat" class="cut">未露全</i>
           </span>
         </div>
-        <p class="shot-legend">左下角是读出的数量，变暗的不记入{{ viewed.cells.some(cell => cell.repeat) ? '或已在另一张算过' : '' }}。</p>
+        <p class="shot-legend">左下角是数量，变暗的不记入{{ viewed.cells.some(cell => cell.repeat) ? '或已在另一张算过' : '' }}。<template v-if="viewed.cells.some(isUnrecognizedReward)">标着「没认出」的格子不会自动记入。</template></p>
       </div>
       <template #footer>
         <label class="shot-sharing">自动发送有识别问题的游戏窗口截图
@@ -93,7 +98,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { ChevronDown, CircleAlert, ScanLine } from '@lucide/vue'
-import { canReportFailure, problemReports } from '../../utils/rewardScreenshot/report.js'
+import { canReportFailure, isUnrecognizedReward, problemReports } from '../../utils/rewardScreenshot/report.js'
 import { inferDispatchStamina, splitDispatchStamina } from '../../utils/rewardScreenshot/dispatchStamina.js'
 import InventoryQuickDialog from './InventoryQuickDialog.vue'
 import { MAX_STAMINA_COST } from '../../data/inventory/exchange.js'
@@ -124,7 +129,7 @@ const blocked = computed(() => props.disabled || phase.value === 'reading' || vi
 const previews = computed(() => images.value.filter(image => image.status === 'ok'))
 const readable = computed(() => !!previews.value.length)
 const cells = computed(() => previews.value.flatMap(image => image.cells.filter(cell => !cell.repeat)))
-const skipped = computed(() => cells.value.filter(cell => !cell.eligible && cell.state !== 'clipped'))
+const skipped = computed(() => cells.value.filter(cell => !cell.eligible && cell.state !== 'clipped' && !isUnrecognizedReward(cell)))
 const fixes = computed(() => cells.value.filter(cell => cell.eligible && cell.state === 'no-count'))
 const missing = computed(() => new Set(fixes.value.filter(cell => !cell.fixed).map(cell => `${cell.entityType}:${cell.id}`)).size)
 const rewards = computed(() => {
@@ -176,6 +181,11 @@ const failures = {
 const issues = computed(() => {
   if (pending.value) return [{ key: 'catalog', title: '请重新加载奖励目录', text: '目录就绪后会自动填入', action: '重新加载奖励目录', run: () => emit('retry-catalog') }]
   const list = fixes.value.map(cell => ({ key: cell.key, cell }))
+  const crops = cells.value.filter(isUnrecognizedReward)
+  if (crops.length) list.push({
+    key: 'unknown', crops, title: `有 ${crops.length} 格没认出`, text: '该记的话请手动补上',
+    action: '去手动点选', run: () => emit('pick-manual')
+  })
   list.push(...staminaIssues.value)
   if (retry.value) list.push({ key: 'load', title: '识别数据没加载出来', text: '检查网络后重试', action: '重试', run: () => read(retry.value) })
   for (const image of images.value) {
@@ -415,6 +425,7 @@ const frame = computed(() => {
   return { top, height, style }
 })
 function markClass(cell) {
+  if (isUnrecognizedReward(cell)) return 'ask'
   return !cell.eligible ? 'muted' : cell.state === 'no-count' && !cell.fixed ? 'ask' : 'ok'
 }
 function markStyle(cell) {
@@ -486,7 +497,8 @@ small { font-size: 12px; font-weight: 400; color: var(--ink-60); }
 .shot-skipped summary::-webkit-details-marker { display: none; }
 .shot-skipped summary svg { margin-left: auto; color: var(--ink-60); transition: transform .15s; }
 .shot-skipped[open] summary svg { transform: rotate(180deg); }
-.shot-skipped div { display: flex; flex-wrap: wrap; gap: 8px; }
+.shot-issues .with-crops { flex-wrap: wrap; gap: 8px; }
+.shot-crops { display: flex; flex-wrap: wrap; flex-basis: 100%; gap: 8px; }
 .shot-skipped p { margin: 8px 0 12px; font-size: 12px; color: var(--ink-60); }
 .shot-skipped p button { min-height: 24px; color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .shot-viewer { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }

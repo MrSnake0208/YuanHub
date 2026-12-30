@@ -86,6 +86,10 @@ export function useScreenshotReports(props) {
   return { allowed, setAllowed, asked, saved, reset, sendFailure: image => send({ image, cells: [] }, true) }
 }
 
+export function isUnrecognizedReward(cell) {
+  return !cell.repeat && cell.state === 'unknown' && (cell.unknownHeart || cell.unknownItem)
+}
+
 export function problemReports(images, cells, amount) {
   const grouped = new Map()
   const reports = new Map()
@@ -98,8 +102,8 @@ export function problemReports(images, cells, amount) {
   for (const cell of cells) {
     if (cell.state === 'clipped') continue
     let problem
-    if (cell.state === 'unknown' && cell.unknownHeart) {
-      problem = { code: 'reward_unknown_heart', count: cell.readCount ?? undefined }
+    if (isUnrecognizedReward(cell)) {
+      problem = { code: cell.unknownHeart ? 'reward_unknown_heart' : 'reward_unknown_item', count: cell.readCount ?? undefined }
     } else if (cell.eligible) {
       const key = cell.entityType + ':' + cell.id
       const peers = grouped.get(key)
