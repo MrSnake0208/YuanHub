@@ -19,6 +19,7 @@
       <span>盘点一次心纸，就能看到谁先升星。</span>
       <button type="button" class="sh-btn-primary" @click="emit('count-hearts')">盘点心纸</button>
     </div>
+    <slot v-else-if="!active && monthView && !emptyPeriod" name="calendar" />
     <template v-else-if="active || !emptyPeriod">
       <slot v-if="!active" name="overview" />
       <div v-else-if="!batch.join_date" class="sh-card hs-join">
@@ -132,7 +133,7 @@ import JoinDateEditor from './JoinDateEditor.vue'
 
 const props = defineProps({
   batch: Object, active: Boolean, rows: Array, selectedId: String, mobileDetail: Boolean,
-  emptyPeriod: Boolean, save: Function, loading: Boolean
+  emptyPeriod: Boolean, monthView: Boolean, save: Function, loading: Boolean
 })
 const emit = defineEmits(['switch-view', 'select', 'count-hearts', 'show-list', 'batch', 'rumor'])
 const { isPhone, isDesktop } = useViewportTier()

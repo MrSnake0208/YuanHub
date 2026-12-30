@@ -1,5 +1,5 @@
 <template>
-  <HeartSchedule ref="report" class="sh-stats-report" :active="schedule" :batch="pickups" :loading="pickupLoading" :empty-period="emptyPeriod"
+  <HeartSchedule ref="report" class="sh-stats-report" :active="schedule" :month-view="isCalendar" :batch="pickups" :loading="pickupLoading" :empty-period="emptyPeriod"
     :rows="scheduleEntries" :selected-id="selectedRow?.id" :mobile-detail="mobileDetail" :save="savePickup"
     @batch="openBatch" @rumor="openBatch($event, true)" @switch-view="switchView" @select="selectAgent" @show-list="mobileDetail = false" @count-hearts="emit('count-hearts')">
     <template #filters>
@@ -35,47 +35,16 @@
 
     <template #overview>
       <div class="sh-heart-overview" :class="{ 'is-single-day': singleDay }">
-      <!-- 4 指标统一条 -->
-      <section class="sh-kpi-strip" aria-label="心纸汇总指标">
-        <div class="sh-kpi-cell">
-          <span class="sh-kpi-label">本期攒下</span>
-          <strong class="sh-kpi-val sh-pos">
-            <template v-if="summary.comparable || summary.gain > 0">{{ fmt(summary.gain) }}<small>张</small></template>
-            <template v-else>—</template>
-          </strong>
-          <span class="sh-kpi-sub">{{ scopeLabel }}</span>
-        </div>
-        <div class="sh-kpi-cell">
-          <span class="sh-kpi-label">用于养成</span>
-          <strong class="sh-kpi-val">
-            <template v-if="summary.comparable">{{ fmt(summary.used) }}<small>张</small></template>
-            <template v-else>—</template>
-          </strong>
-          <span class="sh-kpi-sub">{{ summary.usedAgents }} 位密探</span>
-        </div>
-        <div class="sh-kpi-cell">
-          <span class="sh-kpi-label">当前持有</span>
-          <strong class="sh-kpi-val">{{ fmt(summary.holding) }}<small>张</small></strong>
-          <span class="sh-kpi-sub">{{ summary.knownHoldings }} 位有持有数</span>
-        </div>
-        <div class="sh-kpi-cell">
-          <template v-if="singleDay">
-            <span class="sh-kpi-label">对比基准</span>
-            <strong class="sh-kpi-val">{{ baselineDate || '—' }}</strong>
-            <span class="sh-kpi-sub">{{ baselineDate ? '与该次扫描比较' : '此前没有扫描' }}</span>
-          </template>
-          <template v-else>
-            <span class="sh-kpi-label">扫描天数</span>
-            <strong class="sh-kpi-val">{{ heart.scanDays }}<small>/ {{ periodDays }} 天</small></strong>
-            <span class="sh-kpi-sub">{{ changedCount }} 位有变化</span>
-          </template>
-        </div>
-      </section>
+      <HeartKpis v-bind="kpis" />
 
       <section v-if="!singleDay" class="sh-card sh-rhythm-card">
-        <div class="sh-card-head">
-          <h3 class="sh-card-title">{{ granularity === 'day' ? '按扫描日变动' : '按周攒下与养成' }}</h3>
+        <div class="hc-trend-head">
+          <div class="sh-card-head">
+            <h3 class="sh-card-title">心纸走势</h3>
+            <HeartViewSwitch v-model="chartView" />
+          </div>
           <div class="sh-rhythm-legend">
+            <span><i class="hc-line-key" /> 持有</span>
             <span><i class="sh-dot-frenzy" /> 攒下</span>
             <span><i class="sh-dot-lucky" /> 养成</span>
           </div>
@@ -90,7 +59,7 @@
               <button type="button" class="sh-tip-btn" aria-label="心纸统计口径" :aria-expanded="showTip"
                 @click="showTip = !showTip"><CircleHelp :size="15" /></button>
               <div v-if="showTip" class="sh-tip-box">
-                比较相邻两次盘点：增加计入「本期攒下」，减少计入「用于养成」。最近一次盘点之后记的获得也算进「攒下」。未扫描日期不按零处理，可在详情修正单次持有数。
+                折线是持有合计，柱子是和上次盘点相比的攒下与养成。空心点表示有密探首次盘点到，合计会变高，但不算攒下。盘点后记的获得也算攒下。末点按当前持有计算。
               </div>
             </div>
           </div>
@@ -99,11 +68,17 @@
         <div class="sh-rhythm-plot" role="group" aria-label="心纸变化节奏图" @keydown.esc="activeBucket = null">
           <div v-if="rhythmBuckets.length" class="sh-rhythm-stage"
             :class="{ 'is-week': granularity === 'week' }" :style="{ '--bucket-count': rhythmBuckets.length }">
+            <span v-for="tick in line.ticks" :key="tick.y" class="hc-tick sh-num" :style="{ top: tick.y + 'px' }" aria-hidden="true">{{ fmt(tick.value) }}</span>
+            <svg class="hc-line" :viewBox="`0 0 ${rhythmBuckets.length} 48`" preserveAspectRatio="none" aria-hidden="true">
+              <line v-for="tick in line.ticks" :key="tick.y" x1="0" :x2="rhythmBuckets.length" :y1="tick.y" :y2="tick.y" class="hc-grid" />
+              <path v-for="part in line.parts" :key="part.d" :d="part.d" :class="{ 'is-added': part.added }" />
+            </svg>
             <button v-for="(b, idx) in rhythmBuckets" :key="b.date" type="button" class="sh-rhythm-slot"
               :aria-label="bucketLabel(b)" :class="{ 'is-active': activeBucket === idx }"
               data-chart-point :tabindex="idx === rhythmFocus ? 0 : -1" @keydown="onChartKeydown"
               @pointerenter="activeBucket = idx" @pointerleave="activeBucket = null"
               @focus="rhythmFocus = idx; activeBucket = idx" @blur="activeBucket = null" @click="activeBucket = idx">
+              <span v-if="b.y != null" class="hc-dot" :class="{ 'is-added': b.added.length }" :style="{ top: b.y + 'px' }" aria-hidden="true" />
               <span v-if="b.gain > 0" class="sh-rhythm-bar sh-rhythm-gain" :style="{ '--bar-height': b.gainH + 'px' }"
                 aria-hidden="true">
                 <span v-if="showWeekCounts" class="sh-rhythm-count">+{{ fmt(b.gain) }}</span>
@@ -126,6 +101,16 @@
       </section>
 
       <p v-if="noScanInDay" class="sh-heart-scan-hint sh-muted">{{ scanHint }}</p>
+      </div>
+    </template>
+    <template #calendar>
+      <div class="sh-split hc-layout">
+        <HeartKpis v-bind="kpis" />
+        <HeartPaperCalendar :days="days" :selected="calendarDay" @select="pickedDay = $event">
+          <template #switch><HeartViewSwitch v-model="chartView" /></template>
+        </HeartPaperCalendar>
+        <HeartPaperDay :row="calendarDay" @open-agent="openFromDay"
+          @history="$emit('jump-history', { date: calendarDay.day, entityType: 'agent' })" />
       </div>
     </template>
     <template #master>
@@ -249,7 +234,7 @@
           @click="backToAgents"
         >
           <ArrowLeft :size="15" />
-          <span>{{ schedule ? '返回升星日程' : '返回密探列表' }}</span>
+          <span>{{ schedule ? '返回升星日程' : fromCalendar ? '返回月历' : '返回密探列表' }}</span>
         </button>
 
         <div class="sh-card-head">
@@ -522,7 +507,7 @@ import { computed, nextTick, onMounted, reactive, ref, watch, watchEffect } from
 import { ArrowLeft, ArrowUpRight, ChevronDown, CircleHelp, Pencil, Search, Star } from '@lucide/vue'
 import { AGENT_MAP, dayInfo, fmt, formatCnDate, shortDate, signed, useXinzhiIcon, xinzhiIcon } from './inventoryLedger.js'
 import { xinzhiRarity } from '../../utils/xinzhiRarity.js'
-import { buildHeartPaperHistory, summarizeHeartPaperDays, summarizeHeartPaperWeeks } from '../../data/inventory/heartPaperChange.js'
+import { buildHeartPaperHistory, heartPaperDays, summarizeHeartPaperWeeks } from '../../data/inventory/heartPaperChange.js'
 import {
   HEART_GAP_STATE_RANK,
   HEART_TARGET_MAX_STAGE,
@@ -542,6 +527,10 @@ import { operatorHuaji } from '../../utils/operatorHuaji.js'
 import PlannerGrowthOverlay from '../operator/PlannerGrowthOverlay.vue'
 import DuplicateBatch from './DuplicateBatch.vue'
 import RumorPicker from './RumorPicker.vue'
+import HeartKpis from './HeartKpis.vue'
+import HeartViewSwitch from './HeartViewSwitch.vue'
+import HeartPaperCalendar from './HeartPaperCalendar.vue'
+import HeartPaperDay from './HeartPaperDay.vue'
 import HeartSchedule from './HeartSchedule.vue'
 import { scheduleRows, unownedRows } from '../../data/inventory/heartSchedule.js'
 import HeartPickupPanel from './HeartPickupPanel.vue'
@@ -639,7 +628,7 @@ const heartTargetBusy = ref(false)
 const heartTargetError = ref('')
 
 const { isPhone, isDesktop } = useViewportTier()
-watch([granularity, scope], () => {
+watch([granularity, scope, () => props.from, () => props.to], () => {
   activeBucket.value = null
   rhythmFocus.value = 0
 })
@@ -1109,24 +1098,76 @@ const visibleScans = computed(() => {
 })
 const hiddenScanCount = computed(() => reversedAgentHistory.value.length - changedScans.value.length)
 
+const chartView = usePersistedTab('yh_inventory_stats_heart_chart', 'trend', ['trend', 'calendar'])
+const isCalendar = computed(() => !props.schedule && !singleDay.value && chartView.value === 'calendar' && days.value.length > 0)
+const kpis = computed(() => ({
+  summary: summary.value, scopeLabel: scopeLabel.value, singleDay: singleDay.value, baselineDate: baselineDate.value,
+  scanDays: heart.value.scanDays, periodDays: props.periodDays, changedCount: changedCount.value
+}))
+const days = computed(() => heartPaperDays(history.value, scopedRows.value, props.from, props.to, props.pickups?.after_scan))
+const pickedDay = ref('')
+// 默认停在最近一个有变化的日子
+const calendarDay = computed(() => days.value.find(row => row.day === pickedDay.value)
+  || days.value.findLast(row => row.kind === 'change') || days.value.findLast(row => row.kind !== 'stale') || days.value.at(-1))
+const fromCalendar = ref(false)
+watch([() => props.accountId, () => props.game, scope], () => { pickedDay.value = '' })
+watch([() => props.from, () => props.to], ([from, to]) => {
+  if (pickedDay.value < from || pickedDay.value > to) pickedDay.value = ''
+})
+watch([chartView, () => props.schedule, () => props.accountId, () => props.game, scope, () => props.from, () => props.to], () => {
+  if (fromCalendar.value || chartView.value === 'calendar') mobileDetail.value = false
+  fromCalendar.value = false
+})
+async function openFromDay(id) {
+  const top = window.scrollY
+  pickedDay.value = calendarDay.value.day
+  const row = scopedRows.value.find(row => row.id === id)
+  if (!row) return
+  if (!row.agent.name.toLowerCase().includes(searchText.value.toLowerCase())) searchText.value = ''
+  if (!row.gain && !row.used) showStill.value = true
+  chartView.value = 'trend'
+  await nextTick()
+  selectAgent(id)
+  scrollBack = top
+  fromCalendar.value = !isDesktop.value
+}
+
+const LINE_TOP = 7, LINE_BOTTOM = 41
 const rhythmBuckets = computed(() => {
-  const ids = new Set(scopedRows.value.map(row => row.id))
-  const days = summarizeHeartPaperDays(history.value.agents.filter(agent => ids.has(agent.id)),
-    history.value.scanned, history.value.hasPriorScan, props.from, props.to)
   const rows = granularity.value === 'day'
-    ? days.filter(day => day.kind !== 'stale').map(day => {
+    ? days.value.filter(day => day.kind !== 'stale').map(day => {
       const { date, short, label, dow } = dayInfo(day.day)
-      return { date, label: short, title: `${label} ${dow}`, gain: day.saved ?? 0, used: day.used ?? 0 }
+      return { date, label: short, title: `${label} ${dow}`, gain: day.saved, used: day.used, total: day.total, added: day.added }
     })
-    : summarizeHeartPaperWeeks(days).filter(week => week.scanned).reverse().map(week => ({
+    : summarizeHeartPaperWeeks(days.value).filter(week => week.scanned).reverse().map(week => ({
       date: week.start, label: shortDate(week.start), title: `${shortDate(week.start)}–${shortDate(week.end)}`,
-      gain: week.saved, used: week.used
+      gain: week.saved, used: week.used, total: week.total, added: week.added
     }))
   const maxV = Math.max(1, ...rows.map(row => Math.max(row.gain, row.used)))
   const height = granularity.value === 'day' ? 30 : 32
+  const { min, max } = bounds(rows)
   return rows.map(row => ({
-    ...row, gainH: Math.max(2, row.gain / maxV * height), usedH: Math.max(2, row.used / maxV * height)
+    ...row, gainH: Math.max(2, row.gain / maxV * height), usedH: Math.max(2, row.used / maxV * height),
+    y: row.total == null ? null : LINE_BOTTOM - (row.total - min) / (max - min) * (LINE_BOTTOM - LINE_TOP)
   }))
+})
+function bounds(rows) {
+  const totals = rows.map(row => row.total).filter(total => total != null)
+  if (!totals.length) return { min: 0, max: 1 }
+  const low = Math.min(...totals), high = Math.max(...totals)
+  const step = high - low > 100 ? 50 : 10
+  const min = Math.max(0, Math.floor(low / step) * step), max = Math.ceil(high / step) * step
+  return { min, max: max > min ? max : min + step }
+}
+const line = computed(() => {
+  const points = rhythmBuckets.value.map((row, idx) => ({ ...row, x: idx + .5 })).filter(row => row.y != null)
+  const { min, max } = bounds(points)
+  return {
+    ticks: points.length ? [{ value: max, y: LINE_TOP }, { value: min, y: LINE_BOTTOM }] : [],
+    parts: points.slice(1).map((point, idx) => ({
+      d: `M${points[idx].x} ${points[idx].y}L${point.x} ${point.y}`, added: point.added.length > 0
+    }))
+  }
 })
 
 const showWeekCounts = computed(() => granularity.value === 'week'
@@ -1156,7 +1197,8 @@ function onChartKeydown(event) {
 }
 
 function bucketLabel(bucket) {
-  return `${bucket.title} · 攒下 ${fmt(bucket.gain)} · 养成 ${fmt(bucket.used)}`
+  return [bucket.title, bucket.total != null && `持有 ${fmt(bucket.total)}`, `攒下 ${fmt(bucket.gain)}`, `养成 ${fmt(bucket.used)}`,
+    bucket.added.length && `首次盘点到 ${bucket.added.length} 位，共 ${fmt(bucket.added.reduce((n, item) => n + item.amount, 0))} 张`].filter(Boolean).join(' · ')
 }
 
 const sparkHeight = computed(() => isDesktop.value ? 78 : Math.min(78, Math.round(sparkWidth.value * 66 / 420 + 15)))
@@ -1238,6 +1280,14 @@ function selectAgent(id) {
 function backToAgents() {
   const list = detailBack.value?.closest('.sh-split')
   mobileDetail.value = false
+  if (fromCalendar.value) {
+    chartView.value = 'calendar'
+    nextTick(() => {
+      window.scrollTo({ top: scrollBack, behavior: 'instant' })
+      report.value?.$el.querySelector('.hc-cell.is-selected')?.focus({ preventScroll: true })
+    })
+    return
+  }
   nextTick(() => {
     const row = list?.querySelector(props.schedule ? '.hs-master .is-selected' : '.sh-agent-row[aria-pressed="true"]')
     window.scrollTo({ top: scrollBack, behavior: 'instant' })
@@ -1346,6 +1396,33 @@ async function saveEdit(point, undo = false) {
 </script>
 
 <style>
+.hc-line { position: absolute; inset: 0 0 auto; width: 100%; height: 48px; overflow: visible; pointer-events: none; }
+.hc-line path { fill: none; stroke: var(--tea); stroke-width: 2; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.hc-line path.is-added { stroke-dasharray: 1 5; }
+.hc-grid { stroke: var(--line); stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+.hc-tick { position: absolute; right: calc(100% + 6px); transform: translateY(-50%); color: var(--ink-60); font-size: 11px; line-height: 1; }
+.hc-dot { position: absolute; left: 50%; z-index: 1; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: var(--tea); pointer-events: none; }
+.hc-dot.is-added { width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border: 2px solid var(--tea); background: var(--surface); }
+.sh-rhythm-legend .hc-line-key { display: inline-block; width: 12px; height: 2px; margin-right: 1px; vertical-align: 3px; background: var(--tea); }
+.sh-heart-report .hc-layout { margin-top: 8px; gap: 10px; }
+.hc-layout > * { min-width: 0; }
+@media (max-width: 767px) {
+  .hc-trend-head { padding-bottom: 4px; }
+  .sh-rhythm-card .sh-rhythm-legend { flex: 1 1 calc(100% - 190px); }
+  .sh-rhythm-card .sh-rhythm-stage { margin-inline: 46px 10px; }
+}
+.hc-layout > .sh-kpi-strip { margin-top: 0; }
+@media not all and (max-width: 1199px) {
+  .sh-heart-report.sh-stats-report > .hc-layout { grid-template: 'kpi calendar' auto 'day calendar' minmax(0, 1fr) / 350px minmax(0, 1fr); }
+  .hc-layout > .sh-kpi-strip { grid-area: kpi; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sh-heart-overview:not(.is-single-day), .hc-layout { --hc-top: 184px; }
+  .sh-heart-overview:not(.is-single-day) { grid-auto-rows: minmax(var(--hc-top), auto); }
+  .hc-layout > .sh-kpi-strip { min-height: var(--hc-top); padding-bottom: 0; }
+  .hc-layout .hc-calendar > .sh-card-head { padding-block: 3px; }
+  .sh-heart-overview:not(.is-single-day) .sh-kpi-cell, .hc-layout .sh-kpi-cell { justify-content: center; }
+  .hc-calendar { grid-area: calendar; }
+  .hc-day-panel { grid-area: day; }
+}
 .hp-eta { display: block; color: var(--ink-60); font-size: 10.5px; font-weight: 700; white-space: nowrap; }
 @media not all and (max-width: 1199px) {
   .sh-heart-report .sh-split-detail:has(.hm-slot) { overflow-y: auto; }

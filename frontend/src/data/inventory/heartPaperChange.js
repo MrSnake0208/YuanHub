@@ -124,6 +124,59 @@ export function summarizeHeartPaperDays(agents, scanned, hasPriorScan, from, to)
   })
 }
 
+export function heartPaperDays(history, scopedRows, from, to, afterScan = {}) {
+  const ids = new Set(scopedRows.map(row => row.id))
+  const agents = history.agents.filter(agent => ids.has(agent.id))
+  const days = summarizeHeartPaperDays(agents, history.scanned, history.hasPriorScan, from, to)
+  let lastDay = history.latestDay
+  const cursors = scopedRows.map(({ id, agent, series, holding }) => {
+    const change = afterScan[id]
+    let extra = 0
+    for (const [day, count] of Object.entries(change?.gains || {})) {
+      if (day < from) extra += count
+      else if (day <= to && day > lastDay) lastDay = day
+    }
+    return { id, name: agent.name, series, holding, change, extra, index: -1 }
+  })
+  let previous = history.priorDay
+  return days.map(row => {
+    const { day } = row
+    const gains = new Map(row.gains?.map(item => [item.id, item]))
+    const uses = row.uses || []
+    const added = []
+    const stocks = new Map()
+    let total = null
+    let gain = row.saved || 0
+    for (const cursor of cursors) {
+      const { id, name, series, change } = cursor
+      while (cursor.index + 1 < series.length && series[cursor.index + 1].day <= day) cursor.index++
+      const point = series[cursor.index]
+      if (previous && series[0]?.day === day && point.stock > 0) added.push({ id, name, amount: point.stock })
+      const count = change?.gains?.[day]
+      if (count) {
+        cursor.extra += count
+        gain += count
+        gains.set(id, { id, name, amount: (gains.get(id)?.amount || 0) + count, logged: count })
+      }
+      // 消耗没有逐日明细，最后一个有效点沿用指标已核对的持有数。
+      const stock = day >= lastDay ? cursor.holding
+        : point || cursor.extra ? (point?.stock ?? 0) + cursor.extra : null
+      if (stock != null) total = (total ?? 0) + stock
+      if (count || point?.day === day) stocks.set(id, stock)
+    }
+    const sorted = byAmount(gains)
+    const usedIds = new Set(uses.map(item => item.id))
+    const result = {
+      day, previous, stocks, added, gains: sorted, uses, saved: gain, used: row.used || 0, total,
+      kind: gain || uses.length ? 'change' : row.kind,
+      loggedOnly: row.kind === 'stale' && gain > 0, gapFrom: row.gapFrom,
+      top: [...uses, ...sorted.filter(item => !usedIds.has(item.id))]
+    }
+    if (history.scanned.has(day)) previous = day
+    return result
+  })
+}
+
 export function summarizeHeartPaperWeeks(days) {
   const weeks = []
   for (const row of days) {
@@ -131,13 +184,17 @@ export function summarizeHeartPaperWeeks(days) {
     const key = dayNumber - ((dayNumber + 3) % 7 + 7) % 7 // Monday
     let week = weeks.at(-1)
     if (!week || week.key !== key) {
-      week = { key, start: row.day, days: 0, scanned: 0, comparable: false, saved: 0, used: 0, gains: new Map(), uses: new Map() }
+      week = { key, start: row.day, days: 0, scanned: 0, added: [], comparable: false, saved: 0, used: 0, gains: new Map(), uses: new Map() }
       weeks.push(week)
     }
     week.end = row.day
     week.days++
-    if (row.kind !== 'stale') week.scanned++
-    if (!row.gains) continue
+    if (row.kind !== 'stale') {
+      week.scanned++
+      week.total = row.total
+      week.added.push(...(row.added || []))
+    }
+    if (!row.gains || row.kind === 'stale' || row.kind === 'base') continue
     week.comparable = true
     week.saved += row.saved
     week.used += row.used

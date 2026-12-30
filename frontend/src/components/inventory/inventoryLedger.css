@@ -2974,8 +2974,18 @@
   font-size: 12px;
 }
 
+.hc-trend-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  padding-inline: 12px;
+  column-gap: 12px;
+  box-shadow: inset 0 -1px var(--line);
+}
+
 .sh-rhythm-card .sh-card-head {
-  padding: 5px 12px;
+  padding: 5px 0;
+  border-color: transparent;
   justify-content: flex-start;
   gap: 4px 12px;
 }
@@ -3006,20 +3016,21 @@
 }
 
 .sh-rhythm-stage {
-  --baseline: 36px;
-  margin-inline: 20px;
+  --baseline: 84px;
+  position: relative;
+  margin-inline: 48px 14px;
   display: grid;
   grid-template-columns: repeat(var(--bucket-count), minmax(0, 1fr));
   background: linear-gradient(var(--line), var(--line)) 0 var(--baseline) / 100% 1px no-repeat;
 }
 
 .sh-rhythm-stage.is-week {
-  --baseline: 55px;
+  --baseline: 103px;
 }
 
 .sh-rhythm-slot {
   position: relative;
-  height: 82px;
+  height: 130px;
   min-width: 0;
   padding: 0;
   border: 0;
@@ -3334,7 +3345,7 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .sh-heart-overview .sh-kpi-cell {
+  :is(.sh-heart-overview, .hc-layout) .sh-kpi-cell {
     padding: 5px 12px;
     gap: 0;
     line-height: 1.3;
@@ -3343,9 +3354,9 @@
   .sh-rhythm-card .sh-card-head { padding-block: 3px; }
   .sh-rhythm-plot { padding-block: 3px 4px; }
 
-  .sh-heart-overview .sh-kpi-cell:nth-child(2) { border-right: 0; }
-  .sh-heart-overview .sh-kpi-cell:nth-child(-n+2) { border-bottom: 1px solid var(--line); }
-  .sh-heart-overview .sh-kpi-val { font-size: 21px; }
+  :is(.sh-heart-overview, .hc-layout) .sh-kpi-cell:nth-child(2) { border-right: 0; }
+  :is(.sh-heart-overview, .hc-layout) .sh-kpi-cell:nth-child(-n+2) { border-bottom: 1px solid var(--line); }
+  :is(.sh-heart-overview, .hc-layout) .sh-kpi-val { font-size: 21px; }
 
   /* 单日时段指标条铺满整行，回到 4 格单行 */
   .sh-heart-overview.is-single-day .sh-kpi-strip {
