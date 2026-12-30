@@ -113,6 +113,7 @@ class OpenApiTokenService(
             encryptedSecret = cipher.encrypt(token, tokenId, userId),
             scope = codes,
             presetKind = presetKind,
+            presetRevision = presetKind?.let { OpenApiToken.PRESET_REVISION },
             authorizationVersion = 1,
             grantedScopes = ceiling,
             grantEvidence = "confirmed-v1",
@@ -278,7 +279,7 @@ class OpenApiTokenService(
     private fun OpenApiToken.version(account: SubAccount?): String {
         val fields = listOf(
             userId, accountId, id, account?.game, account?.createdAt?.toEpochMilli(), account?.gameChangedAt?.toEpochMilli(),
-            scope, grantedScopes, presetKind, authorizationVersion, grantEvidence, features.releaseConfig.fullRevision,
+            scope, grantedScopes, presetKind, authorizationVersion, grantEvidence, presetRevision, features.releaseConfig.fullRevision,
             yuanAssistRecruitmentPaused, yuanAssistRecruitmentSyncWrite, OpenApiTokenPreset.YUANASSIST.additionalCodes,
         )
         return "\"" + OpenApiTokenCipher.digest(fields.joinToString { "${it.toString().length}:$it" }) + "\""
@@ -327,6 +328,7 @@ class OpenApiTokenService(
             authorizationVersion = Math.incrementExact(token.authorizationVersion ?: 0L),
             grantEvidence = if (token.legacySync()) "legacy-sync-v1" else "confirmed-v1",
             presetKind = OpenApiTokenPreset.identify(token),
+            presetRevision = OpenApiToken.PRESET_REVISION,
         )
         val access = next.access()
         val effectiveAdded = access.scopeCodes - token.access().scopeCodes
@@ -342,6 +344,7 @@ class OpenApiTokenService(
         val count = tokenRepository.updateAuthorization(
             tokenId, userId, token.scope, token.authorizationVersion, stored, checkNotNull(next.grantedScopes),
             checkNotNull(next.authorizationVersion), next.presetKind, checkNotNull(next.grantEvidence),
+            checkNotNull(next.presetRevision),
         )
         if (count != 1L) changed()
         return next.toListItemDto(account, access)

@@ -110,13 +110,14 @@ class OpenApi(Transactions):
         codes = [10002,20002,20004] if generation == 1 else [10002]
         scope = [{"$numberInt":str(c)} for c in codes]
         fields = ["parity","upload",v["id"],"如鸢","1735689600000","null",str(codes),str(codes),
-                  "null",str(generation),"confirmed-v1",self.release,"true","false",
-                  "[20001, 20007, 50001, 50002, 30004, 30005, 50003, 50004]"]
+                  "null",str(generation),"confirmed-v1","null" if generation == 1 else "1",self.release,"true","false",
+                  "[20001, 20007, 50001, 50002, 30003, 30004, 30005, 50003, 50004]"]
         raw = ", ".join(f"{len(f.encode('utf-16-le'))//2}:{f}" for f in fields).encode()
         v["version"] = data["version"]
         if (v["version"] != '"'+hashed(raw)+'"' or row["_id"] != v["id"] or row["userId"] != "parity"
                 or row["token"] != hashed(v["token"].encode()) or row["accountId"] != "upload"
                 or row["scope"] != scope or row["grantedScopes"] != scope
+                or row.get("presetRevision") != (None if generation == 1 else {"$numberInt":"1"})
                 or row["authorizationVersion"] != {"$numberLong":str(generation)}):
             delta.append("token/version preimage")
         ids[v["version"]] = "version-"+str(generation)

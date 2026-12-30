@@ -252,6 +252,7 @@ SHARE_SES_CLOSURE_COMPLETED_TEMPLATE_ID=505
 
 ### OpenAPI 连接和工具
 
+- 新建 YuanAssist 预设连接时，确认权限须包含 `star:sync:write`（30003）。仅当旧连接明确标记为 `YUANASSIST`、基础权限齐全、缺少 `presetRevision` 且原授权上限含 `star:inventory:write`（30005）时，鉴权和列表才自动补入 30003。新建预设和保存权限都会写入 `presetRevision`，取消整包同步后不会自动恢复。
 - `GET /user/open-api/permissions` 公开。登录后使用 `POST /user/open-api/token` 和 `GET /user/open-api/tokens`，每子账号最多五条。修改权限或撤销必须带列表中的完整 If-Match 版本。secret 和 first-sync 仅限本人，后者仅认绑定来源的已生效库存流水。
 - `share.openapi.yuanassist-recruitment-paused` 默认 true，`share.openapi.yuanassist-recruitment-sync-write` 默认 false。旧同步仅延续已有配对，写入另核同配对历史回执。V2 单向上传仅有库存和密探两个入口，要求显式开启 dataSync、对应写权限及 Idempotency-Key。失败占位保留。同键同文遇到占位时有限等待并复核当前授权，确认成功后返回空 204，仍未接受返回 422。同键异文返回 409。
 - 匹配连接在 `/user/operator-match/connections` 单独管理，停用时同时清除本人的历史重复项。成就目录使用独立的 `openapi.catalog-read-key`（环境变量 `YUANHUB_CATALOG_READ_KEY`）。

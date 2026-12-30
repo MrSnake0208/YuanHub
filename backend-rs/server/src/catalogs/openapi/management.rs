@@ -167,6 +167,7 @@ impl Catalogs {
                 let mut row = doc! {"_id":&id,"userId":u,"accountId":&a.account,"token":digest(&secret),"encryptedSecret":self.tokens.cipher.seal(&secret,&id,u)?,"scope":scopes,"authorizationVersion":1_i64,"grantedScopes":ceiling,"grantEvidence":"confirmed-v1","createTime":DateTime::from_millis(now.timestamp_millis()),"_class":"com.lhs.share.hub.repository.entity.OpenApiToken"};
                 if let Some(s) = input.preset_kind {
                     row.insert("presetKind", s);
+                    row.insert("presetRevision", PRESET_REVISION);
                 }
                 if let Some(s) = input.remark {
                     row.insert("remark", s);
@@ -289,6 +290,7 @@ impl Catalogs {
                         .into(),
                     );
                     t.auth.preset_kind = old.identify().map(str::to_owned);
+                    t.auth.preset_revision = Some(PRESET_REVISION);
                     let after = self.access(&t, a.as_ref(), None, &mut tx).await?;
                     let gained = keep(&after.effective, &before.effective);
                     if !add.is_empty()
@@ -308,7 +310,7 @@ impl Catalogs {
                         }
                         self.preview_grant(u, &add, &old.scope).await?;
                     }
-                    let set = doc! {"scope":&t.auth.scope,"grantedScopes":t.auth.granted_scopes.clone(),"authorizationVersion":t.auth.authorization_version,"grantEvidence":t.auth.grant_evidence.clone(),"presetKind":t.auth.preset_kind.clone()};
+                    let set = doc! {"scope":&t.auth.scope,"grantedScopes":t.auth.granted_scopes.clone(),"authorizationVersion":t.auth.authorization_version,"grantEvidence":t.auth.grant_evidence.clone(),"presetKind":t.auth.preset_kind.clone(),"presetRevision":t.auth.preset_revision};
                     if self
                         .rows(TOKENS)
                         .update_one(q, doc! {"$set":set})

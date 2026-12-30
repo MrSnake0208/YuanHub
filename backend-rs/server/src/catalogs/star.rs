@@ -1,7 +1,7 @@
 use super::{Catalogs, inventory, mongo, operator, owner_filter, read, write};
 use mongodb::{
     ClientSession as Tx,
-    bson::{Bson, DateTime, Document, doc},
+    bson::{Bson, DateTime, Document, deserialize_from_document, doc},
     options::ReturnDocument,
 };
 use serde_json::{Value, json};
@@ -9,6 +9,7 @@ use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 use yuanhub_application::{
     inventory as inv,
+    openapi::{Authorization, Policy},
     star::{Op::*, *},
 };
 mod complete;
@@ -79,32 +80,22 @@ fn transient(e: &Error) -> bool {
     matches!(s(&e.1["code"]), "conflict" | "duplicate")
 }
 fn granted(d: &Document, scope: i32) -> bool {
-    let codes = |k: &str| {
+    // BSON deserialization can coerce numeric widths. Keep the credential schema strict.
+    if !matches!(
+        d.get("authorizationVersion"),
+        None | Some(Bson::Null | Bson::Int64(_))
+    ) || ["scope", "grantedScopes"].iter().any(|k| {
         d.get_array(k)
-            .ok()
-            .filter(|a| a.iter().all(|c| matches!(c, Bson::Int32(_))))
-    };
-    let Some(scopes) = codes("scope") else {
-        return false;
-    };
-    let direct = scopes.contains(&Bson::Int32(scope));
-    let preset = d.get_str("presetKind").ok() == Some("YUANASSIST")
-        && [10001, 10002, 20004]
-            .iter()
-            .all(|n| scopes.contains(&Bson::Int32(*n)));
-    if !direct && !(preset && matches!(scope, 30004 | 30005)) {
+            .is_ok_and(|a| a.iter().any(|c| !matches!(c, Bson::Int32(_))))
+    }) {
         return false;
     }
-    let absent = |k: &str| matches!(d.get(k), None | Some(Bson::Null));
-    if absent("authorizationVersion") && absent("grantedScopes") && absent("grantEvidence") {
-        return direct;
-    }
-    d.get_i64("authorizationVersion").is_ok_and(|v| v > 0)
-        && matches!(
-            d.get_str("grantEvidence"),
-            Ok("confirmed-v1" | "legacy-sync-v1")
-        )
-        && codes("grantedScopes").is_some_and(|a| a.contains(&Bson::Int32(scope)))
+    let policy = Policy {
+        pause: true,
+        write: false,
+    };
+    deserialize_from_document::<Authorization>(d.clone())
+        .is_ok_and(|auth| auth.access(policy, &[]).effective.contains(&scope))
 }
 #[async_trait::async_trait]
 impl AccountFence for Catalogs {
@@ -124,7 +115,7 @@ impl Store for Catalogs {
         }
         let hash = format!("sha256:{}", crate::integration::digest(secret));
         let collection = self.rows("open_api_token");
-        let projection = doc! {"userId":1,"accountId":1,"scope":1,"presetKind":1,"grantedScopes":1,"grantEvidence":1,"authorizationVersion":1};
+        let projection = doc! {"userId":1,"accountId":1,"scope":1,"presetKind":1,"presetRevision":1,"grantedScopes":1,"grantEvidence":1,"authorizationVersion":1};
         let find = |value: Bson| {
             collection
                 .find_one(doc! {"token":value,"$expr":{"$eq":[{"$type":"$token"},"string"]}})
@@ -371,15 +362,25 @@ impl Catalogs {
 mod tests {
     use super::*;
     #[test]
-    fn scope_ceiling_never_grants_sync_from_preset_or_remark() {
+    fn star_sync_inherits_only_from_unversioned_preset_writers() {
         let mut row = doc! {"scope":[10001,10002,20004],"presetKind":"YUANASSIST"};
+        assert!(!granted(&row, 30003));
         assert!(!granted(&row, 30005));
-        row.extend(doc!{"authorizationVersion":1_i64,"grantEvidence":"confirmed-v1","grantedScopes":[30003,30005]});
+        let old = doc! {"scope":[10001,10002,20004,30005],"presetKind":"YUANASSIST"};
+        assert!(granted(&old, 30003));
+        let remark = doc! {"scope":[10001,10002,20004,30005],"remark":"YuanAssist"};
+        assert!(!granted(&remark, 30003));
+        row.extend(doc!{"authorizationVersion":1_i64,"grantEvidence":"confirmed-v1","grantedScopes":[30005]});
         assert!(granted(&row, 30005));
         assert!(!granted(&row, 30004));
+        assert!(granted(&row, 30003));
+        row.insert("presetRevision", 1);
         assert!(!granted(&row, 30003));
+        row.insert("grantedScopes", vec![30003, 30005]);
+        assert!(granted(&row, 30003));
         row.remove("presetKind");
         row.insert("remark", "YuanAssist");
+        assert!(!granted(&row, 30003));
         assert!(!granted(&row, 30005));
         assert!(granted(&doc! {"scope":[30003]}, 30003));
         assert!(!granted(

@@ -20,6 +20,7 @@ import io.mockk.verify
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.time.Instant
 
@@ -253,10 +254,34 @@ class OpenApiTokenServiceTest {
     }
 
     @Test
-    fun `YuanAssist preset never adds permissions outside the preset`() {
-        every { tokenRepository.findFirstByTokenIn(lookup("tok123")) } returns
-            entity(scope = yuanAssistBaseScopes.map { it.code }, remark = "YuanAssist")
+    fun `legacy YuanAssist writers inherit star sync until explicitly revoked`() {
+        val base = yuanAssistBaseScopes.map { it.code }
+        val original = entity(scope = base, remark = "YuanAssist").copy(
+            presetKind = "YUANASSIST", authorizationVersion = 1, grantEvidence = "confirmed-v1",
+            grantedScopes = base + listOf(30004, 30005),
+        )
+        every { tokenRepository.findFirstByTokenIn(lookup("tok123")) } returns original
+        assertEquals("u1", service.validateAuthorization("Bearer tok123", OpenApiPermission.STAR_SYNC_WRITE).userId)
+        assertFalse(30003 in OpenApiTokenPreset.ceiling(original.copy(grantedScopes = base)))
+        assertFalse(30003 in OpenApiTokenPreset.ceiling(original.copy(grantEvidence = null)))
 
+        val kept = base + listOf(30005, 30003)
+        every { tokenRepository.findByIdAndUserId("token-id", "u1") } returns original
+        every { tokenRepository.updateAuthorization("token-id", "u1", base, 1, base, kept, 2, "YUANASSIST") } returns 1L
+        val edited = service.updateScopes(
+            "u1", "token-id", version(original), OpenApiTokenScopesUpdateRequest(revokeScopes = listOf("star:inventory:read")),
+        )
+        assertTrue("star:sync:write" in edited.grantedScopes && "star:sync:write" in edited.scopes)
+        val saved = original.copy(grantedScopes = kept, authorizationVersion = 2, presetRevision = 1)
+        every { tokenRepository.findByIdAndUserId("token-id", "u1") } returns saved
+        every { tokenRepository.updateAuthorization("token-id", "u1", base, 2, base, base + 30005, 3, "YUANASSIST") } returns 1L
+        val revoked = service.updateScopes(
+            "u1", "token-id", edited.version, OpenApiTokenScopesUpdateRequest(revokeScopes = listOf("star:sync:write")),
+        )
+        assertFalse("star:sync:write" in revoked.grantedScopes)
+        assertFalse("star:sync:write" in revoked.scopes)
+
+        every { tokenRepository.findFirstByTokenIn(lookup("tok123")) } returns original.copy(presetKind = null, scope = base + 30005)
         listOf(OpenApiPermission.STAR_SYNC_WRITE, OpenApiPermission.OPERATOR_TRAINING_RUN_WRITE).forEach { permission ->
             val error = assertThrows(InventoryApiException::class.java) {
                 service.validateAuthorization("Bearer tok123", permission)

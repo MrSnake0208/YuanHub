@@ -170,11 +170,12 @@ class OpenApiRecruitmentControllerContractTest {
         val created = tokens.generatePreset("a", baseScopes + recruitmentScopes)
         val stored = tokenRepository.findById(created.tokenId).get()
         assertEquals("YUANASSIST", stored.presetKind)
+        assertEquals(1, stored.presetRevision)
         assertEquals(created.scopes, tokens.list("u").single().scopes)
         val bearer = "Bearer ${created.token}"
         assertRecruitmentPaused(bearer)
         val active = baseScopes + listOf(
-            "operator:read", "operator:panel:read", "star:inventory:read", "star:inventory:write", "recruitment:sync:read",
+            "operator:read", "operator:panel:read", "star:sync:write", "star:inventory:read", "star:inventory:write", "recruitment:sync:read",
         )
         assertEquals(active, created.scopes)
         active.forEach { scope ->

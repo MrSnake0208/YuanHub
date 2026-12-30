@@ -116,7 +116,7 @@ class RecruitmentSyncUploadMongoTest : RecruitmentSyncWriteFixture() {
         val token = mongo.findAll(OpenApiToken::class.java).single()
         val old = token.copy(
             scope = listOf(10001, 10002, 20004, 20001, 20007, 30004, 30005),
-            grantedScopes = null, authorizationVersion = null, grantEvidence = null,
+            grantedScopes = null, authorizationVersion = null, grantEvidence = null, presetRevision = null,
         )
         mongo.save(old)
         assertEquals(committed, call("commit", request))

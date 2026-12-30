@@ -26,7 +26,7 @@ interface OpenApiTokenRepository : MongoRepository<OpenApiToken, String> {
     fun findFirstByTokenIn(values: List<String>): OpenApiToken?
 
     @Query("{ '_id': ?0, 'userId': ?1, 'scope': ?2, 'authorizationVersion': ?3 }")
-    @Update("{ '\$set': { 'scope': ?4, 'grantedScopes': ?5, 'authorizationVersion': ?6, 'grantEvidence': ?8, 'presetKind': ?7 } }")
+    @Update("{ '\$set': { 'scope': ?4, 'grantedScopes': ?5, 'authorizationVersion': ?6, 'grantEvidence': ?8, 'presetKind': ?7, 'presetRevision': ?9 } }")
     fun updateAuthorization(
         id: String,
         userId: String,
@@ -37,6 +37,7 @@ interface OpenApiTokenRepository : MongoRepository<OpenApiToken, String> {
         nextVersion: Long,
         presetKind: String?,
         evidence: String = "confirmed-v1",
+        presetRevision: Int = OpenApiToken.PRESET_REVISION,
     ): Long
 
     @Query(value = "{ '_id': ?0, 'userId': ?1, 'scope': ?2, 'authorizationVersion': ?3 }", delete = true)

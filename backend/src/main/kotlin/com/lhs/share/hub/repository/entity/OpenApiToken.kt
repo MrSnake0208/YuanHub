@@ -60,4 +60,9 @@ data class OpenApiToken(
     val grantedScopes: List<Int>? = null,
     val authorizationVersion: Long? = null,
     val grantEvidence: String? = null,
-) : Serializable
+    val presetRevision: Int? = null,
+) : Serializable {
+    companion object {
+        const val PRESET_REVISION = 1
+    }
+}

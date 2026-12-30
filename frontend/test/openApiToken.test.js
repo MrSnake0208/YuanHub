@@ -12,6 +12,7 @@ import {
   isOperatorScope,
   scopeDomain,
   MAAYUAN_REQUIRED_SCOPES,
+  YUANASSIST_GRANTS,
   hasEveryScope,
   mergeScopes,
   FALLBACK_DESCRIPTIONS,
@@ -115,7 +116,8 @@ test('FALLBACK_DESCRIPTIONS 覆盖 MaaYuan 所需星石采集 scope', () => {
   assert.equal(FALLBACK_DESCRIPTIONS['star:sync:write'], '完整星石扫描自动同步（重建背包）')
 })
 
-test('MaaYuan 默认权限包含密探读取用于养成状态筛选，不包含库存读取或导出', () => {
+test('MaaYuan 和 YuanAssist 默认授权均包含星石同步', () => {
+  assert.equal(YUANASSIST_GRANTS.filter(scope => scope === 'star:sync:write').length, 1)
   assert.deepEqual(MAAYUAN_REQUIRED_SCOPES, ['inventory:write', 'operator:scan:write', 'operator:read', 'star:sync:write', 'achievement:sync:write'])
   assert.equal(MAAYUAN_REQUIRED_SCOPES.some((scope) => scope === 'inventory:read' || /:export$/.test(scope)), false)
 })

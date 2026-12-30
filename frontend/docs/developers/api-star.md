@@ -2,7 +2,8 @@
 
 星石完整识别结果直接复用结构化同步服务，不上传截图。
 
-- MaaYuan 自动同步：`POST /open-api/star/inventory-sync`，绑定账号连接码需要 `star:sync:write`（30003）。`GET /open-api/star/inventory-sync/{scan_id}` 查询持久回执。
+- MaaYuan 和 YuanAssist 使用 `POST /open-api/star/inventory-sync` 自动同步，绑定账号的连接码需要 `star:sync:write`（30003）。用 `GET /open-api/star/inventory-sync/{scan_id}` 查询持久回执。
+- 新建 YuanAssist 预设连接默认包含整包同步权限。基础权限齐全且已获准逐颗修改星石的旧预设连接自动获得该权限，无需换码。仅备注为 YuanAssist 的连接不适用。玩家在连接页取消整包同步后，权限不会自动恢复。
 - MaaYuan 自定义范围使用 `POST /open-api/star/inventory-sync/scoped`，沿用同一连接码权限和回执查询。正文使用 `version: 2` 和 `scope`。`orange` 覆盖橙色主星与辅星，`orange_with_purple_main` 还覆盖紫色主星。`complete: true` 表示所选范围内的主星与辅星均已扫完，`counts` 统计该范围内的条目。可附上游戏显示的整包数量和容量，整包数量允许大于本次条目数。
 - MaaYuan 每个新批次都以本次上报的条目整体替换云端背包，生成一个新的 `generation`。例如仅橙星同步后，当前背包只包含本次上报的橙色主星与辅星。同步前的背包进入恢复点，佩戴匹配和旧养成计划继承沿用完整背包的流程。原批次重试会返回原回执。版本 1 和版本 2 均可省略顶层 `experience`，省略时保留当前账号云端原有的三色经验星曜数量。
 - 网页手动补传：星石背包 → 页头「导入/导出」弹窗 → 导入页签选择 JSON 文件 → 核对字段表与风险 → 底栏「确认替换」。支持的文件类型、错误与技术详情位于同一页签，正文不再展开导入区；桌面为共用 DataExchangeDialog，手机为底部弹层。自动区分原有 YuanHub 备份、MaaYuan `inventory.json`（schemaVersion 2 / local-shadow）和 `inventory-sync.json`（maayuan-star-inventory / version 1）。不按文件名判断。

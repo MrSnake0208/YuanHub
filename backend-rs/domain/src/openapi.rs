@@ -31,8 +31,11 @@ pub const PERMISSIONS: &[(i32, &str, &str)] = &[
     (50004, "recruitment:sync:write", "招募同步写入"),
 ];
 pub const PRESET: &str = "YUANASSIST";
+pub const PRESET_REVISION: i32 = 1;
 pub const BASE: &[i32] = &[10001, 10002, 20004];
-pub const EXTRA: &[i32] = &[20001, 20007, 50001, 50002, 30004, 30005, 50003, 50004];
+pub const EXTRA: &[i32] = &[
+    20001, 20007, 50001, 50002, 30003, 30004, 30005, 50003, 50004,
+];
 pub const SYNC: &[i32] = &[50003, 50004];
 pub fn digest(value: &str) -> String {
     format!("sha256:{}", hex::encode(Sha256::digest(value.as_bytes())))
@@ -70,6 +73,7 @@ pub struct Authorization {
     pub scope: Vec<i32>,
     pub granted_scopes: Option<Vec<i32>>,
     pub preset_kind: Option<String>,
+    pub preset_revision: Option<i32>,
     pub authorization_version: Option<i64>,
     pub grant_evidence: Option<String>,
     pub remark: Option<String>,
@@ -119,6 +123,15 @@ impl Authorization {
         } else {
             vec![]
         };
+        let active = self.preset_kind.as_deref() == Some(PRESET) && contains_all(&self.scope, BASE);
+        // Only unversioned YuanAssist presets with per-stone write access inherit full sync.
+        if active
+            && self.preset_revision.is_none()
+            && ceiling.contains(&30005)
+            && !ceiling.contains(&30003)
+        {
+            ceiling.push(30003);
+        }
         if self.legacy() {
             if self.authorization_version.is_none() {
                 ceiling.extend(proof.iter().filter(|c| SYNC.contains(c)))
@@ -126,7 +139,6 @@ impl Authorization {
                 ceiling.retain(|c| !SYNC.contains(c) || proof.contains(c))
             }
         }
-        let active = self.preset_kind.as_deref() == Some(PRESET) && contains_all(&self.scope, BASE);
         let paused = self.identify() == Some(PRESET) && p.pause;
         let mut effective = if active {
             union(&self.scope, EXTRA)
@@ -158,6 +170,9 @@ impl Authorization {
                 .map(|v| v.to_string())
                 .unwrap_or_else(|| "null".into()),
             self.grant_evidence.as_deref().unwrap_or("null").into(),
+            self.preset_revision
+                .map(|v| v.to_string())
+                .unwrap_or_else(|| "null".into()),
             revision.into(),
             p.pause.to_string(),
             p.write.to_string(),
@@ -194,6 +209,15 @@ mod tests {
         a.granted_scopes = Some(union(BASE, &[50004]));
         assert_eq!(a.access(p, &[50003]).effective, BASE);
         assert_eq!(a.access(p, SYNC).effective, union(BASE, &[50004]));
+        a.granted_scopes = Some(union(BASE, &[30005]));
+        assert!(a.access(p, &[]).ceiling.contains(&30003));
+        let version = a.version([""; 6], "", p);
+        a.preset_revision = Some(PRESET_REVISION);
+        assert_ne!(a.version([""; 6], "", p), version);
+        assert!(!a.access(p, &[]).ceiling.contains(&30003));
+        a.preset_revision = None;
+        a.scope.remove(0);
+        assert!(!a.access(p, &[]).ceiling.contains(&30003));
     }
     #[test]
     fn confirmation_is_a_set_but_creation_also_checks_size() {

@@ -12,12 +12,13 @@ internal enum class OpenApiTokenPreset(
             OpenApiPermission.INVENTORY_WRITE,
             OpenApiPermission.OPERATOR_SCAN_WRITE,
         ),
-        // 新增项只影响新签发时的确认范围，不能扩大既有连接的上限。
+        // 新增项不扩大既有连接的上限，唯一例外是允许逐颗修改星石的旧预设连接可整包同步。
         additionalPermissions = listOf(
             OpenApiPermission.OPERATOR_READ,
             OpenApiPermission.OPERATOR_PANEL_READ,
             OpenApiPermission.RECRUITMENT_READ,
             OpenApiPermission.RECRUITMENT_WRITE,
+            OpenApiPermission.STAR_SYNC_WRITE,
             OpenApiPermission.STAR_INVENTORY_READ,
             OpenApiPermission.STAR_INVENTORY_WRITE,
             OpenApiPermission.RECRUITMENT_SYNC_READ,
@@ -37,15 +38,25 @@ internal enum class OpenApiTokenPreset(
         fun identify(token: OpenApiToken): String? = token.presetKind
             ?: YUANASSIST.name.takeIf { token.authorizationVersion == null && token.remark == "YuanAssist" && token.scope.containsAll(YUANASSIST.baseCodes) }
 
-        fun ceiling(token: OpenApiToken): List<Int> = when {
-            token.authorizationVersion == null && token.grantedScopes == null && token.grantEvidence == null -> token.scope - syncCodes
-            (token.authorizationVersion ?: 0) > 0 && token.grantEvidence in setOf("confirmed-v1", "legacy-sync-v1") -> token.grantedScopes.orEmpty()
-            else -> emptyList()
+        private fun active(token: OpenApiToken) = token.presetKind == YUANASSIST.name && token.scope.containsAll(YUANASSIST.baseCodes)
+
+        fun ceiling(token: OpenApiToken): List<Int> {
+            val granted = when {
+                token.authorizationVersion == null && token.grantedScopes == null && token.grantEvidence == null -> token.scope - syncCodes
+                (token.authorizationVersion ?: 0) > 0 && token.grantEvidence in setOf("confirmed-v1", "legacy-sync-v1") -> token.grantedScopes.orEmpty()
+                else -> emptyList()
+            }
+            val sync = OpenApiPermission.STAR_SYNC_WRITE.code
+            return if (token.presetRevision == null && active(token) && OpenApiPermission.STAR_INVENTORY_WRITE.code in granted && sync !in granted) {
+                granted + sync
+            } else {
+                granted
+            }
         }
 
         fun resolve(token: OpenApiToken, pauseRecruitment: Boolean, syncWrite: Boolean, ceiling: List<Int>): OpenApiTokenAccess {
             val kind = identify(token)
-            val active = token.presetKind == YUANASSIST.name && token.scope.containsAll(YUANASSIST.baseCodes)
+            val active = active(token)
             val scopes = if (active) (token.scope + YUANASSIST.additionalCodes).distinct() else token.scope
             val paused = if (kind == YUANASSIST.name && pauseRecruitment) recruitmentCodes else emptySet()
             val denied = if (!active) syncCodes else if (!syncWrite) setOf(OpenApiPermission.RECRUITMENT_SYNC_WRITE.code) else emptySet()
