@@ -637,13 +637,15 @@
                       ><span aria-hidden="true">+{{ e.elite }}</span></span></template>
                     </span>
                     <span
-                      v-if="profIcon(e.prof)"
-                      class="prof-badge"
-                      :title="'属性：' + (e.prof || '未知')"
+                      v-if="e.profIcons.length"
+                      class="catalog-prof-badges"
+                      :title="'属性：' + e.prof"
                       role="img"
-                      :aria-label="'属性：' + (e.prof || '未知')"
+                      :aria-label="'属性：' + e.prof"
                     >
-                      <img :src="profIcon(e.prof)" alt="" aria-hidden="true" />
+                      <span v-for="icon in e.profIcons" :key="icon" class="prof-badge" aria-hidden="true">
+                        <img :src="icon" alt="" />
+                      </span>
                     </span>
                     <span v-if="auth.isLoggedIn && accountId && manifestOwnershipKnown" class="slot-edit-cue" aria-hidden="true">
                       <component :is="editorOpeningId === e.id ? Hourglass : e.owned ? Pencil : Plus" :size="12" />
@@ -3665,7 +3667,8 @@ const catalogFilterState = computed({
 const manifestCandidates = computed(() => catalogOperators.value.map(op => {
   const build = currentMap.value[op.id];
   const entry = { ...op, owned: isOperatorOwned(build), elite: build ? build.elite : 0,
-    starLevel: build ? build.starLevel : 0, huaji: build?.huaji, level: build ? build.level : 0 };
+    starLevel: build ? build.starLevel : 0, huaji: build?.huaji, level: build ? build.level : 0,
+    profIcons: String(op.prof || "").split("、").map(profIcon).filter(Boolean) };
   if (!entry.owned) return entry;
   const h = operatorHuaji(entry);
   if (!(h.stage > 0)) return entry;

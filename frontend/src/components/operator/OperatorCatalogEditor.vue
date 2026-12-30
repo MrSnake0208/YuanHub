@@ -1070,7 +1070,7 @@ function validateBody(body) {
   if (!body.name) { notice.value = '名称不能为空'; noticeError.value = true; return false }
   if (body.name.length > 64) { notice.value = '名称最多 64 字'; noticeError.value = true; return false }
   if (body.alias?.length > 512) { notice.value = '搜索别名最多 512 字'; noticeError.value = true; return false }
-  if (!body.prof.length) { notice.value = '至少选择一个职业'; noticeError.value = true; return false }
+  if (!body.prof.length) { notice.value = '至少选择一个属性'; noticeError.value = true; return false }
   if (!validateSpecialOddityName()) {
     notice.value = specialOddityError.value
     noticeError.value = true

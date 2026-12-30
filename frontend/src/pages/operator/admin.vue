@@ -352,9 +352,13 @@ onMounted(() => {
 :deep(.multi-pick label) { border: 1.5px solid var(--line); border-radius: 10px; background: var(--paper); color: var(--ink-60); cursor: pointer; transition: border-color .2s, background-color .2s, color .2s }
 :deep(.multi-pick label.on) { border-color: var(--yellow-deep); background: var(--yellow); color: var(--ink) }
 :deep(.multi-pick label:focus-within) { outline: 2px solid var(--theme-focus, var(--accent)); outline-offset: 2px }
-:deep(.fields-2col .multi-pick input) { border: 0; background: transparent }
 :deep(.multi-pick .prof-option) { border-color: var(--line); border-left: 3px solid var(--element-color, var(--yellow-deep)); background: var(--paper); color: var(--element-text-color, var(--ink)) }
-:deep(.multi-pick .prof-option.on) { border-color: var(--line); border-left-color: var(--element-color, var(--yellow-deep)); background: var(--paper); color: var(--element-text-color, var(--ink)) }
+:deep(.multi-pick .prof-option.on) {
+  border-color: color-mix(in srgb, var(--element-color, var(--yellow-deep)) 65%, var(--line));
+  border-left-color: var(--element-color, var(--yellow-deep));
+  background: color-mix(in srgb, var(--element-color, var(--yellow-deep)) 24%, var(--paper));
+  color: var(--ink);
+}
 :deep(.games-pick label) { border: 1.5px solid var(--line); border-radius: 10px; color: var(--ink-60); cursor: pointer; transition: all .25s; background: var(--paper) }
 :deep(.games-pick label.on) { background: var(--yellow); color: var(--ink); border-color: var(--yellow-deep) }
 :deep(.disc-editor-item) { border-bottom: 1px solid var(--line) }

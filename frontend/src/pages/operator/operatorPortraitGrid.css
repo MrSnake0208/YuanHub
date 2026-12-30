@@ -307,7 +307,18 @@
 .slot-count-lv { font-size: .78em; font-weight: 700; opacity: .82; margin-right: 1px; }
 .slot-count-elite { margin-left: 2.5px; font-size: .82em; font-weight: 700; opacity: .78; }
 .catalog-portrait-grid .favorite-btn { top: 0; right: 0; z-index: 5; }
-.catalog-portrait-grid .prof-badge { pointer-events: none; }
+.catalog-prof-badges {
+  position: absolute;
+  top: -7px;
+  left: -7px;
+  z-index: 3;
+  pointer-events: none;
+}
+.catalog-prof-badges .prof-badge {
+  position: relative;
+  inset: auto;
+}
+.catalog-prof-badges .prof-badge + .prof-badge { margin-top: -16px; }
 .edit-icon-btn {
   position: absolute;
   inset: 0;
@@ -425,6 +436,7 @@
   .slot-growth { margin-top: 2px; }
   .catalog-portrait-grid .slot-count { left: 3px; bottom: 3px; padding: 2px 5px; font-size: var(--fs-badge); }
   .catalog-portrait-grid .slot-count.zero { padding: 1.5px 5px; }
+  .catalog-prof-badges .prof-badge + .prof-badge { margin-top: -19px; }
   .slot-edit-cue { right: 3px; bottom: 3px; width: 19px; height: 19px; opacity: .88; }
   .slot-edit-cue :deep(svg) { width: 10px; height: 10px; }
   .catalog-portrait-grid .favorite-btn { padding: 0; touch-action: manipulation; }
