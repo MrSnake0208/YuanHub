@@ -282,6 +282,16 @@ impl View<'_> {
                     None,
                 ));
             } else {
+                if scan
+                    && latest["huaji"]["awakened"] == true
+                    && p.get("huaji").is_none()
+                    && let Some(raw) = p["star_level"].as_i64()
+                    && matches!((c["sp_of"].is_null(), raw), (true, 1..=24 | 30) | (false, 1..=4))
+                {
+                    // Persist the explicit correction so replaying the patch also clears awakening.
+                    p["huaji"] = current::legacy(raw, c, &json!({"awakened":false}))?;
+                    p.as_object_mut().ok_or_else(storage)?.shift_remove("star_level");
+                }
                 p["expected_revision"] = json!(rev);
                 let changes = current::Patch {
                     id,
@@ -389,6 +399,65 @@ pub fn shared_conflicts(items: &mut [Prepared]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_unambiguous_current_scans_clear_awakening() {
+        let base = json!({"operator_id":"a","games":["如鸢"],"rarity":5});
+        let sp = json!({"operator_id":"char_084_chendengsp","sp_of":"a","games":["如鸢"],"rarity":5});
+        let awake = json!({"owned":true,"stage":25,"awakened":true});
+        for (catalog, source, raw, stage) in [
+            (&base, "scan", 13, Some(13)),
+            (&base, "scan", 30, Some(25)),
+            (&base, "scan", 25, None),
+            (&base, "scan", 31, None),
+            (&sp, "scan", 4, Some(19)),
+            (&sp, "scan", 5, None),
+            (&base, "backup", 13, None),
+        ] {
+            let id = s(&catalog["operator_id"]);
+            let state = json!({(id):{"huaji":awake,"revision":6,"updated_at":"2026-01-02T00:00:00Z"}});
+            let view = View {
+                account: "acc",
+                game: "如鸢",
+                specific: &state,
+                generic: &Value::Null,
+                legacy: &Value::Null,
+                confirm: false,
+            };
+            let mut r = json!({"record_id":"r","source_kind":source,"effective_at":"2026-01-03T00:00:00Z"});
+            let entry = json!({"operator_id":id,"star_level":raw});
+            let item = view.prepare(&r, &entry, catalog, &[]).unwrap();
+            let Some(stage) = stage else {
+                assert_eq!(item.response["status"], "unchanged");
+                assert!(item.patch.is_none());
+                continue;
+            };
+            let expected = json!({"owned":true,"stage":stage,"awakened":false});
+            assert_eq!(item.response["status"], "accepted");
+            assert_eq!(item.response["changes"]["huaji"], json!({"before":awake,"after":expected}));
+            let body = item.patch.unwrap();
+            assert!(body.get("star_level").is_none());
+            assert_eq!(body["huaji"], expected);
+            let replay = current::Patch {
+                id,
+                body: &body,
+                catalog,
+                specific: &state,
+                generic: &Value::Null,
+                members: &[],
+                now: timestamp(),
+            }
+            .prepare()
+            .unwrap();
+            assert_eq!(replay.entry["huaji"], expected);
+
+            r["effective_at"] = json!("2026-01-01T00:00:00Z");
+            let older = view.prepare(&r, &entry, catalog, &[]).unwrap();
+            assert_eq!(older.response["status"], "review");
+            assert!(older.patch.is_none());
+        }
+    }
+
     #[test]
     fn older_scan_and_conflicting_forms_never_generate_writes() {
         let state = json!({"a":{"level":10,"level_breakthrough_stage":1,"elite":1,"star_level":1,"revision":6,"updated_at":"2026-01-02T00:00:00Z"}});

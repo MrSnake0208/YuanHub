@@ -188,7 +188,9 @@ ready | partial | review | unavailable
 
 v2/v3 `star_level`保留旧标量编码：普通0未拥有、1..30旧星级节点、31已觉醒；SP0..5直接星级。不将旧字段原地换义。
 
-服务端通过统一适配器写入独立huaji：普通1..24对应stage，25..30全部五星stage25（包括26..29，30永久接收）；缺失觉醒字段保留已确认true/false。31只确认觉醒，保留已知stage，否则stage=null并保raw/source，不推25或26。隐密rarity3的25..31为异常候选，保原值复核，不映射合法进度；同批合法项继续处理。SP仅映射0/1..5到0/1/7/13/19/25，觉醒/材料仍未开放。
+普通密探 1..24 对应同值 stage，25..30 均为五星 stage 25，31 表示五星已觉醒。SP 0/1..5 对应 stage 0/1/7/13/19/25。隐密rarity3的25..31为异常候选，保原值复核，不映射合法进度；同批合法项继续处理。
+
+扫描导入（`source_kind=scan`）时，若当前已觉醒且化极分区纳入更新，普通密探 1..24 或 30、SP 1..4 会写入对应阶段和 `awakened=false`。普通 25..29、SP 5 和其他旧标量导入均保留已确认的五星觉醒。0 与已觉醒冲突时返回 `huaji_conflict`。早于当前修正的扫描进入复核，不写入。
 
 V3 的单一数值无法无损表达化极和觉醒，导出时请检查 warnings。阶段上限与兼容处理见[化极兼容规则](https://github.com/MrSnake0208/YuanHub/blob/main/backend/docs/operator-huaji-compatibility.md)，完整备份使用 [V5](./operator-growth-data-exchange-protocol-v5.md)。
 
