@@ -108,6 +108,10 @@
                 :aria-pressed="isCalendar" @click="view = 'calendar'">月历</button>
             </div>
           </div>
+          <div v-if="isCalendar" class="sh-tip-wrap">
+            <button type="button" class="sh-tip-btn" aria-label="月历说明" :aria-expanded="showTip" @click="showTip = !showTip"><CircleHelp :size="15" /></button>
+            <div v-if="showTip" class="sh-tip-box">每天只写有变化的资源，右上角是当天的白金币余额，其他余额点开当天看。没有记录的日子留空。星标是特别关注密探增加的心纸。</div>
+          </div>
           <div v-if="!isCalendar" class="resource-controls">
             <div class="sh-seg" role="group" aria-label="切换资源">
               <button
@@ -152,47 +156,10 @@
           </div>
         </div>
 
-        <div class="sh-chart-box" :class="{ 'sh-report-scroll': isCalendar }">
+        <div class="sh-chart-box" :class="{ 'dc-box': isCalendar }">
           <p v-if="mailError" role="alert">{{ mailError }} <button class="sh-btn-text" type="button" @click="loadMail">重新读取</button></p>
           <p v-else-if="mailLoading" role="status">正在读取邮件历史…</p>
-          <template v-if="isCalendar">
-            <div class="calendar-scroll" tabindex="0" role="region" aria-label="抽卡资源月历">
-              <div class="calendar-content">
-                <div class="weekdays">
-                  <span v-for="day in ['日', '一', '二', '三', '四', '五', '六']" :key="day">{{ day }}</span>
-                </div>
-                <div class="calendar">
-                  <span v-for="n in offset" :key="'blank' + n" class="day blank" aria-hidden="true"></span>
-                  <button v-for="(day, idx) in draw.days" :key="day.date" type="button" class="day"
-                    :class="{ 'is-month-start': day.date.endsWith('-01'), 'is-range-start': idx === 0 }"
-                    :aria-pressed="selectedIdx === idx" @click="selectedIdx = idx">
-                    <time :datetime="day.date" :aria-label="day.date">
-                      <span v-if="idx === 0 || day.date.endsWith('-01')" class="month-marker">{{ Number(day.date.slice(5, 7)) }}月</span>
-                      {{ Number(day.date.slice(-2)) }}
-                    </time>
-                    <span v-for="r in dayResources" :key="r.id" class="resource-row" :class="{ 'coin-row': r.id === 'baijinbi' }">
-                      <img :src="icon(r.id)" @load="showItemIcon" @error="hideFailedItemIcon" :alt="r.name" width="18" height="18" />
-                      <b :class="r.series[idx] == null ? 'sh-muted' : r.daily[idx] > 0 ? 'sh-pos' : r.daily[idx] < 0 ? 'sh-neg' : 'sh-muted'">
-                        {{ calendarText(r, day.date, idx) }}
-                      </b>
-                      <small>{{ fmt(r.series[idx]) }}</small>
-                    </span>
-                    <span v-if="showPapers" class="resource-row">
-                      <Star :size="16" aria-label="关注心纸" role="img" />
-                      <b :class="paperDays?.get(day.date)?.total > 0 ? 'sh-pos' : 'sh-muted'">{{ paperText(day.date) }}</b>
-                    </span>
-                  </button>
-                  <span v-for="n in trailingDays" :key="'end' + n" class="day blank" aria-hidden="true"></span>
-                </div>
-              </div>
-            </div>
-            <div class="calendar-state-legend">
-              <span>基准：首次已知库存，变化暂不可比较</span>
-              <span>0：与上次记录相比零变化</span>
-              <span>未更新：沿用旧记录，不代表零变化</span>
-              <span>无基准 / —：无法计算</span>
-            </div>
-          </template>
+          <DrawResourceCalendar v-if="isCalendar" :days="calendarDays" :selected="selectedIdx" @select="selectedIdx = $event" />
           <template v-else-if="isCompare">
             <div class="cmp-toolbar">
               <div class="cmp-legend" role="group" aria-label="显示或隐藏资源">
@@ -731,6 +698,7 @@
 </template>
 
 <script setup>
+import DrawResourceCalendar from './DrawResourceCalendar.vue'
 import { hideFailedItemIcon, showItemIcon } from '../../store/itemCatalog.js'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { ArrowUpRight, CalendarDays, Check, ChevronRight, CircleHelp, Mail, Sparkles, Star } from '@lucide/vue'
@@ -760,7 +728,6 @@ try {
   if (localStorage.getItem(DRAW_LAYOUT_STORAGE_KEY) === 'calendar') view.value = 'calendar'
 } catch { /* 无法读取本机偏好时仍可切换 */ }
 watch(view, layout => {
-  showTip.value = false
   try {
     localStorage.setItem(DRAW_LAYOUT_STORAGE_KEY, layout)
   } catch { /* 无法保存本机偏好时保留当前选择 */ }
@@ -826,15 +793,28 @@ function selectResource(id) {
   activeResId.value = id
 }
 
-const offset = computed(() => draw.value.days.length ? new Date(props.from + 'T00:00:00Z').getUTCDay() : 0)
-const trailingDays = computed(() => (7 - (offset.value + draw.value.days.length) % 7) % 7)
+function isBaseline(resource, date, idx) {
+  return resource.daily[idx] == null || (date === resource.firstCount && !resource.daily[idx])
+}
 
 function calendarText(resource, date, idx) {
   if (resource.series[idx] == null) return '无基准'
   if (!resource.recordedDays.has(date)) return '未更新'
-  if (resource.daily[idx] == null || (date === resource.firstCount && !resource.daily[idx])) return '基准'
+  if (isBaseline(resource, date, idx)) return '基准'
   return signed(resource.daily[idx])
 }
+
+// 格子只留有变化的资源；同一天全是首次记录时写「首次盘点」。
+const calendarDays = computed(() => draw.value.days.map((day, idx) => {
+  const known = dayResources.value.filter(r => r.series[idx] != null && r.recordedDays.has(day.date))
+  const changes = known.filter(r => r.daily[idx])
+    .map(r => ({ id: r.id, name: r.name, icon: icon(r.id), count: r.daily[idx] }))
+  const paper = showPapers.value && paperDays.value?.get(day.date)
+  if (paper?.total > 0) changes.push({ id: 'paper', name: '关注心纸', count: paper.total })
+  const state = changes.length || !known.length ? ''
+    : known.every(r => isBaseline(r, day.date, idx)) ? '首次盘点' : '没变化'
+  return { ...day, changes, coins: coinRes.value.series[idx], state }
+}))
 
 const showPapers = computed(() => isCalendar.value && props.favorites.size > 0 && !!props.loadAgentRecords)
 const paperDays = ref(null)
@@ -865,7 +845,7 @@ watch([() => props.records, () => props.from, () => props.to, () => JSON.stringi
   paperError.value = false
   loadPapers()
 }, { immediate: true })
-watch(isCalendar, loadPapers)
+watch(isCalendar, () => { showTip.value = false; loadPapers() })
 
 function paperText(date) {
   if (paperError.value) return '读取失败'
@@ -1168,60 +1148,8 @@ function compactSigned(n) {
 <style scoped>
 .resource-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .resource-controls .sh-seg { flex-wrap: wrap; }
-.calendar-scroll { flex: none; min-width: 0; overflow-x: auto; container-type: inline-size; }
-.calendar-content { min-width: 588px; }
-.weekdays, .calendar { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
-.weekdays span { text-align: center; padding: 8px; font-size: 12px; color: var(--ink-60); }
-.calendar { border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
-.day {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-auto-rows: max-content;
-  min-width: 0;
-  min-height: 118px;
-  align-content: start;
-  gap: 5px;
-  padding: 9px;
-  text-align: left;
-  color: var(--ink);
-  border: 0;
-  border-top: 2px solid transparent;
-  border-right: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
-  background: var(--surface);
-  cursor: pointer;
-}
-.day.blank { background: var(--cream); cursor: default; }
-.day.is-month-start {
-  border-top-color: var(--accent);
-  background: linear-gradient(180deg, var(--theme-wash-strong, rgba(239,210,142,.18)), var(--surface) 28%);
-}
-.day.is-range-start:not(.is-month-start) { border-top-color: var(--brand-blue); }
-.day[aria-pressed=true] { background: var(--paper); box-shadow: inset 0 0 0 2px var(--accent); }
-.day:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: -3px; }
-.day time { font: 800 13px/1.3 var(--font-d); }
-.month-marker { margin-right: 4px; font: 900 10px/1.3 var(--font-s); }
-.day.is-month-start time, .day.is-range-start time { color: var(--theme-accent-text, var(--accent-strong)); }
-.resource-row {
-  display: grid;
-  min-width: 0;
-  grid-template-columns: 18px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 4px;
-  font: 600 11px var(--font-d);
-}
-.resource-row img { object-fit: contain; }
-.resource-row .sh-pos { color: var(--theme-success-text, #527658); }
-.resource-row b, .resource-row small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.resource-row small { color: var(--ink-60); font-size: 10px; text-align: right; }
-.calendar-state-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 12px 0 0; color: var(--ink-60); font-size: 11px; line-height: 1.6; }
-@container (max-width: 1000px) {
-  .day { padding: 6px 3px; gap: 4px; }
-  .resource-row { grid-template-columns: 16px minmax(0, 1fr) auto; gap: 0 2px; line-height: 16px; }
-  .resource-row img { width: 16px; height: 16px; }
-  .coin-row { grid-template-columns: 16px minmax(0, 1fr); }
-  .coin-row small { grid-column: 1 / -1; line-height: 14px; }
-}
+.sh-chart-box.dc-box { display: flex; flex: 1; flex-direction: column; min-height: 0; padding: 0; }
+.dc-box > p:is([role="status"], [role="alert"]) { flex: none; padding: 12px 14px 10px; }
 
 .cmp-toolbar {
   display: flex;

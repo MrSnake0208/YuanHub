@@ -707,8 +707,8 @@ it('真实统计父级跨断点保留月历日期、趋势固定点与排行选�
   const resource = wrapper.getComponent(ResourceBalanceReport)
   const instance = resource.vm.$
   await resource.get('[aria-label="抽卡资源视图"] button:last-child').trigger('click')
-  const day = resource.findAll('.day').find(node => node.find('.resource-row').exists())
-  expect(day).toBeDefined()
+  const day = resource.find('button.dc-cell[aria-pressed="false"]')
+  expect(day.exists()).toBe(true)
   await day.trigger('click'); day.element.focus()
   const detail = resource.get('.sh-draw-day').text()
   const calls = () => [inventoryApi.getAcquired, inventoryApi.listRecords, inventoryApi.getCurrent, inventoryApi.listAgentFavorites].map(fn => fn.mock.calls.length)
