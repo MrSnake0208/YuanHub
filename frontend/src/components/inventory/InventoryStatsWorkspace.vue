@@ -1,5 +1,5 @@
 <template>
-  <div ref="workspace" class="inventory-ledger sh-stats-workspace" :class="{ 'is-page-contained': pageContained }" @keydown.esc="customOpen = false">
+  <div class="inventory-ledger sh-stats-workspace" @keydown.esc="customOpen = false">
     <!-- 统计单栏控制条：左四账簿切换，右时段即时切换（手机：账簿单独一行 + 时段按钮横向滚动、日历图标同行） -->
     <div class="sh-stats-bar">
       <div class="sh-seg sh-ledger-seg" role="tablist" aria-label="统计账簿" @keydown="onWorkspaceTabKeydown" @focusin="onWorkspaceTabFocus" @focusout="onWorkspaceTabFocus">
@@ -75,7 +75,7 @@
       </div>
     </div>
 
-    <div id="inventory-ledger-panel" role="tabpanel" :aria-labelledby="'inventory-ledger-' + ledger" tabindex="0">
+    <div id="inventory-ledger-panel" class="sh-stats-panel" role="tabpanel" :aria-labelledby="'inventory-ledger-' + ledger" tabindex="0">
       <div v-if="ledger === 'heartPaper' && pickupFailed" class="sh-empty-bar" role="alert">
         这次没读到心纸估算。<button type="button" class="sh-btn-ghost" @click="loadPickups">重新读取</button>
       </div>
@@ -89,7 +89,7 @@
         <p v-if="(!emptyLedger || schedule) && favoritesError && ['resources', 'base', 'heartPaper'].includes(ledger)" class="sh-empty-bar" role="alert">
           {{ favoritesError }} <button type="button" class="sh-btn-ghost" @click="$emit('retry-favorites')">重新读取特别关注</button>
         </p>
-        <ResourceBalanceReport
+        <ResourceBalanceReport class="sh-stats-report"
           v-if="!emptyLedger && ledger === 'resources'"
           :records="records"
           :from="fromDate"
@@ -101,7 +101,7 @@
           :mailbox-revision="mailboxRevision"
           @jump-history="forwardJump"
         />
-        <BaseHarvestReport
+        <BaseHarvestReport class="sh-stats-report"
           v-else-if="!emptyLedger && ledger === 'base'"
           :base="baseData"
           @jump-history="forwardJump"
@@ -123,7 +123,7 @@
           :game="game"
           @jump-history="forwardJump"
         />
-        <AcquiredPeriodReport
+        <AcquiredPeriodReport class="sh-stats-report"
           v-else-if="!emptyLedger"
           :entries="acquiredEntries"
           @jump-history="forwardJump"
@@ -158,7 +158,7 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import { usePersistedTab } from '../../utils/persistedTab.js'
 import { useViewportTier } from '../../composables/useViewportTier.js'
 import { operatorHeartPickups } from '../../api/operator.js'
@@ -265,26 +265,6 @@ watch([() => props.loading, () => props.pickupVersion, () => props.ledger, () =>
   if (schedule.value && pickups.value && version === previousVersion && wasLoading) return
   if (!loading || (pickups.value && version !== previousVersion)) void loadPickups()
 }, { immediate: true })
-
-const workspace = ref(null)
-const pageContained = ref(false)
-let layoutObserver
-
-function measurePage() {
-  const page = document.scrollingElement
-  pageContained.value = page.scrollHeight <= page.clientHeight
-}
-
-onMounted(() => {
-  layoutObserver = new ResizeObserver(measurePage)
-  layoutObserver.observe(workspace.value)
-  layoutObserver.observe(document.body)
-  window.addEventListener('resize', measurePage)
-})
-onBeforeUnmount(() => {
-  layoutObserver?.disconnect()
-  window.removeEventListener('resize', measurePage)
-})
 
 const dates = computed(() => resourceRangeDates(props.fromDate, props.toDate))
 const rangeCn = computed(() => [props.fromDate, props.toDate].filter((day, i, days) => days.indexOf(day) === i).map(formatCnDate).join(' – '))

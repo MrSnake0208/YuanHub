@@ -394,13 +394,16 @@ const isSelectedLucky = computed(() => props.base.luckyDays.includes(selectedDay
 
 const selectedDaySummary = computed(() => {
   const date = selectedDay.value.date
-  const totals = new Map()
+  const totals = new Map([['baijinbi', null], ['zhuyu', null]])
   for (const row of props.base.records) {
     if (row.date !== date) continue
-    for (const [, name, count] of row.lines) totals.set(name, (totals.get(name) || 0) + count)
+    for (const [id, name, count] of row.lines) {
+      const item = totals.get(id) ?? { name, count: 0 }
+      item.count += count
+      totals.set(id, item)
+    }
   }
-  if (totals.size) return [...totals].map(([name, count]) => `${name} +${fmt(count)}`)
-  return []
+  return [...totals.values()].filter(item => item !== null).map(({ name, count }) => `${name} +${fmt(count)}`)
 })
 const selectedDayFallback = computed(() => {
   if (isSelectedFrenzy.value) return '本期洛阳白金币最高日'

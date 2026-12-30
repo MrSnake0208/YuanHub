@@ -21,6 +21,12 @@
   --bag-card-column-gap: 1px;
   --bag-disc-max-size: 88px;
 }
+@media (min-width: 768px) {
+  #product-root :deep(.bag-inventory .bag-star-regions .bag-star-region) {
+    --bag-card-min-width: clamp(61px, 13cqi, 72px);
+    --bag-disc-max-size: 80px;
+  }
+}
 #product-root :deep(.bag-star-regions .bag-card-grid) {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--bag-card-min-width)), 1fr));
   row-gap: 1px;

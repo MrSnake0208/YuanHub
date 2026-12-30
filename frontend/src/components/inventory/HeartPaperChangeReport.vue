@@ -1,5 +1,5 @@
 <template>
-  <HeartSchedule ref="report" :active="schedule" :batch="pickups" :loading="pickupLoading" :empty-period="emptyPeriod"
+  <HeartSchedule ref="report" class="sh-stats-report" :active="schedule" :batch="pickups" :loading="pickupLoading" :empty-period="emptyPeriod"
     :rows="scheduleEntries" :selected-id="selectedRow?.id" :mobile-detail="mobileDetail" :save="savePickup"
     @batch="openBatch" @rumor="openBatch($event, true)" @switch-view="switchView" @select="selectAgent" @show-list="mobileDetail = false" @count-hearts="emit('count-hearts')">
     <template #filters>
@@ -1350,8 +1350,6 @@ async function saveEdit(point, undo = false) {
 @media not all and (max-width: 1199px) {
   .sh-heart-report .sh-split-detail:has(.hm-slot) { overflow-y: auto; }
   .sh-heart-report .sh-split-detail:has(.hm-slot) .sh-scan-table { min-height: 132px; }
-  /* 详情多了一块，给下方扫描记录留出高度 */
-  .sh-heart-report .sh-split { height: clamp(500px, calc(100dvh - 398px), 600px); }
 }
 /* 有没有「改目标」头部都一样高，处理完提示后下方不移位 */
 .sh-heart-report .sh-heart-target { min-height: 24px; }

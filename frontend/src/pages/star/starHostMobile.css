@@ -1,6 +1,10 @@
 /* 本端持有实际布局、密度与空间；原内容断点保持。 */
 @media (max-width: 1199px) {/* 固定当前站点壳默认值，使本页两端可独立调整。 */
 @media (max-width: 767px) {
+  .page-star #product-root :deep(.data-dialog .dialog-actions:has(> [data-confirm-start-ocr])) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .page-star .compact-tool-header.mobile-context-header :deep(.compact-tool-utilities) { flex-wrap: nowrap; }
   .page-star .compact-tool-header.mobile-context-header .archive-toggle { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 40px; min-height: 36px; padding: 0; }
   .page-star .compact-tool-header.mobile-context-header :is(.archive-toggle-label, .star-share-status) { display: none; }
