@@ -41,8 +41,9 @@ Claude Code 和 Codex 共用本文件及所涉及目录的 `AGENTS.md`。个人�
 
 ## 最小充分验证
 
-- 日常改动（UI、文案、样式、普通功能、普通 Bug）默认只看源码与 diff，不跑测试、不新增测试。
-- 仅鉴权/账号隔离，以及数据迁移、删除、批量写入两类改动跑定向测试；复用相关测试类，例如在 `backend/` 执行 `./gradlew criticalTest --tests '<相关类>'`，不跑全量。criticalTest 由 `backend/build.gradle.kts` 中的 `criticalTestClasses` 清单决定，新增关键类时加入该清单，跨模块依赖同步检查 `scripts/release.py` 的 `critical_checks`。
+- 日常改动在任务代码全部改完后运行 1 次与改动直接相关的快速检查，预计合计 1 分钟内完成，例如在 `frontend/` 执行 `npm run test:static` 或运行单个相关测试文件。开发过程中不反复运行；失败修复后只复测失败项 1 次。纯文案、文档改动只看 diff；日常改动不新增测试。
+- 全量测试、预计要跑几分钟的测试及生产构建须当前任务明确授权。发布流程和 CI 按各自规则执行，不受此限。
+- 鉴权/账号隔离，以及数据迁移、删除、批量写入两类改动须在任务收尾时跑定向测试；复用相关测试类，例如在 `backend/` 执行 `./gradlew criticalTest --tests '<相关类>'`，不跑全量。criticalTest 由 `backend/build.gradle.kts` 中的 `criticalTestClasses` 清单决定，新增关键类时加入该清单，跨模块依赖同步检查 `scripts/release.py` 的 `critical_checks`。
 - Push/PR 按组件运行后端 `test`（main 单文件规则改动命中增量缓存时按包测试，其他情况跑完整单测） 和前端 `test:static` + build。前端仅改测试目录时只做静态检查。格式检查保留手动入口。CI 不部署。
 - 已有测试中的纯文本断言因正常改动失败时，直接删除该断言，不修补以迎合；不得弱化有效的安全断言或无理由 skip 测试。
 - `integrationTest`、contract、behavior、realistic、stress、architecture、apiSchema、mutation、`./scripts/test.sh` 均为手动诊断工具，不是门禁。测试数据隔离与浏览器自动化默认关闭的规则不变，入口见 [测试文档](docs/development/testing.md)。只报告实际执行的检查，不把源码检查当成浏览器或生产验收。
