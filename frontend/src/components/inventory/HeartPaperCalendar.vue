@@ -94,6 +94,9 @@ watch([() => props.days[0]?.day, () => props.days.length], showSelected, { flush
 @container (max-height: 40px) { .hc-who > span:nth-child(2) { display: none; } }
 @container (max-width: 84px) { .hc-who .sh-ava { display: none; } }
 .hc-date small { margin-left: auto; font-size: 11px; }
+@media (min-width: 1200px) {
+  .hc-weekdays { column-gap: 1px; overflow: hidden; scrollbar-gutter: stable; scrollbar-width: thin; }
+}
 @media (max-width: 1199px) { .hc-grid-scroll { overflow: hidden; border-radius: 0 0 13px 13px; } }
 @media (max-width: 767px) {
   .hc-days { grid-auto-rows: 58px; }
