@@ -165,6 +165,8 @@ prepare 并发执行前端本地 `npm run test:static`、GitHub 集中检查和�
 
 前端发版说明写在根 `CHANGELOG.md` 的 `[Unreleased]`：prepare 先检查 tag，再归档；确认归档提交到达 `origin/main` 后冻结候选。待发布区和目标版本区块都没有条目时，需要先补日志，或在 prepare 时用 `--no-changelog` 跳过归档与整条公告链路。格式、恢复步骤与所需 Secrets 见 [发布公告与更新日志](release-notes.md)。
 
+前端预装保留完整检出，激活只取脚本、公告卡片工具及其字体和标志资源，后端部署与前端补清只取脚本。稀疏检出仍包含根目录文件，两端发布保留完整提交历史与标签。新增部署依赖时同步更新对应工作流的检出路径。
+
 前端切换并通过健康检查后，GitHub Actions [清除并核对 12 个网页入口](../frontend/docs/deployment.md#网页缓存与补清)，成功后才写 GitHub Release 并处理[公告](release-notes.md)。失败时可能已经切流，重跑 publish 会跳过同版本同 SHA。先核对线上版本、SW 和清除任务，再由所有者从 main 手动运行 `frontend-purge.yml`。补清不会生成 Release 或公告，须另行核对缺项。
 
 用户要求发版后，Agent 按组件和已确认的数据兼容性执行准备命令 并等待本地测试、GitHub 构建、传输及所需预装全部完成；通过后汇报候选 SHA、组件版本和变更内容，只询问一次是否部署到生产，取得用户明确确认后执行：
