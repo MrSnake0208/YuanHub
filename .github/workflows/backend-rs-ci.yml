@@ -74,6 +74,8 @@ jobs:
 
   test:
     name: Rust tests
+    env:
+      LIB_CACHE: rust-test-libs-v1
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -87,7 +89,49 @@ jobs:
         with:
           workspaces: backend-rs
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      - &setup_compiler
+        name: Set up workspace compiler cache
+        id: compiler
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP"
+          archive=sccache-v0.23.0-x86_64-unknown-linux-musl.tar.gz
+          gh release download v0.23.0 --repo mozilla/sccache --pattern "$archive"
+          unset GH_TOKEN
+          echo "14a7dbbc66390341a5107c442d01e2c79b384d9730eaa5e480c7fbb75133fecb  $archive" | sha256sum --check
+          tar -xzf "$archive" --strip-components=1 "${archive%.tar.gz}/sccache"
+          ./sccache --version
+          echo "wrapper=$RUNNER_TEMP/sccache" >> "$GITHUB_OUTPUT"
+      # Restore only compiler objects. sccache rechecks each crate's inputs.
+      - &restore_libs
+        id: libs
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        if: steps.compiler.outcome == 'success'
+        continue-on-error: true
+        with:
+          path: ${{ runner.temp }}/rust-libs
+          key: ${{ env.LIB_CACHE }}-${{ env.RUSTUP_TOOLCHAIN }}-${{ hashFiles('backend-rs/Cargo.lock') }}-${{ hashFiles('backend-rs/Cargo.toml', 'backend-rs/*/Cargo.toml', 'backend-rs/*/src/**', 'backend-rs/server/build.rs', 'backend-rs/resources/**', 'backend/src/main/resources/**') }}
+          restore-keys: ${{ env.LIB_CACHE }}-${{ env.RUSTUP_TOOLCHAIN }}-${{ hashFiles('backend-rs/Cargo.lock') }}-
       - run: cargo test --locked --workspace
+        env:
+          RUSTC_WORKSPACE_WRAPPER: ${{ steps.compiler.outputs.wrapper }}
+          SCCACHE_DIR: ${{ runner.temp }}/rust-libs
+          SCCACHE_CACHE_SIZE: 128M
+          SCCACHE_IGNORE_SERVER_IO_ERROR: '1'
+      - name: Report test compiler cache
+        if: steps.compiler.outcome == 'success'
+        continue-on-error: true
+        run: '"$RUNNER_TEMP/sccache" --stop-server'
+      - &save_libs
+        if: (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') && steps.libs.outputs.cache-primary-key && steps.libs.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/rust-libs
+          key: ${{ steps.libs.outputs.cache-primary-key }}
 
   release:
     name: Rust release build
@@ -100,6 +144,7 @@ jobs:
       product: ${{ steps.package.outputs.product }}
     env:
       TARGET: x86_64-unknown-linux-gnu
+      LIB_CACHE: rust-libs-v1
     steps:
       - uses: actions/checkout@v4
         with:
@@ -112,10 +157,41 @@ jobs:
           key: ubuntu-22.04
           workspaces: backend-rs
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      - *setup_compiler
+      - *restore_libs
       - name: Build standard release
+        id: build
+        shell: bash
+        env:
+          RUSTC_WORKSPACE_WRAPPER: ${{ steps.compiler.outputs.wrapper }}
+          SCCACHE_DIR: ${{ runner.temp }}/rust-libs
+          SCCACHE_CACHE_SIZE: 128M
+          SCCACHE_IGNORE_SERVER_IO_ERROR: '1'
+          SAMPLE_LINKER: ${{ github.event_name == 'workflow_dispatch' && !inputs.release }}
         run: |
-          cargo build --release --locked --no-default-features -p yuanhub-server --bin yuanhub-server \
-            --target "$TARGET" --message-format=json-render-diagnostics > "$RUNNER_TEMP/cargo.jsonl"
+          # A restored target directory may contain an older report.
+          rm -f target/cargo-timings/cargo-timing.html
+          if [[ "$SAMPLE_LINKER" == true ]]; then
+            # Sample only the server link. Never log process arguments.
+            echo "$EPOCHREALTIME start" > "$RUNNER_TEMP/linker-samples.txt"
+            while sleep 0.25; do
+              for pid in $(pgrep -x 'ld|ld[.]bfd|ld[.]lld|rust-lld|ld[.]gold|mold'); do
+                if grep -azqE '/deps/yuanhub_server-[0-9a-f]+$' "/proc/$pid/cmdline" 2>/dev/null; then
+                  echo "$EPOCHREALTIME $pid"
+                fi
+              done
+            done >> "$RUNNER_TEMP/linker-samples.txt" &
+            sampler=$!
+            trap 'kill "$sampler" 2>/dev/null || true' EXIT
+          fi
+          exec 3>&2
+          TIMEFORMAT='wall=%3R user=%3U sys=%3S (seconds)'
+          # Let Bash finish timing before propagating a failed Cargo exit.
+          { time cargo build --release --locked --no-default-features -p yuanhub-server --bin yuanhub-server \
+              --target "$TARGET" --timings --message-format=json-render-diagnostics \
+              > "$RUNNER_TEMP/cargo.jsonl" 2>&3; } 2> "$RUNNER_TEMP/build-time.txt" || exit $?
+      - name: Check embedded commit
+        run: LC_ALL=C grep -aFq "$GITHUB_SHA" "target/$TARGET/release/yuanhub-server"
       - uses: actions/setup-python@v5
         if: inputs.release_version != ''
         with:
@@ -140,3 +216,32 @@ jobs:
           compression-level: 0
           if-no-files-found: error
           retention-days: 7
+      - name: Summarize Rust build
+        if: ${{ !cancelled() && steps.build.outcome != 'skipped' }}
+        continue-on-error: true
+        shell: bash
+        run: |
+          {
+            awk -F ': ' '/^model name/ { print "CPU: " $2; exit }' /proc/cpuinfo
+            echo "Available CPUs: $(nproc)"
+            cat "$RUNNER_TEMP/build-time.txt"
+            if [[ -x "$RUNNER_TEMP/sccache" ]]; then
+              "$RUNNER_TEMP/sccache" --stop-server || echo "sccache stats unavailable"
+            fi
+            jq -r 'select(.reason == "compiler-artifact") | .target.name as $name |
+              select($name | test("^yuanhub[_-](domain|application|api|server)$")) |
+              "\($name) \(if .fresh then "fresh" else "rebuilt" end)"' "$RUNNER_TEMP/cargo.jsonl"
+          } | tee "$RUNNER_TEMP/summary.txt" | sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY"
+          cp target/cargo-timings/cargo-timing.html "$RUNNER_TEMP/"
+      - name: Upload Rust timings
+        if: ${{ !cancelled() && steps.build.outcome != 'skipped' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-timings-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/summary.txt
+            ${{ runner.temp }}/cargo-timing.html
+            ${{ runner.temp }}/linker-samples.txt
+          retention-days: 3
+      - *save_libs

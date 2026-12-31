@@ -34,6 +34,24 @@
 - 集中检查先校验冻结提交和生产基线，再按发布基础设施差异决定是否运行发布工具回归。仅发前端时回归在 `candidate` 内执行。包含后端且需要回归时，`regressions` 与 Rust 并行检出同一提交。回归判定缺失或非法、必要回归失败、取消、跳过或缺少成功结果时，`gate` 不生成候选凭据。检查 run、attempt、版本、摘要和预装记录必须匹配。证据有效期 7 天，正式发布须另行授权。操作见[发布手册](../monorepo-operations.md)。
 - 经授权可在独立 Docker 主机运行 `bash backend-rs/deploy/drill.sh --ssh`，使用真实 systemd、nginx、sshd 和 sudo 验证受限入口与排空失败。完整服务演练见[日常升级](../../backend-rs/deploy/upgrade.md)。
 
+### Rust 发布构建计时
+
+Rust 测试和标准发布构建保留第三方依赖缓存，另用固定版本、校验 SHA-256 的 sccache 缓存工作区库。两种构建各用独立缓存键，PR 只读，main 和手动运行的成功任务可写入各自分支的缓存。每次仍执行完整工作区测试，Clippy 不变。
+
+只将编译器对象目录交给新增的 Actions 缓存，限制本地容量为 128 MiB。工具链和 Cargo.lock 相同时可恢复上次的对象集合，由 sccache 按各库源码、编译参数、依赖和嵌入资源判定是否复用。新源码和资源生成新快照。下载或校验失败时使用原编译器。最终二进制必须包含本次完整提交 SHA，发布归档仍按 run 和 attempt 独立校验。
+
+手动运行 Backend Rust CI 和集中发布复用同一次标准构建的 `cargo build --timings`。无需为诊断执行预装。构建后从 Actions 摘要查看 CPU 型号、可用逻辑核数、wall（实际经过时间）、user 和 sys（累计 CPU 秒）。并行编译的 CPU 秒可能大于 wall。另计 runner 排队、缓存恢复、打包和上传，不能把各并行单元耗时相加当成墙钟时间。
+
+诊断产物 `rust-timings-<SHA>-<run_id>-<attempt>` 保留 3 天。按同一批次下载，例如：
+
+```sh
+gh run download "$RUN_ID" --repo "$REPO" --name "rust-timings-$SHA-$RUN_ID-$ATTEMPT" --dir ".dev/rust-timings/$RUN_ID-$ATTEMPT"
+```
+
+- `summary.txt` 的 fresh 表示 Cargo 直接复用，rebuilt 表示 Cargo 请求编译，后者可能由 sccache 命中。用 Cache hits 和 Cache misses 核对实际复用，不能仅凭 Actions 恢复快照判断。编译器服务的 CPU 时间可能未计入 Bash 的 user 和 sys。比较时固定源码、工具链、目标、特性和缓存恢复范围，再按 CPU 和核数分组；用 `cargo-timing.html` 查看各单元的时间线和可见的 codegen 区间。
+- 直接手动运行时，`linker-samples.txt` 首行为采样起点，之后约每 250 毫秒记录匹配服务二进制输出路径的链接器时间戳（Unix 秒）和进程号。按同一进程首末样本估算可见区间。短进程、响应文件或未识别的链接器可能漏采，空白或单点样本无法定量。集中发布不采样进程。
+- 稳定版 Cargo 可能不显示二进制代码生成起点，无法精确拆分代码生成和链接。从最后一行 Compiling 到完成的间隔还可能包含其他并行工作。构建失败时记录可能不全，取消时可能没有报告。诊断上传失败不改变构建结论，诊断文件不参与打包、验签或重试授权。
+
 ## criticalTest 覆盖
 
 criticalTest 由 `backend/build.gradle.kts` 中的 `criticalTestClasses` 清单决定，新增关键类时加入该清单；默认 4 个进程，可传 `-PcriticalForks=N` 调整。以下各类保留 `@Tag("integration")`，在分配 fork 前按类文件过滤，默认 test 不运行它们，tasks.check 及其它套件不变。RecruitmentMongoTest 保持默认串行，每类共用 TestMongo 随机库和 client，集合及索引仅创建一次；每个用例开始前清空所有集合文档，服务与 mock 仍按用例新建。
