@@ -12,7 +12,7 @@
 
 推送到 main 和提交 PR 时，前端与 Rust 后端分别按路径运行检查，各自取消同一 ref 的旧任务。自动 CI 不部署。
 
-- `backend-rs-ci.yml` 对 Rust 工作区运行 Clippy 和单测。触发范围包括 `backend-rs/`、`backend/src/main/resources/`、规划器测试资源、库存导入示例和该工作流文件。
+- `backend-rs-ci.yml` 对 Rust 工作区运行 Clippy 和单测。触发范围包括 `backend-rs/`、`backend/src/main/resources/`、规划器测试资源、库存导入示例和该工作流文件。三个 Rust job 仅检出当前提交的 `backend-rs/`、`backend/` 和打包所需的 `frontend/scripts/portraits/` 及其上层目录中的文件。新增跨目录依赖时同步更新 `rust_sources`。
 - `ci.yml` 对前端使用 Node 22，执行 `npm ci`、`npm run test:static` 和 `npm run build`。仅改前端测试目录时省去 build。星石佩戴限制文件 `backend/src/main/resources/star/wear-restrictions.json` 同时触发前端和 Rust 检查。
 - Kotlin 备用后端不随推送或 PR 自动检查。需要时手动运行 `backend-ci.yml`，或使用 `pr-ci.yml` 诊断指定差异。
 

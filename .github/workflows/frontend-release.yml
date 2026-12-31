@@ -94,6 +94,12 @@ jobs:
       TRANSFER_MODE: ${{ vars.YUANHUB_FRONTEND_TRANSFER_MODE || 'pull' }}
       REQUESTED_MODE: ${{ inputs.transfer_mode || 'pull' }}
       PREPARED_RUN: ${{ inputs.prepared_run }}
+      ACTIVATION_PATHS: |
+        scripts
+        frontend/scripts
+        frontend/public/brand
+        frontend/src/assets/fonts
+        tools/release-card
 
     steps:
       - name: Validate release request
@@ -119,6 +125,7 @@ jobs:
         with:
           ref: ${{ inputs.commit }}
           fetch-depth: 0
+          sparse-checkout: ${{ inputs.phase == 'release' && env.ACTIVATION_PATHS || '' }}
 
       - name: Validate prepared commit
         if: ${{ inputs.phase == 'prepare' }}

@@ -245,8 +245,13 @@ class InventoryOpenApiContractTest {
         assertTrue(tokenScopesUpdate.isObject)
         assertTrue(tokenScopesUpdate["security"].any { it.has("Jwt") })
         listOf("200", "400", "401", "404", "500").forEach { assertTrue(tokenScopesUpdate["responses"].has(it)) }
-        val updateScopeItems = root.at("/components/schemas/OpenApiTokenScopesUpdateRequest/properties/scopes/items")
-        assertEquals(scopeItems["enum"].toSet(), updateScopeItems["enum"].toSet())
+        val updateRequest = root.at("/components/schemas/OpenApiTokenScopesUpdateRequest")
+        listOf("grant_scopes", "revoke_scopes").forEach { field ->
+            val scopes = updateRequest.path("properties").path(field)
+            assertEquals("array", scopes.path("type").asText(), field)
+            assertEquals("string", scopes.at("/items/type").asText(), field)
+        }
+        assertFalse(updateRequest.path("required").any { it.asText() == "scopes" })
         val updateResponse = tokenScopesUpdate.at("/responses/200/content/application~1json/schema")
         assertFalse(updateResponse.toString().contains("OpenApiTokenCreatedResponse"))
         assertLocalReferencesResolve(root, root)

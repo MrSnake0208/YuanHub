@@ -40,7 +40,7 @@ EdgeOne 按 HTTPS 完整 URL 匹配 [purge-html](../../scripts/deploy/purge-html
 python3 scripts/deploy/purge-html
 ```
 
-正式切换并核对版本、提交、站点配置摘要和 SW 后，工作流使用 `--apply` 仅清 URL。按 JobId 等待全部精确目标成功，逐页对比两次公开回源首页与入口 HTML 的 SHA-256。单个执行点不能证明所有边缘节点一致。
+正式切换并核对版本、提交、站点配置摘要和 SW 后，工作流使用 `--apply` 仅清 URL。按 JobId 等待全部精确目标成功，先取公开回源首页作为基准，再以最多 4 路并发逐一核对 12 个入口 HTML 的 SHA-256，最后再次回源确认基准未变。单个执行点不能证明所有边缘节点一致。
 
 清除或核对失败时，先查控制台与 JobId，避免重复提交。确认线上版本与 SW 正确，排除配额、凭据和回源异常，再由仓库所有者从 main 手动运行 `frontend-purge.yml`。回滚确认后同样操作。补清与发布共用并发组，不切换版本，也不写 Release 或公告。不要扩大到目录、域名或全站。
 

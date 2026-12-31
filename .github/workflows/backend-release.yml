@@ -66,6 +66,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+          sparse-checkout: scripts
       - name: Validate release request
         run: python3 -c 'import os; from scripts.deploy.backend_release import check_request; check_request(os.environ)'
       - name: Require concentrated release evidence and verify public deployment

@@ -106,13 +106,13 @@ YuanHub 停写并排空事务后，使用根目录 `migration.sh` 分阶段交�
 正式后端由 Rust 提供。启用仓库总开关和 `YUANHUB_RUST_DEPLOY_ENABLED` 前，管理员先安装[升级程序与独立 SSH 入口](../backend-rs/deploy/upgrade.md)。后端传输由 `YUANHUB_BACKEND_TRANSFER_MODE` 控制，默认 `pull`。Kotlin 保留独立 CI、迁移和备用文件，旧发布开关不再生效。
 
 - `pull` 仅用于公开仓库且允许公开分发的产物。目标主机需要 Python 3.11 和出站 HTTPS。前端经 SSH 发送候选标识、摘要和受限配置，接收工具由 root 预装。镜像不会收到 GitHub Token、私钥或签名链接。
-- 前端在 prepare 阶段把 `frontend-dist.tar.gz` 作为独立 Actions 产物上传。后端等集中检查成功后才调度预装，复用对应批次的 `yuanhub-rust.tar.gz`。服务器从镜像完整拉取、校验并安装到带独立标识的候选目录。此时不启动服务、不切流。
+- 前端在 prepare 阶段把 `frontend-dist.tar.gz` 作为独立 Actions 产物上传。若产物列表暂时查不到本批文件，依次等待 1、2、4 秒后重查，不重复构建或预装。重名、过期或元数据无效立即停止。后端等集中检查成功后才调度预装，复用对应批次的 `yuanhub-rust.tar.gz`。服务器从镜像完整拉取、校验并安装到带独立标识的候选目录。此时不启动服务、不切流。
 - 服务器使用 [下载器](../scripts/deploy/download_artifact.md)，优先 `gh-proxy.org`，出错时切换到 `gh-proxy.com`。默认每组件 4 路、每段最多 4 MiB。完整 ZIP 的大小和 SHA-256 来自 GitHub 官方 API。镜像不可用或摘要不符时停止，不自动换成推送。
 - `--status` 和 `--publish` 检查冻结的传输模式和预装结果。正式激活时重新取得产物元数据并核验已准备的目录、Rust 清单或前端文件。候选丢失、内容变化、批次变化或模式不一致时停止。切回 `push` 也需要重新 prepare，不能沿用旧候选。
 
 ## 准备发布：本地测试、GitHub 构建与候选目录
 
-从干净、已 push 且与 origin/main 一致的 main 执行：
+从干净、已 push 且与 origin/main 一致的 main 执行。正式 prepare 在归档更新日志和调度 Actions 前先检查仓库部署总开关。选中前端时还检查部署目录为非根绝对路径、API 地址使用 HTTPS。`--prepare --dry-run` 保留预览能力，不要求打开部署开关。
 
 ```bash
 ./release.sh --prepare
@@ -140,6 +140,23 @@ prepare 并发执行前端本地 `npm run test:static`、GitHub 集中检查和�
 
 本地日志在 `.dev/release/logs/<sha>/`。准备结束后复核 HEAD 和工作树。集中检查凭据绑定 SHA、run、attempt、组件版本、基线和 API 配置，最多有效 7 天。选中后端还会绑定产品版本、归档及清单 SHA-256、数据兼容声明和可选的批准指纹。新批次不可复用旧凭据。相同版本只接受原清单，新构建如已占用版本号，改用下一个未用版本。
 
+### 可选的本地发布计时
+
+仅在已获授权的发布操作中设置环境变量 `YUANHUB_RELEASE_TIMING=1`，取消设置即关闭。每次 CLI 进程以独立 `trace` 向本树忽略的 `.dev/release/timing.jsonl` 追加事件。计时文件写入失败不阻断发布。它不参与候选验证，不用于判定能否重试。
+
+- 用 `candidate` 的 `request` 串联冻结、查询和再次发布。用 `run_id` 对照 Actions 的 SHA、attempt 和结论。示例事件为 `{"trace":"example","at":1700000000.2,"stage":"view","event":"ok","run_id":123,"attempt":1,"seconds":0.2}`。这里的 ok 只表示本次查询成功。
+- `at` 是 Unix 秒，`seconds` 是单调时钟耗时。分别统计 prepare、status、publish，端到端从 prepare 开始到 publish 成功结束，单列中间人工等待。dispatch（含查找）、watch 和 view 可与本地检查或其他任务重叠，不能直接相加。
+- error 或 interrupted 后先按下节核对状态。只有 start 的区间按未知处理。重试保留每次记录，禁止凭相同 SHA 合并多个候选。服务中断按外部探测失败至恢复计，后台暂停按任务停止处理至恢复处理计，单独统计两者交集。缺失探测或任务记录时标为未知，不能用排空时长代替。
+
+### 排队与中断核对
+
+1. 同一工作树只运行一个发布流程，避免覆盖 `.dev/release/candidate.json`。集中检查按提交和请求分组，重复 prepare 会另起检查。前端预装、激活和补清共用前端生产并发组，后端预装、激活、配置、状态和回退共用后端生产并发组。先查同组在途任务，避免反复提交。特别是 `--backend-status` 也会调度工作流。
+2. 联合准备时，分开记录集中检查完成到后端预装创建、创建到首个 job 启动的间隔。前者包含本地观察和调度，后者可能包含并发等待，均需对照日志归因。保留检查成功后才预装后端、后端验收后才激活前端的顺序。
+3. 调度超时、断线或本地退出后，先按 Actions 链接或运行标题、阶段、SHA 和时间核对原 run、attempt 与结论。激活另用请求号。仍在运行就等待，结果不明时停止重试。发布期间 `gh run watch` 非零退出时，CLI 保留后端部署 ID，却会移除前端部署 ID。此时重跑 publish 可能再次调度前端，不能靠本地记录判断远端已停止。
+4. 重试前核对两端实际状态。后端按[失败恢复](../backend-rs/deploy/upgrade.md#失败恢复)检查 worker、事务、选中槽、配置指纹和公开版本。前端核对 `current`、公开 `deploy-meta.json` 的版本、提交、站点修订及 `sw.js` 摘要。后端成功而前端失败时，后端不会自动退回。确认旧前端仍可用，再按实际切换情况决定补清、重新发布或[独立回滚](#独立回滚)，各操作另行授权。
+
+隔离演练时记录切换前的上述值。分别模拟观察中断、兼容升级公网验收失败和前端切换后补清失败。逐项确认没有重复激活、后端回退后旧槽及配置与原记录一致且公开探测恢复、补清后版本未变且入口核对通过。离线升级进入 `data-recovery-required` 时保持停写，按服务器端恢复步骤处理。
+
 ## 失败修复与正式发布
 
 后端复用服务器已经校验的模型和离线图像环境，清单中的模型摘要、大小或运行环境不匹配就停止。先由管理员处理环境差异，再准备候选。
@@ -147,6 +164,8 @@ prepare 并发执行前端本地 `npm run test:static`、GitHub 集中检查和�
 先按日志判断是真实缺陷、过时断言、环境还是基础设施问题；按最终业务行为修复，禁止删除有效测试或无理由 skip。修复必须另行 commit/push，再执行 prepare 得到新候选；不自动提交。prepare 每次创建新检查，publish 复用冻结候选的成功结果。旧 SHA 的绿色结果不能放行新 SHA。已经存在的标签只有指向同一 SHA 才可复用；如果修复改变 SHA，需要选择尚未使用的新版本。调度找不到 run 时先检查 Actions，避免盲目重复调度。
 
 前端发版说明写在根 `CHANGELOG.md` 的 `[Unreleased]`：prepare 先检查 tag，再归档；确认归档提交到达 `origin/main` 后冻结候选。待发布区和目标版本区块都没有条目时，需要先补日志，或在 prepare 时用 `--no-changelog` 跳过归档与整条公告链路。格式、恢复步骤与所需 Secrets 见 [发布公告与更新日志](release-notes.md)。
+
+前端预装保留完整检出，激活只取脚本、公告卡片工具及其字体和标志资源，后端部署与前端补清只取脚本。稀疏检出仍包含根目录文件，两端发布保留完整提交历史与标签。新增部署依赖时同步更新对应工作流的检出路径。
 
 前端切换并通过健康检查后，GitHub Actions [清除并核对 12 个网页入口](../frontend/docs/deployment.md#网页缓存与补清)，成功后才写 GitHub Release 并处理[公告](release-notes.md)。失败时可能已经切流，重跑 publish 会跳过同版本同 SHA。先核对线上版本、SW 和清除任务，再由所有者从 main 手动运行 `frontend-purge.yml`。补清不会生成 Release 或公告，须另行核对缺项。
 

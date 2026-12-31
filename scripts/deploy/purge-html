@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """只清除与 EdgeOne URL Full 完全相同的 12 个入口。"""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import http.client
 import json
@@ -130,7 +131,8 @@ def reference():
 expected = reference()
 if expected is None:
     raise SystemExit("无法取得未命中缓存的公开首页作为版本基准")
-bad = [url for path, url in zip(PATHS, targets) if digest(path) != expected]
+with ThreadPoolExecutor(max_workers=4) as pool:
+    bad = [url for url, actual in zip(targets, pool.map(digest, PATHS)) if actual != expected]
 if bad:
     print("入口内容不符或请求失败", *bad, sep="\n", file=sys.stderr)
     raise SystemExit(1)
