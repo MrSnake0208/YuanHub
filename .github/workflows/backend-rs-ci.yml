@@ -113,9 +113,32 @@ jobs:
           workspaces: backend-rs
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Build standard release
+        id: build
+        shell: bash
+        env:
+          SAMPLE_LINKER: ${{ github.event_name == 'workflow_dispatch' && !inputs.release }}
         run: |
-          cargo build --release --locked --no-default-features -p yuanhub-server --bin yuanhub-server \
-            --target "$TARGET" --message-format=json-render-diagnostics > "$RUNNER_TEMP/cargo.jsonl"
+          # A restored target directory may contain an older report.
+          rm -f target/cargo-timings/cargo-timing.html
+          if [[ "$SAMPLE_LINKER" == true ]]; then
+            # Sample only the server link. Never log process arguments.
+            echo "$EPOCHREALTIME start" > "$RUNNER_TEMP/linker-samples.txt"
+            while sleep 0.25; do
+              for pid in $(pgrep -x 'ld|ld[.]bfd|ld[.]lld|rust-lld|ld[.]gold|mold'); do
+                if grep -azqE '/deps/yuanhub_server-[0-9a-f]+$' "/proc/$pid/cmdline" 2>/dev/null; then
+                  echo "$EPOCHREALTIME $pid"
+                fi
+              done
+            done >> "$RUNNER_TEMP/linker-samples.txt" &
+            sampler=$!
+            trap 'kill "$sampler" 2>/dev/null || true' EXIT
+          fi
+          exec 3>&2
+          TIMEFORMAT='wall=%3R user=%3U sys=%3S (seconds)'
+          # Let Bash finish timing before propagating a failed Cargo exit.
+          { time cargo build --release --locked --no-default-features -p yuanhub-server --bin yuanhub-server \
+              --target "$TARGET" --timings --message-format=json-render-diagnostics \
+              > "$RUNNER_TEMP/cargo.jsonl" 2>&3; } 2> "$RUNNER_TEMP/build-time.txt" || exit $?
       - uses: actions/setup-python@v5
         if: inputs.release_version != ''
         with:
@@ -140,3 +163,28 @@ jobs:
           compression-level: 0
           if-no-files-found: error
           retention-days: 7
+      - name: Summarize Rust build
+        if: ${{ !cancelled() && steps.build.outcome != 'skipped' }}
+        continue-on-error: true
+        shell: bash
+        run: |
+          {
+            awk -F ': ' '/^model name/ { print "CPU: " $2; exit }' /proc/cpuinfo
+            echo "Available CPUs: $(nproc)"
+            cat "$RUNNER_TEMP/build-time.txt"
+            jq -r 'select(.reason == "compiler-artifact") | .target.name as $name |
+              select($name | test("^yuanhub[_-](domain|application|api|server)$")) |
+              "\($name) \(if .fresh then "fresh" else "rebuilt" end)"' "$RUNNER_TEMP/cargo.jsonl"
+          } | tee "$RUNNER_TEMP/summary.txt" | sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY"
+          cp target/cargo-timings/cargo-timing.html "$RUNNER_TEMP/"
+      - name: Upload Rust timings
+        if: ${{ !cancelled() && steps.build.outcome != 'skipped' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-timings-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/summary.txt
+            ${{ runner.temp }}/cargo-timing.html
+            ${{ runner.temp }}/linker-samples.txt
+          retention-days: 3

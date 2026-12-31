@@ -20,6 +20,8 @@ cd backend-rs
 cargo build --locked --release -p yuanhub-server --bin yuanhub-server
 ```
 
+手动 Rust CI 和集中发布会为标准构建生成独立的[编译计时报告](../docs/development/testing.md#rust-发布构建计时)，保留 3 天。
+
 启动前准备独立的 MongoDB 5.0+ 副本集和 Redis。通过受保护的环境配置提供签名密钥和连接码存储密钥。启动可能建索引、补充目录和运行维护任务。使用 `local` 前请核对[本地配置](resources/application-local.yml)中的数据库连接，仅在独立开发环境执行。
 
 ```sh
