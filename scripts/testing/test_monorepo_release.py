@@ -218,7 +218,13 @@ else:
 ''')
             fake.chmod(0o755)
             with patch.dict(os.environ,PATH=str(folder)+os.pathsep+os.environ['PATH'],FAKE_GH_ROOT=str(folder)):
-                run_id = release.dispatch('release-check.yml',dict(commit=SHA),'unique request')
+                with patch.object(release, 'STATE', folder/'candidate.json'), patch.object(release, 'TRACE', 'example'):
+                    run_id = release.dispatch('release-check.yml',dict(commit=SHA),'unique request')
+                events = [json.loads(line) for line in (folder/'timing.jsonl').read_text().splitlines()]
+                self.assertEqual([(e['stage'], e['event']) for e in events], [('dispatch', 'start'), ('dispatch', 'ok')])
+                self.assertEqual(events[-1]['run_id'], 12)
+                self.assertGreaterEqual(events[-1]['seconds'], 0)
+                self.assertNotIn('unique request', str(events))
                 self.assertEqual(run_id,12)
                 self.assertEqual(gate.verify(run_id,SHA)['versions'],manifest()['versions'])
             calls = [json.loads(line) for line in (folder/'calls').read_text().splitlines()]

@@ -140,6 +140,14 @@ prepare 并发执行前端本地 `npm run test:static`、GitHub 集中检查和�
 
 本地日志在 `.dev/release/logs/<sha>/`。准备结束后复核 HEAD 和工作树。集中检查凭据绑定 SHA、run、attempt、组件版本、基线和 API 配置，最多有效 7 天。选中后端还会绑定产品版本、归档及清单 SHA-256、数据兼容声明和可选的批准指纹。新批次不可复用旧凭据。相同版本只接受原清单，新构建如已占用版本号，改用下一个未用版本。
 
+### 可选的本地发布计时
+
+仅在已获授权的发布操作中设置环境变量 `YUANHUB_RELEASE_TIMING=1`，取消设置即关闭。每次 CLI 进程以独立 `trace` 向本树忽略的 `.dev/release/timing.jsonl` 追加事件。计时文件写入失败不阻断发布。它不参与候选验证，不用于判定能否重试。
+
+- 用 `candidate` 的 `request` 串联冻结、查询和再次发布。用 `run_id` 对照 Actions 的 SHA、attempt 和结论。示例事件为 `{"trace":"example","at":1700000000.2,"stage":"view","event":"ok","run_id":123,"attempt":1,"seconds":0.2}`。这里的 ok 只表示本次查询成功。
+- `at` 是 Unix 秒，`seconds` 是单调时钟耗时。分别统计 prepare、status、publish，端到端从 prepare 开始到 publish 成功结束，单列中间人工等待。dispatch（含查找）、watch 和 view 可与本地检查或其他任务重叠，不能直接相加。
+- error 或 interrupted 后先按下节核对状态。只有 start 的区间按未知处理。重试保留每次记录，禁止凭相同 SHA 合并多个候选。服务中断按外部探测失败至恢复计，后台暂停按任务停止处理至恢复处理计，单独统计两者交集。缺失探测或任务记录时标为未知，不能用排空时长代替。
+
 ## 失败修复与正式发布
 
 后端复用服务器已经校验的模型和离线图像环境，清单中的模型摘要、大小或运行环境不匹配就停止。先由管理员处理环境差异，再准备候选。

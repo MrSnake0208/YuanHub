@@ -1,6 +1,7 @@
 """Freeze main, test locally and prebuild releases, then explicitly publish components."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 import json
 import os
 from pathlib import PurePosixPath
@@ -25,6 +26,37 @@ from scripts.release_gate import (
 )
 
 STATE = ROOT / '.dev/release/candidate.json'
+TRACE = uuid.uuid4().hex if os.getenv('YUANHUB_RELEASE_TIMING') == '1' else None
+
+
+def timing_event(stage, event, **fields):
+    if not TRACE:
+        return
+    try:
+        path = STATE.with_name('timing.jsonl')
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open('a', encoding='utf-8') as log:
+            log.write(json.dumps(dict(trace=TRACE, at=time.time(), stage=stage, event=event, **fields)) + '\n')
+    except OSError:
+        pass  # Optional telemetry must never change release or recovery behavior.
+
+
+@contextmanager
+def timed(stage, **fields):
+    if not TRACE:
+        yield fields
+        return
+    start = time.monotonic()
+    timing_event(stage, 'start', **fields)
+    outcome = 'error'
+    try:
+        yield fields
+        outcome = 'ok'
+    except KeyboardInterrupt:
+        outcome = 'interrupted'
+        raise
+    finally:
+        timing_event(stage, outcome, seconds=round(time.monotonic() - start, 3), **fields)
 
 
 def write_state(state):
@@ -174,6 +206,14 @@ def changed(component, baseline, sha):
 
 
 def dispatch(workflow, inputs, title):
+    with timed('dispatch') as fields:
+        run_id = dispatch_run(workflow, inputs, title)
+        if type(run_id) is int:
+            fields['run_id'] = run_id
+        return run_id
+
+
+def dispatch_run(workflow, inputs, title):
     response = command('gh', 'workflow', 'run', workflow, '--repo', REPO, '--ref', 'main',
                        *[arg for key, value in inputs.items() for arg in ('-f', f'{key}={value}')])
     run_id = response.removeprefix(f'https://github.com/{REPO}/actions/runs/')
@@ -250,13 +290,22 @@ def run_local_tests(state):
 
 
 def run_status(run_id):
-    return dict(run_id=run_id, **json.loads(command('gh', 'run', 'view', str(run_id), '--repo', REPO,
-                                                  '--json', 'status,conclusion,headSha,url,attempt')))
+    with timed('view', run_id=run_id if type(run_id) is int else None) as fields:
+        result = dict(run_id=run_id, **json.loads(command('gh', 'run', 'view', str(run_id), '--repo', REPO,
+                                                        '--json', 'status,conclusion,headSha,url,attempt')))
+        if type(result.get('attempt')) is int:
+            fields['attempt'] = result['attempt']
+        return result
+
+
+def watch_run(run_id):
+    with timed('watch', run_id=run_id if type(run_id) is int else None):
+        command('gh', 'run', 'watch', str(run_id), '--repo', REPO, '--exit-status')
 
 
 def wait_run(run_id):
     try:
-        command('gh', 'run', 'watch', str(run_id), '--repo', REPO, '--exit-status')
+        watch_run(run_id)
     except subprocess.CalledProcessError:
         pass  # Read the terminal status even when watch reports a failed job.
     return run_status(run_id)
@@ -410,6 +459,7 @@ def prepare(args):
     print(json.dumps(state, indent=2, ensure_ascii=False), flush=True)
     if args.dry_run:
         return
+    timing_event('candidate', 'freeze', request=state['request'], sha=sha)
     write_state(state)
     inputs = dict(commit=sha, frontend_version=selected.get('frontend', ''),
                   backend_version=selected.get('backend', ''), stress=str(args.stress).lower(), request=state['request'], baselines=json.dumps(baselines))
@@ -587,7 +637,7 @@ def publish(args, state):
             state[key] = dispatch(row['workflow'], inputs, f'Deploy {row["tag"]} [{request}]')
             write_state(state)
         try:
-            command('gh', 'run', 'watch', str(state[key]), '--repo', REPO, '--exit-status')
+            watch_run(state[key])
         except subprocess.CalledProcessError:
             failed = state[key] if row['component'] == 'backend' else state.pop(key)
             write_state(state)
@@ -652,6 +702,13 @@ def main():
     parser.add_argument('--dry-run', action='store_true')
     parser.add_argument('--yes', action='store_true', help='Explicit approval for production publication')
     args = parser.parse_args()
+    if not args.dry_run and (args.prepare or args.publish or args.status):
+        with timed('prepare' if args.prepare else 'publish' if args.publish else 'status'):
+            return execute(args)
+    return execute(args)
+
+
+def execute(args):
     if (args.confirm_incompatible and not args.publish) or (args.data_compatible and not args.prepare) or (
             args.fingerprint and not (args.prepare or args.backend_config == 'apply')):
         raise ValueError('unexpected approval options for this command')
@@ -663,6 +720,8 @@ def main():
         if args.frontend or args.backend or args.stress or args.no_changelog:
             raise ValueError('status/publish use the frozen candidate; prepare again to change it')
         state = json.loads(STATE.read_text())
+        if TRACE and isinstance(state, dict) and re.fullmatch('[0-9a-f]{32}', str(state.get('request'))):
+            timing_event('candidate', 'resume', request=state['request'])
         if args.publish:
             publish(args, state)
         else:
