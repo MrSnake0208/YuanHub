@@ -106,13 +106,13 @@ YuanHub 停写并排空事务后，使用根目录 `migration.sh` 分阶段交�
 正式后端由 Rust 提供。启用仓库总开关和 `YUANHUB_RUST_DEPLOY_ENABLED` 前，管理员先安装[升级程序与独立 SSH 入口](../backend-rs/deploy/upgrade.md)。后端传输由 `YUANHUB_BACKEND_TRANSFER_MODE` 控制，默认 `pull`。Kotlin 保留独立 CI、迁移和备用文件，旧发布开关不再生效。
 
 - `pull` 仅用于公开仓库且允许公开分发的产物。目标主机需要 Python 3.11 和出站 HTTPS。前端经 SSH 发送候选标识、摘要和受限配置，接收工具由 root 预装。镜像不会收到 GitHub Token、私钥或签名链接。
-- 前端在 prepare 阶段把 `frontend-dist.tar.gz` 作为独立 Actions 产物上传。后端等集中检查成功后才调度预装，复用对应批次的 `yuanhub-rust.tar.gz`。服务器从镜像完整拉取、校验并安装到带独立标识的候选目录。此时不启动服务、不切流。
+- 前端在 prepare 阶段把 `frontend-dist.tar.gz` 作为独立 Actions 产物上传。若产物列表暂时查不到本批文件，依次等待 1、2、4 秒后重查，不重复构建或预装。重名、过期或元数据无效立即停止。后端等集中检查成功后才调度预装，复用对应批次的 `yuanhub-rust.tar.gz`。服务器从镜像完整拉取、校验并安装到带独立标识的候选目录。此时不启动服务、不切流。
 - 服务器使用 [下载器](../scripts/deploy/download_artifact.md)，优先 `gh-proxy.org`，出错时切换到 `gh-proxy.com`。默认每组件 4 路、每段最多 4 MiB。完整 ZIP 的大小和 SHA-256 来自 GitHub 官方 API。镜像不可用或摘要不符时停止，不自动换成推送。
 - `--status` 和 `--publish` 检查冻结的传输模式和预装结果。正式激活时重新取得产物元数据并核验已准备的目录、Rust 清单或前端文件。候选丢失、内容变化、批次变化或模式不一致时停止。切回 `push` 也需要重新 prepare，不能沿用旧候选。
 
 ## 准备发布：本地测试、GitHub 构建与候选目录
 
-从干净、已 push 且与 origin/main 一致的 main 执行：
+从干净、已 push 且与 origin/main 一致的 main 执行。正式 prepare 在归档更新日志和调度 Actions 前先检查仓库部署总开关。选中前端时还检查部署目录为非根绝对路径、API 地址使用 HTTPS。`--prepare --dry-run` 保留预览能力，不要求打开部署开关。
 
 ```bash
 ./release.sh --prepare

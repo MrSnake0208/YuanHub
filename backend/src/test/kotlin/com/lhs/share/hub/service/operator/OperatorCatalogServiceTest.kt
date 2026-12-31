@@ -28,7 +28,11 @@ import java.time.Instant
  * 权限校验本身在控制器层（AdminOperatorCatalogController），由契约测试覆盖。
  */
 class OperatorCatalogServiceTest {
-    private val repository = mockk<OperatorCatalogRepository>()
+    private val repository = mockk<OperatorCatalogRepository> {
+        every { fillXinzhiLink(any(), any()) } returns Unit
+        every { fillPortraitLink(any(), any(), any()) } returns Unit
+        every { fillAvatarLink(any(), any(), any()) } returns Unit
+    }
     private val avatarStorage = mockk<AvatarStorage>(relaxed = true)
     private val avatarSha256 = "a".repeat(64)
     private val service = OperatorCatalogService(

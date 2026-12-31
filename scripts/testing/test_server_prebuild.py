@@ -64,7 +64,13 @@ elif name == 'ssh':
     sys.exit(subprocess.run(['sh', '-c', args[-1]]).returncode)
 elif name == 'gh':
     if '--slurp' in args:
-        print(json.dumps([dict(artifacts=[json.loads(os.environ['ARTIFACT'])])]))
+        # The first listing after upload does not yet include the archive.
+        pending = root / 'upload-pending'
+        if os.environ['DEPLOY_PHASE'] == 'prepare' and pending.exists():
+            pending.unlink()
+            print(json.dumps([dict(artifacts=[])]))
+        else:
+            print(json.dumps([dict(artifacts=[json.loads(os.environ['ARTIFACT'])])]))
     else:
         print(json.dumps(dict(id=13, head_sha=os.environ['REQUESTED_COMMIT'], head_branch='main', event='workflow_dispatch',
                              path='.github/workflows/frontend-release.yml',run_attempt=1,status='completed',conclusion='success')))
@@ -295,6 +301,7 @@ http.client.HTTPSConnection.return_value.getresponse.side_effect = response
         self.assertNotEqual(pull('prepare', REPO_VISIBILITY='private').returncode, 0)
         self.assertEqual([], self.events('ssh'))
         self.assertNotEqual(pull('release').returncode, 0)
+        (self.root / 'upload-pending').touch()
         self.assert_ok(pull('prepare'))
         (self.root / 'artifact.zip').unlink()  # Activation cannot download again.
         self.assertNotEqual(pull('release', PREPARED_RUN='13-2').returncode, 0)

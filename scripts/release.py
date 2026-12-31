@@ -3,10 +3,12 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
+from pathlib import PurePosixPath
 import re
 import subprocess
 import time
 import uuid
+from urllib.parse import urlsplit
 from urllib.request import Request, build_opener
 
 from scripts.changelog import CHANGELOG, plan_archive
@@ -260,6 +262,11 @@ def wait_run(run_id):
     return run_status(run_id)
 
 
+def require_deploy_enabled(config):
+    if config.get('YUANHUB_MONOREPO_DEPLOY_ENABLED') != 'true':
+        raise ValueError('deployment channel is disabled; enable only after a separate approved cutover')
+
+
 def require_rust(config):
     if config.get('YUANHUB_RUST_DEPLOY_ENABLED') != 'true':
         raise ValueError('YUANHUB_RUST_DEPLOY_ENABLED 未开启')
@@ -361,6 +368,15 @@ def prepare(args):
     elif flag or fp:
         raise ValueError('backend options require a Rust candidate')
     modes = transfer_modes(config, selected)
+    if not args.dry_run:
+        require_deploy_enabled(config)
+        if 'frontend' in selected:
+            root = PurePosixPath(config.get('YUANHUB_FRONTEND_DEPLOY_DIR', ''))
+            if not root.is_absolute() or not root.name or '..' in root.parts:
+                raise ValueError('YUANHUB_FRONTEND_DEPLOY_DIR must be an absolute non-root directory')
+            api = urlsplit(config.get('YUANHUB_FRONTEND_API_BASE', ''))
+            if api.scheme != 'https' or not api.hostname or api.username is not None or api.query or api.fragment:
+                raise ValueError('invalid YUANHUB_FRONTEND_API_BASE')
     site_revision = frontend_site_revision(
         config.get('YUANHUB_SITE_CONFIG'), config.get('YUANHUB_FRONTEND_URL'), config.get('YUANHUB_FRONTEND_API_BASE')
     ) if 'frontend' in selected else ''
@@ -526,8 +542,7 @@ def publish(args, state):
         validate_preparation(state)
         config = settings.result()
         candidate_evidence(state, config, manifest_cache)
-        if config.get('YUANHUB_MONOREPO_DEPLOY_ENABLED') != 'true':
-            raise ValueError('deployment channel is disabled; enable only after a separate approved cutover')
+        require_deploy_enabled(config)
         # Read-only preflight. Creation below still rechecks each immutable tag.
         command('git', 'merge-base', '--is-ancestor', state['sha'], 'origin/main')
         list(pool.map(ensure_tag, state['rows']))

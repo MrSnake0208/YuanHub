@@ -16,6 +16,8 @@ from scripts import release, release_gate as gate
 
 SHA = 'a' * 40
 NOW = datetime.now(timezone.utc)
+FRONTEND_CONFIG = dict(YUANHUB_MONOREPO_DEPLOY_ENABLED='true', YUANHUB_FRONTEND_DEPLOY_DIR='/srv/frontend',
+                       YUANHUB_FRONTEND_API_BASE='https://api.example')
 
 
 def successful_run():
@@ -283,7 +285,7 @@ class ReleasePlanTest(unittest.TestCase):
                 return result
 
             with (patch.object(release, 'require_main', return_value=SHA),
-                  patch.object(release, 'variables', return_value=dict(YUANHUB_FRONTEND_TRANSFER_MODE='pull',
+                  patch.object(release, 'variables', return_value=dict(FRONTEND_CONFIG, YUANHUB_FRONTEND_TRANSFER_MODE='pull',
                                                                       YUANHUB_RUST_DEPLOY_ENABLED='true',
                                                                       YUANHUB_BACKEND_TRANSFER_MODE='pull')),
                   patch.object(release, 'deployed', return_value=dict(version='0.1.1', commit=SHA)),
@@ -352,7 +354,7 @@ class ReleasePlanTest(unittest.TestCase):
             state.write_text(json.dumps(dict(sha='b'*40,run_id=1)))
             args = argparse.Namespace(frontend='1.2.3',backend=None,dry_run=False,stress=False,no_changelog=True)
             with patch.object(release,'STATE',state), patch.object(release,'require_main',return_value=SHA), \
-                    patch.object(release,'variables',return_value={}), \
+                    patch.object(release,'variables',return_value=FRONTEND_CONFIG), \
                     patch.object(release,'deployed',return_value=dict(version='1.2.2',commit='c'*40)), \
                     patch.object(release,'changed',return_value=['frontend/main.js']), \
                     patch.object(release,'ensure_tag'), patch.object(release,'dispatch',side_effect=[12,13]) as dispatch, \
@@ -398,7 +400,7 @@ class ReleasePlanTest(unittest.TestCase):
                 with (
                     patch.object(release, 'CHANGELOG', path),
                     patch.object(release, 'require_main', return_value=SHA),
-                    patch.object(release, 'variables', return_value={}),
+                    patch.object(release, 'variables', return_value=FRONTEND_CONFIG),
                     patch.object(release, 'deployed', return_value=baselines),
                     patch.object(release, 'changed', return_value=['CHANGELOG.md']),
                     patch.object(release, 'dispatch', side_effect=[12, 13]) as dispatch,
@@ -488,7 +490,7 @@ class ReleasePlanTest(unittest.TestCase):
                     return result
                 args = argparse.Namespace(frontend='1.2.3', backend=None, dry_run=False, stress=False, no_changelog=True)
                 with patch.object(release, 'require_main', return_value=SHA), \
-                        patch.object(release, 'variables', return_value={}), \
+                        patch.object(release, 'variables', return_value=FRONTEND_CONFIG), \
                         patch.object(release, 'deployed', return_value=dict(version='1.2.2', commit='b'*40)), \
                         patch.object(release, 'changed', return_value=['frontend/main.js']), \
                         patch.object(release, 'ensure_tag'), patch.object(release, 'candidate_evidence'), \

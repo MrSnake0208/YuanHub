@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import time
 
 ROOT = Path(__file__).resolve().parents[2]
 REPO = 'MrSnake0208/YuanHub'
@@ -33,9 +34,17 @@ def artifact(component, env):
             if any(info.get(k) != v for k, v in expected.items()):
                 raise ValueError('Frontend prepare run changed or was unsuccessful')
         name = f'yuanhub-frontend-{check}-{suffix}-{attempt}'
-    pages = json.loads(subprocess.check_output([
-        'gh', 'api', '--paginate', '--slurp', f'repos/{REPO}/actions/runs/{run}/artifacts?per_page=100']))
-    matches = [a for page in pages for a in page['artifacts'] if a['name'] == name]
+    # A newly uploaded frontend archive can take a few seconds to appear in the run listing.
+    delays = (0, 1, 2, 4) if component == 'frontend' and env['DEPLOY_PHASE'] == 'prepare' else (0,)
+    for delay in delays:
+        if delay:
+            print(f'Waiting {delay}s for frontend artifact in run {run}', file=sys.stderr)
+            time.sleep(delay)
+        pages = json.loads(subprocess.check_output([
+            'gh', 'api', '--paginate', '--slurp', f'repos/{REPO}/actions/runs/{run}/artifacts?per_page=100']))
+        matches = [a for page in pages for a in page['artifacts'] if a['name'] == name]
+        if matches:
+            break
     if len(matches) != 1 or matches[0]['expired']:
         raise ValueError('Missing or expired pull artifact')
     item = matches[0]
