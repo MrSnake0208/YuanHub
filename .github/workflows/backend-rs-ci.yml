@@ -112,10 +112,37 @@ jobs:
           key: ubuntu-22.04
           workspaces: backend-rs
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Set up workspace compiler cache
+        id: compiler
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP"
+          archive=sccache-v0.23.0-x86_64-unknown-linux-musl.tar.gz
+          gh release download v0.23.0 --repo mozilla/sccache --pattern "$archive"
+          unset GH_TOKEN
+          echo "14a7dbbc66390341a5107c442d01e2c79b384d9730eaa5e480c7fbb75133fecb  $archive" | sha256sum --check
+          tar -xzf "$archive" --strip-components=1 "${archive%.tar.gz}/sccache"
+          ./sccache --version
+          echo "wrapper=$RUNNER_TEMP/sccache" >> "$GITHUB_OUTPUT"
+      # Restore only compiler objects. sccache rechecks each crate's inputs.
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        if: steps.compiler.outcome == 'success'
+        continue-on-error: true
+        with:
+          path: ${{ runner.temp }}/rust-libs
+          key: rust-libs-v1-${{ env.RUSTUP_TOOLCHAIN }}-${{ hashFiles('backend-rs/Cargo.lock') }}-${{ hashFiles('backend-rs/Cargo.toml', 'backend-rs/*/Cargo.toml', 'backend-rs/*/src/**', 'backend-rs/server/build.rs', 'backend-rs/resources/**', 'backend/src/main/resources/**') }}
+          restore-keys: rust-libs-v1-${{ env.RUSTUP_TOOLCHAIN }}-${{ hashFiles('backend-rs/Cargo.lock') }}-
       - name: Build standard release
         id: build
         shell: bash
         env:
+          RUSTC_WORKSPACE_WRAPPER: ${{ steps.compiler.outputs.wrapper }}
+          SCCACHE_DIR: ${{ runner.temp }}/rust-libs
+          SCCACHE_CACHE_SIZE: 128M
+          SCCACHE_IGNORE_SERVER_IO_ERROR: '1'
           SAMPLE_LINKER: ${{ github.event_name == 'workflow_dispatch' && !inputs.release }}
         run: |
           # A restored target directory may contain an older report.
@@ -139,6 +166,8 @@ jobs:
           { time cargo build --release --locked --no-default-features -p yuanhub-server --bin yuanhub-server \
               --target "$TARGET" --timings --message-format=json-render-diagnostics \
               > "$RUNNER_TEMP/cargo.jsonl" 2>&3; } 2> "$RUNNER_TEMP/build-time.txt" || exit $?
+      - name: Check embedded commit
+        run: LC_ALL=C grep -aFq "$GITHUB_SHA" "target/$TARGET/release/yuanhub-server"
       - uses: actions/setup-python@v5
         if: inputs.release_version != ''
         with:
@@ -172,6 +201,9 @@ jobs:
             awk -F ': ' '/^model name/ { print "CPU: " $2; exit }' /proc/cpuinfo
             echo "Available CPUs: $(nproc)"
             cat "$RUNNER_TEMP/build-time.txt"
+            if [[ -x "$RUNNER_TEMP/sccache" ]]; then
+              "$RUNNER_TEMP/sccache" --stop-server || echo "sccache stats unavailable"
+            fi
             jq -r 'select(.reason == "compiler-artifact") | .target.name as $name |
               select($name | test("^yuanhub[_-](domain|application|api|server)$")) |
               "\($name) \(if .fresh then "fresh" else "rebuilt" end)"' "$RUNNER_TEMP/cargo.jsonl"

@@ -36,6 +36,8 @@
 
 ### Rust 发布构建计时
 
+标准发布构建保留第三方依赖缓存，另用固定版本、校验 SHA-256 的 sccache 缓存工作区库。只将编译器对象目录交给 Actions 缓存，限制本地容量为 128 MiB。工具链和 Cargo.lock 相同时可恢复上次的对象集合，由 sccache 按各库源码、编译参数、依赖和嵌入资源判定是否复用。新源码和资源生成新快照。下载或校验失败时使用原编译器。最终二进制必须包含本次完整提交 SHA，发布归档仍按 run 和 attempt 独立校验。
+
 手动运行 Backend Rust CI 和集中发布复用同一次标准构建的 `cargo build --timings`。无需为诊断执行预装。构建后从 Actions 摘要查看 CPU 型号、可用逻辑核数、wall（实际经过时间）、user 和 sys（累计 CPU 秒）。并行编译的 CPU 秒可能大于 wall。另计 runner 排队、缓存恢复、打包和上传，不能把各并行单元耗时相加当成墙钟时间。
 
 诊断产物 `rust-timings-<SHA>-<run_id>-<attempt>` 保留 3 天。按同一批次下载，例如：
@@ -44,7 +46,7 @@
 gh run download "$RUN_ID" --repo "$REPO" --name "rust-timings-$SHA-$RUN_ID-$ATTEMPT" --dir ".dev/rust-timings/$RUN_ID-$ATTEMPT"
 ```
 
-- `summary.txt` 按工作区目标列出 fresh（复用）和 rebuilt（重编）。在 `cargo-timing.html` 的单元表和时间线上对照 domain、application、api、server 的耗时、依赖重叠及可见的 codegen 区间。复用单元没有本次编译耗时。比较时固定源码、工具链、目标、特性和缓存恢复范围，再按 CPU 和核数分组。
+- `summary.txt` 的 fresh 表示 Cargo 直接复用，rebuilt 表示 Cargo 请求编译，后者可能由 sccache 命中。用 Cache hits 和 Cache misses 核对实际复用，不能仅凭 Actions 恢复快照判断。编译器服务的 CPU 时间可能未计入 Bash 的 user 和 sys。比较时固定源码、工具链、目标、特性和缓存恢复范围，再按 CPU 和核数分组；用 `cargo-timing.html` 查看各单元的时间线和可见的 codegen 区间。
 - 直接手动运行时，`linker-samples.txt` 首行为采样起点，之后约每 250 毫秒记录匹配服务二进制输出路径的链接器时间戳（Unix 秒）和进程号。按同一进程首末样本估算可见区间。短进程、响应文件或未识别的链接器可能漏采，空白或单点样本无法定量。集中发布不采样进程。
 - 稳定版 Cargo 可能不显示二进制代码生成起点，无法精确拆分代码生成和链接。从最后一行 Compiling 到完成的间隔还可能包含其他并行工作。构建失败时记录可能不全，取消时可能没有报告。诊断上传失败不改变构建结论，诊断文件不参与打包、验签或重试授权。
 
