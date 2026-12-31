@@ -162,17 +162,33 @@ class MonorepoWorkflowTest(unittest.TestCase):
         self.assertIn("if: ${{ inputs.backend_version != '' }}", backend)
         self.assertIn('uses: ./.github/workflows/backend-rs-ci.yml', backend)
         self.assertIn('      release: true', backend)
-        self.assertIn('needs: [candidate, backend]', text)
+        self.assertIn('needs: candidate', backend)
+        self.assertIn('needs: [candidate, regressions, backend]', text)
         block = text.split('      - name: Require all checks and record evidence\n', 1)[1].split('      - uses:', 1)[0]
         script = textwrap.dedent(block.split('        run: |\n', 1)[1])
         artifacts = ROOT / '.test-artifacts'
         artifacts.mkdir(exist_ok=True)
         with tempfile.TemporaryDirectory(dir=artifacts) as directory:
-            for backend_version, candidate_status, backend_status in itertools.product(
-                    ('', '4.5.6'), ('success', 'failure', 'cancelled', 'skipped'),
-                    ('success', 'failure', 'cancelled', 'skipped')):
-                needs = dict(candidate=dict(result=candidate_status), backend=dict(
-                    result=backend_status, outputs=dict(archive='a'*64, manifest='b'*64, product='fixture')))
+            statuses = ('success', 'failure', 'cancelled', 'skipped')
+            cases = [(version, candidate, backend, 'false', 'skipped', None)
+                     for version, candidate, backend in itertools.product(('', '4.5.6'), statuses, statuses)]
+            for version in ('', '4.5.6'):
+                backend = 'success' if version else 'skipped'
+                cases.extend((version, 'success', backend, 'true', result, checked)
+                             for result, checked in itertools.product(statuses, (*statuses, None)))
+                cases.extend((version, 'success', backend, flag, 'skipped', None)
+                             for flag in (None, '', 'invalid'))
+            for backend_version, candidate_status, backend_status, flag, job_status, checked in cases:
+                scope = {} if flag is None else dict(regressions=flag)
+                regression = dict(result=job_status, outputs={})
+                if checked is not None:
+                    if backend_version:
+                        regression['outputs']['checked'] = checked
+                    else:
+                        scope['inline'] = checked
+                needs = dict(candidate=dict(result=candidate_status, outputs=scope), regressions=regression,
+                             backend=dict(result=backend_status, outputs=dict(
+                                 archive='a'*64, manifest='b'*64, product='fixture')))
                 candidate = Path(directory)/'candidate.json'
                 candidate.unlink(missing_ok=True)
                 env = dict(os.environ, RESULTS=json.dumps(needs), SHA='a'*40,
@@ -180,6 +196,9 @@ class MonorepoWorkflowTest(unittest.TestCase):
                            GITHUB_RUN_ID='12', GITHUB_RUN_ATTEMPT='1', STRESS='false', API_BASE='https://api.example',
                            GITHUB_STEP_SUMMARY=str(Path(directory)/'summary'),BASELINES='{}')
                 expected = candidate_status == 'success' and backend_status == ('success' if backend_version else 'skipped')
+                regression_ok = (flag == 'false' and job_status == 'skipped') or (
+                    flag == 'true' and checked == 'success' and job_status == ('success' if backend_version else 'skipped'))
+                expected = expected and regression_ok
                 result = subprocess.run(['bash','-e','-c',script],cwd=directory,env=env,capture_output=True)
                 self.assertEqual(result.returncode == 0, expected, (needs, backend_version, result.stderr))
                 self.assertEqual(candidate.exists(), expected)
@@ -193,9 +212,16 @@ class MonorepoWorkflowTest(unittest.TestCase):
         for removed in ('services:', 'docker run', 'npm test', 'frontend-ci.yml'):
             self.assertNotIn(removed, text)
         candidate = text.split('\n  candidate:\n', 1)[1].split('\n  backend:\n', 1)[0]
-        self.assertIn("if: steps.scope.outputs.regressions != 'false'", candidate)
-        self.assertIn('python3 -m unittest scripts.testing.test_monorepo_ci scripts.testing.test_monorepo_release '
-                      'scripts.testing.test_artifact_deploy scripts.testing.test_server_prebuild', candidate)
+        candidate, parallel = candidate.split('\n  regressions:\n')
+        self.assertIn('regressions: ${{ steps.scope.outputs.regressions }}', candidate)
+        self.assertIn("if: inputs.backend_version == '' && steps.scope.outputs.regressions == 'true'", candidate)
+        self.assertIn('run: &release_tests python3 -m unittest scripts.testing.test_monorepo_ci '
+                      'scripts.testing.test_monorepo_release scripts.testing.test_artifact_deploy '
+                      'scripts.testing.test_server_prebuild scripts.testing.test_feature_guard', candidate)
+        self.assertIn('needs: candidate', parallel)
+        self.assertIn("if: inputs.backend_version != '' && needs.candidate.outputs.regressions == 'true'", parallel)
+        self.assertIn('ref: ${{ github.sha }}', parallel)
+        self.assertIn('run: *release_tests', parallel)
         self.assertIn('name: release-candidate-${{ github.run_id }}-${{ github.run_attempt }}', text)
         backend = (ROOT / '.github/workflows/backend-ci.yml').read_text()
         self.assertIn('artifact-only:\n        type: boolean\n        default: false', backend)

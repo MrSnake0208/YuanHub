@@ -31,7 +31,7 @@
 
 - 前端保留本地 `npm run test:static` 与 GitHub 预构建。
 - Rust 后端由 `release-check.yml` 调用 `backend-rs-ci.yml`，执行 Clippy、工作区测试、标准 release 构建和日常包校验。发版人必须明确声明数据兼容性，服务器核验后预装。
-- 发布基础设施变化时，集中检查另跑发布工具回归。检查 run、attempt、版本、摘要和预装记录必须匹配。证据有效期 7 天，正式发布须另行授权。操作见[发布手册](../monorepo-operations.md)。
+- 集中检查先校验冻结提交和生产基线，再按发布基础设施差异决定是否运行发布工具回归。仅发前端时回归在 `candidate` 内执行。包含后端且需要回归时，`regressions` 与 Rust 并行检出同一提交。回归判定缺失或非法、必要回归失败、取消、跳过或缺少成功结果时，`gate` 不生成候选凭据。检查 run、attempt、版本、摘要和预装记录必须匹配。证据有效期 7 天，正式发布须另行授权。操作见[发布手册](../monorepo-operations.md)。
 - 经授权可在独立 Docker 主机运行 `bash backend-rs/deploy/drill.sh --ssh`，使用真实 systemd、nginx、sshd 和 sudo 验证受限入口与排空失败。完整服务演练见[日常升级](../../backend-rs/deploy/upgrade.md)。
 
 ## criticalTest 覆盖

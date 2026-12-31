@@ -37,6 +37,9 @@ concurrency:
 
 jobs:
   candidate:
+    outputs:
+      regressions: ${{ steps.scope.outputs.regressions }}
+      inline: ${{ steps.inline.outcome }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -85,8 +88,24 @@ jobs:
               print(f'regressions={str(regressions).lower()}', file=output)
           PY
       - name: Release infrastructure regressions
-        if: steps.scope.outputs.regressions != 'false'
-        run: python3 -m unittest scripts.testing.test_monorepo_ci scripts.testing.test_monorepo_release scripts.testing.test_artifact_deploy scripts.testing.test_server_prebuild scripts.testing.test_feature_guard
+        id: inline
+        if: inputs.backend_version == '' && steps.scope.outputs.regressions == 'true'
+        run: &release_tests python3 -m unittest scripts.testing.test_monorepo_ci scripts.testing.test_monorepo_release scripts.testing.test_artifact_deploy scripts.testing.test_server_prebuild scripts.testing.test_feature_guard
+
+  regressions:
+    needs: candidate
+    if: inputs.backend_version != '' && needs.candidate.outputs.regressions == 'true'
+    runs-on: ubuntu-latest
+    outputs:
+      checked: ${{ steps.tests.outcome }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Release infrastructure regressions
+        id: tests
+        run: *release_tests
 
   backend:
     if: ${{ inputs.backend_version != '' }}
@@ -99,7 +118,7 @@ jobs:
 
   gate:
     if: always()
-    needs: [candidate, backend]
+    needs: [candidate, regressions, backend]
     runs-on: ubuntu-latest
     steps:
       - name: Require all checks and record evidence
@@ -119,8 +138,17 @@ jobs:
           import hashlib, json, os
           from pathlib import Path
           results = json.loads(os.environ['RESULTS'])
-          assert set(results) == {'candidate', 'backend'}
+          assert set(results) == {'candidate', 'regressions', 'backend'}
           assert results['candidate']['result'] == 'success', results
+          scope = results['candidate']['outputs']
+          assert scope['regressions'] in ('true', 'false'), results
+          required = scope['regressions'] == 'true'
+          parallel = required and bool(os.environ['BACKEND'])
+          assert results['regressions']['result'] == ('success' if parallel else 'skipped'), results
+          if parallel:
+              assert results['regressions']['outputs']['checked'] == 'success', results
+          elif required:
+              assert scope['inline'] == 'success', results
           expected_backend = 'success' if os.environ['BACKEND'] else 'skipped'
           assert results['backend']['result'] == expected_backend, results
           manifest = dict(sha=os.environ['SHA'], run_id=int(os.environ['GITHUB_RUN_ID']),
