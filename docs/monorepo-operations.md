@@ -95,9 +95,9 @@ YuanHub 停写并排空事务后，使用根目录 `migration.sh` 分阶段交�
 
 所有者完成根 `AGENTS.md` 要求的最小自检后，可以直接 commit/push main，不强制 PR。Agent 仍须分别获得 commit、push 的明确授权。其他贡献者通过分支/PR，由所有者人工审核。Worktree 是可选的开发隔离方式，不是强制 PR 流程。
 
-main 推送由 `backend-push.yml` 直接触发后端单测，`ci.yml` 负责前端推送、PR 与手动检查。后端复用 `backend-ci.yml`，部分单文件规则改动按包运行单测，前端运行 `npm ci`、`npm run test:static` 和 `npm run build`，仅改前端测试目录时免构建。格式检查在手动后端诊断时执行。CI 不部署，详细选择规则见[测试说明](development/testing.md)。
+推送到 main 和提交 PR 时，`ci.yml` 检查前端，`backend-rs-ci.yml` 检查 Rust 后端。两者独立按变更路径触发，均不部署。Kotlin 备用后端仅保留手动诊断。详细选择规则见[测试说明](development/testing.md)。
 
-可疑 PR 可手动诊断完整差异，例如 `gh workflow run pr-ci.yml --repo MrSnake0208/YuanHub --ref main -f commit=HEAD_SHA -f base=BASE_SHA`，或分别运行 frontend-ci/backend-ci 并传 `commit`。这里只产生诊断结果，不能替代集中发布准入。
+需要排查前端或备用 Kotlin 后端时，可手动诊断指定差异，例如 `gh workflow run pr-ci.yml --repo MrSnake0208/YuanHub --ref main -f commit=HEAD_SHA -f base=BASE_SHA`，或分别运行 frontend-ci/backend-ci 并传 `commit`。诊断结果不能替代集中发布准入。
 
 ## 发布传输方式
 

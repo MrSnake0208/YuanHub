@@ -1,6 +1,6 @@
 name: Backend CI
 
-# Push/PR 只跑单测，发布只打可执行 JAR，手动诊断执行完整检查。
+# Kotlin 备用后端仅供手动诊断，线上发布使用 Rust。
 
 on:
   workflow_call:

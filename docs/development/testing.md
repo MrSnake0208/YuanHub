@@ -10,28 +10,24 @@
 
 ## CI
 
-后端 Gradle Wrapper 从 Gradle 官方源下载 8.13，并固定官方 SHA-256；分发包不匹配时应停止构建。
+推送到 main 和提交 PR 时，前端与 Rust 后端分别按路径运行检查，各自取消同一 ref 的旧任务。自动 CI 不部署。
 
-main 推送时，`.github/workflows/backend-push.yml` 按路径直接启动后端单测，`ci.yml` 独立处理前端。PR 和手动检查由 `ci.yml` 统一选择组件。两个工作流分别按 ref 取消旧任务。修改 `ci.yml` 或手动触发 `ci.yml` 时两端都跑，修改 `backend-ci.yml` 或 `backend-push.yml` 触发后端。两端目录顶层的 `README.md` 和 `AGENTS.md` 不单独触发构建。
+- `backend-rs-ci.yml` 对 Rust 工作区运行 Clippy 和单测。触发范围包括 `backend-rs/`、`backend/src/main/resources/`、规划器测试资源、库存导入示例和该工作流文件。
+- `ci.yml` 对前端使用 Node 22，执行 `npm ci`、`npm run test:static` 和 `npm run build`。仅改前端测试目录时省去 build。星石佩戴限制文件 `backend/src/main/resources/star/wear-restrictions.json` 同时触发前端和 Rust 检查。
+- Kotlin 备用后端不随推送或 PR 自动检查。需要时手动运行 `backend-ci.yml`，或使用 `pr-ci.yml` 诊断指定差异。
 
-- 后端（JDK 21）在 `backend/` 执行 `./gradlew test --console=plain`，失败时上传单测报告。格式检查留在手动诊断入口。默认 test 排除 integration、architecture、api-schema、realistic、stress，使用不可连接的数据库占位地址；CI 不启动 Mongo/Redis。
-- 前端（Node 22）：在 `frontend/` 执行 `npm ci`、`npm run test:static`、`npm run build`。 仅改 `frontend/test/`、`frontend/behavior/` 或 `frontend/test-support/` 时省去 build。
-- CI 失败再修；轻量 CI 不部署、不上传构建产物、不使用 secrets。旧组件、全量回归及差异诊断工作流保留手动入口。
+### Kotlin 手动诊断与复测
 
-### 后端耗时与复测
-
+- 手动诊断使用 JDK 21 和 Gradle Wrapper 8.13，校验 Gradle 分发包的固定 SHA-256。执行 `./gradlew ktlintCheck test assemble`，默认 test 排除 integration、architecture、api-schema、realistic 和 stress。
 - 本地和 CI 共用 Gradle 配置。生产源码保留 kapt，测试源码不生成注解处理桩和 Javadoc 元数据。将来若测试代码依赖生成的映射器等产物，需恢复测试源集的 kapt。
-- Kotlin 自动 CI 和手动诊断共用 `backend-ci.yml`。GitHub Actions 直接从 Maven Central 解析后端项目依赖，本地保留原镜像顺序。使用 `setup-gradle@v6` 的 [Enhanced Caching](https://github.com/gradle/actions/blob/v6/docs/setup-gradle.md)，按提交保存 Gradle 构建状态并对依赖分开去重。该提供方使用[单独许可](https://github.com/gradle/actions/blob/v6/DISTRIBUTION.md)，公开仓库免费。
-- 仅 main 上构建当前工作流提交的单测任务可写缓存。PR 和手动后端诊断只读。没有精确匹配时尝试恢复近期缓存，Gradle 根据任务输入决定是否复用。切换缓存方案后首次运行可能冷启动，并行任务无法读取尚未保存的缓存。Kotlin 独立构建不参与 Rust 发布。
-- main 单测成功后另存 Kotlin 编译输出与 Gradle 任务历史。缓存按平台、JDK 和构建配置隔离，不包含测试结果。PR 不恢复这份工作区。冷启动、切换配置和长时间未构建时耗时会增加。
-- 仅 main 推送可缩小测试范围。对比最近恢复的成功提交与当前提交，后端、头像处理脚本和工作流范围内只修改了 [清单](../../backend/scripts/ci-unit-scope.py) 中一个已有的 Kotlin 规则文件时，执行对应服务包的 `test --tests`，保留生产源码注解处理和编译。找不到基线（浅克隆取最近 12 层）、增删或重命名、跨文件、鉴权、共享代码、PR 和手动检查均运行完整单测。
+- GitHub Actions 直接从 Maven Central 解析项目依赖，本地保留原镜像顺序。手动诊断只读 Gradle 缓存，不参与 Rust 发布。
 - Gradle 比较运行时类路径时只忽略 `META-INF/build-info.properties` 的 `build.time`，JAR 仍写入真实时间。版本、Git 信息、类路径内容和单测读取的 `docs/inventory-import-example.json` 仍参与判断。`criticalTest` 被选中时始终实际执行。
 - `test` 在 JVM 可见处理器数至少为 8 时默认用 3 个进程，其余默认串行。内存紧张或排查顺序问题时可传 `-PunitForks=1`，该参数只接受正整数。`test` 和 `criticalTest` 每进程最大堆为 1 GiB，使用 2 个 JIT 编译线程以减少并发争用。应用和压力测试不受影响。
 - 在 `backend/` 执行 `./gradlew test --rerun --profile --console=plain` 可强制重跑单测，同时复用编译结果。去掉 `--rerun` 可测无改动重跑。对照 `build/reports/profile/` 中的任务耗时和执行状态，区分实际执行与缓存命中。
 
 ## 发布门禁
 
-`./release.sh --prepare` 对比两端各自的生产基线和冻结 SHA。前端业务、公开开发者文档及公告选前端。Rust 业务、立绘处理输入和 `backend/src/main/resources/` 下的资源选后端，其中 `star/wear-restrictions.json` 同时选前端。`backend/` 其余路径不触发线上发布，Kotlin 独立 CI 和手动诊断保留。部署脚本等工具改动可显式选组件，详见[选择逻辑](../../scripts/release.py)。
+`./release.sh --prepare` 对比两端各自的生产基线和冻结 SHA。前端业务、公开开发者文档及公告选前端。Rust 业务、立绘处理输入和 `backend/src/main/resources/` 下的资源选后端，其中 `star/wear-restrictions.json` 同时选前端。`backend/` 其余路径不触发线上发布，Kotlin 仅保留手动诊断。部署脚本等工具改动可显式选组件，详见[选择逻辑](../../scripts/release.py)。
 
 - 前端保留本地 `npm run test:static` 与 GitHub 预构建。
 - Rust 后端由 `release-check.yml` 调用 `backend-rs-ci.yml`，执行 Clippy、工作区测试、标准 release 构建和日常包校验。发版人必须明确声明数据兼容性，服务器核验后预装。

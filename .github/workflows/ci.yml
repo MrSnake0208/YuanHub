@@ -3,10 +3,9 @@ name: CI
 on:
   push:
     branches: [main]
-    # Backend pushes start independently in backend-push.yml.
     paths: ['frontend/**', 'backend/src/main/resources/star/wear-restrictions.json', '.github/workflows/ci.yml']
   pull_request:
-    paths: ['frontend/**', 'backend/**', '.github/workflows/ci.yml', '.github/workflows/backend-ci.yml', '.github/workflows/backend-push.yml']
+    paths: ['frontend/**', 'backend/src/main/resources/star/wear-restrictions.json', '.github/workflows/ci.yml']
   workflow_dispatch:
 
 permissions:
@@ -24,7 +23,6 @@ jobs:
     outputs:
       frontend: ${{ steps.scope.outputs.frontend }}
       frontend_build: ${{ steps.scope.outputs.frontend_build }}
-      backend: ${{ steps.scope.outputs.backend }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -42,7 +40,7 @@ jobs:
           import os
           import subprocess
 
-          frontend = frontend_build = backend = os.environ['EVENT_NAME'] == 'workflow_dispatch'
+          frontend = frontend_build = os.environ['EVENT_NAME'] == 'workflow_dispatch'
           if not frontend:
               base, head = os.environ['BASE_SHA'], os.environ['HEAD_SHA']
               if not base or set(base) == {'0'}:
@@ -51,30 +49,16 @@ jobs:
                   revision = f'{base}...{head}' if os.environ['EVENT_NAME'] == 'pull_request' else f'{base}..{head}'
                   args = ['git', 'diff', '--name-only', '--no-renames', '-z', revision, '--']
               for path in subprocess.check_output(args).split(b'\0'):
-                  if path in {b'frontend/AGENTS.md', b'backend/AGENTS.md', b'frontend/README.md', b'backend/README.md'}:
+                  if path in {b'frontend/AGENTS.md', b'frontend/README.md'}:
                       continue
                   if path.startswith((b'frontend/test/', b'frontend/behavior/', b'frontend/test-support/')):
                       frontend = True
                       continue
                   frontend_build |= path.startswith(b'frontend/') or path == b'.github/workflows/ci.yml'
                   frontend_build |= path == b'backend/src/main/resources/star/wear-restrictions.json'
-                  backend |= path.startswith(b'backend/') or path in {
-                      b'.github/workflows/ci.yml', b'.github/workflows/backend-ci.yml', b'.github/workflows/backend-push.yml',
-                  }
-                  backend |= path.startswith(b'frontend/scripts/portraits/references/') or path in {
-                      b'frontend/scripts/portraits/normalize.py', b'frontend/scripts/portraits/config.json',
-                      b'frontend/scripts/portraits/requirements.txt',
-                  }
           with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
               output.write(f'frontend={str(frontend or frontend_build).lower()}\n')
-              output.write(f'frontend_build={str(frontend_build).lower()}\nbackend={str(backend).lower()}\n')
-
-  backend:
-    needs: changes
-    if: github.event_name != 'push' && needs.changes.outputs.backend == 'true'
-    uses: ./.github/workflows/backend-ci.yml
-    with:
-      unit-only: true
+              output.write(f'frontend_build={str(frontend_build).lower()}\n')
 
   frontend:
     needs: changes

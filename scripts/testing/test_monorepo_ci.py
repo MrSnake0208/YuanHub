@@ -130,7 +130,6 @@ class MonorepoWorkflowTest(unittest.TestCase):
         automatic = {
             'ci.yml': ('push', 'pull_request'),
             'backend-rs-ci.yml': ('push', 'pull_request'),
-            'backend-push.yml': ('push',),
         }
         for path in (ROOT / '.github/workflows').glob('*.yml'):
             text = path.read_text()
@@ -148,7 +147,7 @@ class MonorepoWorkflowTest(unittest.TestCase):
                 if path.name == 'backend-rs-ci.yml':
                     # This local packager lives under deploy/ and never contacts a deployment host.
                     text = re.sub(r'(?m)^          python -I deploy/package-cutover\.py --daily$', '', text)
-                for forbidden in ('deploy', 'environment: production', 'secrets.'):
+                for forbidden in ('deploy', 'environment: production', 'secrets.', 'backend-ci.yml'):
                     self.assertNotIn(forbidden, text.lower(), str(path))
         text = (ROOT / '.github/workflows/promo-site-deploy.yml').read_text()
         self.assertIn('working-directory: frontend/promo-site', text)
