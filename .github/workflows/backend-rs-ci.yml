@@ -74,6 +74,8 @@ jobs:
 
   test:
     name: Rust tests
+    env:
+      LIB_CACHE: rust-test-libs-v1
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -87,32 +89,8 @@ jobs:
         with:
           workspaces: backend-rs
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo test --locked --workspace
-
-  release:
-    name: Rust release build
-    if: github.event_name == 'workflow_dispatch' || inputs.release
-    runs-on: ubuntu-22.04
-    timeout-minutes: 60
-    outputs:
-      archive: ${{ steps.package.outputs.archive }}
-      manifest: ${{ steps.package.outputs.manifest }}
-      product: ${{ steps.package.outputs.product }}
-    env:
-      TARGET: x86_64-unknown-linux-gnu
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-          sparse-checkout: *rust_sources
-      - name: Set up Rust
-        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target "$TARGET"
-      - uses: Swatinem/rust-cache@v2.8.2
-        with:
-          key: ubuntu-22.04
-          workspaces: backend-rs
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: Set up workspace compiler cache
+      - &setup_compiler
+        name: Set up workspace compiler cache
         id: compiler
         continue-on-error: true
         shell: bash
@@ -128,13 +106,59 @@ jobs:
           ./sccache --version
           echo "wrapper=$RUNNER_TEMP/sccache" >> "$GITHUB_OUTPUT"
       # Restore only compiler objects. sccache rechecks each crate's inputs.
-      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      - &restore_libs
+        id: libs
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         if: steps.compiler.outcome == 'success'
         continue-on-error: true
         with:
           path: ${{ runner.temp }}/rust-libs
-          key: rust-libs-v1-${{ env.RUSTUP_TOOLCHAIN }}-${{ hashFiles('backend-rs/Cargo.lock') }}-${{ hashFiles('backend-rs/Cargo.toml', 'backend-rs/*/Cargo.toml', 'backend-rs/*/src/**', 'backend-rs/server/build.rs', 'backend-rs/resources/**', 'backend/src/main/resources/**') }}
-          restore-keys: rust-libs-v1-${{ env.RUSTUP_TOOLCHAIN }}-${{ hashFiles('backend-rs/Cargo.lock') }}-
+          key: ${{ env.LIB_CACHE }}-${{ env.RUSTUP_TOOLCHAIN }}-${{ hashFiles('backend-rs/Cargo.lock') }}-${{ hashFiles('backend-rs/Cargo.toml', 'backend-rs/*/Cargo.toml', 'backend-rs/*/src/**', 'backend-rs/server/build.rs', 'backend-rs/resources/**', 'backend/src/main/resources/**') }}
+          restore-keys: ${{ env.LIB_CACHE }}-${{ env.RUSTUP_TOOLCHAIN }}-${{ hashFiles('backend-rs/Cargo.lock') }}-
+      - run: cargo test --locked --workspace
+        env:
+          RUSTC_WORKSPACE_WRAPPER: ${{ steps.compiler.outputs.wrapper }}
+          SCCACHE_DIR: ${{ runner.temp }}/rust-libs
+          SCCACHE_CACHE_SIZE: 128M
+          SCCACHE_IGNORE_SERVER_IO_ERROR: '1'
+      - name: Report test compiler cache
+        if: steps.compiler.outcome == 'success'
+        continue-on-error: true
+        run: '"$RUNNER_TEMP/sccache" --stop-server'
+      - &save_libs
+        if: (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') && steps.libs.outputs.cache-primary-key && steps.libs.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/rust-libs
+          key: ${{ steps.libs.outputs.cache-primary-key }}
+
+  release:
+    name: Rust release build
+    if: github.event_name == 'workflow_dispatch' || inputs.release
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    outputs:
+      archive: ${{ steps.package.outputs.archive }}
+      manifest: ${{ steps.package.outputs.manifest }}
+      product: ${{ steps.package.outputs.product }}
+    env:
+      TARGET: x86_64-unknown-linux-gnu
+      LIB_CACHE: rust-libs-v1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: *rust_sources
+      - name: Set up Rust
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target "$TARGET"
+      - uses: Swatinem/rust-cache@v2.8.2
+        with:
+          key: ubuntu-22.04
+          workspaces: backend-rs
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - *setup_compiler
+      - *restore_libs
       - name: Build standard release
         id: build
         shell: bash
@@ -220,3 +244,4 @@ jobs:
             ${{ runner.temp }}/cargo-timing.html
             ${{ runner.temp }}/linker-samples.txt
           retention-days: 3
+      - *save_libs
